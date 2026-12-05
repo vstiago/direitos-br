@@ -784,6 +784,12 @@ class SalarioLiquidoInput(StrictZeroPIIModel):
         ge=Decimal("0.00"),
         description="Opcional: valor manual de INSS já retido na fonte (ex.: múltiplos vínculos).",
     )
+    dependentes_salario_familia: int = Field(
+        default=0,
+        ge=0,
+        le=30,
+        description="Filhos ou equiparados até 14 anos ou inválidos para cota de Salário-Família.",
+    )
 
 
 class InssFaixaDetalhe(BaseModel):
@@ -826,6 +832,9 @@ class SalarioLiquidoResult(BaseModel):
     fgts_deposito_empregador: Decimal
     outros_descontos: Decimal
     total_descontos: Decimal
+    salario_familia_elegivel: bool = False
+    salario_familia_cotas: int = 0
+    salario_familia_valor: Decimal = Decimal("0.00")
     salario_liquido: Decimal
     alerts: list[str] = Field(default_factory=list)
     legal_basis: list[str] = Field(default_factory=list)
@@ -1212,6 +1221,160 @@ class ComparadorCltPjResult(BaseModel):
     diferenca_anual_pj_menos_clt: Decimal
     razao_pj_sobre_clt_percentual: Decimal
     regime_mais_vantajoso: Literal["pj", "clt", "empate"]
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+
+
+IncapacidadeCategoria = Literal[
+    "empregado_clt",
+    "domestico",
+    "avulso",
+    "contribuinte_individual_mei",
+    "facultativo",
+    "segurado_especial",
+]
+
+
+class IncapacidadeTemporariaInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para Auxílio por Incapacidade Temporária."""
+
+    media_salarios_contribuicao: Decimal = Field(
+        gt=Decimal("0.00"),
+        description="Média dos 100% salários de contribuição desde jul/1994 (R$).",
+    )
+    media_ultimos_12_salarios: Decimal | None = Field(
+        default=None,
+        gt=Decimal("0.00"),
+        description="Opcional: média dos 12 últimos salários (teto art. 29 par. 10 Lei 8.213).",
+    )
+    contribuicoes_carencia_meses: int = Field(default=12, ge=0, le=1000)
+    mantem_qualidade_segurado: bool = True
+    acidente_ou_doenca_grave_isenta_carencia: bool = False
+    categoria_segurado: IncapacidadeCategoria = "empregado_clt"
+    dias_afastamento: int = Field(default=30, ge=1, le=730)
+
+
+class IncapacidadeTemporariaResult(BaseModel):
+    """Resultado determinístico do Auxílio por Incapacidade Temporária (RGPS)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    elegivel: bool
+    isento_carencia: bool
+    carencia_exigida_meses: int
+    salario_beneficio_base: Decimal
+    rmi_91_porcento: Decimal
+    limitado_media_ultimos_12: bool
+    rmi_mensal: Decimal
+    dias_afastamento: int
+    dias_pagos_empregador: int
+    dias_pagos_inss: int
+    valor_estimado_inss_periodo: Decimal
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+
+
+MaternidadeCategoria = Literal[
+    "empregada_clt",
+    "domestica",
+    "avulsa",
+    "contribuinte_individual",
+    "mei",
+    "facultativa",
+    "segurada_especial",
+    "desempregada_periodo_graca",
+]
+
+MaternidadeEvento = Literal[
+    "parto",
+    "adocao_guarda",
+    "natimorto",
+    "aborto_nao_criminoso",
+]
+
+
+class SalarioMaternidadeInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para cálculo do Salário-Maternidade."""
+
+    categoria_segurada: MaternidadeCategoria = "empregada_clt"
+    evento: MaternidadeEvento = "parto"
+    remuneracao_ou_media_mensal: Decimal = Field(
+        default=Decimal("1621.00"),
+        ge=Decimal("0.00"),
+        description="Remuneração integral (CLT) ou média/SC mensal dos últimos 12 meses (R$).",
+    )
+    contribuicoes_meses: int = Field(default=12, ge=0, le=1000)
+    mantem_qualidade_segurada: bool = True
+    empresa_cidada: bool = False
+
+
+class SalarioMaternidadeResult(BaseModel):
+    """Resultado determinístico do Salário-Maternidade (Lei 8.213/91, ADI 2.110/IN 188)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    elegivel: bool
+    categoria_segurada: MaternidadeCategoria
+    evento: MaternidadeEvento
+    carencia_exigida_meses: int
+    duracao_dias: int
+    rmi_mensal: Decimal
+    valor_total_estimado: Decimal
+    responsavel_pagamento: Literal["empregador_com_compensacao_inss", "inss_direto"]
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+
+
+class PensaoMorteInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para cálculo de Pensão por Morte (EC 103/2019)."""
+
+    valor_aposentadoria_ou_base_instituidor: Decimal = Field(
+        gt=Decimal("0.00"),
+        description="Aposentadoria que o instituidor recebia ou a que teria direito (R$).",
+    )
+    numero_dependentes: int = Field(default=1, ge=1, le=20)
+    existe_dependente_invalido_ou_pcd_grave: bool = False
+    unica_fonte_renda_formal: bool = True
+    inclui_conjuge_ou_companheiro: bool = True
+    idade_conjuge_no_obito: int | None = Field(default=None, ge=14, le=120)
+    meses_casamento_ou_uniao: int = Field(default=24, ge=0, le=1000)
+    contribuicoes_instituidor_meses: int = Field(default=18, ge=0, le=1000)
+    obito_acidente_ou_doenca_trabalho: bool = False
+    mantem_qualidade_segurado_no_obito: bool = True
+
+
+class PensaoMorteResult(BaseModel):
+    """Resultado determinístico da Pensão por Morte (EC 103/2019 e Portaria ME 424/2020)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    elegivel: bool
+    base_calculo: Decimal
+    numero_dependentes: int
+    cota_percentual: Decimal
+    valor_bruto_cotas: Decimal
+    valor_mensal_total: Decimal
+    valor_por_dependente: Decimal
+    duracao_conjuge_tipo: Literal[
+        "nao_aplicavel", "temporaria_4_meses", "temporaria", "vitalicia", "idade_nao_informada"
+    ]
+    duracao_conjuge_meses: int | None = None
+    duracao_conjuge_descricao: str
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
     alerts: list[str] = Field(default_factory=list)
     legal_basis: list[str] = Field(default_factory=list)
     audit_trail: list[str] = Field(default_factory=list)

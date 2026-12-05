@@ -308,3 +308,27 @@ anexo_5_faixa_6_limite = "4800000.00"
 anexo_5_faixa_6_aliquota = "0.305"
 anexo_5_faixa_6_deducao = "540000.00"
 legal_basis = "LC nº 123/2006 (Anexos III e V, art. 18 par. 5º-J Fator R >= 28%); Resolução CGSN nº 140/2018"
+
+[inss_beneficios]
+# TODO(2027-mps): atualizar limite e cota de salário-família após Portaria Interministerial MPS/MF de jan/2027
+salario_familia_limite_renda = "1980.38"
+salario_familia_cota = "67.54"
+incapacidade_percentual = "0.91"
+incapacidade_carencia_meses = 12
+incapacidade_dias_empregador_clt = 15
+maternidade_dias_padrao = 120
+maternidade_dias_empresa_cidada = 180
+maternidade_dias_aborto_nao_criminoso = 14
+maternidade_carencia_pos_adi2110_meses = 1
+pensao_cota_familiar = "0.50"
+pensao_cota_por_dependente = "0.10"
+pensao_min_contribuicoes_duracao_longa = 18
+pensao_min_meses_uniao_duracao_longa = 24
+pensao_duracao_curta_meses = 4
+pensao_idade_3_anos_max = 21
+pensao_idade_6_anos_max = 27
+pensao_idade_10_anos_max = 30
+pensao_idade_15_anos_max = 41
+pensao_idade_20_anos_max = 44
+pensao_idade_vitalicia_min = 45
+legal_basis = "Lei nº 8.213/1991; EC nº 103/2019, art. 23; Portaria ME nº 424/2020; STF ADI 2.110 / IN PRES/INSS nº 188/2025 (cota Salário-Família aguarda Portaria MPS/MF 2027)"

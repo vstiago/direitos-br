@@ -210,11 +210,22 @@ def evaluate_salario_liquido(
     irrf_aliq_efetiva = _percent(irrf.irrf_devido, bruto)
     economia_anual = quantize_brl(irrf.reducao_lei_15270_aplicada * Decimal("13"))
 
-    # 3) FGTS patronal (informativo) e salário líquido final
+    # 3) FGTS patronal (informativo), Salário-Família (isento) e salário líquido final
     fgts_deposito = quantize_brl(bruto * inss_cfg.fgts_aliquota)
     outros_descontos = quantize_brl(pensao + outros_folha)
     total_descontos = quantize_brl(inss_descontado + irrf.irrf_devido + outros_descontos)
-    salario_liquido = max(ZERO, quantize_brl(bruto - total_descontos))
+
+    ben_cfg = params.inss_beneficios
+    dependentes_sf = inp.dependentes_salario_familia
+    salario_familia_elegivel = False
+    salario_familia_cotas = 0
+    salario_familia_valor = ZERO
+    if dependentes_sf > 0 and bruto <= ben_cfg.salario_familia_limite_renda:
+        salario_familia_elegivel = True
+        salario_familia_cotas = dependentes_sf
+        salario_familia_valor = quantize_brl(ben_cfg.salario_familia_cota * Decimal(dependentes_sf))
+
+    salario_liquido = max(ZERO, quantize_brl(bruto - total_descontos + salario_familia_valor))
 
     alerts: list[str] = []
     if params.meta.provisional:
@@ -259,6 +270,18 @@ def evaluate_salario_liquido(
             f"simplificado ({format_brl(irrf.desconto_simplificado)}) e foram aplicadas na base "
             "do IRRF."
         )
+    if salario_familia_elegivel:
+        alerts.append(
+            f"Salário-Família elegível ({dependentes_sf} cota(s) de "
+            f"{format_brl(ben_cfg.salario_familia_cota)}): +{format_brl(salario_familia_valor)} "
+            "acrescidos ao salário líquido (isento de INSS e IRRF)."
+        )
+    elif dependentes_sf > 0:
+        alerts.append(
+            f"Salário bruto ({format_brl(bruto)}) excede o limite de "
+            f"{format_brl(ben_cfg.salario_familia_limite_renda)} para recebimento de "
+            "Salário-Família."
+        )
 
     inss_audit = (
         f"INSS manual considerado na folha: {format_brl(inss_descontado)} "
@@ -283,6 +306,11 @@ def evaluate_salario_liquido(
         f"{format_brl(salario_liquido)} "
         f"(FGTS patronal 8% informativo: {format_brl(fgts_deposito)}).",
     ]
+    if salario_familia_elegivel:
+        audit_trail.append(
+            f"Salário-Família (limite {format_brl(ben_cfg.salario_familia_limite_renda)}): "
+            f"+{format_brl(salario_familia_valor)} ({dependentes_sf} cota(s))."
+        )
 
     return SalarioLiquidoResult(
         parameter_version=params.meta.version,
@@ -309,6 +337,9 @@ def evaluate_salario_liquido(
         fgts_deposito_empregador=fgts_deposito,
         outros_descontos=outros_descontos,
         total_descontos=total_descontos,
+        salario_familia_elegivel=salario_familia_elegivel,
+        salario_familia_cotas=salario_familia_cotas,
+        salario_familia_valor=salario_familia_valor,
         salario_liquido=salario_liquido,
         alerts=alerts,
         legal_basis=[inss_cfg.legal_basis, irrf_cfg.legal_basis],

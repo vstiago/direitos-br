@@ -173,3 +173,38 @@ def test_salario_liquido_cli_json_and_text() -> None:
     assert res_text.exit_code == 0, res_text.output
     assert "R$ 4.498,49" in res_text.output
     assert "Lei 15.270" in res_text.output
+
+
+def test_salario_familia_cota_e_limite_portaria_13_2026() -> None:
+    ref = date(2026, 10, 15)
+
+    # Bruto R$ 1.800,00 com 2 dependentes -> INSS R$ 138,39 + 2 * R$ 67,54 = R$ 1.796,69 líquido
+    sf_ok = run_salario_liquido(
+        SalarioLiquidoInput(
+            salario_bruto=Decimal("1800.00"),
+            dependentes_salario_familia=2,
+        ),
+        reference_date=ref,
+    )
+    assert sf_ok.salario_familia_elegivel is True
+    assert sf_ok.salario_familia_cotas == 2
+    assert sf_ok.salario_familia_valor == Decimal("135.08")
+    assert sf_ok.irrf_devido == Decimal("0.00")
+    assert sf_ok.salario_liquido == Decimal("1800.00") - sf_ok.inss_descontado + Decimal("135.08")
+
+    # Limite exato R$ 1.980,38 elegível vs R$ 1.980,39 inelegível (Portaria MPS/MF nº 13/2026)
+    sf_limite = run_salario_liquido(
+        SalarioLiquidoInput(salario_bruto=Decimal("1980.38"), dependentes_salario_familia=1),
+        reference_date=ref,
+    )
+    assert sf_limite.salario_familia_elegivel is True
+    assert sf_limite.salario_familia_valor == Decimal("67.54")
+
+    sf_acima = run_salario_liquido(
+        SalarioLiquidoInput(salario_bruto=Decimal("1980.39"), dependentes_salario_familia=1),
+        reference_date=ref,
+    )
+    assert sf_acima.salario_familia_elegivel is False
+    assert sf_acima.salario_familia_cotas == 0
+    assert sf_acima.salario_familia_valor == Decimal("0.00")
+    assert any("excede o limite" in a for a in sf_acima.alerts)

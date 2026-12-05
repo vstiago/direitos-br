@@ -395,6 +395,34 @@ class SimplesNacionalParams(BaseModel):
     legal_basis: str
 
 
+class InssBeneficiosParams(BaseModel):
+    """Parâmetros de benefícios do RGPS (Auxílio-Doença, Maternidade, Pensão e Salário-Família)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    salario_familia_limite_renda: Decimal
+    salario_familia_cota: Decimal
+    incapacidade_percentual: Decimal
+    incapacidade_carencia_meses: int
+    incapacidade_dias_empregador_clt: int
+    maternidade_dias_padrao: int
+    maternidade_dias_empresa_cidada: int
+    maternidade_dias_aborto_nao_criminoso: int
+    maternidade_carencia_pos_adi2110_meses: int
+    pensao_cota_familiar: Decimal
+    pensao_cota_por_dependente: Decimal
+    pensao_min_contribuicoes_duracao_longa: int
+    pensao_min_meses_uniao_duracao_longa: int
+    pensao_duracao_curta_meses: int
+    pensao_idade_3_anos_max: int
+    pensao_idade_6_anos_max: int
+    pensao_idade_10_anos_max: int
+    pensao_idade_15_anos_max: int
+    pensao_idade_20_anos_max: int
+    pensao_idade_vitalicia_min: int
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -418,6 +446,7 @@ class StatutoryParams(BaseModel):
     irrf: IrrfParams
     mei: MeiParams
     simples_nacional: SimplesNacionalParams
+    inss_beneficios: InssBeneficiosParams
 
 
 class ParameterVersionSummary(BaseModel):

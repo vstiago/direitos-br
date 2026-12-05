@@ -3328,8 +3328,28 @@ export function evaluateSalarioLiquido(bundle, rawInput = {}, referenceDateIso =
   const fgtsDepositoCents = mulDecimalHalfUp(brutoCents, inssCfg.fgts_aliquota);
   const outrosDescontosCents = pensaoCents + outrosFolhaCents;
   const totalDescontosCents = inssDescontadoCents + irrf.irrfDevidoCents + outrosDescontosCents;
-  const salarioLiquidoCents =
-    brutoCents > totalDescontosCents ? brutoCents - totalDescontosCents : 0n;
+
+  const benCfg = params.inss_beneficios;
+  const dependentesSf = toIntInRange(
+    rawInput.dependentes_salario_familia,
+    0,
+    0,
+    30,
+    "Dependentes Salário-Família",
+  );
+  const sfLimiteCents = toCents(benCfg.salario_familia_limite_renda);
+  const sfCotaCents = toCents(benCfg.salario_familia_cota);
+  let salarioFamiliaElegivel = false;
+  let salarioFamiliaCotas = 0;
+  let salarioFamiliaValorCents = 0n;
+  if (dependentesSf > 0 && brutoCents <= sfLimiteCents) {
+    salarioFamiliaElegivel = true;
+    salarioFamiliaCotas = dependentesSf;
+    salarioFamiliaValorCents = sfCotaCents * BigInt(dependentesSf);
+  }
+
+  const rawLiqPlusSf = brutoCents - totalDescontosCents + salarioFamiliaValorCents;
+  const salarioLiquidoCents = rawLiqPlusSf > 0n ? rawLiqPlusSf : 0n;
 
   const alerts = [];
   if (params.meta.provisional) {
@@ -3374,6 +3394,18 @@ export function evaluateSalarioLiquido(bundle, rawInput = {}, referenceDateIso =
         `simplificado (${formatBrlFromCents(irrf.descontoSimplificadoCents)}) e foram aplicadas na base do IRRF.`,
     );
   }
+  if (salarioFamiliaElegivel) {
+    alerts.push(
+      `Salário-Família elegível (${dependentesSf} cota(s) de ${formatBrlFromCents(sfCotaCents)}): ` +
+        `+${formatBrlFromCents(salarioFamiliaValorCents)} acrescidos ao salário líquido ` +
+        `(isento de INSS e IRRF).`,
+    );
+  } else if (dependentesSf > 0) {
+    alerts.push(
+      `Salário bruto (${formatBrlFromCents(brutoCents)}) excede o limite de ` +
+        `${formatBrlFromCents(sfLimiteCents)} para recebimento de Salário-Família.`,
+    );
+  }
 
   const inssAudit =
     inssManualCents !== null
@@ -3396,6 +3428,12 @@ export function evaluateSalarioLiquido(bundle, rawInput = {}, referenceDateIso =
     `Total descontos: ${formatBrlFromCents(totalDescontosCents)} -> Salário líquido: ` +
       `${formatBrlFromCents(salarioLiquidoCents)} (FGTS patronal 8% informativo: ${formatBrlFromCents(fgtsDepositoCents)}).`,
   ];
+  if (salarioFamiliaElegivel) {
+    auditTrail.push(
+      `Salário-Família (limite ${formatBrlFromCents(sfLimiteCents)}): ` +
+        `+${formatBrlFromCents(salarioFamiliaValorCents)} (${dependentesSf} cota(s)).`,
+    );
+  }
 
   return {
     parameter_version: params.meta.version,
@@ -3422,6 +3460,9 @@ export function evaluateSalarioLiquido(bundle, rawInput = {}, referenceDateIso =
     fgts_deposito_empregador: fromCents(fgtsDepositoCents),
     outros_descontos: fromCents(outrosDescontosCents),
     total_descontos: fromCents(totalDescontosCents),
+    salario_familia_elegivel: salarioFamiliaElegivel,
+    salario_familia_cotas: salarioFamiliaCotas,
+    salario_familia_valor: fromCents(salarioFamiliaValorCents),
     salario_liquido: fromCents(salarioLiquidoCents),
     alerts,
     legal_basis: [inssCfg.legal_basis, irrfCfg.legal_basis],
