@@ -1,4 +1,4 @@
-"""Orquestrador determinístico de check-up completo de direitos sociais federais."""
+"""Orquestrador determinístico de check-up completo e módulos especializados."""
 
 from __future__ import annotations
 
@@ -6,14 +6,23 @@ from datetime import date
 from decimal import Decimal
 
 from direitos_br.models import (
+    AbonoSalarialInput,
+    AbonoSalarialResult,
     CheckupReport,
     EducacaoEExtrasResult,
     EligibilityStatus,
     HouseholdProfile,
+    InssProfile,
+    InssSimulationResult,
     ProgramResult,
+    PronafProfile,
+    PronafResult,
+    SeguroDesempregoInput,
+    SeguroDesempregoResult,
     TarifasEGasResult,
 )
 from direitos_br.params import load_params
+from direitos_br.rules.abono_salarial import evaluate_abono_salarial
 from direitos_br.rules.bolsa_familia import (
     bolsa_familia_to_program_result,
     evaluate_bolsa_familia,
@@ -31,7 +40,10 @@ from direitos_br.rules.direitos_extras import (
     evaluate_isencao_concursos_enem,
 )
 from direitos_br.rules.gas_do_povo import evaluate_gas_do_povo
+from direitos_br.rules.inss_aposentadoria import evaluate_inss_retirement
 from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
+from direitos_br.rules.pronaf import evaluate_pronaf
+from direitos_br.rules.seguro_desemprego import evaluate_seguro_desemprego
 from direitos_br.rules.tarifas_sociais import (
     evaluate_tarifa_social_agua,
     evaluate_tarifa_social_energia,
@@ -39,8 +51,9 @@ from direitos_br.rules.tarifas_sociais import (
 
 AVISO_LEGAL = (
     "Resultado informativo baseado exclusivamente nos parâmetros legais federais vigentes e "
-    "nos dados anônimos declarados. Não substitui a análise oficial do CRAS, INSS, MEC, "
-    "distribuidoras ou Defensoria Pública, nem constitui parecer jurídico."
+    "nos dados anônimos declarados. Não substitui a análise oficial do CRAS, INSS, MTE, MEC, "
+    "instituições financeiras, distribuidoras ou Defensoria Pública, nem constitui parecer "
+    "jurídico."
 )
 
 
@@ -62,7 +75,7 @@ def run_educacao_e_extras(
     profile: HouseholdProfile,
     reference_date: date | None = None,
 ) -> EducacaoEExtrasResult:
-    """Avalia Pé-de-Meia, Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM/Concursos."""
+    """Avalia Pé-de-Meia, Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM."""
     params = load_params(reference_date)
     return EducacaoEExtrasResult(
         versao_parametros=params.meta.version,
@@ -74,11 +87,43 @@ def run_educacao_e_extras(
     )
 
 
+def run_seguro_desemprego(
+    profile: SeguroDesempregoInput,
+    reference_date: date | None = None,
+) -> SeguroDesempregoResult:
+    """Avalia elegibilidade e parcelas do Seguro-Desemprego."""
+    return evaluate_seguro_desemprego(profile, load_params(reference_date))
+
+
+def run_abono_salarial(
+    profile: AbonoSalarialInput,
+    reference_date: date | None = None,
+) -> AbonoSalarialResult:
+    """Avalia elegibilidade e valor do Abono Salarial PIS/PASEP."""
+    return evaluate_abono_salarial(profile, load_params(reference_date))
+
+
+def run_inss_retirement(
+    profile: InssProfile,
+    reference_date: date | None = None,
+) -> InssSimulationResult:
+    """Simula regras de transição e gerais de aposentadoria no INSS (RGPS)."""
+    return evaluate_inss_retirement(profile, load_params(reference_date))
+
+
+def run_pronaf(
+    profile: PronafProfile,
+    reference_date: date | None = None,
+) -> PronafResult:
+    """Avalia enquadramento e linhas do PRONAF / Plano Safra da Agricultura Familiar."""
+    return evaluate_pronaf(profile, load_params(reference_date))
+
+
 def run_checkup(
     profile: HouseholdProfile,
     reference_date: date | None = None,
 ) -> CheckupReport:
-    """Executa o check-up completo determinístico nos 11 programas federais suportados."""
+    """Executa o check-up completo determinístico nos 11 programas sociais federais."""
     ref_date = reference_date if reference_date is not None else date.today()
     params = load_params(ref_date)
 

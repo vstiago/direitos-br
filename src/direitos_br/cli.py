@@ -9,11 +9,25 @@ from decimal import Decimal
 from pathlib import Path
 
 import click
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
-from direitos_br.engine import run_checkup
+from direitos_br.engine import (
+    run_abono_salarial,
+    run_checkup,
+    run_inss_retirement,
+    run_pronaf,
+    run_seguro_desemprego,
+)
 from direitos_br.mcp_server import run_stdio
-from direitos_br.models import CheckupReport, HouseholdProfile, PersonProfile
+from direitos_br.models import (
+    AbonoSalarialInput,
+    CheckupReport,
+    HouseholdProfile,
+    InssProfile,
+    PersonProfile,
+    PronafProfile,
+    SeguroDesempregoInput,
+)
 from direitos_br.params import list_parameter_versions, load_params
 from direitos_br.rules.bolsa_familia import simulate_bolsa_familia_job_transition
 from direitos_br.rules.common import format_brl
@@ -183,6 +197,21 @@ def demo(reference_date_str: str | None, as_json: bool) -> None:
             click.echo("")
 
 
+def _load_json_input[ModelT: BaseModel](input_path: str, model_cls: type[ModelT]) -> ModelT:
+    try:
+        raw_text = (
+            sys.stdin.read() if input_path == "-" else Path(input_path).read_text(encoding="utf-8")
+        )
+        raw_data = json.loads(raw_text)
+        return model_cls.model_validate(raw_data)
+    except OSError as exc:
+        raise click.ClickException(f"Falha ao ler arquivo '{input_path}': {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise click.ClickException(f"JSON inválido: {exc}") from exc
+    except (ValidationError, ValueError) as exc:
+        raise click.ClickException(f"Erro de validação (zero-PII/esquema): {exc}") from exc
+
+
 @main.command()
 @click.option(
     "--input",
@@ -200,24 +229,140 @@ def demo(reference_date_str: str | None, as_json: bool) -> None:
 def checkup(input_path: str, reference_date_str: str | None, as_json: bool) -> None:
     """Executa o check-up completo a partir de um JSON anônimo (rejeita PII)."""
     ref_date = _parse_optional_date(reference_date_str)
+    profile = _load_json_input(input_path, HouseholdProfile)
     try:
-        raw_text = (
-            sys.stdin.read() if input_path == "-" else Path(input_path).read_text(encoding="utf-8")
-        )
-        raw_data = json.loads(raw_text)
-        profile = HouseholdProfile.model_validate(raw_data)
         report = run_checkup(profile, reference_date=ref_date)
-    except OSError as exc:
-        raise click.ClickException(f"Falha ao ler arquivo '{input_path}': {exc}") from exc
-    except json.JSONDecodeError as exc:
-        raise click.ClickException(f"JSON inválido: {exc}") from exc
-    except (ValidationError, ValueError) as exc:
-        raise click.ClickException(f"Erro de validação (zero-PII/esquema): {exc}") from exc
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
 
     if as_json:
         click.echo(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
     else:
         click.echo(_render_report_text(report))
+
+
+@main.command("seguro-desemprego")
+@click.option(
+    "--input",
+    "input_path",
+    required=True,
+    help="Arquivo JSON com SeguroDesempregoInput anônimo (ou '-' para stdin).",
+)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def seguro_desemprego_cmd(
+    input_path: str,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula parcelas e valor do Seguro-Desemprego a partir de um JSON anônimo."""
+    ref_date = _parse_optional_date(reference_date_str)
+    profile = _load_json_input(input_path, SeguroDesempregoInput)
+    try:
+        res = run_seguro_desemprego(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(f"[{res.status.value.upper()}] Seguro-Desemprego ({res.versao_parametros}{tag})")
+        click.echo(res.resumo)
+        for passo in res.proximos_passos:
+            click.echo(f"  -> {passo}")
+
+
+@main.command("abono-salarial")
+@click.option(
+    "--input",
+    "input_path",
+    required=True,
+    help="Arquivo JSON com AbonoSalarialInput anônimo (ou '-' para stdin).",
+)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def abono_salarial_cmd(
+    input_path: str,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Verifica elegibilidade e valor do Abono Salarial PIS/PASEP."""
+    ref_date = _parse_optional_date(reference_date_str)
+    profile = _load_json_input(input_path, AbonoSalarialInput)
+    try:
+        res = run_abono_salarial(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"[{res.status.value.upper()}] Abono Salarial PIS/PASEP ({res.versao_parametros}{tag})"
+        )
+        click.echo(res.resumo)
+        for pend in res.pendencias:
+            click.echo(f"  Pendência: {pend}")
+
+
+@main.command()
+@click.option(
+    "--input",
+    "input_path",
+    required=True,
+    help="Arquivo JSON com InssProfile anônimo (ou '-' para stdin).",
+)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def inss(input_path: str, reference_date_str: str | None, as_json: bool) -> None:
+    """Simula regras de transição e gerais de aposentadoria do INSS."""
+    ref_date = _parse_optional_date(reference_date_str)
+    profile = _load_json_input(input_path, InssProfile)
+    try:
+        res = run_inss_retirement(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(f"Simulação INSS ({res.versao_parametros}{tag}) | Pontos: {res.pontos_atuais}")
+        click.echo(res.resumo)
+        for regra in res.regras:
+            estado = "ELEGÍVEL" if regra.elegivel else "PENDENTE"
+            rmi_str = f" | RMI: {format_brl(regra.rmi_estimada)}" if regra.rmi_estimada else ""
+            click.echo(f"  [{estado}] {regra.nome}{rmi_str}")
+
+
+@main.command()
+@click.option(
+    "--input",
+    "input_path",
+    required=True,
+    help="Arquivo JSON com PronafProfile anônimo (ou '-' para stdin).",
+)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def pronaf(input_path: str, reference_date_str: str | None, as_json: bool) -> None:
+    """Avalia enquadramento e linhas do PRONAF (Plano Safra da Agricultura Familiar)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    profile = _load_json_input(input_path, PronafProfile)
+    try:
+        res = run_pronaf(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(f"[{res.status.value.upper()}] PRONAF ({res.versao_parametros}{tag})")
+        click.echo(res.resumo)
+        for linha in res.linhas_elegiveis:
+            click.echo(f"  - {linha.nome} ({linha.taxa_juros_anual}% a.a.)")
 
 
 @main.command()
@@ -243,7 +388,10 @@ def params(reference_date_str: str | None, list_all: bool, as_json: bool) -> Non
             )
             return
         for v in versions:
-            click.echo(f"{v.version} (vigência >= {v.effective_from.isoformat()}): {v.description}")
+            tag = " [PROVISÓRIO]" if v.provisional else ""
+            click.echo(
+                f"{v.version}{tag} (vigência >= {v.effective_from.isoformat()}): {v.description}"
+            )
         return
 
     ref_date = _parse_optional_date(reference_date_str)
@@ -255,14 +403,17 @@ def params(reference_date_str: str | None, list_all: bool, as_json: bool) -> Non
     if as_json:
         click.echo(json.dumps(active.model_dump(mode="json"), ensure_ascii=False, indent=2))
     else:
+        tag = " [PROVISÓRIO]" if active.meta.provisional else ""
         click.echo(
-            f"Versão ativa: {active.meta.version} (desde {active.meta.effective_from.isoformat()})"
+            f"Versão ativa: {active.meta.version}{tag} "
+            f"(desde {active.meta.effective_from.isoformat()})"
         )
         click.echo(active.meta.description)
         click.echo(
             f"Salário Mínimo: {format_brl(active.salario_minimo.valor)} | "
             f"1/4 SM: {format_brl(active.salario_minimo.um_quarto)} | "
-            f"1/2 SM: {format_brl(active.salario_minimo.meio)}"
+            f"1/2 SM: {format_brl(active.salario_minimo.meio)} | "
+            f"Teto INSS: {format_brl(active.inss_aposentadoria.teto)}"
         )
         click.echo(
             f"Bolsa Família: BRC {format_brl(active.bolsa_familia.brc_por_pessoa)} | "

@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "direitos-br"
-version = "0.1.0"
-description = "Motor determinístico, zero-PII e servidor MCP (SDK v2) para direitos e benefícios sociais federais do Brasil (2026)"
+version = "0.2.0"
+description = "Motor determinístico, zero-PII e servidor MCP (SDK v2) para direitos sociais, trabalhistas, previdenciários e rurais do Brasil"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
@@ -15,6 +15,10 @@ keywords = [
   "beneficios-sociais",
   "bolsa-familia",
   "bpc-loas",
+  "seguro-desemprego",
+  "pis-pasep",
+  "inss",
+  "pronaf",
   "civic-tech",
   "mcp",
   "pydantic",

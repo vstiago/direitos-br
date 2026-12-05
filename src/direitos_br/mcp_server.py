@@ -13,8 +13,22 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import ValidationError
 
-from direitos_br.engine import run_checkup, run_educacao_e_extras, run_tarifas_e_gas
-from direitos_br.models import HouseholdProfile
+from direitos_br.engine import (
+    run_abono_salarial,
+    run_checkup,
+    run_educacao_e_extras,
+    run_inss_retirement,
+    run_pronaf,
+    run_seguro_desemprego,
+    run_tarifas_e_gas,
+)
+from direitos_br.models import (
+    AbonoSalarialInput,
+    HouseholdProfile,
+    InssProfile,
+    PronafProfile,
+    SeguroDesempregoInput,
+)
 from direitos_br.params import list_parameter_versions, load_params
 from direitos_br.rules.bolsa_familia import (
     evaluate_bolsa_familia,
@@ -33,18 +47,21 @@ READ_ONLY_ANNOTATIONS = ToolAnnotations(
 
 mcp = MCPServer(
     name="direitos-br",
-    title="Direitos Sociais Brasil (2026)",
+    title="Direitos Sociais Brasil (2026/2027)",
     description=(
-        "Motor determinístico, offline e zero-PII de elegibilidade para benefícios sociais "
-        "federais brasileiros (Bolsa Família, BPC/LOAS, Auxílio-Inclusão, Luz do Povo, Água, "
-        "Gás do Povo, Pé-de-Meia, Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM)."
+        "Motor determinístico, offline e zero-PII de elegibilidade para direitos sociais, "
+        "trabalhistas, previdenciários e rurais federais do Brasil (Bolsa Família, BPC/LOAS, "
+        "Auxílio-Inclusão, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia Popular, "
+        "ID Jovem, Carteira do Idoso, Isenção ENEM, Seguro-Desemprego, Abono Salarial "
+        "PIS/PASEP, Regras de Transição do INSS e PRONAF)."
     ),
     instructions=(
         "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
-        "NUNCA envie CPF, NIS, nome, RG ou endereço — pedidos com PII serão rejeitados. "
-        "Use `data_referencia` (YYYY-MM-DD) para simular datas antes ou após 2026-10-01."
+        "NUNCA envie CPF, NIS, PIS/PASEP, NIT, nome, RG ou endereço — pedidos com PII serão "
+        "rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
+        "2026-10 ou o scaffold provisório 2027-01."
     ),
-    version="0.1.0",
+    version="0.2.0",
 )
 
 
@@ -171,12 +188,81 @@ def verificar_educacao_e_direitos_extras(
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool(
+    title="Calcular Seguro-Desemprego (CLT, Doméstico e Resgatado)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def calcular_seguro_desemprego(
+    perfil: SeguroDesempregoInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula elegibilidade, quantidade de parcelas e valor (piso/faixas/teto) do benefício."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_seguro_desemprego(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Verificar Abono Salarial PIS/PASEP",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def verificar_abono_salarial_pis_pasep(
+    perfil: AbonoSalarialInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Verifica elegibilidade e calcula valor proporcional (1/12 com teto) do Abono Salarial."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_abono_salarial(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Regras de Transição e Aposentadoria do INSS",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_aposentadoria_inss(
+    perfil: InssProfile,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Simula elegibilidade e RMI estimada nas 6 regras do INSS (2026 e transição 2027)."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_inss_retirement(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Verificar Enquadramento e Linhas do PRONAF (Plano Safra)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def verificar_pronaf(
+    perfil: PronafProfile,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Avalia enquadramento no PRONAF (CAF, módulos fiscais, RBAF) e linhas compatíveis 2026/27."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_pronaf(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
 @mcp.resource(
     "direitos://parametros/vigente",
     name="parametros_vigentes",
     title="Parâmetros Legais Vigentes (direitos-br)",
     description=(
-        "Tabela oficial de valores, tetos e versões normativas (2026-01 e 2026-10) em JSON."
+        "Tabela oficial de valores, tetos e versões normativas (2026-01, 2026-10 e 2027-01) "
+        "em JSON."
     ),
     mime_type="application/json",
 )

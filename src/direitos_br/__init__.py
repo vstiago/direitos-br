@@ -1,25 +1,51 @@
 """Motor determinístico, zero-PII e servidor MCP para benefícios sociais federais do Brasil."""
 
-from direitos_br.engine import run_checkup
+from direitos_br.engine import (
+    run_abono_salarial,
+    run_checkup,
+    run_inss_retirement,
+    run_pronaf,
+    run_seguro_desemprego,
+)
 from direitos_br.models import (
+    AbonoSalarialInput,
+    AbonoSalarialResult,
     CheckupReport,
     EligibilityStatus,
     HouseholdProfile,
+    InssProfile,
+    InssSimulationResult,
     PersonProfile,
     ProgramResult,
+    PronafProfile,
+    PronafResult,
+    SeguroDesempregoInput,
+    SeguroDesempregoResult,
 )
 from direitos_br.params import StatutoryParams, list_parameter_versions, load_params
 
 __all__ = [
+    "AbonoSalarialInput",
+    "AbonoSalarialResult",
     "CheckupReport",
     "EligibilityStatus",
     "HouseholdProfile",
+    "InssProfile",
+    "InssSimulationResult",
     "PersonProfile",
     "ProgramResult",
+    "PronafProfile",
+    "PronafResult",
+    "SeguroDesempregoInput",
+    "SeguroDesempregoResult",
     "StatutoryParams",
     "list_parameter_versions",
     "load_params",
+    "run_abono_salarial",
     "run_checkup",
+    "run_inss_retirement",
+    "run_pronaf",
+    "run_seguro_desemprego",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

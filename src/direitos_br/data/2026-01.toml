@@ -1,6 +1,7 @@
 [meta]
 version = "2026-01"
 effective_from = "2026-01-01"
+provisional = false
 description = "Parâmetros legais federais vigentes a partir de 01/01/2026 (pré-reajuste Bolsa Família de outubro/2026)."
 legal_sources = [
   "Decreto nº 12.797/2025 (Salário Mínimo 2026: R$ 1.621,00)",
@@ -12,6 +13,9 @@ legal_sources = [
   "Lei nº 15.348/2026, Decreto nº 12.649/2025 e Portaria MDS nº 1.124/2025 (Programa Gás do Povo)",
   "Lei nº 14.818/2024 e Portaria MEC nº 169/2026 (Pé-de-Meia)",
   "Lei nº 13.656/2018 (Isenção de taxa em concursos federais e ENEM)",
+  "Lei nº 7.998/1990, Lei nº 13.134/2015 e Tabela MTE/CODEFAT 2026 (Seguro-Desemprego e Abono Salarial)",
+  "EC nº 103/2019 e Portaria Interministerial MPS/MF nº 13/2026 (Regras de transição e teto do INSS)",
+  "Lei nº 11.326/2006 e Plano Safra da Agricultura Familiar 2026/2027 (PRONAF)",
 ]
 
 [salario_minimo]
@@ -107,3 +111,65 @@ legal_basis_farmacia_popular = "Decreto nº 5.090/2004; Portaria GM/MS (41 itens
 legal_basis_id_jovem = "Lei nº 12.852/2013; Decreto nº 8.537/2015"
 legal_basis_carteira_idoso = "Lei nº 10.741/2003 (Estatuto da Pessoa Idosa, art. 40); Resolução CNAS"
 legal_basis_isencao_concursos = "Lei nº 13.656/2018; Decreto nº 11.016/2022"
+
+[seguro_desemprego]
+piso = "1621.00"
+teto = "2518.65"
+faixa_1_limite = "2222.17"
+faixa_1_fator = "0.80"
+faixa_2_limite = "3703.99"
+faixa_2_fator = "0.50"
+faixa_2_base = "1777.74"
+parcelas_domestico = 3
+parcelas_resgatado = 3
+meses_min_domestico = 15
+legal_basis = "Lei nº 7.998/1990; Lei nº 13.134/2015; LC nº 150/2015; Lei nº 10.608/2002; Tabela MTE/CODEFAT 2026"
+
+[abono_salarial]
+ano_base_referencia = 2024
+limite_remuneracao_mensal = "2766.00"
+min_anos_cadastro = 5
+min_dias_trabalhados = 30
+valor_maximo = "1621.00"
+legal_basis = "Lei nº 7.998/1990, art. 9º; EC nº 135/2024; Calendário MTE 2026 (ano-base 2024)"
+
+[inss_aposentadoria]
+piso = "1621.00"
+teto = "8475.55"
+pontos_mulher = 93
+pontos_homem = 103
+tempo_min_mulher_anos = 30
+tempo_min_homem_anos = 35
+idade_progressiva_mulher_meses = 714
+idade_progressiva_homem_meses = 774
+redutor_professor_anos = 5
+idade_urbana_mulher = 62
+idade_urbana_homem = 65
+carencia_meses = 180
+tempo_urbana_mulher_anos = 15
+tempo_urbana_homem_pre_reforma_anos = 15
+tempo_urbana_homem_pos_reforma_anos = 20
+pedagio_100_idade_mulher = 57
+pedagio_100_idade_homem = 60
+idade_rural_mulher = 55
+idade_rural_homem = 60
+tempo_rural_anos = 15
+legal_basis = "EC nº 103/2019; Lei nº 8.213/1991; Portaria Interministerial MPS/MF nº 13/2026"
+
+[pronaf]
+limite_renda_bruta_anual_geral = "500000.00"
+max_modulos_fiscais = "4.0"
+min_percentual_renda_rural = "50.0"
+pronaf_b_limite_renda_bruta_anual = "60000.00"
+pronaf_b_limite_familia = "74000.00"
+pronaf_b_juros_anual = "0.50"
+pronaf_custeio_alimentos_limite = "250000.00"
+pronaf_custeio_alimentos_juros_anual = "2.00"
+pronaf_custeio_geral_juros_anual = "5.00"
+pronaf_mais_alimentos_maquinas_pequenas_juros_anual = "1.50"
+pronaf_mais_alimentos_geral_juros_anual = "5.00"
+pronaf_jovem_idade_min = 16
+pronaf_jovem_idade_max = 29
+pronaf_jovem_limite = "50000.00"
+pronaf_jovem_juros_anual = "2.00"
+legal_basis = "Lei nº 11.326/2006; MCR Capítulo 10; Plano Safra da Agricultura Familiar 2026/2027"

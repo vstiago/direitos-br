@@ -33,6 +33,7 @@ FORBIDDEN_PII_KEYS: frozenset[str] = frozenset(
         "cns",
         "pis",
         "pasep",
+        "nit",
         "titulo_eleitor",
         "ctps",
         "mae",
@@ -234,6 +235,7 @@ class EligibilityStatus(StrEnum):
 
     ELIGIBLE = "eligible"
     ELIGIBLE_PENDING_CADUNICO = "eligible_pending_cadunico"
+    ELIGIBLE_PENDING_DOCUMENTATION = "eligible_pending_documentation"
     POTENTIALLY_ELIGIBLE_JUDICIAL = "potentially_eligible_judicial"
     ALREADY_RECEIVING = "already_receiving"
     INELIGIBLE = "ineligible"
@@ -410,3 +412,285 @@ class CheckupReport(BaseModel):
     total_mensal_estimado: Decimal
     total_anual_estimado: Decimal
     aviso_legal: str
+
+
+class SeguroDesempregoInput(StrictZeroPIIModel):
+    """Dados anônimos do trabalhador dispensado para simulação do Seguro-Desemprego."""
+
+    modalidade: Literal["clt_formal", "domestico", "resgatado"] = Field(
+        default="clt_formal",
+        description="Modalidade do seguro-desemprego ('clt_formal', 'domestico' ou 'resgatado').",
+    )
+    dispensa_sem_justa_causa: bool = Field(
+        default=True,
+        description="Dispensa sem justa causa, rescisão indireta ou resgate.",
+    )
+    media_ultimos_3_salarios: Decimal = Field(
+        ge=Decimal("0.00"),
+        description="Média aritmética dos últimos 3 salários anteriores à dispensa (R$).",
+    )
+    meses_trabalhados_janela: int = Field(
+        ge=0,
+        le=120,
+        description="Meses trabalhados na janela legal (18m para 1ª, 12m para 2ª, 36m total).",
+    )
+    numero_solicitacao: Literal[1, 2, 3] = Field(
+        default=1,
+        description="Número da solicitação (1, 2 ou 3 para 3ª vez ou mais).",
+    )
+    possui_outra_renda_propria_suficiente: bool = Field(
+        default=False,
+        description="Possui outra renda própria (ex.: MEI ativo com faturamento) suficiente.",
+    )
+    recebe_beneficio_continuado_inss: bool = Field(
+        default=False,
+        description=(
+            "Recebe benefício previdenciário continuado (exceto pensão ou auxílio-acidente)."
+        ),
+    )
+
+
+class SeguroDesempregoResult(BaseModel):
+    """Resultado determinístico da avaliação e cálculo de parcelas do Seguro-Desemprego."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    provisional: bool
+    status: EligibilityStatus
+    elegivel: bool
+    modalidade: Literal["clt_formal", "domestico", "resgatado"]
+    valor_parcela: Decimal
+    quantidade_parcelas: int
+    valor_total_estimado: Decimal
+    faixa_aplicada: str
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    base_legal: str
+    resumo: str
+    proximos_passos: list[str] = Field(default_factory=list)
+
+
+class AbonoSalarialInput(StrictZeroPIIModel):
+    """Dados anônimos para verificação do Abono Salarial PIS/PASEP."""
+
+    anos_cadastro_pis_pasep: int = Field(
+        ge=0,
+        le=80,
+        description="Anos completos desde o primeiro vínculo com inscrição no PIS/PASEP.",
+    )
+    meses_trabalhados_ano_base: int = Field(
+        ge=0,
+        le=12,
+        description="Meses trabalhados com carteira assinada no ano-base (1 a 12).",
+    )
+    dias_trabalhados_ano_base: int = Field(
+        default=30,
+        ge=0,
+        le=366,
+        description="Total de dias trabalhados no ano-base (mínimo 30 dias).",
+    )
+    remuneracao_media_mensal_ano_base: Decimal = Field(
+        ge=Decimal("0.00"),
+        description="Remuneração média mensal recebida no ano-base (R$).",
+    )
+    empregador_pessoa_juridica_contribuinte: bool = Field(
+        default=True,
+        description="Empregador é pessoa jurídica contribuinte do PIS/PASEP (exclui doméstico PF).",
+    )
+    informado_rais_esocial: bool = Field(
+        default=True,
+        description="Dados enviados corretamente pelo empregador na RAIS/eSocial.",
+    )
+
+
+class AbonoSalarialResult(BaseModel):
+    """Resultado determinístico de elegibilidade e valor do Abono Salarial PIS/PASEP."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    provisional: bool
+    ano_base_referencia: int
+    status: EligibilityStatus
+    elegivel: bool
+    valor_abono: Decimal
+    limite_remuneracao_mensal: Decimal
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    pendencias: list[str] = Field(default_factory=list)
+    base_legal: str
+    resumo: str
+    proximos_passos: list[str] = Field(default_factory=list)
+
+
+class InssProfile(StrictZeroPIIModel):
+    """Perfil previdenciário anônimo para simulação de regras de transição do INSS."""
+
+    sexo: Literal["F", "M"] = Field(description="Sexo registral no RGPS ('F' ou 'M').")
+    idade_anos: int = Field(ge=0, le=120, description="Idade em anos completos.")
+    idade_meses_adicionais: int = Field(
+        default=0,
+        ge=0,
+        le=11,
+        description="Meses adicionais além dos anos completos de idade (0 a 11).",
+    )
+    tempo_contribuicao_anos: Decimal = Field(
+        ge=Decimal("0.0"),
+        le=Decimal("80.0"),
+        description="Tempo total de contribuição acumulado em anos (ex.: 30.5 = 30a 6m).",
+    )
+    carencia_meses: int = Field(
+        default=180,
+        ge=0,
+        le=1000,
+        description="Número de contribuições mensais válidas para carência (padrão 180).",
+    )
+    filiado_antes_reforma_2019: bool = Field(
+        default=True,
+        description="Já contribuía para o RGPS antes de 13/11/2019 (EC 103/2019).",
+    )
+    tempo_contribuicao_ate_2019_11_anos: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.0"),
+        le=Decimal("70.0"),
+        description="Tempo de contribuição acumulado até 13/11/2019 (para pedágios 50% e 100%).",
+    )
+    professor_educacao_basica: bool = Field(
+        default=False,
+        description="Comprovação exclusiva em efetivo magistério na educação básica.",
+    )
+    trabalhador_rural_segurado_especial: bool = Field(
+        default=False,
+        description="Enquadramento como trabalhador(a) rural / segurado(a) especial.",
+    )
+    media_salarial_desde_1994: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        description="Média aritmética simples de todos os salários desde jul/1994 (R$).",
+    )
+
+
+class InssRuleEvaluation(BaseModel):
+    """Avaliação individual de uma regra de aposentadoria ou transição no RGPS."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    regra_id: str
+    nome: str
+    aplicavel: bool
+    elegivel: bool
+    requisitos_faltantes: list[str] = Field(default_factory=list)
+    percentual_calculo: Decimal | None = None
+    rmi_estimada: Decimal | None = None
+    observacao: str
+
+
+class InssSimulationResult(BaseModel):
+    """Resultado consolidado da simulação de regras do INSS na data de referência."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    provisional: bool
+    sexo: Literal["F", "M"]
+    idade_anos_decimal: Decimal
+    tempo_contribuicao_anos: Decimal
+    pontos_atuais: Decimal
+    regras: list[InssRuleEvaluation]
+    melhor_regra_elegivel: str | None = None
+    melhor_rmi_estimada: Decimal | None = None
+    base_legal: str
+    resumo: str
+    proximos_passos: list[str] = Field(default_factory=list)
+
+
+class PronafProfile(StrictZeroPIIModel):
+    """Perfil anônimo de unidade familiar rural para enquadramento no PRONAF."""
+
+    possui_caf_ativo: bool = Field(
+        default=True,
+        description=(
+            "Unidade familiar possui Cadastro Nacional da Agricultura Familiar (CAF) ativo."
+        ),
+    )
+    renda_bruta_anual_familiar: Decimal = Field(
+        ge=Decimal("0.00"),
+        description="Renda Bruta Anual Familiar (RBAF) dos últimos 12 meses (R$).",
+    )
+    area_modulos_fiscais: Decimal = Field(
+        default=Decimal("1.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("1000.0"),
+        description="Área do estabelecimento rural em módulos fiscais (máx. 4,0 para PRONAF).",
+    )
+    mao_de_obra_predominantemente_familiar: bool = Field(
+        default=True,
+        description="Utiliza predominantemente mão de obra da própria família.",
+    )
+    empregados_permanentes: int = Field(
+        default=0,
+        ge=0,
+        le=100,
+        description="Quantidade de empregados permanentes contratados.",
+    )
+    percentual_renda_rural: Decimal = Field(
+        default=Decimal("100.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("100.0"),
+        description="Percentual da renda familiar originada do estabelecimento rural (mín. 50%).",
+    )
+    producao_alimentos_cesta_basica_ou_organicos: bool = Field(
+        default=False,
+        description="Cultivo de alimentos da cesta básica, sociobiodiversidade ou orgânicos.",
+    )
+    aquisicao_maquinas_pequenas: bool = Field(
+        default=False,
+        description="Demanda crédito para máquinas/implementos agrícolas de pequeno porte.",
+    )
+    proponente_mulher: bool = Field(
+        default=False,
+        description="Operação contratada por agricultora familiar (PRONAF Mulher).",
+    )
+    proponente_idade: int = Field(
+        default=35,
+        ge=0,
+        le=120,
+        description="Idade do(a) proponente (16 a 29 anos habilita PRONAF Jovem).",
+    )
+    beneficiario_reforma_agraria_ou_credito_fundiario: bool = Field(
+        default=False,
+        description="Assentado(a) PNRA/PNCF/PCRF (PRONAF A ou A/C).",
+    )
+    indigena_ou_quilombola: bool = Field(
+        default=False,
+        description="Produtor(a) indígena ou quilombola residente em território reconhecido.",
+    )
+
+
+class PronafLineMatch(BaseModel):
+    """Linha de crédito do PRONAF compatível com o perfil informado."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    linha_id: str
+    nome: str
+    elegivel: bool
+    taxa_juros_anual: Decimal
+    teto_financiamento: Decimal | None = None
+    observacao: str
+
+
+class PronafResult(BaseModel):
+    """Resultado determinístico de elegibilidade e linhas do PRONAF (Plano Safra 2026/2027)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    provisional: bool
+    status: EligibilityStatus
+    elegivel_enquadramento_geral: bool
+    linhas_elegiveis: list[PronafLineMatch] = Field(default_factory=list)
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    pendencias: list[str] = Field(default_factory=list)
+    base_legal: str
+    resumo: str
+    proximos_passos: list[str] = Field(default_factory=list)

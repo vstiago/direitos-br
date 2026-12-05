@@ -18,6 +18,7 @@ class ParamsMeta(BaseModel):
 
     version: str
     effective_from: date
+    provisional: bool = False
     description: str
     legal_sources: list[str]
 
@@ -156,6 +157,88 @@ class ExtrasParams(BaseModel):
     legal_basis_isencao_concursos: str
 
 
+class SeguroDesempregoParams(BaseModel):
+    """Parâmetros e faixas de cálculo do Seguro-Desemprego."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    piso: Decimal
+    teto: Decimal
+    faixa_1_limite: Decimal
+    faixa_1_fator: Decimal
+    faixa_2_limite: Decimal
+    faixa_2_fator: Decimal
+    faixa_2_base: Decimal
+    parcelas_domestico: int
+    parcelas_resgatado: int
+    meses_min_domestico: int
+    legal_basis: str
+
+
+class AbonoSalarialParams(BaseModel):
+    """Parâmetros do Abono Salarial PIS/PASEP."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    ano_base_referencia: int
+    limite_remuneracao_mensal: Decimal
+    min_anos_cadastro: int
+    min_dias_trabalhados: int
+    valor_maximo: Decimal
+    legal_basis: str
+
+
+class InssAposentadoriaParams(BaseModel):
+    """Parâmetros das regras de transição e regra geral do INSS (EC 103/2019)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    piso: Decimal
+    teto: Decimal
+    pontos_mulher: int
+    pontos_homem: int
+    tempo_min_mulher_anos: int
+    tempo_min_homem_anos: int
+    idade_progressiva_mulher_meses: int
+    idade_progressiva_homem_meses: int
+    redutor_professor_anos: int
+    idade_urbana_mulher: int
+    idade_urbana_homem: int
+    carencia_meses: int
+    tempo_urbana_mulher_anos: int
+    tempo_urbana_homem_pre_reforma_anos: int
+    tempo_urbana_homem_pos_reforma_anos: int
+    pedagio_100_idade_mulher: int
+    pedagio_100_idade_homem: int
+    idade_rural_mulher: int
+    idade_rural_homem: int
+    tempo_rural_anos: int
+    legal_basis: str
+
+
+class PronafParams(BaseModel):
+    """Parâmetros do PRONAF / Plano Safra da Agricultura Familiar."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    limite_renda_bruta_anual_geral: Decimal
+    max_modulos_fiscais: Decimal
+    min_percentual_renda_rural: Decimal
+    pronaf_b_limite_renda_bruta_anual: Decimal
+    pronaf_b_limite_familia: Decimal
+    pronaf_b_juros_anual: Decimal
+    pronaf_custeio_alimentos_limite: Decimal
+    pronaf_custeio_alimentos_juros_anual: Decimal
+    pronaf_custeio_geral_juros_anual: Decimal
+    pronaf_mais_alimentos_maquinas_pequenas_juros_anual: Decimal
+    pronaf_mais_alimentos_geral_juros_anual: Decimal
+    pronaf_jovem_idade_min: int
+    pronaf_jovem_idade_max: int
+    pronaf_jovem_limite: Decimal
+    pronaf_jovem_juros_anual: Decimal
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -170,6 +253,10 @@ class StatutoryParams(BaseModel):
     gas_do_povo: GasDoPovoParams
     pe_de_meia: PeDeMeiaParams
     extras: ExtrasParams
+    seguro_desemprego: SeguroDesempregoParams
+    abono_salarial: AbonoSalarialParams
+    inss_aposentadoria: InssAposentadoriaParams
+    pronaf: PronafParams
 
 
 class ParameterVersionSummary(BaseModel):
@@ -179,6 +266,7 @@ class ParameterVersionSummary(BaseModel):
 
     version: str
     effective_from: date
+    provisional: bool = False
     description: str
 
 
@@ -203,6 +291,7 @@ def list_parameter_versions() -> list[ParameterVersionSummary]:
         ParameterVersionSummary(
             version=item.meta.version,
             effective_from=item.meta.effective_from,
+            provisional=item.meta.provisional,
             description=item.meta.description,
         )
         for item in _load_all_versions()

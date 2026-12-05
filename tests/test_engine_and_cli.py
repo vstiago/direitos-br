@@ -40,12 +40,12 @@ def test_cli_params_demo_checkup_and_pii_rejection(tmp_path: Path) -> None:
     assert res_params.exit_code == 0
     assert "2026-01" in res_params.output
     assert "2026-10" in res_params.output
+    assert "2027-01 [PROVISÓRIO]" in res_params.output
 
     res_demo = runner.invoke(main, ["demo", "--date", "2026-10-01", "--json"])
     assert res_demo.exit_code == 0
     parsed_demo = json.loads(res_demo.output)
     assert len(parsed_demo) == 3
-    # Caso 2 demonstra via judicial do BPC
     caso2_bpc = next(
         p for p in parsed_demo[1]["checkup"]["programas"] if p["programa_id"] == "bpc_loas"
     )
@@ -84,3 +84,64 @@ def test_cli_params_demo_checkup_and_pii_rejection(tmp_path: Path) -> None:
     res_pii = runner.invoke(main, ["checkup", "--input", str(pii_file)])
     assert res_pii.exit_code != 0
     assert "zero-PII" in res_pii.output
+
+
+def test_cli_phase2_commands(tmp_path: Path) -> None:
+    runner = CliRunner()
+
+    sd_file = tmp_path / "sd.json"
+    sd_file.write_text(
+        json.dumps({"media_ultimos_3_salarios": "2500.00", "meses_trabalhados_janela": 24}),
+        encoding="utf-8",
+    )
+    res_sd = runner.invoke(
+        main, ["seguro-desemprego", "--input", str(sd_file), "--date", "2026-10-01", "--json"]
+    )
+    assert res_sd.exit_code == 0
+    assert json.loads(res_sd.output)["quantidade_parcelas"] == 5
+
+    ab_file = tmp_path / "abono.json"
+    ab_file.write_text(
+        json.dumps(
+            {
+                "anos_cadastro_pis_pasep": 6,
+                "meses_trabalhados_ano_base": 4,
+                "remuneracao_media_mensal_ano_base": "2200.00",
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_ab = runner.invoke(
+        main, ["abono-salarial", "--input", str(ab_file), "--date", "2026-10-01", "--json"]
+    )
+    assert res_ab.exit_code == 0
+    assert json.loads(res_ab.output)["valor_abono"] == "541.00"
+
+    inss_file = tmp_path / "inss.json"
+    inss_file.write_text(
+        json.dumps({"sexo": "F", "idade_anos": 63, "tempo_contribuicao_anos": "30.0"}),
+        encoding="utf-8",
+    )
+    res_inss = runner.invoke(
+        main, ["inss", "--input", str(inss_file), "--date", "2027-01-01", "--json"]
+    )
+    assert res_inss.exit_code == 0
+    inss_json = json.loads(res_inss.output)
+    assert inss_json["versao_parametros"] == "2027-01"
+    assert inss_json["provisional"] is True
+
+    pronaf_file = tmp_path / "pronaf.json"
+    pronaf_file.write_text(
+        json.dumps(
+            {
+                "renda_bruta_anual_familiar": "40000.00",
+                "producao_alimentos_cesta_basica_ou_organicos": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_pronaf = runner.invoke(
+        main, ["pronaf", "--input", str(pronaf_file), "--date", "2026-10-01", "--json"]
+    )
+    assert res_pronaf.exit_code == 0
+    assert json.loads(res_pronaf.output)["elegivel_enquadramento_geral"] is True

@@ -24,6 +24,10 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "auditar_bpc_loas",
                 "verificar_tarifas_e_gas",
                 "verificar_educacao_e_direitos_extras",
+                "calcular_seguro_desemprego",
+                "verificar_abono_salarial_pis_pasep",
+                "simular_aposentadoria_inss",
+                "verificar_pronaf",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -40,7 +44,7 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert isinstance(first_content, TextResourceContents)
             parsed = json.loads(first_content.text)
             assert parsed["vigente"]["meta"]["version"] == "2026-10"
-            assert len(parsed["versoes_disponiveis"]) == 2
+            assert len(parsed["versoes_disponiveis"]) == 3
 
     anyio.run(_run)
 
@@ -53,7 +57,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 6
+            assert len(tools_res.tools) == 10
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -128,7 +132,79 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             bpc_data = json.loads(bpc_block.text)
             assert bpc_data["bpc_programa"]["status"] == "potentially_eligible_judicial"
 
-            # 4) Rejeição estrita de PII via MCP stdio
+            # 4) Seguro-Desemprego via stdio
+            sd_res = await client.call_tool(
+                "calcular_seguro_desemprego",
+                {
+                    "perfil": {
+                        "media_ultimos_3_salarios": "3703.99",
+                        "meses_trabalhados_janela": 24,
+                        "numero_solicitacao": 1,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert sd_res.is_error is False
+            sd_block = sd_res.content[0]
+            assert isinstance(sd_block, TextContent)
+            sd_data = json.loads(sd_block.text)
+            assert sd_data["valor_parcela"] == "2518.65"
+            assert sd_data["quantidade_parcelas"] == 5
+
+            # 5) Abono Salarial PIS/PASEP via stdio
+            ab_res = await client.call_tool(
+                "verificar_abono_salarial_pis_pasep",
+                {
+                    "perfil": {
+                        "anos_cadastro_pis_pasep": 5,
+                        "meses_trabalhados_ano_base": 3,
+                        "remuneracao_media_mensal_ano_base": "2700.00",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert ab_res.is_error is False
+            ab_block = ab_res.content[0]
+            assert isinstance(ab_block, TextContent)
+            assert json.loads(ab_block.text)["valor_abono"] == "406.00"
+
+            # 6) Simulador INSS via stdio (roteamento 2027-01 provisório)
+            inss_res = await client.call_tool(
+                "simular_aposentadoria_inss",
+                {
+                    "perfil": {
+                        "sexo": "F",
+                        "idade_anos": 63,
+                        "tempo_contribuicao_anos": "30.0",
+                        "media_salarial_desde_1994": "4000.00",
+                    },
+                    "data_referencia": "2027-01-15",
+                },
+            )
+            assert inss_res.is_error is False
+            inss_block = inss_res.content[0]
+            assert isinstance(inss_block, TextContent)
+            inss_data = json.loads(inss_block.text)
+            assert inss_data["versao_parametros"] == "2027-01"
+            assert inss_data["provisional"] is True
+
+            # 7) PRONAF via stdio
+            pronaf_res = await client.call_tool(
+                "verificar_pronaf",
+                {
+                    "perfil": {
+                        "renda_bruta_anual_familiar": "45000.00",
+                        "producao_alimentos_cesta_basica_ou_organicos": True,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert pronaf_res.is_error is False
+            pronaf_block = pronaf_res.content[0]
+            assert isinstance(pronaf_block, TextContent)
+            assert json.loads(pronaf_block.text)["elegivel_enquadramento_geral"] is True
+
+            # 8) Rejeição estrita de PII via MCP stdio (Wave 1 e Wave 2)
             pii_res = await client.call_tool(
                 "calcular_bolsa_familia",
                 {
@@ -138,5 +214,18 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 },
             )
             assert pii_res.is_error is True
+
+            pii_inss = await client.call_tool(
+                "simular_aposentadoria_inss",
+                {
+                    "perfil": {
+                        "sexo": "M",
+                        "idade_anos": 65,
+                        "tempo_contribuicao_anos": "35.0",
+                        "nit": "12345678901",
+                    }
+                },
+            )
+            assert pii_inss.is_error is True
 
     anyio.run(_run)
