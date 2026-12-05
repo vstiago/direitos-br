@@ -8,6 +8,22 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
+- Commits: [`bb002fd`](https://github.com/vstiago/direitos-br/commit/bb002fd) ([#8](https://github.com/vstiago/direitos-br/issues/8)), [`ec2dc1c`](https://github.com/vstiago/direitos-br/commit/ec2dc1c) ([#9](https://github.com/vstiago/direitos-br/issues/9)), [`9e0c39f`](https://github.com/vstiago/direitos-br/commit/9e0c39f) (Refs [#10](https://github.com/vstiago/direitos-br/issues/10)), [`e8140c6`](https://github.com/vstiago/direitos-br/commit/e8140c6) ([#10](https://github.com/vstiago/direitos-br/issues/10))
+
+### Added
+
+- **Calculadora de Rescisão Trabalhista CLT (TRCT)** ([`src/direitos_br/rules/rescisao_clt.py`](src/direitos_br/rules/rescisao_clt.py), [#8](https://github.com/vstiago/direitos-br/issues/8)):
+  - Modelos Zero-PII `RescisaoCltInput`/`RescisaoCltResult` cobrindo 5 modalidades (`sem_justa_causa`, `acordo_mutuo` art. 484-A CLT, `pedido_demissao`, `justa_causa`, `termino_contrato_prazo`).
+  - Aviso prévio proporcional da Lei nº 12.506/2011 (30d + 3d/ano até o teto de 90d), projeção em avos de 13º e férias (OJ 82 SDI-1 TST), tributação separada INSS/IRRF (saldo de salário vs. 13º proporcional; férias e aviso indenizados isentos), multa rescisória de 40%/20% e cálculo de saque do FGTS + elegibilidade ao Seguro-Desemprego.
+- **Calculadoras Isoladas de Férias (+ Abono Pecuniário) & 13º Salário** ([`src/direitos_br/rules/ferias_decimo_terceiro.py`](src/direitos_br/rules/ferias_decimo_terceiro.py), [#9](https://github.com/vstiago/direitos-br/issues/9)):
+  - Recibo completo de férias (`5`–`30` dias) com terço constitucional, conversão de até `10` dias em abono pecuniário isento de INSS e IRRF (art. 143 CLT) e adiantamento opcional da 1ª parcela do 13º sem encargos imediatos.
+  - Cálculo da 1ª e 2ª parcelas do 13º salário com tributação exclusiva na fonte (INSS + IRRF 2026 com redução da Lei nº 15.270/2025, art. 3º-A § 3º) e depósito mensal FGTS 8%.
+- **Paridade Full-Stack: CLI, 15 Ferramentas MCP, API REST, OpenAPI 3.1, Web App & Bot** ([#10](https://github.com/vstiago/direitos-br/issues/10)):
+  - Novos subcomandos CLI (`rescisao`, `ferias`, `decimo-terceiro`), novas ferramentas MCP somente leitura (`simular_rescisao_clt`, `calcular_ferias_clt`, `calcular_decimo_terceiro` — totalizando **15** tools) e endpoints REST + OpenAPI 3.1 (`/api/v1/rescisao-clt`, `/api/v1/ferias`, `/api/v1/decimo-terceiro` — totalizando **15** paths).
+  - Paridade centavo-a-centavo em JavaScript `BigInt` (`web/engine.js` validado em `tests/test_web_parity.py` em `2026-06-15`, `2026-10-15` e `2027-01-15`), 9ª aba Web (`#clt`, `#rescisao`, `#ferias`, `#decimo-terceiro`) com presets em 1 clique e fluxo `/rescisao` no `ChatEngine` Zero-PII (8 botões no menu principal).
+
 ## [0.6.0] - 2026-12-05
 
 - Commits: [`8826b00`](https://github.com/vstiago/direitos-br/commit/8826b00) ([#4](https://github.com/vstiago/direitos-br/issues/4)), [`2a7cae2`](https://github.com/vstiago/direitos-br/commit/2a7cae2) ([#5](https://github.com/vstiago/direitos-br/issues/5)), [`5184b8b`](https://github.com/vstiago/direitos-br/commit/5184b8b) ([#6](https://github.com/vstiago/direitos-br/issues/6)), [`43a9d26`](https://github.com/vstiago/direitos-br/commit/43a9d26) ([#7](https://github.com/vstiago/direitos-br/issues/7))

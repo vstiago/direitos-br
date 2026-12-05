@@ -3,7 +3,7 @@
   "name": "io.github.vstiago/direitos-br",
   "title": "direitos-br",
   "description": "Deterministic zero-PII Brazilian benefits, CLT (TRCT/Férias/13º/IRRF), MCMV, INSS & PRONAF MCP.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "websiteUrl": "https://vstiago.github.io/direitos-br/",
   "repository": {
     "url": "https://github.com/vstiago/direitos-br",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "direitos-br",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "runtimeHint": "uvx",
       "packageArguments": [
         {
