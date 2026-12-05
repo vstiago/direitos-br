@@ -8,6 +8,21 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-05
+
+- Commits: [`8826b00`](https://github.com/vstiago/direitos-br/commit/8826b00) ([#4](https://github.com/vstiago/direitos-br/issues/4)), [`2a7cae2`](https://github.com/vstiago/direitos-br/commit/2a7cae2) ([#5](https://github.com/vstiago/direitos-br/issues/5)), [`5184b8b`](https://github.com/vstiago/direitos-br/commit/5184b8b) ([#6](https://github.com/vstiago/direitos-br/issues/6)), [`43a9d26`](https://github.com/vstiago/direitos-br/commit/43a9d26) ([#7](https://github.com/vstiago/direitos-br/issues/7))
+
+### Added
+
+- **PWA Offline-First Instalável** ([`web/manifest.webmanifest`](web/manifest.webmanifest), [`web/sw.js`](web/sw.js), [`web/icons/`](web/icons/), [#4](https://github.com/vstiago/direitos-br/issues/4)):
+  - Service Worker versionado com pré-cache do shell e `web/data/params.json` (sem interceptar rotas dinâmicas ou CDNs externas), ícones SVG + PNG (`192x192`, `512x512` e *maskable*) e testes estáticos em `tests/test_web_assets.py`.
+- **SEO JSON-LD, Preview Social (`og:image`), Deep-Linking & Presets por Aba** ([`web/index.html`](web/index.html), [`web/app.js`](web/app.js), [`web/og-image.png`](web/og-image.png), [#5](https://github.com/vstiago/direitos-br/issues/5)):
+  - Dados estruturados `schema.org` (`WebApplication` + `FAQPage`), banner social `1200x630` (`og:image` / Twitter Card), navegação direta por hash (`#familia`, `#emprego`, `#irrf`/`#salario`, `#mcmv`, `#seguro`, `#abono`, `#inss`, `#pronaf`) e exemplos anônimos em 1 clique em todas as abas.
+- **Publicação PyPI OIDC & GitHub Releases Automáticos** ([`.github/workflows/publish.yml`](.github/workflows/publish.yml), [#6](https://github.com/vstiago/direitos-br/issues/6)):
+  - Workflow em tags `v*` validando suíte completa e conteúdo da wheel (`.toml` + `py.typed`), gerando release no GitHub com notas do `CHANGELOG.md` e pronto para OIDC Trusted Publishing (`ENABLE_PYPI_PUBLISH`).
+- **Official MCP Registry (`server.json`) & Check de Versão** ([`server.json`](server.json), [`scripts/check_versions.py`](scripts/check_versions.py), [`docs/MCP_REGISTRY.md`](docs/MCP_REGISTRY.md), [#7](https://github.com/vstiago/direitos-br/issues/7)):
+  - Manifesto `io.github.vstiago/direitos-br`, marcador de propriedade `mcp-name:` no `README.md` e verificação automática em CI (`ci.yml` e `publish.yml`).
+
 ## [0.5.1] - 2026-12-05
 
 - Commits: [`c9bad32`](https://github.com/vstiago/direitos-br/commit/c9bad32) ([#1](https://github.com/vstiago/direitos-br/issues/1)), [`3c2f37c`](https://github.com/vstiago/direitos-br/commit/3c2f37c) ([#2](https://github.com/vstiago/direitos-br/issues/2)), [`4048b7a`](https://github.com/vstiago/direitos-br/commit/4048b7a) (Refs [#3](https://github.com/vstiago/direitos-br/issues/3))
