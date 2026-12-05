@@ -14,6 +14,7 @@ legal_sources = [
   "Lei nº 14.601/2023 e Decreto nº 13.120/2026 (Bolsa Família vigente até nova revisão)",
   "Lei nº 11.326/2006 e Plano Safra da Agricultura Familiar 2026/2027 (vigente até 30/06/2027)",
   "Lei nº 14.620/2023 e Portaria MCID nº 333/2026 (Minha Casa, Minha Vida — mantidos tetos de 2026 até eventual revisão)",
+  "TODO(2027-mps-rfb): Lei nº 15.270/2025 (isenção/redução IRRF até R$ 5.000 / R$ 7.350 mantida; faixas INSS 2027 aguardam Portaria MPS/MF)",
 ]
 
 [salario_minimo]
@@ -209,3 +210,41 @@ prazo_max_meses = 420
 comprometimento_max_renda_percentual = "30.00"
 percentual_financiamento_tipico_max = "80.00"
 legal_basis = "Lei nº 14.620/2023; Portaria MCID nº 333/2026 (mantida até eventual revisão em 2027)"
+
+[inss_contribuicao]
+# TODO(2027-mps): atualizar faixas salariais após Portaria Interministerial MPS/MF de jan/2027
+faixa_1_limite = "1621.00"
+faixa_1_aliquota = "0.075"
+faixa_2_limite = "2902.84"
+faixa_2_aliquota = "0.09"
+faixa_3_limite = "4354.27"
+faixa_3_aliquota = "0.12"
+faixa_4_limite = "8475.55"
+faixa_4_aliquota = "0.14"
+fgts_aliquota = "0.08"
+legal_basis = "EC nº 103/2019, art. 28; Lei nº 8.036/1990 (faixas de 2026 mantidas como provisórias até Portaria MPS/MF 2027)"
+
+[irrf]
+# TODO(2027-rfb): conferir eventual atualização da tabela progressiva/desconto simplificado; Lei 15.270/2025 vigente
+faixa_1_limite = "2428.80"
+faixa_1_aliquota = "0.00"
+faixa_1_deducao = "0.00"
+faixa_2_limite = "2826.65"
+faixa_2_aliquota = "0.075"
+faixa_2_deducao = "182.16"
+faixa_3_limite = "3751.05"
+faixa_3_aliquota = "0.15"
+faixa_3_deducao = "394.16"
+faixa_4_limite = "4664.68"
+faixa_4_aliquota = "0.225"
+faixa_4_deducao = "675.49"
+faixa_5_aliquota = "0.275"
+faixa_5_deducao = "908.73"
+deducao_por_dependente = "189.59"
+desconto_simplificado_mensal = "607.20"
+reducao_isencao_limite_rendimento = "5000.00"
+reducao_isencao_teto = "312.89"
+reducao_gradual_limite_rendimento = "7350.00"
+reducao_gradual_constante = "978.62"
+reducao_gradual_fator = "0.133145"
+legal_basis = "Lei nº 9.250/1995, art. 3º-A (redação da Lei nº 15.270/2025); Lei nº 15.191/2025 (valores de 2026 provisórios)"

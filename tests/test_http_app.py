@@ -82,6 +82,7 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         assert data["zero_pii"] is True
         assert data["endpoints"]["mcp_streamable_http"] == "/mcp"
         assert data["endpoints"]["mcmv"] == "/api/v1/mcmv"
+        assert data["endpoints"]["salario_liquido"] == "/api/v1/salario-liquido"
         assert data["endpoints"]["telegram_webhook"] == "/webhooks/telegram"
         assert data["endpoints"]["whatsapp_webhook"] == "/webhooks/whatsapp"
 
@@ -210,6 +211,15 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_mcmv.json()["faixa"] == "faixa_1"
         assert r_mcmv.json()["taxa_juros_anual_simulacao"] == "4.00"
 
+        r_sal = client.post(
+            "/api/v1/salario-liquido?data_referencia=2026-10-15",
+            json={"salario_bruto": "5000.00"},
+        )
+        assert r_sal.status_code == 200
+        assert r_sal.json()["inss_descontado"] == "501.51"
+        assert r_sal.json()["irrf_devido"] == "0.00"
+        assert r_sal.json()["salario_liquido"] == "4498.49"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -232,6 +242,13 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         )
         assert r_mcmv_pii.status_code == 422
         assert secret_cpf not in r_mcmv_pii.text
+
+        r_sal_pii = client.post(
+            "/api/v1/salario-liquido",
+            json={"salario_bruto": "5000.00", "cpf": secret_cpf},
+        )
+        assert r_sal_pii.status_code == 422
+        assert secret_cpf not in r_sal_pii.text
 
         r_bad_json = client.post(
             "/api/v1/checkup",
@@ -283,9 +300,10 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 11
+        assert len(tool_names) == 12
         assert "checkup_direitos_familia" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
+        assert "calcular_salario_liquido_irrf" in tool_names
 
         call_res = client.post(
             "/mcp",

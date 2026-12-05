@@ -29,6 +29,7 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "simular_aposentadoria_inss",
                 "verificar_pronaf",
                 "simular_minha_casa_minha_vida",
+                "calcular_salario_liquido_irrf",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -58,7 +59,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 11
+            assert len(tools_res.tools) == 12
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -227,6 +228,25 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             assert mcmv_data["faixa"] == "faixa_1"
             assert mcmv_data["taxa_juros_anual_simulacao"] == "4.00"
 
+            # 8b) Salário Líquido CLT / IRPF 2026 via stdio
+            irrf_res = await client.call_tool(
+                "calcular_salario_liquido_irrf",
+                {
+                    "perfil": {
+                        "salario_bruto": "6500.00",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert irrf_res.is_error is False
+            irrf_block = irrf_res.content[0]
+            assert isinstance(irrf_block, TextContent)
+            irrf_data = json.loads(irrf_block.text)
+            assert irrf_data["inss_descontado"] == "711.51"
+            assert irrf_data["reducao_lei_15270_aplicada"] == "113.18"
+            assert irrf_data["irrf_devido"] == "569.92"
+            assert irrf_data["salario_liquido"] == "5218.57"
+
             # 9) Rejeição estrita de PII via MCP stdio
             pii_res = await client.call_tool(
                 "calcular_bolsa_familia",
@@ -261,5 +281,16 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 },
             )
             assert pii_mcmv.is_error is True
+
+            pii_irrf = await client.call_tool(
+                "calcular_salario_liquido_irrf",
+                {
+                    "perfil": {
+                        "salario_bruto": "5000.00",
+                        "nome": "Joao",
+                    }
+                },
+            )
+            assert pii_irrf.is_error is True
 
     anyio.run(_run)

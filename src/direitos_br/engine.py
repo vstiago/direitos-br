@@ -19,6 +19,8 @@ from direitos_br.models import (
     ProgramResult,
     PronafProfile,
     PronafResult,
+    SalarioLiquidoInput,
+    SalarioLiquidoResult,
     SeguroDesempregoInput,
     SeguroDesempregoResult,
     TarifasEGasResult,
@@ -43,6 +45,7 @@ from direitos_br.rules.direitos_extras import (
 )
 from direitos_br.rules.gas_do_povo import evaluate_gas_do_povo
 from direitos_br.rules.inss_aposentadoria import evaluate_inss_retirement
+from direitos_br.rules.irpf_clt import evaluate_salario_liquido
 from direitos_br.rules.mcmv import evaluate_mcmv
 from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
 from direitos_br.rules.pronaf import evaluate_pronaf
@@ -128,6 +131,15 @@ def run_mcmv(
 ) -> McmvResult:
     """Avalia enquadramento, subsídio, juros e parcelas do Minha Casa, Minha Vida."""
     return evaluate_mcmv(profile, load_params(reference_date))
+
+
+def run_salario_liquido(
+    inp: SalarioLiquidoInput,
+    reference_date: date | None = None,
+) -> SalarioLiquidoResult:
+    """Calcula INSS progressivo, IRRF com redução da Lei nº 15.270/2025 e salário líquido CLT."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_salario_liquido(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

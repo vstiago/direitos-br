@@ -20,6 +20,7 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_salario_liquido,
     run_seguro_desemprego,
 )
 from direitos_br.http_app import run_http
@@ -32,6 +33,7 @@ from direitos_br.models import (
     McmvInput,
     PersonProfile,
     PronafProfile,
+    SalarioLiquidoInput,
     SeguroDesempregoInput,
 )
 from direitos_br.params import list_parameter_versions, load_params
@@ -458,6 +460,97 @@ def mcmv(
             )
         for alerta in res.alertas:
             click.echo(f"  [ALERTA] {alerta}")
+
+
+@main.command("salario-liquido")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com SalarioLiquidoInput anônimo (ou '-' para stdin).",
+)
+@click.option("--bruto", "bruto_str", default=None, help="Salário bruto mensal em R$.")
+@click.option(
+    "--dependentes",
+    default=0,
+    type=int,
+    show_default=True,
+    help="Quantidade de dependentes legais no IRRF.",
+)
+@click.option(
+    "--pensao",
+    "pensao_str",
+    default="0.00",
+    show_default=True,
+    help="Pensão alimentícia dedutível (R$/mês).",
+)
+@click.option(
+    "--outras-deducoes",
+    "outras_deducoes_str",
+    default="0.00",
+    show_default=True,
+    help="Outras deduções legais admitidas no IRRF (R$/mês).",
+)
+@click.option(
+    "--outros-descontos",
+    "outros_descontos_str",
+    default="0.00",
+    show_default=True,
+    help="Outros descontos em folha não dedutíveis do IRRF (R$/mês).",
+)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def salario_liquido_cmd(
+    input_path: str | None,
+    bruto_str: str | None,
+    dependentes: int,
+    pensao_str: str,
+    outras_deducoes_str: str,
+    outros_descontos_str: str,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula INSS progressivo, IRRF (Lei nº 15.270/2025), FGTS e salário líquido CLT."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, SalarioLiquidoInput)
+    else:
+        if bruto_str is None:
+            raise click.UsageError("Informe --input <arquivo.json> ou --bruto <valor>.")
+        try:
+            payload = {
+                "salario_bruto": Decimal(bruto_str),
+                "numero_dependentes": dependentes,
+                "pensao_alimenticia": Decimal(pensao_str),
+                "outras_deducoes_legais": Decimal(outras_deducoes_str),
+                "outros_descontos_folha": Decimal(outros_descontos_str),
+            }
+            profile = SalarioLiquidoInput.model_validate(payload)
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_salario_liquido(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Salário Líquido CLT ({res.parameter_version}{tag}) | "
+            f"Bruto: {format_brl(res.salario_bruto)} -> Líquido: {format_brl(res.salario_liquido)}"
+        )
+        click.echo(
+            f"  INSS: {format_brl(res.inss_descontado)} "
+            f"({res.inss_aliquota_efetiva_percentual}%) | "
+            f"IRRF: {format_brl(res.irrf_devido)} ({res.irrf_aliquota_efetiva_percentual}%) | "
+            f"Redução Lei 15.270: {format_brl(res.reducao_lei_15270_aplicada)} | "
+            f"FGTS (8%): {format_brl(res.fgts_deposito_empregador)}"
+        )
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
 
 
 @main.command()

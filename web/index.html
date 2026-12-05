@@ -6,15 +6,16 @@
     <title>direitos-br — Calculadora Determinística Zero-PII de Direitos Sociais (2026/2027)</title>
     <meta
       name="description"
-      content="Simulador 100% gratuito, offline no navegador e sem coleta de CPF, NIS ou nome para Bolsa Família, BPC/LOAS, Luz do Povo, Gás do Povo, Pé-de-Meia, Minha Casa Minha Vida, Seguro-Desemprego, PIS/PASEP, INSS e PRONAF."
+      content="Simulador 100% gratuito, offline no navegador e sem coleta de CPF, NIS ou nome para Bolsa Família, BPC/LOAS, Luz do Povo, Gás do Povo, Pé-de-Meia, Minha Casa Minha Vida, Salário Líquido CLT / IRPF 2026, Seguro-Desemprego, PIS/PASEP, INSS e PRONAF."
     />
-    <meta property="og:title" content="direitos-br — Direitos Sociais, Habitação e INSS sem PII" />
+    <meta property="og:title" content="direitos-br — Direitos Sociais, Salário CLT/IRPF e INSS sem PII" />
     <meta
       property="og:description"
       content="Verifique elegibilidade e valores estimados no seu navegador com regras oficiais 2026/2027 e aritmética exata em centavos."
     />
     <meta property="og:type" content="website" />
     <link rel="canonical" href="https://vstiago.github.io/direitos-br/" />
+    <link rel="alternate" type="text/plain" href="llms.txt" title="LLMs Guide" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -28,7 +29,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.4.0 · Zero-PII</span>
+          <span class="brand-tag">v0.5.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <label class="date-control" for="ref-date-select">
@@ -58,8 +59,8 @@
             <h1>Descubra seus direitos sociais e previdenciários sem expor dados pessoais</h1>
             <p class="hero-subtitle">
               Motor determinístico de regras federais brasileiras (2026/2027): avalia 11 programas sociais
-              familiares, transição de emprego no Bolsa Família, Minha Casa Minha Vida, Seguro-Desemprego,
-              Abono Salarial, regras do INSS e PRONAF.
+              familiares, transição de emprego no Bolsa Família, Salário Líquido CLT &amp; IRPF 2026,
+              Minha Casa Minha Vida, Seguro-Desemprego, Abono Salarial, regras do INSS e PRONAF.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade">
@@ -79,6 +80,9 @@
         </button>
         <button class="tab-btn" role="tab" id="tab-btn-emprego" aria-selected="false" aria-controls="panel-emprego">
           Emprego × Bolsa Família
+        </button>
+        <button class="tab-btn" role="tab" id="tab-btn-irrf" aria-selected="false" aria-controls="panel-irrf">
+          Salário &amp; IRPF 2026
         </button>
         <button class="tab-btn" role="tab" id="tab-btn-mcmv" aria-selected="false" aria-controls="panel-mcmv">
           Minha Casa, Minha Vida
@@ -507,6 +511,46 @@
           </div>
 
           <div class="sheet" aria-live="polite" id="mcmv-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 8: SALARIO LIQUIDO & IRPF 2026 -->
+      <section id="panel-irrf" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-irrf" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Salário Líquido CLT &amp; IRPF 2026</h2>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="irrf-bruto">Salário bruto mensal (R$)</label>
+                <input id="irrf-bruto" type="text" inputmode="decimal" value="5000.00" />
+              </div>
+              <div class="field">
+                <label for="irrf-dependentes">Dependentes legais (IRRF)</label>
+                <input id="irrf-dependentes" type="number" min="0" max="30" value="0" />
+              </div>
+              <div class="field">
+                <label for="irrf-pensao">Pensão alimentícia dedutível (R$)</label>
+                <input id="irrf-pensao" type="text" inputmode="decimal" value="0.00" />
+              </div>
+              <div class="field">
+                <label for="irrf-outras-deducoes">Outras deduções legais IRRF (R$)</label>
+                <input id="irrf-outras-deducoes" type="text" inputmode="decimal" value="0.00" />
+              </div>
+              <div class="field full">
+                <label for="irrf-outros-descontos">Outros descontos em folha (VT, saúde, etc.) (R$)</label>
+                <input id="irrf-outros-descontos" type="text" inputmode="decimal" value="0.00" />
+              </div>
+            </div>
+            <p style="margin: 12px 0 0; font-size: 0.84rem; color: var(--ink-secondary)">
+              Calcula INSS progressivo (Portaria MPS/MF nº 13/2026), compara automaticamente
+              desconto simplificado (R$ 607,20) × deduções legais e aplica a isenção/redução da Lei
+              nº 15.270/2025 (até R$ 5.000 / R$ 7.350 brutos).
+            </p>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="irrf-results"></div>
         </div>
       </section>
     </main>

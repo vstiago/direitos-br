@@ -46,6 +46,7 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_salario_liquido,
     run_seguro_desemprego,
 )
 from direitos_br.mcp_server import mcp
@@ -55,6 +56,7 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     PronafProfile,
+    SalarioLiquidoInput,
     SeguroDesempregoInput,
     StrictZeroPIIModel,
 )
@@ -405,6 +407,22 @@ async def _mcmv_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _salario_liquido_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, SalarioLiquidoInput)
+        result = run_salario_liquido(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _root_discovery_endpoint(_request: Request) -> Response:
     return JSONResponse(
         {
@@ -424,6 +442,7 @@ async def _root_discovery_endpoint(_request: Request) -> Response:
                 "inss_aposentadoria": "/api/v1/inss-aposentadoria",
                 "pronaf": "/api/v1/pronaf",
                 "mcmv": "/api/v1/mcmv",
+                "salario_liquido": "/api/v1/salario-liquido",
                 "telegram_webhook": "/webhooks/telegram",
                 "whatsapp_webhook": "/webhooks/whatsapp",
             },
@@ -599,6 +618,7 @@ def create_http_app(
         ),
         Route("/api/v1/pronaf", endpoint=_pronaf_endpoint, methods=["POST"]),
         Route("/api/v1/mcmv", endpoint=_mcmv_endpoint, methods=["POST"]),
+        Route("/api/v1/salario-liquido", endpoint=_salario_liquido_endpoint, methods=["POST"]),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_get, methods=["GET"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_post, methods=["POST"]),

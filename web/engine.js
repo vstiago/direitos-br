@@ -3088,3 +3088,272 @@ export function evaluateMcmv(bundle, rawInput = {}, referenceDateIso = null) {
     proximos_passos: proximosPassos,
   };
 }
+
+// ---------------------------------------------------------------------------
+// 7. Salário Líquido CLT, INSS Progressivo e IRRF 2026 (Lei nº 15.270/2025)
+// ---------------------------------------------------------------------------
+
+function percentFromCents(partCents, totalCents) {
+  if (totalCents <= 0n) {
+    return "0.00";
+  }
+  return fromCents(divHalfUpBigInt(partCents * 10_000n, totalCents));
+}
+
+export function evaluateSalarioLiquido(bundle, rawInput = {}, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const { params, refDate } = loadParams(bundle, referenceDateIso);
+  const inssCfg = params.inss_contribuicao;
+  const irrfCfg = params.irrf;
+
+  const rawBruto = rawInput.salario_bruto;
+  if (rawBruto === undefined || rawBruto === null || String(rawBruto).trim() === "") {
+    throw new Error("Salário bruto deve ser maior que zero.");
+  }
+  const brutoCents = toCents(rawBruto);
+  if (brutoCents <= 0n) {
+    throw new Error("Salário bruto deve ser maior que zero.");
+  }
+
+  const numeroDependentes = Math.trunc(Number(rawInput.numero_dependentes ?? 0));
+  if (!Number.isInteger(numeroDependentes) || numeroDependentes < 0 || numeroDependentes > 30) {
+    throw new Error("Número de dependentes deve ficar entre 0 e 30.");
+  }
+
+  const pensaoCents = toCents(rawInput.pensao_alimenticia ?? "0.00");
+  const outrasLegaisCents = toCents(rawInput.outras_deducoes_legais ?? "0.00");
+  const outrosFolhaCents = toCents(rawInput.outros_descontos_folha ?? "0.00");
+  if (pensaoCents < 0n || outrasLegaisCents < 0n || outrosFolhaCents < 0n) {
+    throw new Error("Valores monetários de deduções e descontos não podem ser negativos.");
+  }
+
+  const hasManualInss =
+    rawInput.inss_manual !== undefined &&
+    rawInput.inss_manual !== null &&
+    String(rawInput.inss_manual).trim() !== "";
+  let inssManualCents = null;
+  if (hasManualInss) {
+    inssManualCents = toCents(rawInput.inss_manual);
+    if (inssManualCents < 0n) {
+      throw new Error("INSS manual não pode ser negativo.");
+    }
+  }
+
+  const inssFaixas = [];
+  let inssDescontadoCents;
+  let inssNoTeto;
+
+  if (inssManualCents !== null) {
+    inssDescontadoCents = inssManualCents;
+    inssNoTeto = false;
+  } else {
+    const tetoInssCents = toCents(inssCfg.faixa_4_limite);
+    inssNoTeto = brutoCents > tetoInssCents;
+    const baseInssCents = brutoCents < tetoInssCents ? brutoCents : tetoInssCents;
+
+    const limites = [
+      [1, 0n, toCents(inssCfg.faixa_1_limite), inssCfg.faixa_1_aliquota],
+      [2, toCents(inssCfg.faixa_1_limite), toCents(inssCfg.faixa_2_limite), inssCfg.faixa_2_aliquota],
+      [3, toCents(inssCfg.faixa_2_limite), toCents(inssCfg.faixa_3_limite), inssCfg.faixa_3_aliquota],
+      [4, toCents(inssCfg.faixa_3_limite), tetoInssCents, inssCfg.faixa_4_aliquota],
+    ];
+
+    let rawTotalScale5 = 0n;
+    for (const [faixaNum, pisoAntCents, tetoFaixaCents, aliqStr] of limites) {
+      if (baseInssCents <= pisoAntCents) {
+        break;
+      }
+      const capCents = baseInssCents < tetoFaixaCents ? baseInssCents : tetoFaixaCents;
+      const baseFaixaCents = capCents - pisoAntCents;
+      const aliqMilli = toScaled(aliqStr, 3);
+      const rawFaixaScale5 = baseFaixaCents * aliqMilli;
+      rawTotalScale5 += rawFaixaScale5;
+      inssFaixas.push({
+        faixa: faixaNum,
+        aliquota_percentual: fromCents(aliqMilli * 10n),
+        base_na_faixa: fromCents(baseFaixaCents),
+        contribuicao: fromCents(divHalfUpBigInt(rawFaixaScale5, 1000n)),
+      });
+    }
+    inssDescontadoCents = divHalfUpBigInt(rawTotalScale5, 1000n);
+  }
+
+  const inssAliqEfetiva = percentFromCents(inssDescontadoCents, brutoCents);
+
+  const deducaoDepsCents = BigInt(numeroDependentes) * toCents(irrfCfg.deducao_por_dependente);
+  const deducoesLegaisCents =
+    inssDescontadoCents + deducaoDepsCents + pensaoCents + outrasLegaisCents;
+  const descontoSimplificadoCents = toCents(irrfCfg.desconto_simplificado_mensal);
+
+  let metodoDeducao;
+  let deducaoAplicadaCents;
+  if (descontoSimplificadoCents > deducoesLegaisCents) {
+    metodoDeducao = "simplificado";
+    deducaoAplicadaCents = descontoSimplificadoCents;
+  } else {
+    metodoDeducao = "legal";
+    deducaoAplicadaCents = deducoesLegaisCents;
+  }
+
+  const baseCalculoCents =
+    brutoCents > deducaoAplicadaCents ? brutoCents - deducaoAplicadaCents : 0n;
+
+  let irrfAliqStr;
+  let irrfDedStr;
+  if (baseCalculoCents <= toCents(irrfCfg.faixa_1_limite)) {
+    irrfAliqStr = irrfCfg.faixa_1_aliquota;
+    irrfDedStr = irrfCfg.faixa_1_deducao;
+  } else if (baseCalculoCents <= toCents(irrfCfg.faixa_2_limite)) {
+    irrfAliqStr = irrfCfg.faixa_2_aliquota;
+    irrfDedStr = irrfCfg.faixa_2_deducao;
+  } else if (baseCalculoCents <= toCents(irrfCfg.faixa_3_limite)) {
+    irrfAliqStr = irrfCfg.faixa_3_aliquota;
+    irrfDedStr = irrfCfg.faixa_3_deducao;
+  } else if (baseCalculoCents <= toCents(irrfCfg.faixa_4_limite)) {
+    irrfAliqStr = irrfCfg.faixa_4_aliquota;
+    irrfDedStr = irrfCfg.faixa_4_deducao;
+  } else {
+    irrfAliqStr = irrfCfg.faixa_5_aliquota;
+    irrfDedStr = irrfCfg.faixa_5_deducao;
+  }
+
+  const irrfAliqMilli = toScaled(irrfAliqStr, 3);
+  const irrfAliqMarginalPct = fromCents(irrfAliqMilli * 10n);
+  const irrfDedCents = toCents(irrfDedStr);
+  const rawTabelaCents = divHalfUpBigInt(
+    baseCalculoCents * irrfAliqMilli - irrfDedCents * 1000n,
+    1000n,
+  );
+  const irrfTabelaCents = rawTabelaCents > 0n ? rawTabelaCents : 0n;
+
+  const limIsencaoCents = toCents(irrfCfg.reducao_isencao_limite_rendimento);
+  const limGradualCents = toCents(irrfCfg.reducao_gradual_limite_rendimento);
+
+  let reducaoFaixa;
+  let reducaoPotencialCents;
+  if (brutoCents <= limIsencaoCents) {
+    reducaoFaixa = "isencao_total";
+    reducaoPotencialCents = toCents(irrfCfg.reducao_isencao_teto);
+  } else if (brutoCents <= limGradualCents) {
+    reducaoFaixa = "reducao_gradual";
+    const fator = parseDecimalParts(irrfCfg.reducao_gradual_fator);
+    const denom = 10n ** BigInt(fator.scale);
+    const rawRedCents = divHalfUpBigInt(
+      toCents(irrfCfg.reducao_gradual_constante) * denom - brutoCents * fator.intVal,
+      denom,
+    );
+    reducaoPotencialCents = rawRedCents > 0n ? rawRedCents : 0n;
+  } else {
+    reducaoFaixa = "sem_reducao";
+    reducaoPotencialCents = 0n;
+  }
+
+  const reducaoAplicadaCents =
+    irrfTabelaCents < reducaoPotencialCents ? irrfTabelaCents : reducaoPotencialCents;
+  const irrfDevidoCents = irrfTabelaCents - reducaoAplicadaCents;
+  const irrfAliqEfetiva = percentFromCents(irrfDevidoCents, brutoCents);
+  const economiaAnualCents = reducaoAplicadaCents * 13n;
+
+  const fgtsDepositoCents = mulDecimalHalfUp(brutoCents, inssCfg.fgts_aliquota);
+  const outrosDescontosCents = pensaoCents + outrosFolhaCents;
+  const totalDescontosCents = inssDescontadoCents + irrfDevidoCents + outrosDescontosCents;
+  const salarioLiquidoCents =
+    brutoCents > totalDescontosCents ? brutoCents - totalDescontosCents : 0n;
+
+  const alerts = [];
+  if (params.meta.provisional) {
+    alerts.push(
+      "Tabela normativa provisória para o exercício: faixas de INSS e IRRF aguardam " +
+        "atualização oficial de janeiro.",
+    );
+  }
+  if (inssManualCents !== null) {
+    alerts.push(
+      `INSS informado manualmente (${formatBrlFromCents(inssDescontadoCents)}) em vez do cálculo ` +
+        "progressivo automático.",
+    );
+  } else if (inssNoTeto) {
+    alerts.push(
+      `Salário bruto acima do teto do RGPS (${formatBrlStr(inssCfg.faixa_4_limite)}): ` +
+        `desconto do INSS limitado a ${formatBrlFromCents(inssDescontadoCents)}.`,
+    );
+  }
+  if (reducaoFaixa === "isencao_total" && reducaoAplicadaCents > 0n) {
+    alerts.push(
+      "Isenção total de IRRF pela Lei nº 15.270/2025 (rendimento bruto até " +
+        `${formatBrlStr(irrfCfg.reducao_isencao_limite_rendimento)}): redução de ` +
+        `${formatBrlFromCents(reducaoAplicadaCents)} zera o imposto.`,
+    );
+  } else if (reducaoFaixa === "reducao_gradual" && reducaoAplicadaCents > 0n) {
+    alerts.push(
+      "Redução gradual da Lei nº 15.270/2025 aplicada sobre rendimentos de " +
+        `${formatBrlStr(irrfCfg.reducao_isencao_limite_rendimento)} a ` +
+        `${formatBrlStr(irrfCfg.reducao_gradual_limite_rendimento)}: desconto de ` +
+        `${formatBrlFromCents(reducaoAplicadaCents)} no IRRF.`,
+    );
+  }
+  if (metodoDeducao === "simplificado") {
+    alerts.push(
+      `Desconto simplificado mensal (${formatBrlFromCents(descontoSimplificadoCents)}) superou as ` +
+        `deduções legais (${formatBrlFromCents(deducoesLegaisCents)}) e foi aplicado automaticamente.`,
+    );
+  } else {
+    alerts.push(
+      `Deduções legais (${formatBrlFromCents(deducoesLegaisCents)}) superaram o desconto ` +
+        `simplificado (${formatBrlFromCents(descontoSimplificadoCents)}) e foram aplicadas na base do IRRF.`,
+    );
+  }
+
+  const inssAudit =
+    inssManualCents !== null
+      ? `INSS manual considerado na folha: ${formatBrlFromCents(inssDescontadoCents)} ` +
+        `(${inssAliqEfetiva}% efetiva).`
+      : `INSS progressivo (teto ${formatBrlStr(inssCfg.faixa_4_limite)}): ` +
+        `${formatBrlFromCents(inssDescontadoCents)} (${inssAliqEfetiva}% efetiva).`;
+
+  const auditTrail = [
+    `Salário bruto informado: ${formatBrlFromCents(brutoCents)}.`,
+    inssAudit,
+    `Deduções legais (${formatBrlFromCents(deducoesLegaisCents)}) vs. desconto simplificado ` +
+      `(${formatBrlFromCents(descontoSimplificadoCents)}) -> aplicado método ${metodoDeducao}: ` +
+      `${formatBrlFromCents(deducaoAplicadaCents)}.`,
+    `Base de cálculo IRRF: ${formatBrlFromCents(baseCalculoCents)} -> tabela progressiva ` +
+      `(${irrfAliqMarginalPct}%): ${formatBrlFromCents(irrfTabelaCents)}.`,
+    `Redução Lei nº 15.270/2025 (${reducaoFaixa}) sobre bruto ${formatBrlFromCents(brutoCents)}: ` +
+      `-${formatBrlFromCents(reducaoAplicadaCents)} -> IRRF devido: ${formatBrlFromCents(irrfDevidoCents)} ` +
+      `(${irrfAliqEfetiva}% efetiva).`,
+    `Total descontos: ${formatBrlFromCents(totalDescontosCents)} -> Salário líquido: ` +
+      `${formatBrlFromCents(salarioLiquidoCents)} (FGTS patronal 8% informativo: ${formatBrlFromCents(fgtsDepositoCents)}).`,
+  ];
+
+  return {
+    parameter_version: params.meta.version,
+    provisional: Boolean(params.meta.provisional),
+    reference_date: refDate,
+    salario_bruto: fromCents(brutoCents),
+    inss_descontado: fromCents(inssDescontadoCents),
+    inss_aliquota_efetiva_percentual: inssAliqEfetiva,
+    inss_no_teto: inssNoTeto,
+    inss_faixas: inssFaixas,
+    deducoes_legais_total: fromCents(deducoesLegaisCents),
+    desconto_simplificado: fromCents(descontoSimplificadoCents),
+    metodo_deducao: metodoDeducao,
+    deducao_aplicada: fromCents(deducaoAplicadaCents),
+    base_calculo_irrf: fromCents(baseCalculoCents),
+    irrf_aliquota_marginal_percentual: irrfAliqMarginalPct,
+    irrf_parcela_deduzir: irrfDedStr,
+    irrf_tabela_progressiva: fromCents(irrfTabelaCents),
+    reducao_lei_15270_faixa: reducaoFaixa,
+    reducao_lei_15270_aplicada: fromCents(reducaoAplicadaCents),
+    irrf_devido: fromCents(irrfDevidoCents),
+    irrf_aliquota_efetiva_percentual: irrfAliqEfetiva,
+    economia_anual_lei_15270: fromCents(economiaAnualCents),
+    fgts_deposito_empregador: fromCents(fgtsDepositoCents),
+    outros_descontos: fromCents(outrosDescontosCents),
+    total_descontos: fromCents(totalDescontosCents),
+    salario_liquido: fromCents(salarioLiquidoCents),
+    alerts,
+    legal_basis: [inssCfg.legal_basis, irrfCfg.legal_basis],
+    audit_trail: auditTrail,
+  };
+}

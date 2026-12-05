@@ -5,6 +5,7 @@ import {
   evaluateInssRetirement,
   evaluateMcmv,
   evaluatePronaf,
+  evaluateSalarioLiquido,
   evaluateSeguroDesemprego,
   formatBrlStr,
   loadParams,
@@ -815,11 +816,103 @@ function renderMcmvResults() {
   }
 }
 
+function renderIrrfResults() {
+  const target = el("irrf-results");
+  if (!target) return;
+
+  try {
+    const res = evaluateSalarioLiquido(
+      paramsBundle,
+      {
+        salario_bruto: el("irrf-bruto").value || "0.00",
+        numero_dependentes: Number(el("irrf-dependentes").value || 0),
+        pensao_alimenticia: el("irrf-pensao").value || "0.00",
+        outras_deducoes_legais: el("irrf-outras-deducoes").value || "0.00",
+        outros_descontos_folha: el("irrf-outros-descontos").value || "0.00",
+      },
+      getSelectedRefDate(),
+    );
+
+    const leiLabel =
+      res.reducao_lei_15270_faixa === "isencao_total"
+        ? "Isenção total (até R$ 5 mil)"
+        : res.reducao_lei_15270_faixa === "reducao_gradual"
+          ? "Redução gradual (R$ 5 mil–7.350)"
+          : "Tabela padrão (> R$ 7.350)";
+
+    const faixasHtml = res.inss_faixas.length
+      ? res.inss_faixas
+          .map(
+            (f) => `
+        <div class="rule-row">
+          <div class="program-head">
+            <span class="program-name">INSS Faixa ${esc(f.faixa)} (${esc(f.aliquota_percentual)}%)</span>
+            <span class="program-amount">${esc(formatBrlStr(f.contribuicao))}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary)">
+            Base na faixa: ${esc(formatBrlStr(f.base_na_faixa))}
+          </div>
+        </div>`,
+          )
+          .join("")
+      : "";
+
+    const alertasHtml = res.alerts.length
+      ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+      : "";
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Demonstrativo CLT &amp; IRPF 2026</h2>
+        <span class="mono" style="font-size:0.82rem;color:var(--ink-secondary)">${esc(leiLabel)}</span>
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Salário líquido</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.salario_liquido))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">INSS (${esc(res.inss_aliquota_efetiva_percentual)}%)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.inss_descontado))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">IRRF (${esc(res.irrf_aliquota_efetiva_percentual)}%)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.irrf_devido))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">FGTS patronal (8%)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.fgts_deposito_empregador))}</span>
+        </div>
+      </div>
+      <div class="rule-row is-eligible">
+        <div class="program-head">
+          <span class="program-name">Cálculo do IRRF (método: ${esc(res.metodo_deducao)})</span>
+          <span class="program-amount">Redução Lei 15.270: -${esc(formatBrlStr(res.reducao_lei_15270_aplicada))}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          Base IRRF: <strong>${esc(formatBrlStr(res.base_calculo_irrf))}</strong>
+          (dedução aplicada: ${esc(formatBrlStr(res.deducao_aplicada))}) ·
+          Tabela antes da redução (${esc(res.irrf_aliquota_marginal_percentual)}%):
+          <strong>${esc(formatBrlStr(res.irrf_tabela_progressiva))}</strong><br />
+          Economia anual estimada pela Lei nº 15.270/2025 (13 meses):
+          <strong>${esc(formatBrlStr(res.economia_anual_lei_15270))}</strong>
+        </div>
+      </div>
+      ${faixasHtml}
+      ${alertasHtml}
+      <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+    `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
 function recomputeAll() {
   if (!paramsBundle) return;
   renderParamBanner();
   renderFamiliaResults();
   renderEmpregoResults();
+  renderIrrfResults();
   renderMcmvResults();
   renderSeguroResults();
   renderAbonoResults();

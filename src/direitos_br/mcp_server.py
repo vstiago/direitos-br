@@ -20,6 +20,7 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_salario_liquido,
     run_seguro_desemprego,
     run_tarifas_e_gas,
 )
@@ -29,6 +30,7 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     PronafProfile,
+    SalarioLiquidoInput,
     SeguroDesempregoInput,
 )
 from direitos_br.params import list_parameter_versions, load_params
@@ -52,10 +54,11 @@ mcp = MCPServer(
     title="Direitos Sociais Brasil (2026/2027)",
     description=(
         "Motor determinístico, offline e zero-PII de elegibilidade para direitos sociais, "
-        "trabalhistas, previdenciários e rurais federais do Brasil (Bolsa Família, BPC/LOAS, "
-        "Auxílio-Inclusão, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia Popular, "
-        "ID Jovem, Carteira do Idoso, Isenção ENEM, Seguro-Desemprego, Abono Salarial "
-        "PIS/PASEP, Regras de Transição do INSS e PRONAF)."
+        "trabalhistas, previdenciários, habitacionais e rurais federais do Brasil (Bolsa Família, "
+        "BPC/LOAS, Auxílio-Inclusão, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia "
+        "Popular, ID Jovem, Carteira do Idoso, Isenção ENEM, Minha Casa Minha Vida, "
+        "Seguro-Desemprego, Abono Salarial PIS/PASEP, Regras de Transição do INSS, PRONAF e "
+        "Salário Líquido CLT / IRRF 2026)."
     ),
     instructions=(
         "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
@@ -63,7 +66,7 @@ mcp = MCPServer(
         "rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
         "2026-10 ou o scaffold provisório 2027-01."
     ),
-    version="0.4.0",
+    version="0.5.0",
 )
 
 
@@ -270,6 +273,23 @@ def simular_minha_casa_minha_vida(
     try:
         ref_date = _parse_reference_date(data_referencia)
         result = run_mcmv(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Calcular Salário Líquido CLT, INSS Progressivo e IRRF (Lei 15.270/2025)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def calcular_salario_liquido_irrf(
+    perfil: SalarioLiquidoInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula INSS progressivo, IRRF 2026 (isenção até R$ 5 mil), FGTS e salário líquido."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_salario_liquido(perfil, reference_date=ref_date)
         return result.model_dump(mode="json")
     except (ValueError, ValidationError) as exc:
         raise ToolError(str(exc)) from exc

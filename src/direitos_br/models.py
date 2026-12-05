@@ -752,3 +752,81 @@ class McmvResult(BaseModel):
     base_legal: str
     resumo: str
     proximos_passos: list[str] = Field(default_factory=list)
+
+
+class SalarioLiquidoInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para cálculo de salário líquido CLT, INSS e IRRF."""
+
+    salario_bruto: Decimal = Field(gt=Decimal("0.00"), description="Salário bruto mensal (R$).")
+    numero_dependentes: int = Field(
+        default=0,
+        ge=0,
+        le=30,
+        description="Quantidade de dependentes legais no IRRF.",
+    )
+    pensao_alimenticia: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Pensão alimentícia judicial ou em escritura pública dedutível (R$/mês).",
+    )
+    outras_deducoes_legais: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Outras deduções legais admitidas (ex.: previdência complementar oficial).",
+    )
+    outros_descontos_folha: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Descontos não dedutíveis do IRRF (ex.: vale-transporte, plano de saúde).",
+    )
+    inss_manual: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        description="Opcional: valor manual de INSS já retido na fonte (ex.: múltiplos vínculos).",
+    )
+
+
+class InssFaixaDetalhe(BaseModel):
+    """Detalhamento da parcela progressiva de contribuição ao INSS por faixa salarial."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    faixa: int
+    aliquota_percentual: Decimal
+    base_na_faixa: Decimal
+    contribuicao: Decimal
+
+
+class SalarioLiquidoResult(BaseModel):
+    """Resultado determinístico do cálculo de Salário Líquido CLT, INSS, IRRF 2026 e FGTS."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    salario_bruto: Decimal
+    inss_descontado: Decimal
+    inss_aliquota_efetiva_percentual: Decimal
+    inss_no_teto: bool
+    inss_faixas: list[InssFaixaDetalhe] = Field(default_factory=list)
+    deducoes_legais_total: Decimal
+    desconto_simplificado: Decimal
+    metodo_deducao: Literal["simplificado", "legal"]
+    deducao_aplicada: Decimal
+    base_calculo_irrf: Decimal
+    irrf_aliquota_marginal_percentual: Decimal
+    irrf_parcela_deduzir: Decimal
+    irrf_tabela_progressiva: Decimal
+    reducao_lei_15270_faixa: Literal["isencao_total", "reducao_gradual", "sem_reducao"]
+    reducao_lei_15270_aplicada: Decimal
+    irrf_devido: Decimal
+    irrf_aliquota_efetiva_percentual: Decimal
+    economia_anual_lei_15270: Decimal
+    fgts_deposito_empregador: Decimal
+    outros_descontos: Decimal
+    total_descontos: Decimal
+    salario_liquido: Decimal
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)

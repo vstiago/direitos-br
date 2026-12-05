@@ -282,6 +282,52 @@ class McmvParams(BaseModel):
     legal_basis: str
 
 
+class InssContribuicaoParams(BaseModel):
+    """Alíquotas progressivas de contribuição do empregado CLT ao INSS e FGTS."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    faixa_1_limite: Decimal
+    faixa_1_aliquota: Decimal
+    faixa_2_limite: Decimal
+    faixa_2_aliquota: Decimal
+    faixa_3_limite: Decimal
+    faixa_3_aliquota: Decimal
+    faixa_4_limite: Decimal
+    faixa_4_aliquota: Decimal
+    fgts_aliquota: Decimal
+    legal_basis: str
+
+
+class IrrfParams(BaseModel):
+    """Tabela progressiva mensal de IRRF, desconto simplificado e redução da Lei 15.270/2025."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    faixa_1_limite: Decimal
+    faixa_1_aliquota: Decimal
+    faixa_1_deducao: Decimal
+    faixa_2_limite: Decimal
+    faixa_2_aliquota: Decimal
+    faixa_2_deducao: Decimal
+    faixa_3_limite: Decimal
+    faixa_3_aliquota: Decimal
+    faixa_3_deducao: Decimal
+    faixa_4_limite: Decimal
+    faixa_4_aliquota: Decimal
+    faixa_4_deducao: Decimal
+    faixa_5_aliquota: Decimal
+    faixa_5_deducao: Decimal
+    deducao_por_dependente: Decimal
+    desconto_simplificado_mensal: Decimal
+    reducao_isencao_limite_rendimento: Decimal
+    reducao_isencao_teto: Decimal
+    reducao_gradual_limite_rendimento: Decimal
+    reducao_gradual_constante: Decimal
+    reducao_gradual_fator: Decimal
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -301,6 +347,8 @@ class StatutoryParams(BaseModel):
     inss_aposentadoria: InssAposentadoriaParams
     pronaf: PronafParams
     mcmv: McmvParams
+    inss_contribuicao: InssContribuicaoParams
+    irrf: IrrfParams
 
 
 class ParameterVersionSummary(BaseModel):

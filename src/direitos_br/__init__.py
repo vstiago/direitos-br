@@ -6,6 +6,7 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_salario_liquido,
     run_seguro_desemprego,
 )
 from direitos_br.models import (
@@ -22,6 +23,8 @@ from direitos_br.models import (
     ProgramResult,
     PronafProfile,
     PronafResult,
+    SalarioLiquidoInput,
+    SalarioLiquidoResult,
     SeguroDesempregoInput,
     SeguroDesempregoResult,
 )
@@ -41,6 +44,8 @@ __all__ = [
     "ProgramResult",
     "PronafProfile",
     "PronafResult",
+    "SalarioLiquidoInput",
+    "SalarioLiquidoResult",
     "SeguroDesempregoInput",
     "SeguroDesempregoResult",
     "StatutoryParams",
@@ -51,7 +56,8 @@ __all__ = [
     "run_inss_retirement",
     "run_mcmv",
     "run_pronaf",
+    "run_salario_liquido",
     "run_seguro_desemprego",
 ]
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"

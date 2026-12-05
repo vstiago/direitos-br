@@ -1,0 +1,66 @@
+# direitos-br
+
+> Deterministic, offline, zero-PII Brazilian federal social benefits, labor, pension, housing, payroll/IRRF 2026, and family-farming rule engine, CLI, REST API, and MCP server (Official Python SDK v2).
+
+## Overview
+
+- **Live Web App (100% browser-side, zero PII):** https://vstiago.github.io/direitos-br/
+- **Source Code & Documentation:** https://github.com/vstiago/direitos-br
+- **License:** MIT
+- **Architecture:** Exact `Decimal` / BigInt cent-for-cent arithmetic backed by date-versioned TOML parameter tables (`2026-01`, `2026-10`, and provisional `2027-01`). Inputs enforce `extra="forbid"` and explicitly reject personal identifiable information (`cpf`, `nis`, `pis`, `pasep`, `nit`, `nome`, `endereco`, `telefone`, `email`, `rg`, `cep`).
+
+## Normative Parameter Versions
+
+- `2026-01` (`effective_from = 2026-01-01`): Minimum wage R$ 1.621,00 (Decreto nº 12.797/2025), pre-October 2026 Bolsa Família (piso R$ 600,00), Portaria Interministerial MPS/MF nº 13/2026 (INSS ceiling R$ 8.475,55), Lei nº 15.270/2025 (IRRF exemption/reduction up to R$ 5.000 / R$ 7.350), and initial 2026 MCMV caps.
+- `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00) and Minha Casa, Minha Vida via Portaria MCID nº 333/2026.
+- `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold.
+
+## MCP Server (12 Read-Only Zero-PII Tools)
+
+Install & run locally over `stdio` (zero runtime cost):
+
+```bash
+uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp
+```
+
+Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
+
+1. `checkup_direitos_familia` — Evaluates all 11 federal social programs at once.
+2. `calcular_bolsa_familia` — Bolsa Família benefits, Regra de Proteção, and Retorno Garantido.
+3. `simular_transicao_emprego_bolsa_familia` — Net household income simulator when accepting formal CLT employment.
+4. `auditar_bpc_loas` — Dual-track BPC/LOAS audit (INSS administrative vs. judicial) and Auxílio-Inclusão.
+5. `verificar_tarifas_e_gas` — Luz do Povo (TSEE + Desconto Social), Tarifa Social de Água, and Gás do Povo.
+6. `verificar_educacao_e_direitos_extras` — Pé-de-Meia (Regular/EJA), Farmácia Popular, Dignidade Menstrual, ID Jovem, Carteira do Idoso, and ENEM/exam fee waiver.
+7. `calcular_seguro_desemprego` — Seguro-Desemprego installments and brackets (CLT, domestic, rescued workers).
+8. `verificar_abono_salarial_pis_pasep` — Abono Salarial PIS/PASEP eligibility and proportional benefit.
+9. `simular_aposentadoria_inss` — All 6 RGPS retirement transition and general rules with estimated RMI.
+10. `verificar_pronaf` — PRONAF family-farming credit eligibility and interest lines (Plano Safra 2026/2027).
+11. `simular_minha_casa_minha_vida` — MCMV brackets (Urban 1–4 / Rural 1–3), subsidies, FGTS interest rates, and SAC/Price installments.
+12. `calcular_salario_liquido_irrf` — Progressive INSS, IRRF with Lei nº 15.270/2025 exemption/reduction, 8% employer FGTS deposit, and net CLT pay.
+
+Resource:
+
+- `direitos://parametros/vigente` — Active statutory table and embedded version index (JSON).
+
+## HTTP / REST API & Streamable HTTP MCP (Self-Hosted)
+
+Run the ASGI server locally or via Docker (`Dockerfile` included, deploys cleanly to Cloud Run):
+
+```bash
+uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
+```
+
+- `POST /mcp` — Stateless Streamable HTTP MCP endpoint
+- `GET /health` — Service health & version metadata
+- `GET /api/v1/params?data_referencia=YYYY-MM-DD` — Statutory tables JSON
+- `POST /api/v1/checkup`
+- `POST /api/v1/bolsa-familia`
+- `POST /api/v1/bpc-loas`
+- `POST /api/v1/simular-emprego-bf`
+- `POST /api/v1/seguro-desemprego`
+- `POST /api/v1/abono-salarial`
+- `POST /api/v1/inss-aposentadoria`
+- `POST /api/v1/pronaf`
+- `POST /api/v1/mcmv`
+- `POST /api/v1/salario-liquido`
+- `POST /webhooks/telegram` & `GET|POST /webhooks/whatsapp` — Optional zero-PII messaging bots

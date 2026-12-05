@@ -1,21 +1,28 @@
 # direitos-br
 
-> **Deterministic, zero-PII Brazilian federal benefits, labor, pension & family-farming rule engine, CLI, and MCP server (Official Python SDK v2).**
-> Built so cheap/local AI agents and community assistants can evaluate Brazilian social, labor, INSS, and rural rights locally, accurately, and at zero runtime cost—without ever collecting CPF, NIS, PIS/PASEP, NIT, names, or addresses.
+> **Deterministic, zero-PII Brazilian federal benefits, labor, pension, payroll/IRRF & family-farming rule engine, CLI, and MCP server (Official Python SDK v2).**
+> Built so cheap/local AI agents and community assistants can evaluate Brazilian social, labor, INSS, housing, payroll/IRRF 2026, and rural rights locally, accurately, and at zero runtime cost—without ever collecting CPF, NIS, PIS/PASEP, NIT, names, or addresses.
 
-Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versionadas em TOML), CLI (`click`) e servidor **Model Context Protocol (MCP)** (`mcp>=2.0.0`, `MCPServer`) cobrindo **direitos sociais, trabalhistas, previdenciários e agricultura familiar** do Brasil (`2026-01`, `2026-10` e *scaffold* provisório `2027-01`).
+Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versionadas em TOML), CLI (`click`), Web App estático zero-PII e servidor **Model Context Protocol (MCP)** (`mcp>=2.0.0`, `MCPServer`) cobrindo **direitos sociais, trabalhistas, previdenciários, habitacionais, salário líquido CLT/IRPF e agricultura familiar** do Brasil (`2026-01`, `2026-10` e *scaffold* provisório `2027-01`).
+
+### Acesso Rápido
+
+- **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
+- **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
+- **Servidor MCP Local (12 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp`
+- **API REST Zero-PII + Endpoint Remoto MCP (`/mcp`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
 
 ---
 
 ## Princípios de Arquitetura
 
-1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
+1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SalarioLiquidoInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
 2. **Aritmética exata em `Decimal`**: zero `float` em valores monetários ou limites per capita (`renda_total <= limite_per_capita * membros`).
 3. **Versionamento normativo por data (`TOML`)**: seleção automática da tabela vigente conforme `data_referencia`:
    - `2026-01.toml` (`>= 2026-01-01`, vigente até set/2026)
    - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026 e limites MCMV da Portaria MCID nº 333/2026)
    - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva) e projeção de SM de **R$ 1.744,00** marcada com `TODO` aguardando INPC dez/2026 e decreto oficial).
-4. **100% offline e somente leitura**: todas as 11 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
+4. **100% offline e somente leitura**: todas as 12 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
 
 ---
 
@@ -24,6 +31,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 | Programa / Direito | Base Legal Principal | Regra / Valor 2026 |
 | --- | --- | --- |
 | **Salário Mínimo 2026** | Decreto nº 12.797/2025 | **R$ 1.621,00** (`1/4 SM = R$ 405,25`, `1/2 SM = R$ 810,50`, `2 SM = R$ 3.242,00`, `3 SM = R$ 4.863,00`) |
+| **Salário Líquido CLT, INSS Progressivo & IRPF 2026** | Lei nº 15.270/2025; Lei nº 15.191/2025; Portaria Interministerial MPS/MF nº 13/2026 | **INSS progressivo** (7,5%–14%, teto **R$ 8.475,55**, desconto máx. **R$ 988,09**), escolha automática entre desconto simplificado (**R$ 607,20**) × deduções legais, **isenção total de IRRF até R$ 5.000/mês**, redução gradual até **R$ 7.350/mês** e depósito patronal **FGTS 8%**. |
 | **Bolsa Família** | Lei nº 14.601/2023; Decreto nº 13.120/2026; Portaria MDS nº 1.191/2026 | Entrada até **R$ 218,00/capita**. Pré-out/2026 (`2026-01`): BRC **R$ 142**, piso **R$ 600**, BPI **R$ 150**, BVF **R$ 50**. Pós-out/2026 (`2026-10`): BRC **R$ 164**, piso **R$ 691**, BPI **R$ 173**, BVF **R$ 58**. |
 | **Regra de Proteção & Retorno Garantido** | Lei nº 14.601/2023; Portaria MDS nº 1.191/2026 | Coorte atual (`post_2025_07`): até **R$ 706,00/capita** por **18 meses** (50%). Legada (`pre_2025_07`): até **R$ 759,00** por **24 meses**. Retorno Garantido: **36 meses**. Inclui simulador de emprego formal. |
 | **BPC / LOAS & Auxílio-Inclusão** | Lei nº 8.742/1993; Lei nº 15.077/2024; Decreto nº 12.534/2025; Lei nº 14.176/2021 | **1 SM (R$ 1.621,00)**, 12x/ano. Auditoria em **trilha dupla** (INSS administrativa `<= 1/4 SM` com Bolsa Família vs. judicial excluindo Bolsa Família e deduzindo gastos médicos contínuos -> `potentially_eligible_judicial`). Auxílio-Inclusão: **1/2 SM (R$ 810,50/mês)** para BPC PcD em emprego formal `<= 2 SM`. |
@@ -58,6 +66,9 @@ uv run direitos-br demo --date 2026-10-15
 # Simular Minha Casa, Minha Vida direto por parâmetros (ou --input mcmv.json)
 uv run direitos-br mcmv --regiao nordeste --renda 2800 --imovel 220000 --entrada 22000 --cotista --date 2026-10-15
 
+# Calcular Salário Líquido CLT, INSS progressivo e IRPF 2026 (Lei 15.270/2025)
+uv run direitos-br salario-liquido --bruto 6000 --dependentes 1 --date 2026-10-15
+
 # Avaliar outros perfis via arquivo JSON anônimo (ou stdin com --input -)
 uv run direitos-br checkup --input familia.json --date 2026-10-15 --json
 uv run direitos-br seguro-desemprego --input sd.json --date 2026-10-15 --json
@@ -72,7 +83,7 @@ uv run direitos-br pronaf --input pronaf.json --date 2026-10-15 --json
 
 O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio`.
 
-### Ferramentas Expostas (11 ferramentas somente leitura)
+### Ferramentas Expostas (12 ferramentas somente leitura)
 
 1. `checkup_direitos_familia` — check-up completo nos 11 programas sociais federais.
 2. `calcular_bolsa_familia` — cálculo detalhado (BRC, BCO, BPI, BVF, Regra de Proteção e Retorno Garantido).
@@ -85,6 +96,7 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 9. `simular_aposentadoria_inss` — simulação das 6 regras do RGPS (2026 e transição 2027) com estimativa de RMI.
 10. `verificar_pronaf` — enquadramento geral e linhas compatíveis do Plano Safra 2026/2027.
 11. `simular_minha_casa_minha_vida` — faixa urbana (1–4) ou rural (1–3), teto do imóvel, subsídio FGTS regional, isenção BF/BPC Faixa 1, juros nominais e parcelas SAC/Price.
+12. `calcular_salario_liquido_irrf` — INSS progressivo, IRRF 2026 (Lei nº 15.270/2025 com isenção até R$ 5 mil e redução gradual até R$ 7.350), depósito FGTS (8%) e salário líquido CLT.
 
 ### Recurso Exposto
 
@@ -107,7 +119,7 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 
 ## Calculadora Web Zero-PII (GitHub Pages)
 
-A pasta [`web/`](web/) publica uma calculadora estática em Vanilla HTML/CSS/ES Modules (`https://vstiago.github.io/direitos-br/`) compilada diretamente das tabelas normativas TOML via [`scripts/export_web_params.py`](scripts/export_web_params.py):
+A pasta [`web/`](web/) publica uma calculadora estática em Vanilla HTML/CSS/ES Modules (`https://vstiago.github.io/direitos-br/`, com [`web/llms.txt`](web/llms.txt) para agentes) compilada diretamente das tabelas normativas TOML via [`scripts/export_web_params.py`](scripts/export_web_params.py):
 
 - **100% no navegador**: todos os cálculos rodam em `web/engine.js` com aritmética exata em `BigInt` (centavos e frações decimais sem ponto flutuante) — zero requisições de cálculo e zero coleta de CPF, NIS ou nome.
 - **Paridade automatizada**: `tests/test_web_parity.py` executa `node` contra `web/engine.js` e verifica igualdade centavo-a-centavo com o motor Python em todas as versões normativas (`2026-01`, `2026-10`, `2027-01`).
@@ -131,6 +143,7 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
   - `POST /api/v1/inss-aposentadoria`
   - `POST /api/v1/pronaf`
   - `POST /api/v1/mcmv`
+  - `POST /api/v1/salario-liquido`
 - **Webhooks de Mensageria Zero-PII**:
   - `POST /webhooks/telegram` (valida `X-Telegram-Bot-Api-Secret-Token`)
   - `GET` / `POST /webhooks/whatsapp` (handshake `hub.verify_token` + assinatura HMAC-SHA256 `X-Hub-Signature-256`)

@@ -19,6 +19,7 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_salario_liquido,
     run_seguro_desemprego,
 )
 from direitos_br.models import (
@@ -28,6 +29,7 @@ from direitos_br.models import (
     McmvInput,
     PersonProfile,
     PronafProfile,
+    SalarioLiquidoInput,
     SeguroDesempregoInput,
 )
 from direitos_br.params import load_params
@@ -67,6 +69,9 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "  if (t.kind === 'inss') return eng.evaluateInssRetirement(bundle, t.input, t.date);\n"
         "  if (t.kind === 'pronaf') return eng.evaluatePronaf(bundle, t.input, t.date);\n"
         "  if (t.kind === 'mcmv') return eng.evaluateMcmv(bundle, t.input, t.date);\n"
+        "  if (t.kind === 'salario_liquido') {\n"
+        "    return eng.evaluateSalarioLiquido(bundle, t.input, t.date);\n"
+        "  }\n"
         "  if (t.kind === 'pii_check') {\n"
         "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
         "    catch (e) { return { rejected: true, message: e.message }; }\n"
@@ -425,3 +430,43 @@ def test_web_js_matches_python_mcmv(ref_date_str: str) -> None:
     for idx, (inp, js_out) in enumerate(zip(mcmv_cases, js_results, strict=True)):
         py_out = run_mcmv(inp, reference_date=ref_date).model_dump(mode="json")
         assert js_out == py_out, f"Divergência MCMV caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_salario_liquido(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        # Salário mínimo (R$ 1.621,00)
+        SalarioLiquidoInput(salario_bruto=Decimal("1621.00")),
+        # Exemplo 1 RFB (alíquota zero, simplificado, INSS manual)
+        SalarioLiquidoInput(salario_bruto=Decimal("3036.00"), inss_manual=Decimal("257.73")),
+        # Faixa de transição INSS R$ 3.000,00 automático
+        SalarioLiquidoInput(salario_bruto=Decimal("3000.00")),
+        # Teto exato de isenção Lei 15.270 (R$ 5.000,00)
+        SalarioLiquidoInput(salario_bruto=Decimal("5000.00")),
+        # Exemplo 4 RFB (R$ 6.000,00, legal supera simplificado)
+        SalarioLiquidoInput(salario_bruto=Decimal("6000.00"), inss_manual=Decimal("649.60")),
+        # Faixa gradual R$ 6.500,00 automático
+        SalarioLiquidoInput(salario_bruto=Decimal("6500.00")),
+        # Fronteira R$ 7.350,00 com dependentes, pensão e outros descontos
+        SalarioLiquidoInput(
+            salario_bruto=Decimal("7350.00"),
+            numero_dependentes=2,
+            pensao_alimenticia=Decimal("500.00"),
+            outras_deducoes_legais=Decimal("120.55"),
+            outros_descontos_folha=Decimal("100.00"),
+        ),
+        # Exemplo 5 RFB sem redução (R$ 7.607,20)
+        SalarioLiquidoInput(salario_bruto=Decimal("7607.20"), inss_manual=Decimal("0.00")),
+        # Acima do teto RGPS (R$ 9.000,00)
+        SalarioLiquidoInput(salario_bruto=Decimal("9000.00")),
+    ]
+
+    tasks = [
+        {"kind": "salario_liquido", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_salario_liquido(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Salário/IRRF caso {idx} em {ref_date_str}"
