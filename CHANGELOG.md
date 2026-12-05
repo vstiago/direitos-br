@@ -8,6 +8,20 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
+- Commits: [`d50fc64`](https://github.com/vstiago/direitos-br/commit/d50fc64) (Refs [#11](https://github.com/vstiago/direitos-br/issues/11)), [`1b34503`](https://github.com/vstiago/direitos-br/commit/1b34503) (Refs [#11](https://github.com/vstiago/direitos-br/issues/11)), [`ab31c7d`](https://github.com/vstiago/direitos-br/commit/ab31c7d) (Closes [#11](https://github.com/vstiago/direitos-br/issues/11))
+
+### Added
+
+- **Simulador MEI 2026/2027 (LC nº 238/2026) & Comparador CLT × PJ (Simples Nacional)** ([`src/direitos_br/rules/mei_clt_pj.py`](src/direitos_br/rules/mei_clt_pj.py), [#11](https://github.com/vstiago/direitos-br/issues/11)):
+  - Parâmetros normativos `[mei]` e `[simples_nacional]` (Anexos III e V com Fator R de 28%, sublimite R$ 3,6M e teto R$ 4,8M; *scaffold* provisório 2027 com teto MEI da LC nº 238/2026 de **R$ 110 mil** e 2 empregados) em `2026-01.toml`, `2026-10.toml` e `2027-01.toml`.
+  - Modelos Zero-PII `MeiInput`/`MeiResult` cobrindo as 6 categorias MEI (comércio/indústria, serviços, misto e caminhoneiro ICMS/ISS/ambos), DAS mensal exato, limite anual proporcional, regras de excesso `<= 20%` vs. desenquadramento retroativo, parcela isenta no IRPF (`32%`/`8%`) e cobertura previdenciária.
+  - Modelos Zero-PII `ComparadorCltPjInput`/`ComparadorCltPjResult` comparando pacote anual CLT (11 salários + férias com 1/3 + 13º + FGTS 8% + benefícios) contra PJ (Simples Nacional Fator R `>= 28%` Anexo III, Anexo V ou MEI, pró-labore, INSS 11% e IRRF Lei nº 15.270/2025).
+- **Paridade Full-Stack: CLI, 17 Ferramentas MCP, REST, OpenAPI 3.1 & 10ª Aba Web (`#mei`)**:
+  - Novos subcomandos CLI (`mei`, `clt-vs-pj`), novas ferramentas MCP somente leitura (`simular_mei`, `comparar_clt_pj` — totalizando **17** tools) e endpoints REST + OpenAPI 3.1 (`/api/v1/mei`, `/api/v1/clt-vs-pj` — totalizando **17** paths).
+  - Paridade centavo-a-centavo em JavaScript `BigInt` (`web/engine.js`, validada em `2026-06-15`, `2026-10-15` e `2027-01-15` via `tests/test_web_parity.py`) e 10ª aba Web (`#mei` / `#pj` / `#simples` / `#clt-vs-pj`) com 4 presets em 1 clique.
+
 ## [0.7.0] - 2026-12-05
 
 - Commits: [`bb002fd`](https://github.com/vstiago/direitos-br/commit/bb002fd) ([#8](https://github.com/vstiago/direitos-br/issues/8)), [`ec2dc1c`](https://github.com/vstiago/direitos-br/commit/ec2dc1c) ([#9](https://github.com/vstiago/direitos-br/issues/9)), [`9e0c39f`](https://github.com/vstiago/direitos-br/commit/9e0c39f) (Refs [#10](https://github.com/vstiago/direitos-br/issues/10)), [`e8140c6`](https://github.com/vstiago/direitos-br/commit/e8140c6) ([#10](https://github.com/vstiago/direitos-br/issues/10))

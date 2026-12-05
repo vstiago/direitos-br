@@ -76,7 +76,7 @@ mcp = MCPServer(
         "rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
         "2026-10 ou o scaffold provisório 2027-01."
     ),
-    version="0.7.0",
+    version="0.8.0",
 )
 
 
