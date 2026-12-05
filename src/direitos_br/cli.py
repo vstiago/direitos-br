@@ -18,6 +18,7 @@ from direitos_br.engine import (
     run_pronaf,
     run_seguro_desemprego,
 )
+from direitos_br.http_app import run_http
 from direitos_br.mcp_server import run_stdio
 from direitos_br.models import (
     AbonoSalarialInput,
@@ -424,9 +425,34 @@ def params(reference_date_str: str | None, list_all: bool, as_json: bool) -> Non
 
 
 @main.command()
-def serve() -> None:
-    """Inicia o servidor MCP via stdio."""
-    run_stdio()
+@click.option(
+    "--transport",
+    type=click.Choice(["stdio", "http"], case_sensitive=False),
+    default="stdio",
+    show_default=True,
+    help="Transporte do servidor ('stdio' local ou 'http' para Cloud Run/REST+MCP).",
+)
+@click.option(
+    "--host",
+    default="127.0.0.1",
+    envvar="HOST",
+    show_default=True,
+    help="Endereço de bind quando --transport=http.",
+)
+@click.option(
+    "--port",
+    default=8080,
+    type=int,
+    envvar="PORT",
+    show_default=True,
+    help="Porta HTTP quando --transport=http (ou variável PORT).",
+)
+def serve(transport: str, host: str, port: int) -> None:
+    """Inicia o servidor MCP via stdio ou servidor HTTP (Cloud Run + MCP + REST)."""
+    if transport.lower() == "http":
+        run_http(host=host, port=port)
+    else:
+        run_stdio()
 
 
 if __name__ == "__main__":

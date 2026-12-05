@@ -28,10 +28,13 @@ jobs:
       - name: Ruff format check
         run: uv run ruff format --check .
 
-      - name: Mypy strict type check
-        run: uv run mypy --strict src tests
+      - name: Verify web params match TOML tables
+        run: uv run python scripts/export_web_params.py --check
 
-      - name: Pytest suite (unit, CLI, and MCP stdio integration)
+      - name: Mypy strict type check
+        run: uv run mypy --strict src tests scripts
+
+      - name: Pytest suite (unit, CLI, HTTP, JS parity, and MCP integration)
         run: uv run pytest -v
 
       - name: CLI smoke tests

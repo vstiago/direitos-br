@@ -1,0 +1,851 @@
+import {
+  AVISO_LEGAL,
+  evaluateAbonoSalarial,
+  evaluateBpcLoas,
+  evaluateInssRetirement,
+  evaluatePronaf,
+  evaluateSeguroDesemprego,
+  formatBrlStr,
+  loadParams,
+  runCheckup,
+  simulateBolsaFamiliaJobTransition,
+} from "./engine.js";
+
+const STATUS_LABELS = {
+  eligible: "Elegível",
+  already_receiving: "Já recebe",
+  eligible_pending_cadunico: "Pendente CadÚnico",
+  eligible_pending_documentation: "Pendente doc./RAIS",
+  potentially_eligible_judicial: "Potencial via judicial",
+  ineligible: "Não elegível",
+};
+
+const DEMO_CASES = {
+  caso1: {
+    cadunico_inscrito: true,
+    cadunico_meses_desde_atualizacao: 6,
+    cadunico_em_averiguacao: false,
+    cpf_responsavel_regular: true,
+    indigena_ou_quilombola: false,
+    recebe_bolsa_familia_atualmente: false,
+    bolsa_familia_valor_atual: "0.00",
+    bolsa_familia_coorte_protecao: "post_2025_07",
+    meses_em_regra_protecao: 0,
+    saiu_bolsa_familia_ha_meses: null,
+    despesas_medicas_continuas_nao_supridas: "0.00",
+    consumo_energia_kwh_mes: 75,
+    consumo_agua_m3_mes: 12,
+    situacao_rua: false,
+    membros: [
+      { idade: 31, renda_mensal: "400.00", pessoa_que_menstrua: true },
+      {
+        idade: 17,
+        renda_mensal: "0.00",
+        estudante_ensino_medio_publico: true,
+        modalidade_ensino_medio: "regular",
+        ano_ensino_medio: 3,
+      },
+      { idade: 4, renda_mensal: "0.00" },
+      { idade: 0, idade_meses: 4, renda_mensal: "0.00" },
+    ],
+  },
+  caso2: {
+    cadunico_inscrito: true,
+    cadunico_meses_desde_atualizacao: 10,
+    cadunico_em_averiguacao: false,
+    cpf_responsavel_regular: true,
+    indigena_ou_quilombola: false,
+    recebe_bolsa_familia_atualmente: true,
+    bolsa_familia_valor_atual: "749.00",
+    bolsa_familia_coorte_protecao: "post_2025_07",
+    meses_em_regra_protecao: 0,
+    saiu_bolsa_familia_ha_meses: null,
+    despesas_medicas_continuas_nao_supridas: "250.00",
+    consumo_energia_kwh_mes: null,
+    consumo_agua_m3_mes: null,
+    situacao_rua: false,
+    membros: [
+      { idade: 67, renda_mensal: "0.00" },
+      { idade: 35, renda_mensal: "650.00" },
+      { idade: 10, renda_mensal: "0.00" },
+    ],
+  },
+  caso3: {
+    cadunico_inscrito: true,
+    cadunico_meses_desde_atualizacao: 3,
+    cadunico_em_averiguacao: false,
+    cpf_responsavel_regular: true,
+    indigena_ou_quilombola: false,
+    recebe_bolsa_familia_atualmente: true,
+    bolsa_familia_valor_atual: "691.00",
+    bolsa_familia_coorte_protecao: "post_2025_07",
+    meses_em_regra_protecao: 0,
+    saiu_bolsa_familia_ha_meses: null,
+    despesas_medicas_continuas_nao_supridas: "0.00",
+    consumo_energia_kwh_mes: null,
+    consumo_agua_m3_mes: null,
+    situacao_rua: false,
+    membros: [
+      {
+        idade: 28,
+        renda_mensal: "0.00",
+        pcd: true,
+        recebe_bpc: true,
+        proposta_emprego_formal_salario: "1900.00",
+      },
+      { idade: 26, renda_mensal: "0.00" },
+      { idade: 5, renda_mensal: "0.00" },
+    ],
+  },
+};
+
+let paramsBundle = null;
+let membersState = [];
+
+function el(id) {
+  return document.getElementById(id);
+}
+
+function esc(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function statusBadge(status) {
+  const label = STATUS_LABELS[status] ?? status;
+  return `<span class="status-badge status-${esc(status)}">${esc(label)}</span>`;
+}
+
+function getSelectedRefDate() {
+  return el("ref-date-select").value || "2026-10-15";
+}
+
+function renderParamBanner() {
+  if (!paramsBundle) return;
+  const { params } = loadParams(paramsBundle, getSelectedRefDate());
+  const sm = params.salario_minimo;
+  const bf = params.bolsa_familia;
+  const provBadge = params.meta.provisional
+    ? `<span class="param-pill is-provisional">Tabela PROVISÓRIA (${esc(params.meta.version)})</span>`
+    : `<span class="param-pill">Vigência: <strong>${esc(params.meta.version)}</strong> (desde ${esc(params.meta.effective_from)})</span>`;
+
+  el("param-banner").innerHTML = `
+    ${provBadge}
+    <span class="param-pill">SM: <strong class="mono">${esc(formatBrlStr(sm.valor))}</strong></span>
+    <span class="param-pill">1/4 SM (BPC): <strong class="mono">${esc(formatBrlStr(sm.um_quarto))}</strong></span>
+    <span class="param-pill">1/2 SM: <strong class="mono">${esc(formatBrlStr(sm.meio))}</strong></span>
+    <span class="param-pill">Piso Bolsa Família: <strong class="mono">${esc(formatBrlStr(bf.piso_familiar))}</strong></span>
+  `;
+}
+
+function createDefaultMember() {
+  return {
+    idade: 30,
+    idade_meses: null,
+    renda_mensal: "0.00",
+    renda_aprendiz_ou_estagio: "0.00",
+    pcd: false,
+    gestante: false,
+    nutriz: false,
+    recebe_bpc: false,
+    recebe_aposentadoria_ate_1sm: false,
+    recebe_auxilio_inclusao: false,
+    estudante_ensino_medio_publico: false,
+    modalidade_ensino_medio: "nenhuma",
+    ano_ensino_medio: null,
+    frequencia_escolar_adequada: true,
+    doador_medula_ossea: false,
+    pessoa_que_menstrua: false,
+    usa_aparelho_medico_eletrico: false,
+    proposta_emprego_formal_salario: null,
+    cpf_regular: true,
+  };
+}
+
+function loadDemoCase(caseKey) {
+  const src = DEMO_CASES[caseKey];
+  if (!src) return;
+  el("fam-cad-inscrito").checked = src.cadunico_inscrito;
+  el("fam-meses-cad").value = src.cadunico_meses_desde_atualizacao;
+  el("fam-cad-averiguacao").checked = src.cadunico_em_averiguacao;
+  el("fam-cpf-resp").checked = src.cpf_responsavel_regular;
+  el("fam-indigena-quilombola").checked = src.indigena_ou_quilombola;
+  el("fam-recebe-bf").checked = src.recebe_bolsa_familia_atualmente;
+  el("fam-bf-atual").value = src.bolsa_familia_valor_atual;
+  el("fam-coorte-bf").value = src.bolsa_familia_coorte_protecao;
+  el("fam-meses-prot").value = src.meses_em_regra_protecao;
+  el("fam-saiu-bf").value = src.saiu_bolsa_familia_ha_meses ?? "";
+  el("fam-despesas-medicas").value = src.despesas_medicas_continuas_nao_supridas;
+  el("fam-kwh").value = src.consumo_energia_kwh_mes ?? "";
+  el("fam-m3").value = src.consumo_agua_m3_mes ?? "";
+  el("fam-situacao-rua").checked = src.situacao_rua;
+
+  membersState = src.membros.map((m) => ({ ...createDefaultMember(), ...m }));
+  renderMembersEditor();
+  recomputeAll();
+}
+
+function renderMembersEditor() {
+  const container = el("members-container");
+  container.innerHTML = membersState
+    .map((m, idx) => {
+      const idadeMesesVal = m.idade_meses !== null && m.idade_meses !== undefined ? m.idade_meses : "";
+      const salarioPropostoVal =
+        m.proposta_emprego_formal_salario !== null &&
+        m.proposta_emprego_formal_salario !== undefined
+          ? m.proposta_emprego_formal_salario
+          : "";
+      const anoEmVal = m.ano_ensino_medio !== null && m.ano_ensino_medio !== undefined ? String(m.ano_ensino_medio) : "";
+      const hasAdv =
+        m.pcd ||
+        m.gestante ||
+        m.nutriz ||
+        m.recebe_bpc ||
+        m.recebe_aposentadoria_ate_1sm ||
+        m.estudante_ensino_medio_publico ||
+        m.usa_aparelho_medico_eletrico ||
+        m.doador_medula_ossea ||
+        m.pessoa_que_menstrua ||
+        Boolean(salarioPropostoVal) ||
+        idadeMesesVal !== "";
+
+      return `
+      <div class="member-item" data-member-idx="${idx}">
+        <div class="member-top">
+          <span class="member-title">Membro ${idx + 1}</span>
+          ${
+            membersState.length > 1
+              ? `<button type="button" class="btn btn-ghost-danger" data-remove-member="${idx}">Remover</button>`
+              : ""
+          }
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="m-idade-${idx}">Idade (anos)</label>
+            <input id="m-idade-${idx}" data-mfield="idade" data-idx="${idx}" type="number" min="0" max="130" value="${esc(m.idade)}" />
+          </div>
+          <div class="field">
+            <label for="m-renda-${idx}">Renda mensal bruta (R$)</label>
+            <input id="m-renda-${idx}" data-mfield="renda_mensal" data-idx="${idx}" type="text" inputmode="decimal" value="${esc(m.renda_mensal)}" />
+          </div>
+        </div>
+        <details class="member-details-toggle" ${hasAdv ? "open" : ""}>
+          <summary>Condições e detalhes (PcD, BPC, estudante, gestante, bebê...)</summary>
+          <div class="form-grid">
+            <div class="field">
+              <label for="m-meses-${idx}">Idade em meses (0–24)</label>
+              <input id="m-meses-${idx}" data-mfield="idade_meses" data-idx="${idx}" type="number" min="0" max="24" placeholder="Opcional" value="${esc(idadeMesesVal)}" />
+            </div>
+            <div class="field">
+              <label for="m-apr-${idx}">Renda aprendiz/estágio (R$)</label>
+              <input id="m-apr-${idx}" data-mfield="renda_aprendiz_ou_estagio" data-idx="${idx}" type="text" inputmode="decimal" value="${esc(m.renda_aprendiz_ou_estagio)}" />
+            </div>
+            <div class="field">
+              <label for="m-mod-${idx}">Modalidade Ensino Médio público</label>
+              <select id="m-mod-${idx}" data-mfield="modalidade_ensino_medio" data-idx="${idx}">
+                <option value="nenhuma" ${m.modalidade_ensino_medio === "nenhuma" ? "selected" : ""}>Nenhuma</option>
+                <option value="regular" ${m.modalidade_ensino_medio === "regular" ? "selected" : ""}>Regular (14–24 anos)</option>
+                <option value="eja" ${m.modalidade_ensino_medio === "eja" ? "selected" : ""}>EJA (19–24 anos)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="m-ano-em-${idx}">Série Ensino Médio</label>
+              <select id="m-ano-em-${idx}" data-mfield="ano_ensino_medio" data-idx="${idx}">
+                <option value="" ${anoEmVal === "" ? "selected" : ""}>Não informada</option>
+                <option value="1" ${anoEmVal === "1" ? "selected" : ""}>1º ano</option>
+                <option value="2" ${anoEmVal === "2" ? "selected" : ""}>2º ano</option>
+                <option value="3" ${anoEmVal === "3" ? "selected" : ""}>3º ano (ENEM)</option>
+              </select>
+            </div>
+            <div class="field full">
+              <label for="m-oferta-${idx}">Salário formal proposto (simula Auxílio-Inclusão, R$)</label>
+              <input id="m-oferta-${idx}" data-mfield="proposta_emprego_formal_salario" data-idx="${idx}" type="text" inputmode="decimal" placeholder="Opcional" value="${esc(salarioPropostoVal)}" />
+            </div>
+          </div>
+          <div class="checks-grid">
+            <label class="check-label"><input type="checkbox" data-mcheck="pcd" data-idx="${idx}" ${m.pcd ? "checked" : ""} /><span>Pessoa com deficiência (PcD)</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="recebe_bpc" data-idx="${idx}" ${m.recebe_bpc ? "checked" : ""} /><span>Já recebe BPC/LOAS</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="recebe_aposentadoria_ate_1sm" data-idx="${idx}" ${m.recebe_aposentadoria_ate_1sm ? "checked" : ""} /><span>Aposentadoria/pensão &le; 1 SM</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="estudante_ensino_medio_publico" data-idx="${idx}" ${m.estudante_ensino_medio_publico ? "checked" : ""} /><span>Estudante EM público</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="frequencia_escolar_adequada" data-idx="${idx}" ${m.frequencia_escolar_adequada ? "checked" : ""} /><span>Frequência escolar &ge; 80%</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="gestante" data-idx="${idx}" ${m.gestante ? "checked" : ""} /><span>Gestante</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="nutriz" data-idx="${idx}" ${m.nutriz ? "checked" : ""} /><span>Nutriz (bebê até 6 meses)</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="usa_aparelho_medico_eletrico" data-idx="${idx}" ${m.usa_aparelho_medico_eletrico ? "checked" : ""} /><span>Aparelho médico elétrico</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="pessoa_que_menstrua" data-idx="${idx}" ${m.pessoa_que_menstrua ? "checked" : ""} /><span>Dignidade Menstrual</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="doador_medula_ossea" data-idx="${idx}" ${m.doador_medula_ossea ? "checked" : ""} /><span>Doador(a) medula (REDOME)</span></label>
+            <label class="check-label"><input type="checkbox" data-mcheck="cpf_regular" data-idx="${idx}" ${m.cpf_regular ? "checked" : ""} /><span>CPF regular (sem nº)</span></label>
+          </div>
+        </details>
+      </div>`;
+    })
+    .join("");
+}
+
+function readHouseholdFromDom() {
+  const saiuRaw = el("fam-saiu-bf").value.trim();
+  const kwhRaw = el("fam-kwh").value.trim();
+  const m3Raw = el("fam-m3").value.trim();
+
+  return {
+    membros: membersState.map((m) => ({
+      idade: Number(m.idade) || 0,
+      idade_meses: m.idade_meses === "" || m.idade_meses === null ? null : Number(m.idade_meses),
+      renda_mensal: m.renda_mensal || "0.00",
+      renda_aprendiz_ou_estagio: m.renda_aprendiz_ou_estagio || "0.00",
+      recebe_bpc: Boolean(m.recebe_bpc),
+      recebe_aposentadoria_ate_1sm: Boolean(m.recebe_aposentadoria_ate_1sm),
+      recebe_auxilio_inclusao: Boolean(m.recebe_auxilio_inclusao),
+      pcd: Boolean(m.pcd),
+      gestante: Boolean(m.gestante),
+      nutriz: Boolean(m.nutriz),
+      estudante_ensino_medio_publico: Boolean(m.estudante_ensino_medio_publico),
+      modalidade_ensino_medio: m.modalidade_ensino_medio || "nenhuma",
+      ano_ensino_medio:
+        m.ano_ensino_medio === "" || m.ano_ensino_medio === null ? null : Number(m.ano_ensino_medio),
+      frequencia_escolar_adequada: Boolean(m.frequencia_escolar_adequada),
+      doador_medula_ossea: Boolean(m.doador_medula_ossea),
+      pessoa_que_menstrua: Boolean(m.pessoa_que_menstrua),
+      usa_aparelho_medico_eletrico: Boolean(m.usa_aparelho_medico_eletrico),
+      proposta_emprego_formal_salario:
+        m.proposta_emprego_formal_salario === "" || m.proposta_emprego_formal_salario === null
+          ? null
+          : m.proposta_emprego_formal_salario,
+      cpf_regular: Boolean(m.cpf_regular),
+    })),
+    cadunico_inscrito: el("fam-cad-inscrito").checked,
+    cadunico_meses_desde_atualizacao: Number(el("fam-meses-cad").value || 0),
+    cadunico_em_averiguacao: el("fam-cad-averiguacao").checked,
+    cpf_responsavel_regular: el("fam-cpf-resp").checked,
+    indigena_ou_quilombola: el("fam-indigena-quilombola").checked,
+    recebe_bolsa_familia_atualmente: el("fam-recebe-bf").checked,
+    bolsa_familia_valor_atual: el("fam-bf-atual").value || "0.00",
+    bolsa_familia_coorte_protecao: el("fam-coorte-bf").value || "post_2025_07",
+    meses_em_regra_protecao: Number(el("fam-meses-prot").value || 0),
+    saiu_bolsa_familia_ha_meses: saiuRaw === "" ? null : Number(saiuRaw),
+    despesas_medicas_continuas_nao_supridas: el("fam-despesas-medicas").value || "0.00",
+    consumo_energia_kwh_mes: kwhRaw === "" ? null : Number(kwhRaw),
+    consumo_agua_m3_mes: m3Raw === "" ? null : Number(m3Raw),
+    situacao_rua: el("fam-situacao-rua").checked,
+  };
+}
+
+function renderFamiliaResults() {
+  const target = el("familia-results");
+  try {
+    const profile = readHouseholdFromDom();
+    const refDate = getSelectedRefDate();
+    const report = runCheckup(paramsBundle, profile, refDate);
+    const bpcDetail = evaluateBpcLoas(paramsBundle, profile, refDate);
+
+    const kpis = `
+      <div class="sheet-header">
+        <h2>Resultado do Check-up (11 Programas)</h2>
+        <span class="mono" style="font-size:0.82rem;color:var(--ink-secondary)">Versão ${esc(report.versao_parametros)}</span>
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Estimativa mensal</span>
+          <span class="kpi-value">${esc(formatBrlStr(report.total_mensal_estimado))}</span>
+        </div>
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Estimativa anual</span>
+          <span class="kpi-value">${esc(formatBrlStr(report.total_anual_estimado))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Renda per capita</span>
+          <span class="kpi-value">${esc(formatBrlStr(report.renda_per_capita_cadunico))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Elegíveis / ativos</span>
+          <span class="kpi-value">${report.total_elegiveis + report.total_ja_recebidos} de 11</span>
+        </div>
+      </div>
+    `;
+
+    const cards = report.programas
+      .map((prog) => {
+        const hasCash = prog.valor_mensal_estimado !== null && Number(prog.valor_mensal_estimado) > 0;
+        const cardClass =
+          prog.status === "eligible" || prog.status === "already_receiving"
+            ? "is-active"
+            : prog.status === "potentially_eligible_judicial"
+              ? "is-judicial"
+              : prog.status.startsWith("eligible_pending")
+                ? "is-pending"
+                : "";
+
+        let extraHtml = "";
+        if (prog.programa_id === "bolsa_familia" && Number(prog.valor_mensal_estimado) > 0) {
+          const d = prog.detalhes;
+          extraHtml = `<div class="program-legal mono">Composição: BRC ${esc(formatBrlStr(d.brc))} · BCO ${esc(formatBrlStr(d.bco))} · BPI ${esc(formatBrlStr(d.bpi))} · BVF ${esc(formatBrlStr(d.bvf))}</div>`;
+        }
+        if (prog.programa_id === "bpc_loas" && bpcDetail.auditorias_membros.length > 0) {
+          const first = bpcDetail.auditorias_membros[0];
+          extraHtml = `
+            <div class="audit-grid">
+              <div class="audit-box">
+                <h4>Via Administrativa (INSS) ${statusBadge(first.trilha_administrativa.elegivel ? "eligible" : "ineligible")}</h4>
+                <div>Per capita: <strong class="mono">${esc(formatBrlStr(first.trilha_administrativa.renda_per_capita))}</strong></div>
+                <div style="color:var(--ink-secondary);margin-top:3px">${esc(first.trilha_administrativa.observacao)}</div>
+              </div>
+              <div class="audit-box">
+                <h4>Via Judicial ${statusBadge(first.trilha_judicial.elegivel ? "potentially_eligible_judicial" : "ineligible")}</h4>
+                <div>Per capita: <strong class="mono">${esc(formatBrlStr(first.trilha_judicial.renda_per_capita))}</strong></div>
+                <div style="color:var(--ink-secondary);margin-top:3px">${esc(first.trilha_judicial.observacao)}</div>
+              </div>
+            </div>`;
+        }
+
+        const pendHtml =
+          prog.pendencias && prog.pendencias.length
+            ? `<ul class="program-sublist">${prog.pendencias.map((x) => `<li><strong>Pendência:</strong> ${esc(x)}</li>`).join("")}</ul>`
+            : "";
+        const passHtml =
+          prog.proximos_passos && prog.proximos_passos.length
+            ? `<ul class="program-sublist">${prog.proximos_passos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+            : "";
+
+        return `
+        <article class="program-card ${cardClass}">
+          <div class="program-head">
+            <span class="program-name">${esc(prog.nome)}</span>
+            <div class="program-meta-right">
+              ${hasCash ? `<span class="program-amount">${esc(formatBrlStr(prog.valor_mensal_estimado))}/mês</span>` : ""}
+              ${statusBadge(prog.status)}
+            </div>
+          </div>
+          <p class="program-summary">${esc(prog.resumo)}</p>
+          ${extraHtml}
+          ${pendHtml}
+          ${passHtml}
+          <div class="program-legal">${esc(prog.base_legal)}</div>
+        </article>`;
+      })
+      .join("");
+
+    target.innerHTML = `${kpis}<div class="program-list">${cards}</div>`;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+function renderEmpregoResults() {
+  const target = el("emprego-results");
+  try {
+    const profile = readHouseholdFromDom();
+    const refDate = getSelectedRefDate();
+    const salario = el("emp-salario").value || "0.00";
+    const coorteOverride = el("emp-coorte").value || null;
+    const sim = simulateBolsaFamiliaJobTransition(
+      paramsBundle,
+      profile,
+      salario,
+      refDate,
+      coorteOverride,
+    );
+
+    const vals = [
+      Number(sim.renda_total_atual),
+      Number(sim.renda_total_durante_protecao),
+      Number(sim.renda_total_apos_protecao),
+    ];
+    const maxVal = Math.max(1, ...vals);
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Impacto Financeiro da Contratação</h2>
+        ${statusBadge(sim.vale_a_pena_financeiramente ? "eligible" : "potentially_eligible_judicial")}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <span class="kpi-label">Renda total atual</span>
+          <span class="kpi-value">${esc(formatBrlStr(sim.renda_total_atual))}</span>
+        </div>
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Durante Regra Proteção</span>
+          <span class="kpi-value">${esc(formatBrlStr(sim.renda_total_durante_protecao))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Ganho líquido imediato</span>
+          <span class="kpi-value">${esc(formatBrlStr(sim.ganho_liquido_mensal_durante_protecao))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Retorno Garantido</span>
+          <span class="kpi-value">${sim.retorno_garantido_meses} meses</span>
+        </div>
+      </div>
+
+      <p class="program-summary">${esc(sim.resumo)}</p>
+
+      <div class="bar-group">
+        <div>
+          <div class="bar-row-head"><span>Cenário atual (sem salário novo)</span><strong class="mono">${esc(formatBrlStr(sim.renda_total_atual))}</strong></div>
+          <div class="bar-track"><div class="bar-fill muted" style="width:${((vals[0] / maxVal) * 100).toFixed(1)}%"></div></div>
+        </div>
+        <div>
+          <div class="bar-row-head"><span>Com emprego + proteção (${sim.meses_duracao_regra_protecao} meses)</span><strong class="mono">${esc(formatBrlStr(sim.renda_total_durante_protecao))}</strong></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${((vals[1] / maxVal) * 100).toFixed(1)}%"></div></div>
+        </div>
+        <div>
+          <div class="bar-row-head"><span>Após término da Regra de Proteção</span><strong class="mono">${esc(formatBrlStr(sim.renda_total_apos_protecao))}</strong></div>
+          <div class="bar-track"><div class="bar-fill amber" style="width:${((vals[2] / maxVal) * 100).toFixed(1)}%"></div></div>
+        </div>
+      </div>
+
+      ${
+        sim.alertas_outros_programas.length
+          ? `<div class="section-sub">Alertas de faixas em outros benefícios</div><ul class="program-sublist">${sim.alertas_outros_programas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+          : ""
+      }
+      <div class="program-legal">${esc(sim.base_legal)}</div>
+    `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+function renderSeguroResults() {
+  const target = el("seguro-results");
+  try {
+    const res = evaluateSeguroDesemprego(
+      paramsBundle,
+      {
+        modalidade: el("sd-modalidade").value,
+        dispensa_sem_justa_causa: el("sd-sem-justa-causa").checked,
+        media_ultimos_3_salarios: el("sd-media").value || "0.00",
+        meses_trabalhados_janela: Number(el("sd-meses").value || 0),
+        numero_solicitacao: Number(el("sd-solicitacao").value || 1),
+        possui_outra_renda_propria_suficiente: el("sd-outra-renda").checked,
+        recebe_beneficio_continuado_inss: el("sd-beneficio-inss").checked,
+      },
+      getSelectedRefDate(),
+    );
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Resultado Seguro-Desemprego</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Valor da parcela</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_parcela))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Parcelas</span>
+          <span class="kpi-value">${res.quantidade_parcelas}x</span>
+        </div>
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Total estimado</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_total_estimado))}</span>
+        </div>
+      </div>
+      <p class="program-summary">${esc(res.resumo)}</p>
+      <div class="program-legal">Faixa aplicada: <code>${esc(res.faixa_aplicada)}</code></div>
+      ${res.motivos_inelegibilidade.length ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
+      ${res.proximos_passos.length ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+      <div class="program-legal">${esc(res.base_legal)}</div>
+    `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+function renderAbonoResults() {
+  const target = el("abono-results");
+  try {
+    const res = evaluateAbonoSalarial(
+      paramsBundle,
+      {
+        anos_cadastro_pis_pasep: Number(el("ab-anos-pis").value || 0),
+        meses_trabalhados_ano_base: Number(el("ab-meses").value || 0),
+        dias_trabalhados_ano_base: Number(el("ab-dias").value || 0),
+        remuneracao_media_mensal_ano_base: el("ab-remuneracao").value || "0.00",
+        empregador_pessoa_juridica_contribuinte: el("ab-emp-pj").checked,
+        informado_rais_esocial: el("ab-rais").checked,
+      },
+      getSelectedRefDate(),
+    );
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Resultado Abono PIS/PASEP</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Valor estimado</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_abono))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Limite salarial</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.limite_remuneracao_mensal))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Ano-base</span>
+          <span class="kpi-value">${res.ano_base_referencia}</span>
+        </div>
+      </div>
+      <p class="program-summary">${esc(res.resumo)}</p>
+      ${res.motivos_inelegibilidade.length ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
+      ${res.pendencias.length ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>` : ""}
+      ${res.proximos_passos.length ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+      <div class="program-legal">${esc(res.base_legal)}</div>
+    `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+function renderInssResults() {
+  const target = el("inss-results");
+  try {
+    const t19 = el("inss-tempo-2019").value.trim();
+    const mediaRaw = el("inss-media").value.trim();
+    const res = evaluateInssRetirement(
+      paramsBundle,
+      {
+        sexo: el("inss-sexo").value,
+        idade_anos: Number(el("inss-idade-anos").value || 0),
+        idade_meses_adicionais: Number(el("inss-idade-meses").value || 0),
+        tempo_contribuicao_anos: el("inss-tempo").value || "0.0",
+        carencia_meses: Number(el("inss-carencia").value || 0),
+        filiado_antes_reforma_2019: el("inss-pre-reforma").checked,
+        tempo_contribuicao_ate_2019_11_anos: t19 === "" ? null : t19,
+        professor_educacao_basica: el("inss-prof").checked,
+        trabalhador_rural_segurado_especial: el("inss-rural").checked,
+        media_salarial_desde_1994: mediaRaw === "" ? null : mediaRaw,
+      },
+      getSelectedRefDate(),
+    );
+
+    const rulesHtml = res.regras
+      .map(
+        (r) => `
+      <div class="rule-row ${r.elegivel ? "is-eligible" : ""}">
+        <div class="program-head">
+          <span class="program-name">${esc(r.nome)}</span>
+          <div class="program-meta-right">
+            ${r.rmi_estimada !== null ? `<span class="program-amount">${esc(formatBrlStr(r.rmi_estimada))}/mês</span>` : ""}
+            ${statusBadge(r.elegivel ? "eligible" : "ineligible")}
+          </div>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary)">${esc(r.observacao)}</div>
+        ${
+          r.requisitos_faltantes.length
+            ? `<ul class="program-sublist">${r.requisitos_faltantes.map((req) => `<li>Falta: ${esc(req)}</li>`).join("")}</ul>`
+            : ""
+        }
+      </div>`,
+      )
+      .join("");
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Análise das 6 Regras do INSS</h2>
+        <span class="mono" style="font-size:0.82rem;color:var(--ink-secondary)">Pontos: ${esc(res.pontos_atuais)}</span>
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <span class="kpi-label">Pontuação atual</span>
+          <span class="kpi-value">${esc(res.pontos_atuais)}</span>
+        </div>
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Melhor RMI estimada</span>
+          <span class="kpi-value">${res.melhor_rmi_estimada ? esc(formatBrlStr(res.melhor_rmi_estimada)) : "—"}</span>
+        </div>
+      </div>
+      <p class="program-summary">${esc(res.resumo)}</p>
+      ${rulesHtml}
+      <div class="program-legal">${esc(res.base_legal)}</div>
+    `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+function renderPronafResults() {
+  const target = el("pronaf-results");
+  try {
+    const res = evaluatePronaf(
+      paramsBundle,
+      {
+        possui_caf_ativo: el("pr-caf").checked,
+        renda_bruta_anual_familiar: el("pr-rbaf").value || "0.00",
+        area_modulos_fiscais: el("pr-modulos").value || "1.0",
+        mao_de_obra_predominantemente_familiar: el("pr-mao-familiar").checked,
+        empregados_permanentes: Number(el("pr-empregados").value || 0),
+        percentual_renda_rural: el("pr-perc-rural").value || "100.0",
+        producao_alimentos_cesta_basica_ou_organicos: el("pr-alimentos").checked,
+        aquisicao_maquinas_pequenas: el("pr-maquinas").checked,
+        proponente_mulher: el("pr-mulher").checked,
+        proponente_idade: Number(el("pr-idade").value || 35),
+        beneficiario_reforma_agraria_ou_credito_fundiario: el("pr-reforma").checked,
+        indigena_ou_quilombola: el("pr-indigena").checked,
+      },
+      getSelectedRefDate(),
+    );
+
+    const linesHtml = res.linhas_elegiveis
+      .map(
+        (l) => `
+      <div class="rule-row is-eligible">
+        <div class="program-head">
+          <span class="program-name">${esc(l.nome)}</span>
+          <span class="program-amount">${esc(l.taxa_juros_anual)}% a.a.${l.teto_financiamento ? ` · Teto ${esc(formatBrlStr(l.teto_financiamento))}` : ""}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary)">${esc(l.observacao)}</div>
+      </div>`,
+      )
+      .join("");
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Enquadramento PRONAF</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <p class="program-summary">${esc(res.resumo)}</p>
+      ${res.motivos_inelegibilidade.length ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
+      ${res.pendencias.length ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>` : ""}
+      ${linesHtml}
+      ${res.proximos_passos.length ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+      <div class="program-legal">${esc(res.base_legal)}</div>
+    `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+function recomputeAll() {
+  if (!paramsBundle) return;
+  renderParamBanner();
+  renderFamiliaResults();
+  renderEmpregoResults();
+  renderSeguroResults();
+  renderAbonoResults();
+  renderInssResults();
+  renderPronafResults();
+}
+
+function bindTabs() {
+  const tabs = Array.from(document.querySelectorAll(".tab-btn"));
+  tabs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      tabs.forEach((other) => {
+        const selected = other === btn;
+        other.setAttribute("aria-selected", String(selected));
+        const panel = el(other.getAttribute("aria-controls"));
+        if (panel) panel.hidden = !selected;
+      });
+    });
+  });
+}
+
+function bindEvents() {
+  el("ref-date-select").addEventListener("change", recomputeAll);
+  el("btn-print-report").addEventListener("click", () => window.print());
+
+  el("preset-caso-1").addEventListener("click", () => loadDemoCase("caso1"));
+  el("preset-caso-2").addEventListener("click", () => loadDemoCase("caso2"));
+  el("preset-caso-3").addEventListener("click", () => loadDemoCase("caso3"));
+
+  el("btn-add-member").addEventListener("click", () => {
+    membersState.push(createDefaultMember());
+    renderMembersEditor();
+    recomputeAll();
+  });
+
+  el("members-container").addEventListener("click", (event) => {
+    const removeBtn = event.target.closest("[data-remove-member]");
+    if (!removeBtn) return;
+    const idx = Number(removeBtn.dataset.removeMember);
+    if (membersState.length > 1) {
+      membersState.splice(idx, 1);
+      renderMembersEditor();
+      recomputeAll();
+    }
+  });
+
+  el("members-container").addEventListener("input", (event) => {
+    const target = event.target;
+    const idx = Number(target.dataset.idx);
+    if (Number.isNaN(idx) || !membersState[idx]) return;
+    if (target.dataset.mfield) {
+      const key = target.dataset.mfield;
+      membersState[idx][key] = target.value;
+      renderFamiliaResults();
+      renderEmpregoResults();
+    } else if (target.dataset.mcheck) {
+      const key = target.dataset.mcheck;
+      membersState[idx][key] = target.checked;
+      renderFamiliaResults();
+      renderEmpregoResults();
+    }
+  });
+
+  el("members-container").addEventListener("change", (event) => {
+    const target = event.target;
+    const idx = Number(target.dataset.idx);
+    if (Number.isNaN(idx) || !membersState[idx]) return;
+    if (target.dataset.mfield) {
+      membersState[idx][target.dataset.mfield] = target.value;
+      renderFamiliaResults();
+      renderEmpregoResults();
+    } else if (target.dataset.mcheck) {
+      membersState[idx][target.dataset.mcheck] = target.checked;
+      renderFamiliaResults();
+      renderEmpregoResults();
+    }
+  });
+
+  document.querySelectorAll("main input, main select").forEach((inputEl) => {
+    if (inputEl.closest("#members-container")) return;
+    inputEl.addEventListener("input", recomputeAll);
+    inputEl.addEventListener("change", recomputeAll);
+  });
+
+  document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const codeEl = el(btn.dataset.copyTarget);
+      if (!codeEl || !navigator.clipboard) return;
+      try {
+        await navigator.clipboard.writeText(codeEl.textContent);
+        const orig = btn.textContent;
+        btn.textContent = "Copiado!";
+        setTimeout(() => {
+          btn.textContent = orig;
+        }, 1400);
+      } catch {
+        // Ignora erro se clipboard não estiver disponível
+      }
+    });
+  });
+}
+
+async function init() {
+  el("footer-disclaimer").textContent = AVISO_LEGAL;
+
+  // Quando servido pelo próprio Cloud Run, mostra a URL ativa nos exemplos de API/MCP
+  const isGithubPages = window.location.hostname.endsWith("github.io");
+  if (!isGithubPages && window.location.protocol.startsWith("http")) {
+    const cloudEl = el("snippet-cloudrun");
+    cloudEl.textContent = cloudEl.textContent.replaceAll("<URL_CLOUD_RUN>", window.location.origin);
+  }
+
+  bindTabs();
+  bindEvents();
+
+  const resp = await fetch("./data/params.json", { cache: "no-store" });
+  if (!resp.ok) {
+    throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${resp.status}).`);
+  }
+  paramsBundle = await resp.json();
+  loadDemoCase("caso1");
+}
+
+init().catch((err) => {
+  el("familia-results").innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+});

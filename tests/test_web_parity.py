@@ -1,0 +1,350 @@
+"""Testes de paridade centavo-a-centavo entre o motor Python e `web/engine.js` via Node.js."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Literal
+
+import pytest
+
+from direitos_br.cli import _demo_cases
+from direitos_br.engine import (
+    run_abono_salarial,
+    run_checkup,
+    run_inss_retirement,
+    run_pronaf,
+    run_seguro_desemprego,
+)
+from direitos_br.models import (
+    AbonoSalarialInput,
+    HouseholdProfile,
+    InssProfile,
+    PersonProfile,
+    PronafProfile,
+    SeguroDesempregoInput,
+)
+from direitos_br.params import load_params
+from direitos_br.rules.bolsa_familia import simulate_bolsa_familia_job_transition
+from direitos_br.rules.bpc_loas import evaluate_bpc_loas
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+WEB_DIR = ROOT_DIR / "web"
+ENGINE_JS = WEB_DIR / "engine.js"
+PARAMS_JSON = WEB_DIR / "data" / "params.json"
+EXPORT_SCRIPT = ROOT_DIR / "scripts" / "export_web_params.py"
+
+
+def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    node_bin = shutil.which("node")
+    assert node_bin is not None, "Node.js precisa estar instalado para validar web/engine.js"
+
+    harness = (
+        f"import fs from 'node:fs';\n"
+        f"import * as eng from {ENGINE_JS.as_uri()!r};\n"
+        f"const bundle = JSON.parse(fs.readFileSync({str(PARAMS_JSON)!r}, 'utf8'));\n"
+        "const tasks = JSON.parse(fs.readFileSync(0, 'utf8'));\n"
+        "const out = tasks.map((t) => {\n"
+        "  if (t.kind === 'checkup') {\n"
+        "    return {\n"
+        "      checkup: eng.runCheckup(bundle, t.input, t.date),\n"
+        "      bpc: eng.evaluateBpcLoas(bundle, t.input, t.date),\n"
+        "    };\n"
+        "  }\n"
+        "  if (t.kind === 'job_sim') {\n"
+        "    return eng.simulateBolsaFamiliaJobTransition(\n"
+        "      bundle, t.input, t.salario, t.date, t.coorte ?? null\n"
+        "    );\n"
+        "  }\n"
+        "  if (t.kind === 'seguro') return eng.evaluateSeguroDesemprego(bundle, t.input, t.date);\n"
+        "  if (t.kind === 'abono') return eng.evaluateAbonoSalarial(bundle, t.input, t.date);\n"
+        "  if (t.kind === 'inss') return eng.evaluateInssRetirement(bundle, t.input, t.date);\n"
+        "  if (t.kind === 'pronaf') return eng.evaluatePronaf(bundle, t.input, t.date);\n"
+        "  if (t.kind === 'pii_check') {\n"
+        "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
+        "    catch (e) { return { rejected: true, message: e.message }; }\n"
+        "  }\n"
+        "  throw new Error('Unknown task: ' + t.kind);\n"
+        "});\n"
+        "process.stdout.write(JSON.stringify(out));\n"
+    )
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", harness],
+        input=json.dumps(tasks, ensure_ascii=False),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    parsed: list[dict[str, Any]] = json.loads(proc.stdout)
+    return parsed
+
+
+def test_web_params_json_in_sync_with_toml() -> None:
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, str(EXPORT_SCRIPT), "--check"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_across_all_demo_and_edge_households(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    demo_households = [profile for _title, profile, _sal in _demo_cases()]
+    extra_households = [
+        # Faixa 2 Desconto Social + BPC §14 aposentadoria 1 SM + Pé-de-Meia EJA + aparelho médico
+        HouseholdProfile(
+            membros=[
+                PersonProfile(
+                    idade=66,
+                    recebe_aposentadoria_ate_1sm=True,
+                    valor_aposentadoria_ate_1sm=Decimal("1621.00"),
+                    usa_aparelho_medico_eletrico=True,
+                ),
+                PersonProfile(
+                    idade=21,
+                    estudante_ensino_medio_publico=True,
+                    modalidade_ensino_medio="eja",
+                    ano_ensino_medio=3,
+                    renda_mensal=Decimal("900.00"),
+                ),
+                PersonProfile(idade=40, renda_mensal=Decimal("1200.00")),
+            ],
+            cadunico_inscrito=True,
+            cadunico_meses_desde_atualizacao=8,
+            consumo_energia_kwh_mes=110,
+        ),
+        # Regra de Proteção legada + desatualização CadÚnico (> 24m) + doador REDOME
+        HouseholdProfile(
+            membros=[
+                PersonProfile(idade=34, renda_mensal=Decimal("1400.00"), doador_medula_ossea=True),
+                PersonProfile(idade=9),
+            ],
+            cadunico_inscrito=True,
+            cadunico_meses_desde_atualizacao=30,
+            recebe_bolsa_familia_atualmente=True,
+            bolsa_familia_coorte_protecao="pre_2025_07",
+            meses_em_regra_protecao=10,
+        ),
+    ]
+    all_households = [*demo_households, *extra_households]
+    tasks = [
+        {
+            "kind": "checkup",
+            "date": ref_date_str,
+            "input": h.model_dump(mode="json"),
+        }
+        for h in all_households
+    ]
+    js_results = _run_node_batch(tasks)
+
+    params = load_params(ref_date)
+    for idx, (household, js_item) in enumerate(zip(all_households, js_results, strict=True)):
+        py_report = run_checkup(household, reference_date=ref_date).model_dump(mode="json")
+        js_report = js_item["checkup"]
+        assert js_report == py_report, f"Divergência checkup caso {idx} em {ref_date_str}"
+
+        py_bpc = evaluate_bpc_loas(household, params).model_dump(mode="json")
+        assert js_item["bpc"] == py_bpc, f"Divergência BPC caso {idx} em {ref_date_str}"
+
+
+def test_web_js_matches_python_job_transition_and_phase2_modules() -> None:
+    ref_date_str = "2026-10-15"
+    ref_date = date.fromisoformat(ref_date_str)
+    params = load_params(ref_date)
+
+    bf_profile = HouseholdProfile(
+        membros=[
+            PersonProfile(idade=29),
+            PersonProfile(idade=8),
+            PersonProfile(idade=4),
+        ],
+        recebe_bolsa_familia_atualmente=True,
+    )
+    job_cases: list[tuple[Decimal, Literal["post_2025_07", "pre_2025_07"] | None]] = [
+        (Decimal("200.00"), None),
+        (Decimal("1621.00"), "post_2025_07"),
+        (Decimal("1621.00"), "pre_2025_07"),
+        (Decimal("3500.00"), None),
+    ]
+
+    sd_cases = [
+        SeguroDesempregoInput(
+            modalidade="clt_formal",
+            media_ultimos_3_salarios=Decimal("1500.00"),
+            meses_trabalhados_janela=14,
+        ),
+        SeguroDesempregoInput(
+            modalidade="clt_formal",
+            media_ultimos_3_salarios=Decimal("2800.00"),
+            meses_trabalhados_janela=10,
+            numero_solicitacao=2,
+        ),
+        SeguroDesempregoInput(
+            modalidade="clt_formal",
+            media_ultimos_3_salarios=Decimal("4500.00"),
+            meses_trabalhados_janela=26,
+            numero_solicitacao=3,
+        ),
+        SeguroDesempregoInput(
+            modalidade="domestico",
+            media_ultimos_3_salarios=Decimal("1621.00"),
+            meses_trabalhados_janela=18,
+        ),
+        SeguroDesempregoInput(
+            modalidade="resgatado",
+            media_ultimos_3_salarios=Decimal("0.00"),
+            meses_trabalhados_janela=1,
+        ),
+        SeguroDesempregoInput(
+            modalidade="clt_formal",
+            dispensa_sem_justa_causa=False,
+            media_ultimos_3_salarios=Decimal("2000.00"),
+            meses_trabalhados_janela=12,
+        ),
+    ]
+
+    abono_cases = [
+        AbonoSalarialInput(
+            anos_cadastro_pis_pasep=5,
+            meses_trabalhados_ano_base=3,
+            remuneracao_media_mensal_ano_base=Decimal("2700.00"),
+        ),
+        AbonoSalarialInput(
+            anos_cadastro_pis_pasep=8,
+            meses_trabalhados_ano_base=4,
+            remuneracao_media_mensal_ano_base=Decimal("2200.00"),
+            informado_rais_esocial=False,
+        ),
+        AbonoSalarialInput(
+            anos_cadastro_pis_pasep=3,
+            meses_trabalhados_ano_base=12,
+            remuneracao_media_mensal_ano_base=Decimal("3000.00"),
+        ),
+    ]
+
+    inss_cases = [
+        (
+            "2026-10-15",
+            InssProfile(
+                sexo="F",
+                idade_anos=59,
+                idade_meses_adicionais=6,
+                tempo_contribuicao_anos=Decimal("33.5"),
+                tempo_contribuicao_ate_2019_11_anos=Decimal("28.5"),
+                media_salarial_desde_1994=Decimal("4200.00"),
+            ),
+        ),
+        (
+            "2027-01-15",
+            InssProfile(
+                sexo="M",
+                idade_anos=60,
+                tempo_contribuicao_anos=Decimal("37.0"),
+                tempo_contribuicao_ate_2019_11_anos=Decimal("34.0"),
+                professor_educacao_basica=True,
+                media_salarial_desde_1994=Decimal("9500.00"),
+            ),
+        ),
+        (
+            "2026-10-15",
+            InssProfile(
+                sexo="F",
+                idade_anos=56,
+                tempo_contribuicao_anos=Decimal("16.0"),
+                filiado_antes_reforma_2019=False,
+                trabalhador_rural_segurado_especial=True,
+            ),
+        ),
+    ]
+
+    pronaf_cases = [
+        PronafProfile(
+            renda_bruta_anual_familiar=Decimal("45000.00"),
+            producao_alimentos_cesta_basica_ou_organicos=True,
+            proponente_idade=25,
+            proponente_mulher=True,
+            beneficiario_reforma_agraria_ou_credito_fundiario=True,
+        ),
+        PronafProfile(
+            renda_bruta_anual_familiar=Decimal("300000.00"),
+            area_modulos_fiscais=Decimal("3.5"),
+            aquisicao_maquinas_pequenas=True,
+            possui_caf_ativo=False,
+        ),
+        PronafProfile(
+            renda_bruta_anual_familiar=Decimal("600000.00"),
+            area_modulos_fiscais=Decimal("5.0"),
+        ),
+    ]
+
+    tasks: list[dict[str, Any]] = []
+    for salario, coorte in job_cases:
+        tasks.append(
+            {
+                "kind": "job_sim",
+                "date": ref_date_str,
+                "input": bf_profile.model_dump(mode="json"),
+                "salario": str(salario),
+                "coorte": coorte,
+            }
+        )
+    for sd in sd_cases:
+        tasks.append({"kind": "seguro", "date": ref_date_str, "input": sd.model_dump(mode="json")})
+    for ab in abono_cases:
+        tasks.append({"kind": "abono", "date": ref_date_str, "input": ab.model_dump(mode="json")})
+    for d_str, inp in inss_cases:
+        tasks.append({"kind": "inss", "date": d_str, "input": inp.model_dump(mode="json")})
+    for pr in pronaf_cases:
+        tasks.append({"kind": "pronaf", "date": ref_date_str, "input": pr.model_dump(mode="json")})
+    tasks.append(
+        {
+            "kind": "pii_check",
+            "date": ref_date_str,
+            "input": {"membros": [{"idade": 30, "cpf": "12345678900"}]},
+        }
+    )
+
+    js_results = _run_node_batch(tasks)
+    cursor = 0
+
+    for salario, coorte in job_cases:
+        py_sim = simulate_bolsa_familia_job_transition(
+            bf_profile, salario, params, coorte_protecao=coorte
+        ).model_dump(mode="json")
+        assert js_results[cursor] == py_sim
+        cursor += 1
+
+    for sd in sd_cases:
+        py_sd = run_seguro_desemprego(sd, reference_date=ref_date).model_dump(mode="json")
+        assert js_results[cursor] == py_sd
+        cursor += 1
+
+    for ab in abono_cases:
+        py_ab = run_abono_salarial(ab, reference_date=ref_date).model_dump(mode="json")
+        assert js_results[cursor] == py_ab
+        cursor += 1
+
+    for d_str, inp in inss_cases:
+        py_inss = run_inss_retirement(inp, reference_date=date.fromisoformat(d_str)).model_dump(
+            mode="json"
+        )
+        assert js_results[cursor] == py_inss
+        cursor += 1
+
+    for pr in pronaf_cases:
+        py_pr = run_pronaf(pr, reference_date=ref_date).model_dump(mode="json")
+        assert js_results[cursor] == py_pr
+        cursor += 1
+
+    pii_out = js_results[cursor]
+    assert pii_out["rejected"] is True
+    assert "zero-PII" in pii_out["message"]

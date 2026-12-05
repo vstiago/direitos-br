@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>direitos-br — Calculadora Determinística Zero-PII de Direitos Sociais (2026/2027)</title>
+    <meta
+      name="description"
+      content="Simulador 100% gratuito, offline no navegador e sem coleta de CPF, NIS ou nome para Bolsa Família, BPC/LOAS, Luz do Povo, Gás do Povo, Pé-de-Meia, Seguro-Desemprego, PIS/PASEP, INSS e PRONAF."
+    />
+    <meta property="og:title" content="direitos-br — Direitos Sociais, Trabalhistas e INSS sem PII" />
+    <meta
+      property="og:description"
+      content="Verifique elegibilidade e valores estimados no seu navegador com regras oficiais 2026/2027 e aritmética exata em centavos."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a href="./" class="brand">
+          <span class="brand-mark">direitos-br</span>
+          <span class="brand-tag">v0.3.0 · Zero-PII</span>
+        </a>
+        <div class="topbar-controls">
+          <label class="date-control" for="ref-date-select">
+            <span>Tabela normativa:</span>
+            <select id="ref-date-select" aria-label="Selecionar data normativa">
+              <option value="2026-10-15" selected>Out/2026+ (Dec. 13.120/2026)</option>
+              <option value="2026-06-15">Jan–Set/2026 (Piso R$ 600)</option>
+              <option value="2027-01-15">Jan/2027 [Provisório]</option>
+            </select>
+          </label>
+          <a
+            href="https://github.com/vstiago/direitos-br"
+            class="topbar-link"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub / Código-fonte
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="container">
+        <div class="hero-layout">
+          <div class="hero-copy">
+            <h1>Descubra seus direitos sociais e previdenciários sem expor dados pessoais</h1>
+            <p class="hero-subtitle">
+              Motor determinístico de regras federais brasileiras (2026/2027): avalia 11 programas sociais
+              familiares, transição de emprego no Bolsa Família, Seguro-Desemprego, Abono Salarial,
+              regras do INSS e PRONAF.
+            </p>
+          </div>
+          <aside class="privacy-callout" aria-label="Garantia de privacidade">
+            <strong>100% no seu navegador · Zero PII</strong>
+            Nenhum CPF, NIS, PIS, nome ou endereço é pedido, salvo ou enviado pela internet. Todos os
+            cálculos ocorrem localmente no seu dispositivo.
+          </aside>
+        </div>
+        <div class="param-banner" id="param-banner"></div>
+      </div>
+    </section>
+
+    <div class="tabs-wrapper">
+      <nav class="container tabs" role="tablist" aria-label="Módulos de avaliação">
+        <button class="tab-btn" role="tab" id="tab-btn-familia" aria-selected="true" aria-controls="panel-familia">
+          Família (11 Programas)
+        </button>
+        <button class="tab-btn" role="tab" id="tab-btn-emprego" aria-selected="false" aria-controls="panel-emprego">
+          Emprego × Bolsa Família
+        </button>
+        <button class="tab-btn" role="tab" id="tab-btn-seguro" aria-selected="false" aria-controls="panel-seguro">
+          Seguro-Desemprego
+        </button>
+        <button class="tab-btn" role="tab" id="tab-btn-abono" aria-selected="false" aria-controls="panel-abono">
+          Abono PIS/PASEP
+        </button>
+        <button class="tab-btn" role="tab" id="tab-btn-inss" aria-selected="false" aria-controls="panel-inss">
+          INSS (Transição)
+        </button>
+        <button class="tab-btn" role="tab" id="tab-btn-pronaf" aria-selected="false" aria-controls="panel-pronaf">
+          PRONAF Rural
+        </button>
+      </nav>
+    </div>
+
+    <main class="container workspace">
+      <!-- TAB 1: FAMILIA -->
+      <section id="panel-familia" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-familia">
+        <div class="split-grid">
+          <div class="sheet no-print">
+            <div class="sheet-header">
+              <h2>Composição Familiar Anônima</h2>
+              <button type="button" id="btn-print-report" class="btn btn-sm">Imprimir / PDF</button>
+            </div>
+
+            <div class="preset-row" aria-label="Cenários de exemplo">
+              <button type="button" class="btn btn-sm" id="preset-caso-1">Exemplo 1: Mãe + filhos + EM</button>
+              <button type="button" class="btn btn-sm" id="preset-caso-2">Exemplo 2: Idoso + gasto médico</button>
+              <button type="button" class="btn btn-sm" id="preset-caso-3">Exemplo 3: PcD BPC + emprego</button>
+            </div>
+
+            <div class="section-sub">Membros do domicílio</div>
+            <div id="members-container" class="members-list"></div>
+            <div style="margin-top: 10px">
+              <button type="button" id="btn-add-member" class="btn btn-primary btn-sm">
+                + Adicionar membro
+              </button>
+            </div>
+
+            <div class="section-sub">CadÚnico, benefícios atuais e consumo</div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="fam-meses-cad">Meses desde atualização CadÚnico</label>
+                <input id="fam-meses-cad" type="number" min="0" max="240" value="6" />
+              </div>
+              <div class="field">
+                <label for="fam-bf-atual">Bolsa Família atual (R$/mês)</label>
+                <input id="fam-bf-atual" type="text" inputmode="decimal" value="0.00" />
+              </div>
+              <div class="field">
+                <label for="fam-despesas-medicas">Gasto médico contínuo sem SUS (R$)</label>
+                <input id="fam-despesas-medicas" type="text" inputmode="decimal" value="0.00" />
+              </div>
+              <div class="field">
+                <label for="fam-coorte-bf">Coorte Regra de Proteção</label>
+                <select id="fam-coorte-bf">
+                  <option value="post_2025_07">Atual (18 meses, até R$ 706)</option>
+                  <option value="pre_2025_07">Legada pré-jul/2025 (24 meses, R$ 759)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="fam-meses-prot">Meses já cumpridos na Regra de Proteção</label>
+                <input id="fam-meses-prot" type="number" min="0" max="60" value="0" />
+              </div>
+              <div class="field">
+                <label for="fam-saiu-bf">Saiu do Bolsa Família há (meses, opcional)</label>
+                <input id="fam-saiu-bf" type="number" min="0" max="120" placeholder="Opcional" />
+              </div>
+              <div class="field">
+                <label for="fam-kwh">Consumo energia (kWh/mês, opcional)</label>
+                <input id="fam-kwh" type="number" min="0" max="10000" value="75" />
+              </div>
+              <div class="field">
+                <label for="fam-m3">Consumo água (m³/mês, opcional)</label>
+                <input id="fam-m3" type="number" min="0" max="1000" value="12" />
+              </div>
+            </div>
+
+            <div class="checks-grid">
+              <label class="check-label">
+                <input id="fam-cad-inscrito" type="checkbox" checked />
+                <span>Família inscrita no CadÚnico</span>
+              </label>
+              <label class="check-label">
+                <input id="fam-cad-averiguacao" type="checkbox" />
+                <span>CadÚnico em averiguação cadastral</span>
+              </label>
+              <label class="check-label">
+                <input id="fam-cpf-resp" type="checkbox" checked />
+                <span>CPF da pessoa responsável regular</span>
+              </label>
+              <label class="check-label">
+                <input id="fam-recebe-bf" type="checkbox" />
+                <span>Já recebe Bolsa Família atualmente</span>
+              </label>
+              <label class="check-label">
+                <input id="fam-indigena-quilombola" type="checkbox" />
+                <span>Família indígena ou quilombola</span>
+              </label>
+              <label class="check-label">
+                <input id="fam-situacao-rua" type="checkbox" />
+                <span>Situação de rua</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="familia-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: EMPREGO X BOLSA FAMILIA -->
+      <section id="panel-emprego" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-emprego" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Simular Emprego Formal</h2>
+            </div>
+            <p style="margin-top: 0; color: var(--ink-secondary); font-size: 0.9rem">
+              Utiliza os membros e rendas informados na aba <strong>Família</strong> e calcula se vale a
+              pena aceitar um salário formal (Regra de Proteção 50%, Retorno Garantido e impactos em BPC,
+              Luz do Povo, Água, Gás do Povo e Pé-de-Meia).
+            </p>
+            <div class="form-grid">
+              <div class="field full">
+                <label for="emp-salario">Salário bruto formal proposto (R$/mês)</label>
+                <input id="emp-salario" type="text" inputmode="decimal" value="1621.00" />
+              </div>
+              <div class="field full">
+                <label for="emp-coorte">Coorte da Regra de Proteção</label>
+                <select id="emp-coorte">
+                  <option value="">Usar configuração da aba Família</option>
+                  <option value="post_2025_07">Coorte atual (18 meses até R$ 706/pessoa)</option>
+                  <option value="pre_2025_07">Coorte legada pré-jul/2025 (24 meses até R$ 759)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="emprego-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SEGURO-DESEMPREGO -->
+      <section id="panel-seguro" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-seguro" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Dados do Trabalhador Dispensado</h2>
+            </div>
+            <div class="form-grid">
+              <div class="field full">
+                <label for="sd-modalidade">Modalidade</label>
+                <select id="sd-modalidade">
+                  <option value="clt_formal">Trabalhador formal (CLT)</option>
+                  <option value="domestico">Empregado(a) doméstico(a)</option>
+                  <option value="resgatado">Trabalhador resgatado</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sd-media">Média dos últimos 3 salários (R$)</label>
+                <input id="sd-media" type="text" inputmode="decimal" value="2500.00" />
+              </div>
+              <div class="field">
+                <label for="sd-meses">Meses trabalhados na janela</label>
+                <input id="sd-meses" type="number" min="0" max="120" value="24" />
+              </div>
+              <div class="field full">
+                <label for="sd-solicitacao">Número da solicitação</label>
+                <select id="sd-solicitacao">
+                  <option value="1">1ª solicitação (mín. 12 meses em 18m)</option>
+                  <option value="2">2ª solicitação (mín. 9 meses em 12m)</option>
+                  <option value="3">3ª solicitação ou mais (mín. 6 meses)</option>
+                </select>
+              </div>
+            </div>
+            <div class="checks-grid">
+              <label class="check-label">
+                <input id="sd-sem-justa-causa" type="checkbox" checked />
+                <span>Dispensa sem justa causa</span>
+              </label>
+              <label class="check-label">
+                <input id="sd-outra-renda" type="checkbox" />
+                <span>Possui outra renda própria suficiente</span>
+              </label>
+              <label class="check-label">
+                <input id="sd-beneficio-inss" type="checkbox" />
+                <span>Recebe benefício continuado INSS</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="seguro-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: ABONO SALARIAL -->
+      <section id="panel-abono" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-abono" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Abono Salarial PIS/PASEP</h2>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="ab-anos-pis">Anos de cadastro PIS/PASEP</label>
+                <input id="ab-anos-pis" type="number" min="0" max="80" value="6" />
+              </div>
+              <div class="field">
+                <label for="ab-meses">Meses trabalhados no ano-base</label>
+                <input id="ab-meses" type="number" min="0" max="12" value="6" />
+              </div>
+              <div class="field">
+                <label for="ab-dias">Total de dias trabalhados</label>
+                <input id="ab-dias" type="number" min="0" max="366" value="180" />
+              </div>
+              <div class="field">
+                <label for="ab-remuneracao">Remuneração média mensal (R$)</label>
+                <input id="ab-remuneracao" type="text" inputmode="decimal" value="2200.00" />
+              </div>
+            </div>
+            <div class="checks-grid">
+              <label class="check-label">
+                <input id="ab-emp-pj" type="checkbox" checked />
+                <span>Empregador PJ contribuinte PIS/PASEP</span>
+              </label>
+              <label class="check-label">
+                <input id="ab-rais" type="checkbox" checked />
+                <span>Informado na RAIS / eSocial</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="abono-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: INSS -->
+      <section id="panel-inss" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-inss" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Regras de Transição INSS (RGPS)</h2>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="inss-sexo">Sexo registral</label>
+                <select id="inss-sexo">
+                  <option value="F">Feminino (F)</option>
+                  <option value="M">Masculino (M)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="inss-carencia">Carência (contribuições mensais)</label>
+                <input id="inss-carencia" type="number" min="0" max="1000" value="180" />
+              </div>
+              <div class="field">
+                <label for="inss-idade-anos">Idade (anos completos)</label>
+                <input id="inss-idade-anos" type="number" min="0" max="120" value="59" />
+              </div>
+              <div class="field">
+                <label for="inss-idade-meses">Meses adicionais de idade (0–11)</label>
+                <input id="inss-idade-meses" type="number" min="0" max="11" value="6" />
+              </div>
+              <div class="field">
+                <label for="inss-tempo">Tempo de contribuição total (anos)</label>
+                <input id="inss-tempo" type="text" inputmode="decimal" value="33.5" />
+              </div>
+              <div class="field">
+                <label for="inss-tempo-2019">Tempo até 13/11/2019 (anos, opcional)</label>
+                <input id="inss-tempo-2019" type="text" inputmode="decimal" value="28.5" />
+              </div>
+              <div class="field full">
+                <label for="inss-media">Média salarial desde jul/1994 (R$, opcional para RMI)</label>
+                <input id="inss-media" type="text" inputmode="decimal" value="4200.00" />
+              </div>
+            </div>
+            <div class="checks-grid">
+              <label class="check-label">
+                <input id="inss-pre-reforma" type="checkbox" checked />
+                <span>Filiado(a) antes de 13/11/2019</span>
+              </label>
+              <label class="check-label">
+                <input id="inss-prof" type="checkbox" />
+                <span>Professor(a) de educação básica</span>
+              </label>
+              <label class="check-label">
+                <input id="inss-rural" type="checkbox" />
+                <span>Trabalhador(a) rural / segurado especial</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="inss-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 6: PRONAF -->
+      <section id="panel-pronaf" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-pronaf" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Agricultura Familiar (PRONAF)</h2>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="pr-rbaf">Renda Bruta Anual Familiar (R$)</label>
+                <input id="pr-rbaf" type="text" inputmode="decimal" value="45000.00" />
+              </div>
+              <div class="field">
+                <label for="pr-modulos">Área (módulos fiscais, máx. 4)</label>
+                <input id="pr-modulos" type="text" inputmode="decimal" value="1.5" />
+              </div>
+              <div class="field">
+                <label for="pr-perc-rural">% da renda originada no imóvel</label>
+                <input id="pr-perc-rural" type="text" inputmode="decimal" value="80.0" />
+              </div>
+              <div class="field">
+                <label for="pr-empregados">Empregados permanentes</label>
+                <input id="pr-empregados" type="number" min="0" max="100" value="0" />
+              </div>
+              <div class="field full">
+                <label for="pr-idade">Idade do(a) proponente</label>
+                <input id="pr-idade" type="number" min="0" max="120" value="25" />
+              </div>
+            </div>
+            <div class="checks-grid">
+              <label class="check-label">
+                <input id="pr-caf" type="checkbox" checked />
+                <span>Possui CAF ativo</span>
+              </label>
+              <label class="check-label">
+                <input id="pr-mao-familiar" type="checkbox" checked />
+                <span>Mão de obra predominantemente familiar</span>
+              </label>
+              <label class="check-label">
+                <input id="pr-alimentos" type="checkbox" checked />
+                <span>Alimentos da cesta básica / orgânicos</span>
+              </label>
+              <label class="check-label">
+                <input id="pr-maquinas" type="checkbox" />
+                <span>Máquinas/implementos de pequeno porte</span>
+              </label>
+              <label class="check-label">
+                <input id="pr-mulher" type="checkbox" />
+                <span>Proponente agricultora (PRONAF Mulher)</span>
+              </label>
+              <label class="check-label">
+                <input id="pr-reforma" type="checkbox" />
+                <span>Assentado(a) PNRA / crédito fundiário</span>
+              </label>
+              <label class="check-label">
+                <input id="pr-indigena" type="checkbox" />
+                <span>Produtor(a) indígena ou quilombola</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="pronaf-results"></div>
+        </div>
+      </section>
+    </main>
+
+    <section class="dev-section">
+      <div class="container">
+        <h2>Para Desenvolvedores e Agentes de IA (MCP + Cloud Run REST)</h2>
+        <p style="margin: 0; color: var(--ink-secondary); font-size: 0.92rem">
+          Rode localmente sem custo via <code>stdio</code> para agentes de IA, ou suba em segundos no
+          Google Cloud Run com <code>/mcp</code> (Streamable HTTP) e API REST <code>/api/v1/*</code>.
+        </p>
+
+        <div class="dev-grid">
+          <div class="code-card">
+            <div class="code-card-head">
+              <span>Cliente MCP local (Claude Desktop / Cursor · zero custo)</span>
+              <button type="button" class="btn btn-sm" data-copy-target="snippet-mcp-stdio">Copiar</button>
+            </div>
+            <pre id="snippet-mcp-stdio">{
+  "mcpServers": {
+    "direitos-br": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/vstiago/direitos-br", "direitos-br-mcp"]
+    }
+  }
+}</pre>
+          </div>
+
+          <div class="code-card">
+            <div class="code-card-head">
+              <span>API REST Cloud Run &amp; Endpoint MCP Streamable HTTP</span>
+              <button type="button" class="btn btn-sm" data-copy-target="snippet-cloudrun">Copiar</button>
+            </div>
+            <pre id="snippet-cloudrun"># Endpoint MCP remoto: &lt;URL_CLOUD_RUN&gt;/mcp
+curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-15" \
+  -H "Content-Type: application/json" \
+  -d '{"membros":[{"idade":31,"renda_mensal":"400.00"},{"idade":4}]}'</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div class="container">
+        <p id="footer-disclaimer" style="margin: 0 0 6px"></p>
+        <p style="margin: 0">
+          Código aberto sob licença MIT em
+          <a href="https://github.com/vstiago/direitos-br" target="_blank" rel="noopener noreferrer"
+            >vstiago/direitos-br</a
+          >. Parâmetros compilados de <code>src/direitos_br/data/*.toml</code>.
+        </p>
+      </div>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

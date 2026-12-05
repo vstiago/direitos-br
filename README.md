@@ -100,12 +100,56 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 
 ---
 
+## Calculadora Web Zero-PII (GitHub Pages)
+
+A pasta [`web/`](web/) publica uma calculadora estática em Vanilla HTML/CSS/ES Modules (`https://vstiago.github.io/direitos-br/`) compilada diretamente das tabelas normativas TOML via [`scripts/export_web_params.py`](scripts/export_web_params.py):
+
+- **100% no navegador**: todos os cálculos rodam em `web/engine.js` com aritmética exata em `BigInt` (centavos e frações decimais sem ponto flutuante) — zero requisições de cálculo e zero coleta de CPF, NIS ou nome.
+- **Paridade automatizada**: `tests/test_web_parity.py` executa `node` contra `web/engine.js` e verifica igualdade centavo-a-centavo com o motor Python em todas as versões normativas (`2026-01`, `2026-10`, `2027-01`).
+
+---
+
+## Servidor Remoto no Google Cloud Run (MCP Streamable HTTP + API REST)
+
+Para disponibilizar o servidor na internet com HTTPS automático e escala a zero (até 2 milhões de requisições/mês gratuitos no Cloud Run):
+
+- **Endpoint MCP remoto (Streamable HTTP, stateless)**: `POST /mcp`
+- **Endpoints REST zero-PII**:
+  - `GET /health`
+  - `GET /api/v1/params?data_referencia=YYYY-MM-DD`
+  - `POST /api/v1/checkup`
+  - `POST /api/v1/bolsa-familia`
+  - `POST /api/v1/bpc-loas`
+  - `POST /api/v1/simular-emprego-bf`
+  - `POST /api/v1/seguro-desemprego`
+  - `POST /api/v1/abono-salarial`
+  - `POST /api/v1/inss-aposentadoria`
+  - `POST /api/v1/pronaf`
+- **Calculadora Web estática**: `GET /`
+
+```bash
+# Executar servidor HTTP localmente (MCP + REST + Web UI)
+uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
+
+# Construir e testar container Docker localmente
+docker build -t direitos-br .
+docker run --rm -p 8080:8080 -e PORT=8080 direitos-br
+
+# Implantar em 1 comando no Google Cloud Run
+./deploy/cloudrun-deploy.sh direitos-br southamerica-east1
+```
+
+Também há um workflow manual [`.github/workflows/cloudrun.yml`](.github/workflows/cloudrun.yml) para deploy via Workload Identity Federation (`workflow_dispatch`).
+
+---
+
 ## Desenvolvimento e Testes
 
 ```bash
+uv run python scripts/export_web_params.py --check
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy --strict src tests
+uv run mypy --strict src tests scripts
 uv run pytest -v
 ```
 

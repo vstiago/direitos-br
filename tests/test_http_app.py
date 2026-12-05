@@ -1,0 +1,310 @@
+"""Testes do servidor ASGI Cloud Run (REST zero-PII, MCP Streamable HTTP e Web UI)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from starlette.testclient import TestClient
+
+from direitos_br import __version__
+from direitos_br.http_app import MAX_JSON_BODY_BYTES, create_http_app
+
+
+def _mcp_headers(protocol_version: str | None = None) -> dict[str, str]:
+    headers = {
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+    }
+    if protocol_version is not None:
+        headers["MCP-Protocol-Version"] = protocol_version
+    return headers
+
+
+def _extract_jsonrpc_body(resp_text: str) -> dict[str, Any]:
+    stripped = resp_text.strip()
+    if stripped.startswith("{"):
+        parsed: dict[str, Any] = json.loads(stripped)
+        return parsed
+    for line in stripped.splitlines():
+        if line.startswith("data:"):
+            payload = line.removeprefix("data:").strip()
+            if payload:
+                parsed_sse: dict[str, Any] = json.loads(payload)
+                return parsed_sse
+    raise AssertionError(f"Resposta MCP inesperada: {resp_text!r}")
+
+
+def test_health_static_web_and_params_endpoints() -> None:
+    app = create_http_app()
+    with TestClient(app) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.headers["x-content-type-options"] == "nosniff"
+        assert health.headers["referrer-policy"] == "no-referrer"
+        assert health.headers["x-frame-options"] == "DENY"
+        health_json = health.json()
+        assert health_json["status"] == "ok"
+        assert health_json["version"] == __version__
+        assert health_json["zero_pii"] is True
+        assert health_json["mcp_endpoint"] == "/mcp"
+
+        index = client.get("/")
+        assert index.status_code == 200
+        assert "text/html" in index.headers["content-type"]
+        assert "direitos-br" in index.text
+
+        web_params = client.get("/data/params.json")
+        assert web_params.status_code == 200
+        versions = web_params.json()["versions"]
+        assert [v["meta"]["version"] for v in versions] == ["2026-01", "2026-10", "2027-01"]
+
+        params_res = client.get("/api/v1/params?data_referencia=2026-10-15")
+        assert params_res.status_code == 200
+        assert params_res.headers["cache-control"] == "no-store"
+        assert params_res.json()["vigente"]["meta"]["version"] == "2026-10"
+
+        bad_date = client.get("/api/v1/params?data_referencia=data-invalida")
+        assert bad_date.status_code == 400
+
+        early_date = client.get("/api/v1/params?data_referencia=2025-12-31")
+        assert early_date.status_code == 400
+
+
+def test_root_discovery_when_serve_web_disabled() -> None:
+    app = create_http_app(serve_web=False)
+    with TestClient(app) as client:
+        root = client.get("/")
+        assert root.status_code == 200
+        data = root.json()
+        assert data["service"] == "direitos-br"
+        assert data["zero_pii"] is True
+        assert data["endpoints"]["mcp_streamable_http"] == "/mcp"
+
+
+def test_rest_api_endpoints_wave1_and_wave2() -> None:
+    app = create_http_app()
+    household_payload = {
+        "membros": [
+            {"idade": 31, "renda_mensal": "400.00", "pessoa_que_menstrua": True},
+            {
+                "idade": 17,
+                "estudante_ensino_medio_publico": True,
+                "modalidade_ensino_medio": "regular",
+                "ano_ensino_medio": 3,
+            },
+            {"idade": 4},
+            {"idade": 0, "idade_meses": 4},
+        ],
+        "cadunico_inscrito": True,
+        "cadunico_meses_desde_atualizacao": 6,
+        "consumo_energia_kwh_mes": 75,
+        "consumo_agua_m3_mes": 12,
+    }
+
+    with TestClient(app) as client:
+        r_checkup = client.post(
+            "/api/v1/checkup?data_referencia=2026-10-15",
+            json=household_payload,
+        )
+        assert r_checkup.status_code == 200
+        assert r_checkup.headers["cache-control"] == "no-store"
+        checkup_data = r_checkup.json()
+        assert checkup_data["versao_parametros"] == "2026-10"
+        assert len(checkup_data["programas"]) == 11
+
+        r_bf = client.post(
+            "/api/v1/bolsa-familia?data_referencia=2026-10-15",
+            json=household_payload,
+        )
+        assert r_bf.status_code == 200
+        assert r_bf.json()["valor_mensal"] == "1153.00"
+
+        r_bpc = client.post(
+            "/api/v1/bpc-loas?data_referencia=2026-10-15",
+            json={
+                "membros": [
+                    {"idade": 68},
+                    {"idade": 34, "renda_mensal": "650.00"},
+                    {"idade": 10},
+                ],
+                "recebe_bolsa_familia_atualmente": True,
+                "bolsa_familia_valor_atual": "749.00",
+                "despesas_medicas_continuas_nao_supridas": "250.00",
+            },
+        )
+        assert r_bpc.status_code == 200
+        assert r_bpc.json()["bpc_programa"]["status"] == "potentially_eligible_judicial"
+
+        r_sim = client.post(
+            "/api/v1/simular-emprego-bf?data_referencia=2026-10-15",
+            json={
+                "perfil": {
+                    "membros": [{"idade": 29}, {"idade": 8}, {"idade": 4}],
+                    "recebe_bolsa_familia_atualmente": True,
+                },
+                "salario_bruto_proposto": "1621.00",
+            },
+        )
+        assert r_sim.status_code == 200
+        assert r_sim.json()["regime_pos_emprego"] == "regra_de_protecao"
+
+        r_sd = client.post(
+            "/api/v1/seguro-desemprego?data_referencia=2026-10-15",
+            json={"media_ultimos_3_salarios": "3703.99", "meses_trabalhados_janela": 24},
+        )
+        assert r_sd.status_code == 200
+        assert r_sd.json()["valor_parcela"] == "2518.65"
+        assert r_sd.json()["quantidade_parcelas"] == 5
+
+        r_ab = client.post(
+            "/api/v1/abono-salarial?data_referencia=2026-10-15",
+            json={
+                "anos_cadastro_pis_pasep": 5,
+                "meses_trabalhados_ano_base": 3,
+                "remuneracao_media_mensal_ano_base": "2700.00",
+            },
+        )
+        assert r_ab.status_code == 200
+        assert r_ab.json()["valor_abono"] == "406.00"
+
+        r_inss = client.post(
+            "/api/v1/inss-aposentadoria?data_referencia=2027-01-15",
+            json={
+                "sexo": "F",
+                "idade_anos": 63,
+                "tempo_contribuicao_anos": "30.0",
+                "media_salarial_desde_1994": "4000.00",
+            },
+        )
+        assert r_inss.status_code == 200
+        assert r_inss.json()["versao_parametros"] == "2027-01"
+        assert r_inss.json()["provisional"] is True
+
+        r_pronaf = client.post(
+            "/api/v1/pronaf?data_referencia=2026-10-15",
+            json={
+                "renda_bruta_anual_familiar": "45000.00",
+                "producao_alimentos_cesta_basica_ou_organicos": True,
+            },
+        )
+        assert r_pronaf.status_code == 200
+        assert r_pronaf.json()["elegivel_enquadramento_geral"] is True
+
+
+def test_zero_pii_sanitization_and_payload_limits() -> None:
+    app = create_http_app()
+    secret_cpf = "99988877766"
+    secret_name = "Maria Confidencial"
+
+    with TestClient(app) as client:
+        r_pii = client.post(
+            "/api/v1/checkup",
+            json={"membros": [{"idade": 30, "cpf": secret_cpf, "nome": secret_name}]},
+        )
+        assert r_pii.status_code == 422
+        assert secret_cpf not in r_pii.text
+        assert secret_name not in r_pii.text
+        assert r_pii.json()["error"] == "validation_error"
+
+        r_bad_json = client.post(
+            "/api/v1/checkup",
+            content=b"{invalid json",
+            headers={"Content-Type": "application/json"},
+        )
+        assert r_bad_json.status_code == 400
+
+        oversized = json.dumps({"membros": [{"idade": 30}]}) + (" " * (MAX_JSON_BODY_BYTES + 10))
+        r_big = client.post(
+            "/api/v1/checkup",
+            content=oversized.encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        assert r_big.status_code == 413
+
+
+def test_mcp_streamable_http_stateless_roundtrip() -> None:
+    app = create_http_app()
+    with TestClient(app) as client:
+        init_res = client.post(
+            "/mcp",
+            headers=_mcp_headers(),
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {"name": "pytest-http", "version": "1.0.0"},
+                },
+            },
+        )
+        assert init_res.status_code == 200
+        init_payload = _extract_jsonrpc_body(init_res.text)
+        negotiated_version = init_payload["result"]["protocolVersion"]
+
+        list_res = client.post(
+            "/mcp",
+            headers=_mcp_headers(negotiated_version),
+            json={
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/list",
+                "params": {},
+            },
+        )
+        assert list_res.status_code == 200
+        tools_payload = _extract_jsonrpc_body(list_res.text)
+        tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
+        assert len(tool_names) == 10
+        assert "checkup_direitos_familia" in tool_names
+
+        call_res = client.post(
+            "/mcp",
+            headers=_mcp_headers(negotiated_version),
+            json={
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "calcular_bolsa_familia",
+                    "arguments": {
+                        "perfil": {
+                            "membros": [
+                                {"idade": 31, "renda_mensal": "400.00"},
+                                {"idade": 17},
+                                {"idade": 4},
+                                {"idade": 0, "idade_meses": 4},
+                            ]
+                        },
+                        "data_referencia": "2026-10-15",
+                    },
+                },
+            },
+        )
+        assert call_res.status_code == 200
+        call_payload = _extract_jsonrpc_body(call_res.text)
+        result_obj = call_payload["result"]
+        assert result_obj.get("isError", False) is False
+        bf_json = json.loads(result_obj["content"][0]["text"])
+        assert bf_json["valor_mensal"] == "1153.00"
+
+        pii_res = client.post(
+            "/mcp",
+            headers=_mcp_headers(negotiated_version),
+            json={
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {
+                    "name": "calcular_bolsa_familia",
+                    "arguments": {
+                        "perfil": {"membros": [{"idade": 30, "cpf": "12345678900"}]},
+                    },
+                },
+            },
+        )
+        assert pii_res.status_code == 200
+        pii_payload = _extract_jsonrpc_body(pii_res.text)
+        assert pii_payload["result"]["isError"] is True
