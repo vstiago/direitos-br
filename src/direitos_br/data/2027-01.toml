@@ -13,6 +13,7 @@ legal_sources = [
   "EC nº 135/2024 (Transição da faixa de renda do Abono Salarial — aguarda portaria MTE 2027)",
   "Lei nº 14.601/2023 e Decreto nº 13.120/2026 (Bolsa Família vigente até nova revisão)",
   "Lei nº 11.326/2006 e Plano Safra da Agricultura Familiar 2026/2027 (vigente até 30/06/2027)",
+  "Lei nº 14.620/2023 e Portaria MCID nº 333/2026 (Minha Casa, Minha Vida — mantidos tetos de 2026 até eventual revisão)",
 ]
 
 [salario_minimo]
@@ -176,3 +177,35 @@ pronaf_jovem_idade_max = 29
 pronaf_jovem_limite = "50000.00"
 pronaf_jovem_juros_anual = "2.00"
 legal_basis = "Lei nº 11.326/2006; MCR Capítulo 10; Plano Safra da Agricultura Familiar 2026/2027"
+
+[mcmv]
+# TODO(2027-mcid): atualizar caso nova Portaria MCID revise os tetos de 2026
+urbano_faixa_1_limite = "3200.00"
+urbano_faixa_2_limite = "5000.00"
+urbano_faixa_3_limite = "9600.00"
+urbano_faixa_4_limite = "13000.00"
+rural_faixa_1_limite_anual = "50000.00"
+rural_faixa_2_limite_anual = "70900.00"
+rural_faixa_3_limite_anual = "134000.00"
+teto_imovel_f1_f2_min = "210000.00"
+teto_imovel_f1_f2_max = "275000.00"
+teto_imovel_f3 = "400000.00"
+teto_imovel_f4 = "600000.00"
+subsidio_teto_norte = "65000.00"
+subsidio_teto_demais_regioes = "55000.00"
+juros_f1_no_ne_cotista = "4.00"
+juros_f1_no_ne_nao_cotista = "4.50"
+juros_f1_demais_cotista = "4.25"
+juros_f1_demais_nao_cotista = "4.75"
+juros_f2_no_ne_cotista_min = "4.75"
+juros_f2_no_ne_cotista_max = "6.50"
+juros_f2_demais_cotista_min = "5.00"
+juros_f2_demais_cotista_max = "6.50"
+adicional_nao_cotista = "0.50"
+juros_f3_cotista = "7.66"
+juros_f3_nao_cotista = "8.16"
+juros_f4_padrao = "10.00"
+prazo_max_meses = 420
+comprometimento_max_renda_percentual = "30.00"
+percentual_financiamento_tipico_max = "80.00"
+legal_basis = "Lei nº 14.620/2023; Portaria MCID nº 333/2026 (mantida até eventual revisão em 2027)"

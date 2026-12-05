@@ -3,6 +3,7 @@ import {
   evaluateAbonoSalarial,
   evaluateBpcLoas,
   evaluateInssRetirement,
+  evaluateMcmv,
   evaluatePronaf,
   evaluateSeguroDesemprego,
   formatBrlStr,
@@ -719,11 +720,107 @@ function renderPronafResults() {
   }
 }
 
+function renderMcmvResults() {
+  const target = el("mcmv-results");
+  if (!target) return;
+
+  const area = el("mcmv-area").value;
+  const rendaLabel = el("mcmv-renda-label");
+  if (rendaLabel) {
+    rendaLabel.textContent =
+      area === "rural"
+        ? "Renda familiar bruta anual (R$)"
+        : "Renda familiar bruta mensal (R$)";
+  }
+
+  try {
+    const rendaVal = el("mcmv-renda").value || "0.00";
+    const inputPayload = {
+      area,
+      regiao: el("mcmv-regiao").value,
+      renda_familiar_bruta_mensal: area === "urbana" ? rendaVal : "0.00",
+      renda_familiar_bruta_anual: area === "rural" ? rendaVal : null,
+      valor_beneficios_excluidos_mensal: el("mcmv-excluidos").value || "0.00",
+      valor_imovel: el("mcmv-imovel").value || "220000.00",
+      valor_entrada_e_fgts: el("mcmv-entrada").value || "0.00",
+      prazo_meses: Number(el("mcmv-prazo").value || 360),
+      primeiro_imovel: el("mcmv-primeiro-imovel").checked,
+      cotista_fgts_36_meses: el("mcmv-cotista").checked,
+      possui_bolsa_familia_ou_bpc: el("mcmv-bf-bpc").checked,
+    };
+
+    const res = evaluateMcmv(paramsBundle, inputPayload, getSelectedRefDate());
+    const taxaText =
+      res.taxa_juros_anual_min === null
+        ? "—"
+        : res.taxa_juros_anual_min === res.taxa_juros_anual_max
+          ? `${res.taxa_juros_anual_min}% a.a.`
+          : `${res.taxa_juros_anual_min}%–${res.taxa_juros_anual_max}% a.a.`;
+
+    const alertasHtml = res.alertas.length
+      ? `<ul class="program-sublist">${res.alertas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+      : "";
+    const motivosHtml = res.motivos_inelegibilidade.length
+      ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição:</strong> ${esc(m)}</li>`).join("")}</ul>`
+      : "";
+    const passosHtml = res.proximos_passos.length
+      ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
+      : "";
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Simulação MCMV</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <span class="kpi-label">Faixa</span>
+          <span class="kpi-value" style="font-size:0.95rem">${esc(res.faixa_descricao.split("(")[0].trim())}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Taxa nominal</span>
+          <span class="kpi-value">${esc(taxaText)}</span>
+        </div>
+        <div class="kpi-box highlight">
+          <span class="kpi-label">${res.isencao_parcelas_faixa_1_subsidiada ? "Parcela (Subsidiada)" : "Parcela Price"}</span>
+          <span class="kpi-value">${res.parcela_price !== null ? esc(formatBrlStr(res.parcela_price)) : "—"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Subsídio máx. região</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.subsidio_maximo_regiao))}</span>
+        </div>
+      </div>
+      <p class="program-summary">${esc(res.resumo)}</p>
+      <div class="rule-row">
+        <div class="program-head">
+          <span class="program-name">Detalhes do Financiamento</span>
+          <span class="program-amount">Base financiada: ${esc(formatBrlStr(res.valor_financiado_base))}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          Renda considerada: <strong>${esc(formatBrlStr(res.renda_considerada_mensal))}/mês</strong>
+          (${esc(formatBrlStr(res.renda_considerada_anual))}/ano) ·
+          Teto do imóvel: <strong>${res.teto_imovel_max ? esc(formatBrlStr(res.teto_imovel_max)) : "—"}</strong><br />
+          1ª parcela SAC: <strong>${res.primeira_parcela_sac !== null ? esc(formatBrlStr(res.primeira_parcela_sac)) : "—"}</strong> ·
+          Parcela Price (${esc(res.prazo_meses)}x): <strong>${res.parcela_price !== null ? esc(formatBrlStr(res.parcela_price)) : "—"}</strong> ·
+          Limite 30% renda: <strong>${esc(formatBrlStr(res.parcela_maxima_renda_30))}/mês</strong>
+        </div>
+      </div>
+      ${motivosHtml}
+      ${alertasHtml}
+      ${passosHtml}
+      <div class="program-legal">${esc(res.base_legal)}</div>
+    `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
 function recomputeAll() {
   if (!paramsBundle) return;
   renderParamBanner();
   renderFamiliaResults();
   renderEmpregoResults();
+  renderMcmvResults();
   renderSeguroResults();
   renderAbonoResults();
   renderInssResults();

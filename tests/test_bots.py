@@ -1,0 +1,525 @@
+"""Testes do ChatEngine zero-PII, adaptadores Telegram/WhatsApp e webhooks ASGI."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+from datetime import date
+from typing import Any
+
+import anyio
+import httpx
+import pytest
+from starlette.testclient import TestClient
+
+from direitos_br.bot.engine import BotButton, BotReply, ChatEngine, contains_possible_pii
+from direitos_br.bot.telegram import (
+    TelegramBotClient,
+    TelegramConfig,
+    build_telegram_reply_markup,
+    extract_telegram_event,
+    process_telegram_update,
+    run_telegram_polling,
+    verify_telegram_secret,
+)
+from direitos_br.bot.whatsapp import (
+    WhatsAppCloudClient,
+    WhatsAppConfig,
+    build_whatsapp_payload,
+    extract_whatsapp_events,
+    verify_whatsapp_signature,
+)
+from direitos_br.http_app import create_http_app
+
+
+def _fixed_ref_date() -> date:
+    return date(2026, 10, 15)
+
+
+def test_bot_button_max_20_chars_and_pii_detection() -> None:
+    btn = BotButton("id1", "12345678901234567890")
+    assert len(btn.label) == 20
+    with pytest.raises(ValueError, match="20"):
+        BotButton("id2", "Esta etiqueta é longa demais!")
+
+    assert contains_possible_pii("123.456.789-00") is not None
+    assert contains_possible_pii("12345678901") is not None
+    assert contains_possible_pii("cidadao@exemplo.com.br") is not None
+    assert contains_possible_pii("meu cpf e 123") is not None
+    assert contains_possible_pii("meu nome João") is not None
+    assert contains_possible_pii("R$ 2.800,00") is None
+    assert contains_possible_pii("220000") is None
+
+
+def test_chat_engine_ephemeral_hmac_ttl_and_max_sessions() -> None:
+    now = [100.0]
+    engine = ChatEngine(
+        ttl_seconds=900.0,
+        max_sessions=2,
+        clock=lambda: now[0],
+        reference_date_provider=_fixed_ref_date,
+    )
+
+    key = engine.session_key("telegram", "99887766")
+    assert "99887766" not in key
+    assert len(key) == 64
+
+    # Outro processo/instância gera segredo efêmero distinto
+    other_engine = ChatEngine()
+    assert other_engine.session_key("telegram", "99887766") != key
+
+    engine.handle_event(channel="telegram", raw_user_id="u1", text="/start")
+    engine.handle_event(channel="telegram", raw_user_id="u1", callback_data="flow:mcmv")
+    assert engine.active_session_count == 1
+
+    # PII deve ser rejeitado sem destruir o passo atual
+    pii_reply = engine.handle_event(
+        channel="telegram",
+        raw_user_id="u1",
+        text="meu cpf é 123.456.789-00",
+    )
+    assert "descartada" in pii_reply.text
+
+    # Ainda continua no passo 1 do MCMV
+    cont_reply = engine.handle_event(
+        channel="telegram",
+        raw_user_id="u1",
+        callback_data="mcmv_area:urbana",
+    )
+    assert "Pergunta 2/6" in cont_reply.text
+
+    # Evicção por max_sessions=2
+    now[0] = 105.0
+    engine.handle_event(channel="telegram", raw_user_id="u2", text="/start")
+    now[0] = 110.0
+    engine.handle_event(channel="telegram", raw_user_id="u3", text="/start")
+    assert engine.active_session_count == 2
+
+    # Expiração por TTL (> 900s)
+    now[0] = 1200.0
+    assert engine.active_session_count == 0
+
+
+def test_chat_engine_all_six_flows_and_privacy_command() -> None:
+    engine = ChatEngine(reference_date_provider=_fixed_ref_date)
+
+    priv = engine.handle_event(channel="telegram", raw_user_id="c0", text="/privacidade")
+    assert "Zero-PII" in priv.text
+    assert len(priv.buttons) == 6
+
+    # 1. Família
+    for args in [
+        {"text": "/familia"},
+        {"text": "4"},
+        {"text": "400"},
+        {"callback_data": "fam_c:2"},
+        {"callback_data": "fam_grp:estudante"},
+        {"callback_data": "fam_cad:sim"},
+    ]:
+        reply = engine.handle_event(channel="telegram", raw_user_id="fam1", **args)
+    assert "Resultado Familiar" in reply.text
+    assert "Bolsa Família" in reply.text
+
+    # 2. MCMV
+    for args in [
+        {"callback_data": "flow:mcmv"},
+        {"callback_data": "mcmv_area:urbana"},
+        {"callback_data": "mcmv_reg:nordeste"},
+        {"text": "2800"},
+        {"callback_data": "mcmv_flag:cotista"},
+        {"text": "200000"},
+        {"text": "20000"},
+    ]:
+        reply = engine.handle_event(channel="telegram", raw_user_id="mcmv1", **args)
+    assert "Faixa 1 Urbana" in reply.text
+    assert "55.000,00" in reply.text
+
+    # 3. Seguro-Desemprego
+    for args in [
+        {"text": "/seguro"},
+        {"callback_data": "seg_sjc:sim"},
+        {"callback_data": "seg_sol:1"},
+        {"text": "14"},
+        {"text": "2500"},
+    ]:
+        reply = engine.handle_event(channel="whatsapp", raw_user_id="5511900000001", **args)
+    assert "Seguro-Desemprego" in reply.text
+    assert "parcelas" in reply.text.lower()
+
+    # 4. Abono PIS/PASEP
+    for args in [
+        {"text": "/abono"},
+        {"callback_data": "abono_anos:5"},
+        {"text": "6"},
+        {"text": "2200"},
+        {"callback_data": "abono_pj:sim"},
+    ]:
+        reply = engine.handle_event(channel="whatsapp", raw_user_id="5511900000002", **args)
+    assert "Abono Salarial" in reply.text
+    assert "811,00" in reply.text
+
+    # 5. INSS
+    for args in [
+        {"text": "/inss"},
+        {"callback_data": "inss_sexo:F"},
+        {"text": "62"},
+        {"text": "31"},
+        {"callback_data": "inss_pre:sim"},
+        {"callback_data": "inss_med:pular"},
+    ]:
+        reply = engine.handle_event(channel="telegram", raw_user_id="inss1", **args)
+    assert "Simulação INSS" in reply.text
+    assert "93" in reply.text
+
+    # 6. PRONAF
+    for args in [
+        {"text": "/pronaf"},
+        {"text": "45000"},
+        {"text": "1.5"},
+        {"callback_data": "pr_caf:sim"},
+        {"callback_data": "pr_perf:alim"},
+    ]:
+        reply = engine.handle_event(channel="telegram", raw_user_id="pr1", **args)
+    assert "PRONAF Rural" in reply.text
+    assert "PRONAF B" in reply.text
+
+
+def test_telegram_adapter_helpers_and_polling_roundtrip() -> None:
+    assert verify_telegram_secret("meu-segredo", "meu-segredo") is True
+    assert verify_telegram_secret("errado", "meu-segredo") is False
+    assert verify_telegram_secret(None, "meu-segredo") is False
+    assert verify_telegram_secret(None, None) is True
+
+    markup = build_telegram_reply_markup(
+        (BotButton("a", "Curto"), BotButton("b", "Botão"), BotButton("c", "Etiqueta longa 16+"))
+    )
+    assert markup is not None
+    assert len(markup["inline_keyboard"]) == 2
+
+    # Ignora grupo e payloads não-dict
+    assert extract_telegram_event("invalido") is None
+    assert (
+        extract_telegram_event(
+            {"message": {"chat": {"id": -100123, "type": "supergroup"}, "text": "oi"}}
+        )
+        is None
+    )
+
+    ev_msg = extract_telegram_event(
+        {"message": {"chat": {"id": 42, "type": "private"}, "text": "/menu"}}
+    )
+    assert ev_msg is not None and ev_msg.chat_id == 42 and ev_msg.text == "/menu"
+
+    ev_cb = extract_telegram_event(
+        {
+            "callback_query": {
+                "id": "cb-1",
+                "data": "flow:mcmv",
+                "message": {"chat": {"id": 42}},
+            }
+        }
+    )
+    assert ev_cb is not None and ev_cb.callback_data == "flow:mcmv"
+
+    sent_calls: list[tuple[str, dict[str, Any]]] = []
+
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        method = request.url.path.rsplit("/", 1)[-1]
+        body = json.loads(request.content.decode("utf-8"))
+        sent_calls.append((method, body))
+        if method == "getUpdates":
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {
+                            "update_id": 700,
+                            "message": {"chat": {"id": 42, "type": "private"}, "text": "/mcmv"},
+                        }
+                    ],
+                },
+            )
+        return httpx.Response(200, json={"ok": True, "result": True})
+
+    cfg = TelegramConfig(bot_token="12345:FAKE_TOKEN", api_base_url="https://api.telegram.test")
+
+    async def _run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_mock_handler)) as raw_client:
+            tg = TelegramBotClient(cfg, client=raw_client)
+            engine = ChatEngine(reference_date_provider=_fixed_ref_date)
+            await run_telegram_polling(
+                cfg,
+                engine=engine,
+                client=tg,
+                stop_after_iterations=1,
+                poll_timeout=1,
+            )
+            processed = await process_telegram_update(
+                {
+                    "callback_query": {
+                        "id": "cb-9",
+                        "data": "mcmv_area:urbana",
+                        "message": {"chat": {"id": 42}},
+                    }
+                },
+                engine,
+                tg,
+            )
+            assert processed is True
+
+    anyio.run(_run)
+    methods = [m for m, _ in sent_calls]
+    assert "setMyCommands" in methods
+    assert "getUpdates" in methods
+    assert "answerCallbackQuery" in methods
+    assert methods.count("sendMessage") == 2
+    first_send = next(b for m, b in sent_calls if m == "sendMessage")
+    assert first_send["parse_mode"] == "HTML"
+    assert "<b>Minha Casa, Minha Vida" in first_send["text"]
+
+
+def test_whatsapp_adapter_signature_payloads_and_client() -> None:
+    secret = "app-secret-xyz"
+    raw = b'{"entry":[]}'
+    valid_sig = "sha256=" + hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+    assert verify_whatsapp_signature(raw, valid_sig, secret) is True
+    assert verify_whatsapp_signature(raw, "sha256=deadbeef", secret) is False
+    assert verify_whatsapp_signature(raw, None, secret) is False
+
+    assert extract_whatsapp_events("nao-dict") == []
+    events = extract_whatsapp_events(
+        {
+            "entry": [
+                {
+                    "changes": [
+                        {
+                            "value": {
+                                "messages": [
+                                    {
+                                        "from": "5511988887777",
+                                        "id": "wamid.1",
+                                        "type": "text",
+                                        "text": {"body": "oi"},
+                                    },
+                                    {
+                                        "from": "5511988887777",
+                                        "id": "wamid.2",
+                                        "type": "interactive",
+                                        "interactive": {"button_reply": {"id": "flow:mcmv"}},
+                                    },
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    )
+    assert len(events) == 2
+    assert events[0].text == "oi"
+    assert events[1].callback_data == "flow:mcmv"
+
+    p_text = build_whatsapp_payload(to_wa_id="123", reply=BotReply("Olá"))
+    assert p_text["type"] == "text"
+
+    p_btns = build_whatsapp_payload(
+        to_wa_id="123",
+        reply=BotReply("Escolha", buttons=(BotButton("a", "Sim"), BotButton("b", "Não"))),
+    )
+    assert p_btns["type"] == "interactive"
+    assert p_btns["interactive"]["type"] == "button"
+
+    p_list = build_whatsapp_payload(
+        to_wa_id="123",
+        reply=BotReply(
+            "Menu",
+            buttons=(
+                BotButton("1", "Um"),
+                BotButton("2", "Dois"),
+                BotButton("3", "Três"),
+                BotButton("4", "Quatro"),
+            ),
+        ),
+    )
+    assert p_list["interactive"]["type"] == "list"
+    assert len(p_list["interactive"]["action"]["sections"][0]["rows"]) == 4
+
+    captured: list[dict[str, Any]] = []
+
+    def _wa_mock(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"messages": [{"id": "wamid.out"}]})
+
+    cfg = WhatsAppConfig(
+        access_token="wa-tok",
+        phone_number_id="100200",
+        verify_token="verif",
+        app_secret=secret,
+        graph_base_url="https://graph.test",
+    )
+
+    async def _send() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_wa_mock)) as raw_http:
+            wa = WhatsAppCloudClient(cfg, client=raw_http)
+            await wa.send_reply("5511988887777", BotReply("Teste"))
+
+    anyio.run(_send)
+    assert captured[0]["text"]["body"] == "Teste"
+
+
+def test_http_webhooks_telegram_and_whatsapp(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Sem credenciais configuradas -> 503 no-store em ambos webhooks
+    for var in [
+        "TELEGRAM_BOT_TOKEN",
+        "TELEGRAM_WEBHOOK_SECRET",
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "WHATSAPP_VERIFY_TOKEN",
+        "WHATSAPP_APP_SECRET",
+    ]:
+        monkeypatch.delenv(var, raising=False)
+
+    app_unconf = create_http_app(serve_web=False)
+    with TestClient(app_unconf) as client:
+        r_tg_503 = client.post("/webhooks/telegram", json={"update_id": 1})
+        assert r_tg_503.status_code == 503
+        assert r_tg_503.headers["cache-control"] == "no-store"
+
+        r_wa_get_503 = client.get("/webhooks/whatsapp")
+        assert r_wa_get_503.status_code == 503
+
+        r_wa_post_503 = client.post("/webhooks/whatsapp", json={"entry": []})
+        assert r_wa_post_503.status_code == 503
+
+    # Configurado com mocks de rede
+    tg_sent: list[dict[str, Any]] = []
+    wa_sent: list[dict[str, Any]] = []
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:TEST")
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "tg-secret")
+    monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "wa-token")
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "999")
+    monkeypatch.setenv("WHATSAPP_VERIFY_TOKEN", "meta-verify")
+    monkeypatch.setenv("WHATSAPP_APP_SECRET", "meta-secret")
+
+    def _tg_handler(request: httpx.Request) -> httpx.Response:
+        tg_sent.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"ok": True, "result": True})
+
+    def _wa_handler(request: httpx.Request) -> httpx.Response:
+        wa_sent.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"messages": [{"id": "wamid.ok"}]})
+
+    async def _run_webhook_tests() -> None:
+        async with (
+            httpx.AsyncClient(transport=httpx.MockTransport(_tg_handler)) as tg_http,
+            httpx.AsyncClient(transport=httpx.MockTransport(_wa_handler)) as wa_http,
+        ):
+            tg_client = TelegramBotClient(TelegramConfig("123:TEST"), client=tg_http)
+            wa_client = WhatsAppCloudClient(
+                WhatsAppConfig("wa-token", "999", "meta-verify", "meta-secret"),
+                client=wa_http,
+            )
+            app = create_http_app(
+                serve_web=False,
+                bot_engine=ChatEngine(reference_date_provider=_fixed_ref_date),
+                telegram_client=tg_client,
+                whatsapp_client=wa_client,
+            )
+            with TestClient(app) as client:
+                # Telegram segredo errado -> 403
+                bad_tg = client.post(
+                    "/webhooks/telegram",
+                    headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"},
+                    json={"update_id": 1},
+                )
+                assert bad_tg.status_code == 403
+
+                # Telegram segredo correto -> 200 e responde no mock
+                ok_tg = client.post(
+                    "/webhooks/telegram",
+                    headers={"X-Telegram-Bot-Api-Secret-Token": "tg-secret"},
+                    json={
+                        "update_id": 2,
+                        "message": {"chat": {"id": 1001, "type": "private"}, "text": "/mcmv"},
+                    },
+                )
+                assert ok_tg.status_code == 200
+                assert ok_tg.json()["processed"] is True
+
+                # WhatsApp GET handshake
+                bad_get = client.get(
+                    "/webhooks/whatsapp",
+                    params={
+                        "hub.mode": "subscribe",
+                        "hub.verify_token": "wrong",
+                        "hub.challenge": "12345",
+                    },
+                )
+                assert bad_get.status_code == 403
+
+                ok_get = client.get(
+                    "/webhooks/whatsapp",
+                    params={
+                        "hub.mode": "subscribe",
+                        "hub.verify_token": "meta-verify",
+                        "hub.challenge": "CHALLENGE_OK",
+                    },
+                )
+                assert ok_get.status_code == 200
+                assert ok_get.text == "CHALLENGE_OK"
+
+                # WhatsApp POST com assinatura HMAC-SHA256
+                wa_body = json.dumps(
+                    {
+                        "entry": [
+                            {
+                                "changes": [
+                                    {
+                                        "value": {
+                                            "messages": [
+                                                {
+                                                    "from": "5511999990000",
+                                                    "id": "m1",
+                                                    "type": "text",
+                                                    "text": {"body": "/mcmv"},
+                                                }
+                                            ]
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ).encode("utf-8")
+
+                bad_wa = client.post(
+                    "/webhooks/whatsapp",
+                    content=wa_body,
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Hub-Signature-256": "sha256=invalido",
+                    },
+                )
+                assert bad_wa.status_code == 403
+
+                good_sig = "sha256=" + hmac.new(b"meta-secret", wa_body, hashlib.sha256).hexdigest()
+                ok_wa = client.post(
+                    "/webhooks/whatsapp",
+                    content=wa_body,
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Hub-Signature-256": good_sig,
+                    },
+                )
+                assert ok_wa.status_code == 200
+                assert ok_wa.json()["processed"] == 1
+
+    anyio.run(_run_webhook_tests)
+    assert len(tg_sent) == 1
+    assert tg_sent[0]["chat_id"] == 1001
+    assert len(wa_sent) == 1
+    assert wa_sent[0]["to"] == "5511999990000"
+    assert wa_sent[0]["interactive"]["type"] == "button"

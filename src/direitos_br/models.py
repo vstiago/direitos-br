@@ -694,3 +694,61 @@ class PronafResult(BaseModel):
     base_legal: str
     resumo: str
     proximos_passos: list[str] = Field(default_factory=list)
+
+
+class McmvInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para simulação do Minha Casa, Minha Vida."""
+
+    area: Literal["urbana", "rural"] = "urbana"
+    regiao: Literal["norte", "nordeste", "centro_oeste", "sudeste", "sul"] = "sudeste"
+    renda_familiar_bruta_mensal: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    renda_familiar_bruta_anual: Decimal | None = Field(default=None, ge=Decimal("0.00"))
+    valor_beneficios_excluidos_mensal: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Bolsa Família, BPC, Seguro-Desemprego ou Auxílio-Doença/Acidente já somados.",
+    )
+    possui_bolsa_familia_ou_bpc: bool = False
+    cotista_fgts_36_meses: bool = False
+    valor_imovel: Decimal = Field(default=Decimal("220000.00"), gt=Decimal("0.00"))
+    valor_entrada_e_fgts: Decimal = Field(default=Decimal("20000.00"), ge=Decimal("0.00"))
+    prazo_meses: int = Field(default=360, ge=12, le=420)
+    primeiro_imovel: bool = True
+
+
+class McmvResult(BaseModel):
+    """Resultado determinístico do enquadramento e simulação MCMV."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    provisional: bool
+    status: EligibilityStatus
+    area: Literal["urbana", "rural"]
+    regiao: Literal["norte", "nordeste", "centro_oeste", "sudeste", "sul"]
+    faixa: str
+    faixa_descricao: str
+    renda_considerada_mensal: Decimal
+    renda_considerada_anual: Decimal
+    valor_beneficios_excluidos_mensal: Decimal
+    imovel_dentro_teto: bool
+    teto_imovel_min: Decimal | None = None
+    teto_imovel_max: Decimal | None = None
+    subsidio_maximo_regiao: Decimal
+    isencao_parcelas_faixa_1_subsidiada: bool
+    taxa_juros_anual_min: Decimal | None = None
+    taxa_juros_anual_max: Decimal | None = None
+    taxa_juros_anual_simulacao: Decimal | None = None
+    valor_imovel: Decimal
+    valor_entrada_e_fgts: Decimal
+    valor_financiado_base: Decimal
+    prazo_meses: int
+    primeira_parcela_sac: Decimal | None = None
+    parcela_price: Decimal | None = None
+    parcela_maxima_renda_30: Decimal
+    cabe_na_renda_30: bool | None = None
+    alertas: list[str] = Field(default_factory=list)
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    base_legal: str
+    resumo: str
+    proximos_passos: list[str] = Field(default_factory=list)

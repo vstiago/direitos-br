@@ -80,6 +80,9 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         assert data["service"] == "direitos-br"
         assert data["zero_pii"] is True
         assert data["endpoints"]["mcp_streamable_http"] == "/mcp"
+        assert data["endpoints"]["mcmv"] == "/api/v1/mcmv"
+        assert data["endpoints"]["telegram_webhook"] == "/webhooks/telegram"
+        assert data["endpoints"]["whatsapp_webhook"] == "/webhooks/whatsapp"
 
 
 def test_rest_api_endpoints_wave1_and_wave2() -> None:
@@ -191,6 +194,21 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_pronaf.status_code == 200
         assert r_pronaf.json()["elegivel_enquadramento_geral"] is True
 
+        r_mcmv = client.post(
+            "/api/v1/mcmv?data_referencia=2026-10-15",
+            json={
+                "area": "urbana",
+                "regiao": "nordeste",
+                "renda_familiar_bruta_mensal": "2800.00",
+                "cotista_fgts_36_meses": True,
+                "valor_imovel": "200000.00",
+                "valor_entrada_e_fgts": "20000.00",
+            },
+        )
+        assert r_mcmv.status_code == 200
+        assert r_mcmv.json()["faixa"] == "faixa_1"
+        assert r_mcmv.json()["taxa_juros_anual_simulacao"] == "4.00"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -206,6 +224,13 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         assert secret_cpf not in r_pii.text
         assert secret_name not in r_pii.text
         assert r_pii.json()["error"] == "validation_error"
+
+        r_mcmv_pii = client.post(
+            "/api/v1/mcmv",
+            json={"renda_familiar_bruta_mensal": "2800.00", "cpf": secret_cpf},
+        )
+        assert r_mcmv_pii.status_code == 422
+        assert secret_cpf not in r_mcmv_pii.text
 
         r_bad_json = client.post(
             "/api/v1/checkup",
@@ -257,8 +282,9 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 10
+        assert len(tool_names) == 11
         assert "checkup_direitos_familia" in tool_names
+        assert "simular_minha_casa_minha_vida" in tool_names
 
         call_res = client.post(
             "/mcp",

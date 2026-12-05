@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
@@ -20,16 +21,30 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from direitos_br import __version__
+from direitos_br.bot.engine import ChatEngine
+from direitos_br.bot.telegram import (
+    TelegramBotClient,
+    TelegramConfig,
+    process_telegram_update,
+    verify_telegram_secret,
+)
+from direitos_br.bot.whatsapp import (
+    WhatsAppCloudClient,
+    WhatsAppConfig,
+    extract_whatsapp_events,
+    verify_whatsapp_signature,
+)
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
     run_inss_retirement,
+    run_mcmv,
     run_pronaf,
     run_seguro_desemprego,
 )
@@ -38,6 +53,7 @@ from direitos_br.models import (
     AbonoSalarialInput,
     HouseholdProfile,
     InssProfile,
+    McmvInput,
     PronafProfile,
     SeguroDesempregoInput,
     StrictZeroPIIModel,
@@ -52,10 +68,11 @@ from direitos_br.rules.bpc_loas import evaluate_bpc_loas
 logger = logging.getLogger(__name__)
 
 MAX_JSON_BODY_BYTES = 65_536
+MAX_WEBHOOK_BODY_BYTES = 262_144
 
 
 class _PayloadTooLargeError(Exception):
-    """Exceção interna para corpos JSON acima de 64 KB."""
+    """Exceção interna para corpos JSON acima do limite configurado."""
 
 
 class JobTransitionRequest(StrictZeroPIIModel):
@@ -84,7 +101,12 @@ class _SecurityHeadersMiddleware:
             return
 
         path = str(scope.get("path", ""))
-        no_store = path.startswith("/api/") or path == "/mcp" or path.startswith("/mcp/")
+        no_store = (
+            path.startswith("/api/")
+            or path.startswith("/webhooks/")
+            or path == "/mcp"
+            or path.startswith("/mcp/")
+        )
 
         async def _send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -111,7 +133,7 @@ def _parse_query_date(request: Request) -> date | None:
         ) from exc
 
 
-async def _read_json_body(request: Request, max_bytes: int = MAX_JSON_BODY_BYTES) -> Any:
+async def _read_raw_body(request: Request, max_bytes: int = MAX_JSON_BODY_BYTES) -> bytes:
     content_length = request.headers.get("content-length")
     if content_length is not None:
         try:
@@ -132,7 +154,11 @@ async def _read_json_body(request: Request, max_bytes: int = MAX_JSON_BODY_BYTES
             )
         chunks.append(chunk)
 
-    raw_bytes = b"".join(chunks)
+    return b"".join(chunks)
+
+
+async def _read_json_body(request: Request, max_bytes: int = MAX_JSON_BODY_BYTES) -> Any:
+    raw_bytes = await _read_raw_body(request, max_bytes=max_bytes)
     if not raw_bytes.strip():
         raise ValueError("Corpo JSON vazio.")
 
@@ -362,6 +388,22 @@ async def _pronaf_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _mcmv_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, McmvInput)
+        result = run_mcmv(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _root_discovery_endpoint(_request: Request) -> Response:
     return JSONResponse(
         {
@@ -380,6 +422,9 @@ async def _root_discovery_endpoint(_request: Request) -> Response:
                 "abono_salarial": "/api/v1/abono-salarial",
                 "inss_aposentadoria": "/api/v1/inss-aposentadoria",
                 "pronaf": "/api/v1/pronaf",
+                "mcmv": "/api/v1/mcmv",
+                "telegram_webhook": "/webhooks/telegram",
+                "whatsapp_webhook": "/webhooks/whatsapp",
             },
         }
     )
@@ -390,8 +435,134 @@ def create_http_app(
     serve_web: bool = True,
     web_dir: Path | str | None = None,
     allowed_hosts: list[str] | None = None,
+    bot_engine: ChatEngine | None = None,
+    telegram_client: TelegramBotClient | None = None,
+    whatsapp_client: WhatsAppCloudClient | None = None,
 ) -> Starlette:
-    """Constrói a aplicação ASGI Starlette com MCP Streamable HTTP, API REST e Web UI."""
+    """Constrói a aplicação ASGI Starlette com MCP Streamable HTTP, API REST, Web UI e Bots."""
+    active_bot_engine = bot_engine if bot_engine is not None else ChatEngine()
+
+    async def _telegram_webhook_endpoint(request: Request) -> Response:
+        cfg = TelegramConfig.from_env()
+        if cfg is None:
+            return JSONResponse(
+                {
+                    "error": "service_unavailable",
+                    "detail": "Bot do Telegram não configurado (defina TELEGRAM_BOT_TOKEN).",
+                },
+                status_code=503,
+            )
+
+        secret_hdr = request.headers.get("x-telegram-bot-api-secret-token")
+        if not verify_telegram_secret(secret_hdr, cfg.webhook_secret):
+            return JSONResponse(
+                {"error": "forbidden", "detail": "Secret inválido."}, status_code=403
+            )
+
+        try:
+            payload = await _read_json_body(request, max_bytes=MAX_WEBHOOK_BODY_BYTES)
+        except _PayloadTooLargeError as exc:
+            return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+        except ValueError as exc:
+            return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+        if not isinstance(payload, dict):
+            return JSONResponse(
+                {"error": "bad_request", "detail": "Update do Telegram deve ser objeto JSON."},
+                status_code=400,
+            )
+
+        if telegram_client is not None:
+            processed = await process_telegram_update(payload, active_bot_engine, telegram_client)
+        else:
+            async with TelegramBotClient(cfg) as client:
+                processed = await process_telegram_update(payload, active_bot_engine, client)
+
+        return JSONResponse({"ok": True, "processed": processed})
+
+    async def _whatsapp_webhook_get(request: Request) -> Response:
+        verify_token = os.environ.get("WHATSAPP_VERIFY_TOKEN", "").strip()
+        if not verify_token:
+            return JSONResponse(
+                {
+                    "error": "service_unavailable",
+                    "detail": "Webhook WhatsApp não configurado (defina WHATSAPP_VERIFY_TOKEN).",
+                },
+                status_code=503,
+            )
+
+        mode = request.query_params.get("hub.mode", "")
+        token_param = request.query_params.get("hub.verify_token", "")
+        challenge = request.query_params.get("hub.challenge", "")
+        if mode == "subscribe" and hmac.compare_digest(token_param, verify_token):
+            return PlainTextResponse(challenge, status_code=200)
+        return JSONResponse(
+            {"error": "forbidden", "detail": "Verify token inválido."}, status_code=403
+        )
+
+    async def _whatsapp_webhook_post(request: Request) -> Response:
+        cfg = WhatsAppConfig.from_env()
+        if cfg is None:
+            return JSONResponse(
+                {
+                    "error": "service_unavailable",
+                    "detail": "WhatsApp Cloud API não configurada neste servidor.",
+                },
+                status_code=503,
+            )
+
+        try:
+            raw_body = await _read_raw_body(request, max_bytes=MAX_WEBHOOK_BODY_BYTES)
+        except _PayloadTooLargeError as exc:
+            return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+
+        signature = request.headers.get("x-hub-signature-256")
+        if not verify_whatsapp_signature(raw_body, signature, cfg.app_secret):
+            return JSONResponse(
+                {"error": "forbidden", "detail": "Assinatura X-Hub-Signature-256 inválida."},
+                status_code=403,
+            )
+
+        if not raw_body.strip():
+            return JSONResponse({"error": "bad_request", "detail": "Corpo vazio."}, status_code=400)
+        try:
+            payload = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return JSONResponse(
+                {"error": "bad_request", "detail": f"JSON inválido: {exc}"}, status_code=400
+            )
+
+        if not isinstance(payload, dict):
+            return JSONResponse(
+                {"error": "bad_request", "detail": "Payload inválido."}, status_code=400
+            )
+
+        events = extract_whatsapp_events(payload)
+        if not events:
+            return JSONResponse({"ok": True, "processed": 0})
+
+        if whatsapp_client is not None:
+            for event in events:
+                reply = active_bot_engine.handle_event(
+                    channel="whatsapp",
+                    raw_user_id=event.wa_id,
+                    text=event.text,
+                    callback_data=event.callback_data,
+                )
+                await whatsapp_client.send_reply(event.wa_id, reply)
+        else:
+            async with WhatsAppCloudClient(cfg) as client:
+                for event in events:
+                    reply = active_bot_engine.handle_event(
+                        channel="whatsapp",
+                        raw_user_id=event.wa_id,
+                        text=event.text,
+                        callback_data=event.callback_data,
+                    )
+                    await client.send_reply(event.wa_id, reply)
+
+        return JSONResponse({"ok": True, "processed": len(events)})
+
     transport_security = _build_transport_security(allowed_hosts)
     mcp_starlette = mcp.streamable_http_app(
         streamable_http_path="/mcp",
@@ -426,6 +597,10 @@ def create_http_app(
             methods=["POST"],
         ),
         Route("/api/v1/pronaf", endpoint=_pronaf_endpoint, methods=["POST"]),
+        Route("/api/v1/mcmv", endpoint=_mcmv_endpoint, methods=["POST"]),
+        Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),
+        Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_get, methods=["GET"]),
+        Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_post, methods=["POST"]),
     ]
     routes.extend(mcp_starlette.routes)
 

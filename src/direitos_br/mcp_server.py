@@ -18,6 +18,7 @@ from direitos_br.engine import (
     run_checkup,
     run_educacao_e_extras,
     run_inss_retirement,
+    run_mcmv,
     run_pronaf,
     run_seguro_desemprego,
     run_tarifas_e_gas,
@@ -26,6 +27,7 @@ from direitos_br.models import (
     AbonoSalarialInput,
     HouseholdProfile,
     InssProfile,
+    McmvInput,
     PronafProfile,
     SeguroDesempregoInput,
 )
@@ -61,7 +63,7 @@ mcp = MCPServer(
         "rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
         "2026-10 ou o scaffold provisório 2027-01."
     ),
-    version="0.3.0",
+    version="0.4.0",
 )
 
 
@@ -251,6 +253,23 @@ def verificar_pronaf(
     try:
         ref_date = _parse_reference_date(data_referencia)
         result = run_pronaf(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Minha Casa, Minha Vida (MCMV 2026)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_minha_casa_minha_vida(
+    perfil: McmvInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula faixa (Urbana 1-4 / Rural 1-3), teto, juros, subsídio e parcelas SAC/Price."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_mcmv(perfil, reference_date=ref_date)
         return result.model_dump(mode="json")
     except (ValueError, ValidationError) as exc:
         raise ToolError(str(exc)) from exc

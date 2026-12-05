@@ -239,6 +239,49 @@ class PronafParams(BaseModel):
     legal_basis: str
 
 
+class McmvParams(BaseModel):
+    """Parâmetros do Programa Minha Casa, Minha Vida (Lei 14.620/2023 e Portaria MCID 333/2026)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    urbano_faixa_1_limite: Decimal
+    urbano_faixa_2_limite: Decimal
+    urbano_faixa_3_limite: Decimal
+    urbano_faixa_4_limite: Decimal
+
+    rural_faixa_1_limite_anual: Decimal
+    rural_faixa_2_limite_anual: Decimal
+    rural_faixa_3_limite_anual: Decimal
+
+    teto_imovel_f1_f2_min: Decimal
+    teto_imovel_f1_f2_max: Decimal
+    teto_imovel_f3: Decimal
+    teto_imovel_f4: Decimal
+
+    subsidio_teto_norte: Decimal
+    subsidio_teto_demais_regioes: Decimal
+
+    juros_f1_no_ne_cotista: Decimal
+    juros_f1_no_ne_nao_cotista: Decimal
+    juros_f1_demais_cotista: Decimal
+    juros_f1_demais_nao_cotista: Decimal
+
+    juros_f2_no_ne_cotista_min: Decimal
+    juros_f2_no_ne_cotista_max: Decimal
+    juros_f2_demais_cotista_min: Decimal
+    juros_f2_demais_cotista_max: Decimal
+    adicional_nao_cotista: Decimal
+
+    juros_f3_cotista: Decimal
+    juros_f3_nao_cotista: Decimal
+    juros_f4_padrao: Decimal
+
+    prazo_max_meses: int
+    comprometimento_max_renda_percentual: Decimal
+    percentual_financiamento_tipico_max: Decimal
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -257,6 +300,7 @@ class StatutoryParams(BaseModel):
     abono_salarial: AbonoSalarialParams
     inss_aposentadoria: InssAposentadoriaParams
     pronaf: PronafParams
+    mcmv: McmvParams
 
 
 class ParameterVersionSummary(BaseModel):

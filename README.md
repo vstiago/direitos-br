@@ -9,17 +9,17 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 ## Princípios de Arquitetura
 
-1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
+1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
 2. **Aritmética exata em `Decimal`**: zero `float` em valores monetários ou limites per capita (`renda_total <= limite_per_capita * membros`).
 3. **Versionamento normativo por data (`TOML`)**: seleção automática da tabela vigente conforme `data_referencia`:
    - `2026-01.toml` (`>= 2026-01-01`, vigente até set/2026)
-   - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026)
+   - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026 e limites MCMV da Portaria MCID nº 333/2026)
    - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva) e projeção de SM de **R$ 1.744,00** marcada com `TODO` aguardando INPC dez/2026 e decreto oficial).
-4. **100% offline e somente leitura**: todas as 10 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
+4. **100% offline e somente leitura**: todas as 11 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
 
 ---
 
-## Cobertura Normativa Verificada (Fase 1 + Fase 2)
+## Cobertura Normativa Verificada
 
 | Programa / Direito | Base Legal Principal | Regra / Valor 2026 |
 | --- | --- | --- |
@@ -30,10 +30,11 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 | **Tarifa Social de Energia + Água + Gás do Povo** | Lei nº 15.235/2025 (Luz do Povo); Lei nº 14.898/2024; Lei nº 15.348/2026 | **TSEE Faixa 1:** gratuita até **80 kWh/mês**; **Desconto Social Faixa 2:** isenção CDE até **120 kWh/mês** (`> 1/2 SM` e `<= 1 SM`). **Água:** 50% até **15 m³/mês**. **Gás do Povo:** 4 recargas/ano (2-3 membros) ou 6 recargas/ano (4+ membros). |
 | **Pé-de-Meia** | Lei nº 14.818/2024; Portaria MEC nº 169/2026 | CadÚnico `<= 1/2 SM/capita`. **Regular (14-24 anos)** e **EJA (19-24 anos)**: matrícula, frequência, conclusão e bônus ENEM. |
 | **Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM/Concursos** | Decreto nº 5.090/2004; Lei nº 12.852/2013; Lei nº 10.741/2003; Lei nº 13.656/2018 | 41 itens gratuitos + fraldas + Dignidade Menstrual; ID Jovem (15-29y, renda familiar `<= 2 SM`); Carteira do Idoso (60+, individual `<= 2 SM`); isenção por CadÚnico `<= 1/2 SM` ou doador de medula óssea (REDOME). |
-| **Seguro-Desemprego** *(Fase 2)* | Lei nº 7.998/1990; Lei nº 13.134/2015; LC nº 150/2015; Tabela MTE 2026 | Piso **R$ 1.621,00**, teto **R$ 2.518,65** (`faixa 1 <= R$ 2.222,17` * 0,80; `faixa 2 <= R$ 3.703,99`), 3 a 5 parcelas (`clt_formal`), 3 parcelas de 1 SM (`domestico` e `resgatado`). |
-| **Abono Salarial PIS/PASEP** *(Fase 2)* | Lei nº 7.998/1990, art. 9º; EC nº 135/2024; MTE 2026 (ano-base 2024) | Limite de renda média **R$ 2.766,00/mês**, cadastro `>= 5 anos`, `>= 30 dias` trabalhados; valor de **R$ 136,00** (1 mês) até **R$ 1.621,00** (12 meses) com arredondamento oficial para cima. |
-| **Regras de Transição do INSS** *(Fase 2)* | EC nº 103/2019; Portaria Interministerial MPS/MF nº 13/2026 | Piso **R$ 1.621,00**, teto **R$ 8.475,55**. Avalia as 6 regras RGPS: Urbana, Pontos (`93F/103M` em 2026; `94F/104M` em 2027), Idade Progressiva (`59a6m/64a6m` em 2026; `60/65` em 2027), Pedágio 50%, Pedágio 100% e Rural (Segurado Especial), com estimativa de RMI. |
-| **PRONAF — Agricultura Familiar** *(Fase 2)* | Lei nº 11.326/2006; MCR 10; Plano Safra 2026/2027 | CAF ativo, `<= 4` módulos fiscais, `>= 50%` renda rural, RBAF `<= R$ 500 mil`. Identifica **PRONAF B** (`<= R$ 60 mil`, 0,5% a.a.), **A/A-C**, **Custeio Alimentos** (2,0% a.a.), **Mais Alimentos** (1,5% a.a. máquinas pequenas), **PRONAF Jovem** (2,0% a.a.) e **PRONAF Mulher**. |
+| **Minha Casa, Minha Vida (MCMV)** | Lei nº 14.620/2023; Portaria MCID nº 333/2026 | Faixas urbanas até **R$ 3.200 / R$ 5.000 / R$ 9.600 / R$ 13.000** (`2026-10`; ou R$ 2.850 / 4.700 / 8.600 / 12.000 em `2026-01`); rurais até **R$ 50 mil / R$ 70,9 mil / R$ 134 mil/ano**. Imóveis até **R$ 275 mil (F1/F2)**, **R$ 400 mil (F3)**, **R$ 600 mil (F4)**. Subsídio FGTS até **R$ 65 mil (Norte)** / **R$ 55 mil (demais)**; isenção de 100% para BF/BPC na Faixa 1 subsidiada; juros FGTS (4,0%–10,0% a.a.) + SAC e Price. |
+| **Seguro-Desemprego** | Lei nº 7.998/1990; Lei nº 13.134/2015; LC nº 150/2015; Tabela MTE 2026 | Piso **R$ 1.621,00**, teto **R$ 2.518,65** (`faixa 1 <= R$ 2.222,17` * 0,80; `faixa 2 <= R$ 3.703,99`), 3 a 5 parcelas (`clt_formal`), 3 parcelas de 1 SM (`domestico` e `resgatado`). |
+| **Abono Salarial PIS/PASEP** | Lei nº 7.998/1990, art. 9º; EC nº 135/2024; MTE 2026 (ano-base 2024) | Limite de renda média **R$ 2.766,00/mês**, cadastro `>= 5 anos`, `>= 30 dias` trabalhados; valor de **R$ 136,00** (1 mês) até **R$ 1.621,00** (12 meses) com arredondamento oficial para cima. |
+| **Regras de Transição do INSS** | EC nº 103/2019; Portaria Interministerial MPS/MF nº 13/2026 | Piso **R$ 1.621,00**, teto **R$ 8.475,55**. Avalia as 6 regras RGPS: Urbana, Pontos (`93F/103M` em 2026; `94F/104M` em 2027), Idade Progressiva (`59a6m/64a6m` em 2026; `60/65` em 2027), Pedágio 50%, Pedágio 100% e Rural (Segurado Especial), com estimativa de RMI. |
+| **PRONAF — Agricultura Familiar** | Lei nº 11.326/2006; MCR 10; Plano Safra 2026/2027 | CAF ativo, `<= 4` módulos fiscais, `>= 50%` renda rural, RBAF `<= R$ 500 mil`. Identifica **PRONAF B** (`<= R$ 60 mil`, 0,5% a.a.), **A/A-C**, **Custeio Alimentos** (2,0% a.a.), **Mais Alimentos** (1,5% a.a. máquinas pequenas), **PRONAF Jovem** (2,0% a.a.) e **PRONAF Mulher**. |
 
 ---
 
@@ -49,17 +50,20 @@ uv sync
 uv run direitos-br params --list
 
 # Ver parâmetros vigentes em uma data específica
-uv run direitos-br params --date 2026-10-01
+uv run direitos-br params --date 2026-10-15
 
 # Executar cenários demonstrativos anônimos
-uv run direitos-br demo --date 2026-10-01
+uv run direitos-br demo --date 2026-10-15
 
-# Avaliar perfis via arquivo JSON anônimo (ou stdin com --input -)
-uv run direitos-br checkup --input familia.json --date 2026-10-01 --json
-uv run direitos-br seguro-desemprego --input sd.json --date 2026-10-01 --json
-uv run direitos-br abono-salarial --input abono.json --date 2026-10-01 --json
-uv run direitos-br inss --input inss.json --date 2026-10-01 --json
-uv run direitos-br pronaf --input pronaf.json --date 2026-10-01 --json
+# Simular Minha Casa, Minha Vida direto por parâmetros (ou --input mcmv.json)
+uv run direitos-br mcmv --regiao nordeste --renda 2800 --imovel 220000 --entrada 22000 --cotista --date 2026-10-15
+
+# Avaliar outros perfis via arquivo JSON anônimo (ou stdin com --input -)
+uv run direitos-br checkup --input familia.json --date 2026-10-15 --json
+uv run direitos-br seguro-desemprego --input sd.json --date 2026-10-15 --json
+uv run direitos-br abono-salarial --input abono.json --date 2026-10-15 --json
+uv run direitos-br inss --input inss.json --date 2026-10-15 --json
+uv run direitos-br pronaf --input pronaf.json --date 2026-10-15 --json
 ```
 
 ---
@@ -68,7 +72,7 @@ uv run direitos-br pronaf --input pronaf.json --date 2026-10-01 --json
 
 O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio`.
 
-### Ferramentas Expostas (10 ferramentas somente leitura)
+### Ferramentas Expostas (11 ferramentas somente leitura)
 
 1. `checkup_direitos_familia` — check-up completo nos 11 programas sociais federais.
 2. `calcular_bolsa_familia` — cálculo detalhado (BRC, BCO, BPI, BVF, Regra de Proteção e Retorno Garantido).
@@ -80,6 +84,7 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 8. `verificar_abono_salarial_pis_pasep` — verificação de critérios e valor proporcional (1/12 avos com teto).
 9. `simular_aposentadoria_inss` — simulação das 6 regras do RGPS (2026 e transição 2027) com estimativa de RMI.
 10. `verificar_pronaf` — enquadramento geral e linhas compatíveis do Plano Safra 2026/2027.
+11. `simular_minha_casa_minha_vida` — faixa urbana (1–4) ou rural (1–3), teto do imóvel, subsídio FGTS regional, isenção BF/BPC Faixa 1, juros nominais e parcelas SAC/Price.
 
 ### Recurso Exposto
 
@@ -125,6 +130,10 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
   - `POST /api/v1/abono-salarial`
   - `POST /api/v1/inss-aposentadoria`
   - `POST /api/v1/pronaf`
+  - `POST /api/v1/mcmv`
+- **Webhooks de Mensageria Zero-PII**:
+  - `POST /webhooks/telegram` (valida `X-Telegram-Bot-Api-Secret-Token`)
+  - `GET` / `POST /webhooks/whatsapp` (handshake `hub.verify_token` + assinatura HMAC-SHA256 `X-Hub-Signature-256`)
 - **Calculadora Web estática**: `GET /`
 
 ```bash
@@ -140,6 +149,39 @@ docker run --rm -p 8080:8080 -e PORT=8080 direitos-br
 ```
 
 Também há um workflow manual [`.github/workflows/cloudrun.yml`](.github/workflows/cloudrun.yml) para deploy via Workload Identity Federation (`workflow_dispatch`).
+
+---
+
+## Bots Zero-PII (Telegram 100% Gratuito & WhatsApp Cloud API)
+
+O módulo [`direitos_br.bot`](src/direitos_br/bot/) usa uma única máquina de estados (`ChatEngine`) totalmente livre de PII:
+- Identificadores (`chat_id` ou `wa_id`) são transformados em hashes **HMAC-SHA256 com chave aleatória efêmera em memória** (zerada ao reiniciar).
+- Cada sessão expira automaticamente após **15 minutos** de inatividade (limite máximo de 5.000 sessões na RAM, zero banco de dados).
+- Mensagens contendo possível **CPF, NIS/PIS/telefone (11 dígitos), e-mail ou frases como `"meu cpf"`** são descartadas antes mesmo de atualizar a sessão.
+
+### Telegram Bot (Custo Zero, Polling Local ou Webhook Cloud Run)
+
+1. Crie um bot em `@BotFather` (`/newbot`) e copie `TELEGRAM_BOT_TOKEN`.
+2. **Modo local/VM (zero domínio HTTPS necessário):**
+   ```bash
+   export TELEGRAM_BOT_TOKEN="seu-token"
+   uv run direitos-br telegram poll
+   ```
+3. **Modo Webhook (Cloud Run):**
+   ```bash
+   # Defina TELEGRAM_BOT_TOKEN e TELEGRAM_WEBHOOK_SECRET no serviço Cloud Run e registre:
+   uv run direitos-br telegram set-webhook --url "https://<SEU-CLOUD-RUN>/webhooks/telegram"
+   ```
+
+### WhatsApp Business Cloud API (Pronto em Código / Webhook Opcional)
+
+Os endpoints `GET/POST /webhooks/whatsapp` e `WhatsAppCloudClient` já estão implementados com validação criptográfica `X-Hub-Signature-256` (`sha256=` HMAC-SHA256 sobre o corpo bruto) e adaptação automática para Reply Buttons (`<= 3` opções) ou Interactive List (`> 3` opções). Caso decida ativar futuramente na Meta for Developers, configure no ambiente:
+- `WHATSAPP_ACCESS_TOKEN`
+- `WHATSAPP_PHONE_NUMBER_ID`
+- `WHATSAPP_VERIFY_TOKEN`
+- `WHATSAPP_APP_SECRET`
+
+Enquanto não configurados, os endpoints `/webhooks/*` retornam `503 Service Unavailable` com segurança.
 
 ---
 

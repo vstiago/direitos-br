@@ -6,9 +6,9 @@
     <title>direitos-br — Calculadora Determinística Zero-PII de Direitos Sociais (2026/2027)</title>
     <meta
       name="description"
-      content="Simulador 100% gratuito, offline no navegador e sem coleta de CPF, NIS ou nome para Bolsa Família, BPC/LOAS, Luz do Povo, Gás do Povo, Pé-de-Meia, Seguro-Desemprego, PIS/PASEP, INSS e PRONAF."
+      content="Simulador 100% gratuito, offline no navegador e sem coleta de CPF, NIS ou nome para Bolsa Família, BPC/LOAS, Luz do Povo, Gás do Povo, Pé-de-Meia, Minha Casa Minha Vida, Seguro-Desemprego, PIS/PASEP, INSS e PRONAF."
     />
-    <meta property="og:title" content="direitos-br — Direitos Sociais, Trabalhistas e INSS sem PII" />
+    <meta property="og:title" content="direitos-br — Direitos Sociais, Habitação e INSS sem PII" />
     <meta
       property="og:description"
       content="Verifique elegibilidade e valores estimados no seu navegador com regras oficiais 2026/2027 e aritmética exata em centavos."
@@ -27,13 +27,13 @@
       <div class="container topbar-inner">
         <a href="./" class="brand">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.3.0 · Zero-PII</span>
+          <span class="brand-tag">v0.4.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <label class="date-control" for="ref-date-select">
             <span>Tabela normativa:</span>
             <select id="ref-date-select" aria-label="Selecionar data normativa">
-              <option value="2026-10-15" selected>Out/2026+ (Dec. 13.120/2026)</option>
+              <option value="2026-10-15" selected>Out/2026+ (Dec. 13.120 + MCMV 333/2026)</option>
               <option value="2026-06-15">Jan–Set/2026 (Piso R$ 600)</option>
               <option value="2027-01-15">Jan/2027 [Provisório]</option>
             </select>
@@ -57,8 +57,8 @@
             <h1>Descubra seus direitos sociais e previdenciários sem expor dados pessoais</h1>
             <p class="hero-subtitle">
               Motor determinístico de regras federais brasileiras (2026/2027): avalia 11 programas sociais
-              familiares, transição de emprego no Bolsa Família, Seguro-Desemprego, Abono Salarial,
-              regras do INSS e PRONAF.
+              familiares, transição de emprego no Bolsa Família, Minha Casa Minha Vida, Seguro-Desemprego,
+              Abono Salarial, regras do INSS e PRONAF.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade">
@@ -78,6 +78,9 @@
         </button>
         <button class="tab-btn" role="tab" id="tab-btn-emprego" aria-selected="false" aria-controls="panel-emprego">
           Emprego × Bolsa Família
+        </button>
+        <button class="tab-btn" role="tab" id="tab-btn-mcmv" aria-selected="false" aria-controls="panel-mcmv">
+          Minha Casa, Minha Vida
         </button>
         <button class="tab-btn" role="tab" id="tab-btn-seguro" aria-selected="false" aria-controls="panel-seguro">
           Seguro-Desemprego
@@ -437,6 +440,72 @@
           </div>
 
           <div class="sheet" aria-live="polite" id="pronaf-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 7: MINHA CASA, MINHA VIDA -->
+      <section id="panel-mcmv" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-mcmv" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Minha Casa, Minha Vida (2026/2027)</h2>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="mcmv-area">Modalidade / Área</label>
+                <select id="mcmv-area">
+                  <option value="urbana" selected>Urbana (renda bruta mensal)</option>
+                  <option value="rural">Rural / PNHR (renda bruta anual)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="mcmv-regiao">Região do país</label>
+                <select id="mcmv-regiao">
+                  <option value="norte">Norte (subsídio até R$ 65 mil)</option>
+                  <option value="nordeste">Nordeste (juros a partir de 4% a.a.)</option>
+                  <option value="centro_oeste">Centro-Oeste</option>
+                  <option value="sudeste" selected>Sudeste</option>
+                  <option value="sul">Sul</option>
+                </select>
+              </div>
+              <div class="field">
+                <label id="mcmv-renda-label" for="mcmv-renda">Renda familiar bruta mensal (R$)</label>
+                <input id="mcmv-renda" type="text" inputmode="decimal" value="2800.00" />
+              </div>
+              <div class="field">
+                <label for="mcmv-excluidos">Benefícios excluídos já somados (R$/mês)</label>
+                <input id="mcmv-excluidos" type="text" inputmode="decimal" value="0.00" />
+              </div>
+              <div class="field">
+                <label for="mcmv-imovel">Valor do imóvel (R$)</label>
+                <input id="mcmv-imovel" type="text" inputmode="decimal" value="220000.00" />
+              </div>
+              <div class="field">
+                <label for="mcmv-entrada">Entrada + FGTS disponível (R$)</label>
+                <input id="mcmv-entrada" type="text" inputmode="decimal" value="22000.00" />
+              </div>
+              <div class="field full">
+                <label for="mcmv-prazo">Prazo do financiamento (meses, máx. 420)</label>
+                <input id="mcmv-prazo" type="number" min="12" max="420" value="360" />
+              </div>
+            </div>
+            <div class="checks-grid">
+              <label class="check-label">
+                <input id="mcmv-primeiro-imovel" type="checkbox" checked />
+                <span>Primeiro imóvel residencial</span>
+              </label>
+              <label class="check-label">
+                <input id="mcmv-cotista" type="checkbox" />
+                <span>Cotista FGTS 36+ meses (-0,5 p.p.)</span>
+              </label>
+              <label class="check-label">
+                <input id="mcmv-bf-bpc" type="checkbox" />
+                <span>Recebe Bolsa Família ou BPC (isenção Faixa 1)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="mcmv-results"></div>
         </div>
       </section>
     </main>

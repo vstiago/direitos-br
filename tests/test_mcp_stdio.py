@@ -28,6 +28,7 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "verificar_abono_salarial_pis_pasep",
                 "simular_aposentadoria_inss",
                 "verificar_pronaf",
+                "simular_minha_casa_minha_vida",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -57,7 +58,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 10
+            assert len(tools_res.tools) == 11
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -204,7 +205,29 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             assert isinstance(pronaf_block, TextContent)
             assert json.loads(pronaf_block.text)["elegivel_enquadramento_geral"] is True
 
-            # 8) Rejeição estrita de PII via MCP stdio (Wave 1 e Wave 2)
+            # 8) MCMV via stdio
+            mcmv_res = await client.call_tool(
+                "simular_minha_casa_minha_vida",
+                {
+                    "perfil": {
+                        "area": "urbana",
+                        "regiao": "nordeste",
+                        "renda_familiar_bruta_mensal": "2800.00",
+                        "cotista_fgts_36_meses": True,
+                        "valor_imovel": "200000.00",
+                        "valor_entrada_e_fgts": "20000.00",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert mcmv_res.is_error is False
+            mcmv_block = mcmv_res.content[0]
+            assert isinstance(mcmv_block, TextContent)
+            mcmv_data = json.loads(mcmv_block.text)
+            assert mcmv_data["faixa"] == "faixa_1"
+            assert mcmv_data["taxa_juros_anual_simulacao"] == "4.00"
+
+            # 9) Rejeição estrita de PII via MCP stdio
             pii_res = await client.call_tool(
                 "calcular_bolsa_familia",
                 {
@@ -227,5 +250,16 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 },
             )
             assert pii_inss.is_error is True
+
+            pii_mcmv = await client.call_tool(
+                "simular_minha_casa_minha_vida",
+                {
+                    "perfil": {
+                        "renda_familiar_bruta_mensal": "2800.00",
+                        "cpf": "12345678900",
+                    }
+                },
+            )
+            assert pii_mcmv.is_error is True
 
     anyio.run(_run)

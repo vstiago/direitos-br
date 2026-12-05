@@ -14,6 +14,8 @@ from direitos_br.models import (
     HouseholdProfile,
     InssProfile,
     InssSimulationResult,
+    McmvInput,
+    McmvResult,
     ProgramResult,
     PronafProfile,
     PronafResult,
@@ -41,6 +43,7 @@ from direitos_br.rules.direitos_extras import (
 )
 from direitos_br.rules.gas_do_povo import evaluate_gas_do_povo
 from direitos_br.rules.inss_aposentadoria import evaluate_inss_retirement
+from direitos_br.rules.mcmv import evaluate_mcmv
 from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
 from direitos_br.rules.pronaf import evaluate_pronaf
 from direitos_br.rules.seguro_desemprego import evaluate_seguro_desemprego
@@ -117,6 +120,14 @@ def run_pronaf(
 ) -> PronafResult:
     """Avalia enquadramento e linhas do PRONAF / Plano Safra da Agricultura Familiar."""
     return evaluate_pronaf(profile, load_params(reference_date))
+
+
+def run_mcmv(
+    profile: McmvInput,
+    reference_date: date | None = None,
+) -> McmvResult:
+    """Avalia enquadramento, subsídio, juros e parcelas do Minha Casa, Minha Vida."""
+    return evaluate_mcmv(profile, load_params(reference_date))
 
 
 def run_checkup(

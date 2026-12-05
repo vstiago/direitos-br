@@ -4,6 +4,7 @@ from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
     run_inss_retirement,
+    run_mcmv,
     run_pronaf,
     run_seguro_desemprego,
 )
@@ -15,6 +16,8 @@ from direitos_br.models import (
     HouseholdProfile,
     InssProfile,
     InssSimulationResult,
+    McmvInput,
+    McmvResult,
     PersonProfile,
     ProgramResult,
     PronafProfile,
@@ -32,6 +35,8 @@ __all__ = [
     "HouseholdProfile",
     "InssProfile",
     "InssSimulationResult",
+    "McmvInput",
+    "McmvResult",
     "PersonProfile",
     "ProgramResult",
     "PronafProfile",
@@ -44,8 +49,9 @@ __all__ = [
     "run_abono_salarial",
     "run_checkup",
     "run_inss_retirement",
+    "run_mcmv",
     "run_pronaf",
     "run_seguro_desemprego",
 ]
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

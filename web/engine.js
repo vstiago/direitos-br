@@ -2752,3 +2752,339 @@ export function evaluatePronaf(bundle, rawInput, referenceDateIso = null) {
     proximos_passos: passos,
   };
 }
+
+// ---------------------------------------------------------------------------
+// 7. Minha Casa, Minha Vida (MCMV 2026/2027) — Aritmética inteira 10^18
+// ---------------------------------------------------------------------------
+
+const SCALE18 = 10n ** 18n;
+
+function powScaled18(baseScaled, exp) {
+  let result = SCALE18;
+  let power = baseScaled;
+  let remaining = BigInt(exp);
+  while (remaining > 0n) {
+    if (remaining & 1n) {
+      result = (result * power) / SCALE18;
+    }
+    power = (power * power) / SCALE18;
+    remaining >>= 1n;
+  }
+  return result;
+}
+
+function simulateMcmvInstallments(principalCents, annualRateStr, prazoMeses) {
+  if (principalCents <= 0n) {
+    return { sacCents: 0n, priceCents: 0n };
+  }
+  const n = BigInt(prazoMeses);
+  const taxaMilli = toScaled(annualRateStr, 3);
+  const iScaled = (taxaMilli * SCALE18) / 1_200_000n;
+
+  if (iScaled === 0n) {
+    const uniform = (principalCents + n / 2n) / n;
+    return { sacCents: uniform, priceCents: uniform };
+  }
+
+  const sacNum = principalCents * (SCALE18 + n * iScaled);
+  const sacDen = n * SCALE18;
+  const sacCents = (sacNum + sacDen / 2n) / sacDen;
+
+  const factorScaled = powScaled18(SCALE18 + iScaled, prazoMeses);
+  const priceNum = principalCents * iScaled * factorScaled;
+  const priceDen = (factorScaled - SCALE18) * SCALE18;
+  const priceCents = (priceNum + priceDen / 2n) / priceDen;
+
+  return { sacCents, priceCents };
+}
+
+function midpointRateStr(taxaMinStr, taxaMaxStr) {
+  const sumCents = toCents(taxaMinStr) + toCents(taxaMaxStr);
+  if (sumCents % 2n === 0n) {
+    return fromCents(sumCents / 2n);
+  }
+  return fromScaled((sumCents * 10n) / 2n, 3);
+}
+
+export function evaluateMcmv(bundle, rawInput = {}, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const { params } = loadParams(bundle, referenceDateIso);
+  const m = params.mcmv;
+
+  const area = rawInput.area === "rural" ? "rural" : "urbana";
+  const regiaoRaw = String(rawInput.regiao ?? "sudeste");
+  const validRegions = new Set(["norte", "nordeste", "centro_oeste", "sudeste", "sul"]);
+  const regiao = validRegions.has(regiaoRaw) ? regiaoRaw : "sudeste";
+
+  const exclMensalCents = toCents(rawInput.valor_beneficios_excluidos_mensal ?? "0.00");
+  const imovelCents = toCents(rawInput.valor_imovel ?? "220000.00");
+  const entradaCents = toCents(rawInput.valor_entrada_e_fgts ?? "20000.00");
+  const prazoMeses = Math.trunc(Number(rawInput.prazo_meses ?? 360));
+  if (imovelCents <= 0n) {
+    throw new Error("Valor do imóvel deve ser positivo.");
+  }
+  if (exclMensalCents < 0n || entradaCents < 0n) {
+    throw new Error("Valores monetários de benefícios excluídos e entrada não podem ser negativos.");
+  }
+  if (!Number.isInteger(prazoMeses) || prazoMeses < 12 || prazoMeses > 420) {
+    throw new Error("Prazo em meses deve ficar entre 12 e 420.");
+  }
+
+  const possuiBfBpc = Boolean(rawInput.possui_bolsa_familia_ou_bpc ?? false);
+  const cotista = Boolean(rawInput.cotista_fgts_36_meses ?? false);
+  const primeiroImovel = Boolean(rawInput.primeiro_imovel ?? true);
+
+  let rendaMensalCents;
+  let rendaAnualCents;
+
+  if (area === "urbana") {
+    const brutaMensalCents = toCents(rawInput.renda_familiar_bruta_mensal ?? "0.00");
+    if (brutaMensalCents < 0n) {
+      throw new Error("Renda familiar bruta mensal não pode ser negativa.");
+    }
+    const diff = brutaMensalCents - exclMensalCents;
+    rendaMensalCents = diff > 0n ? diff : 0n;
+    rendaAnualCents = rendaMensalCents * 12n;
+  } else {
+    let brutaAnualCents;
+    if (
+      rawInput.renda_familiar_bruta_anual !== null &&
+      rawInput.renda_familiar_bruta_anual !== undefined &&
+      rawInput.renda_familiar_bruta_anual !== ""
+    ) {
+      brutaAnualCents = toCents(rawInput.renda_familiar_bruta_anual);
+    } else {
+      brutaAnualCents = toCents(rawInput.renda_familiar_bruta_mensal ?? "0.00") * 12n;
+    }
+    if (brutaAnualCents < 0n) {
+      throw new Error("Renda familiar bruta anual não pode ser negativa.");
+    }
+    const diffAnual = brutaAnualCents - exclMensalCents * 12n;
+    rendaAnualCents = diffAnual > 0n ? diffAnual : 0n;
+    rendaMensalCents = perCapitaCents(rendaAnualCents, 12);
+  }
+
+  let faixa;
+  let faixaDesc;
+  if (area === "urbana") {
+    if (rendaMensalCents <= toCents(m.urbano_faixa_1_limite)) {
+      faixa = "faixa_1";
+      faixaDesc = `Faixa 1 Urbana (até ${formatBrlStr(m.urbano_faixa_1_limite)}/mês)`;
+    } else if (rendaMensalCents <= toCents(m.urbano_faixa_2_limite)) {
+      faixa = "faixa_2";
+      faixaDesc = `Faixa 2 Urbana (até ${formatBrlStr(m.urbano_faixa_2_limite)}/mês)`;
+    } else if (rendaMensalCents <= toCents(m.urbano_faixa_3_limite)) {
+      faixa = "faixa_3";
+      faixaDesc = `Faixa 3 Urbana (até ${formatBrlStr(m.urbano_faixa_3_limite)}/mês)`;
+    } else if (rendaMensalCents <= toCents(m.urbano_faixa_4_limite)) {
+      faixa = "faixa_4";
+      faixaDesc = `Faixa 4 Urbana — Classe Média (até ${formatBrlStr(m.urbano_faixa_4_limite)}/mês)`;
+    } else {
+      faixa = "fora_das_faixas";
+      faixaDesc = `Acima do teto urbano do MCMV (${formatBrlStr(m.urbano_faixa_4_limite)}/mês)`;
+    }
+  } else {
+    if (rendaAnualCents <= toCents(m.rural_faixa_1_limite_anual)) {
+      faixa = "rural_1";
+      faixaDesc = `Faixa Rural 1 (até ${formatBrlStr(m.rural_faixa_1_limite_anual)}/ano)`;
+    } else if (rendaAnualCents <= toCents(m.rural_faixa_2_limite_anual)) {
+      faixa = "rural_2";
+      faixaDesc = `Faixa Rural 2 (até ${formatBrlStr(m.rural_faixa_2_limite_anual)}/ano)`;
+    } else if (rendaAnualCents <= toCents(m.rural_faixa_3_limite_anual)) {
+      faixa = "rural_3";
+      faixaDesc = `Faixa Rural 3 (até ${formatBrlStr(m.rural_faixa_3_limite_anual)}/ano)`;
+    } else {
+      faixa = "fora_das_faixas";
+      faixaDesc = `Acima do teto rural do MCMV (${formatBrlStr(m.rural_faixa_3_limite_anual)}/ano)`;
+    }
+  }
+
+  const isNoNe = regiao === "norte" || regiao === "nordeste";
+  const subsidioRegiaoStr =
+    regiao === "norte" ? m.subsidio_teto_norte : m.subsidio_teto_demais_regioes;
+
+  let tetoMin = null;
+  let tetoMax = null;
+  let taxaMin = null;
+  let taxaMax = null;
+  let subsidioMax = "0.00";
+  let isencaoBfBpc = false;
+
+  if (faixa === "faixa_1" || faixa === "rural_1") {
+    tetoMin = m.teto_imovel_f1_f2_min;
+    tetoMax = m.teto_imovel_f1_f2_max;
+    subsidioMax = subsidioRegiaoStr;
+    if (isNoNe) {
+      taxaMin = cotista ? m.juros_f1_no_ne_cotista : m.juros_f1_no_ne_nao_cotista;
+    } else {
+      taxaMin = cotista ? m.juros_f1_demais_cotista : m.juros_f1_demais_nao_cotista;
+    }
+    taxaMax = taxaMin;
+    isencaoBfBpc = possuiBfBpc && primeiroImovel;
+  } else if (faixa === "faixa_2" || faixa === "rural_2") {
+    tetoMin = m.teto_imovel_f1_f2_min;
+    tetoMax = m.teto_imovel_f1_f2_max;
+    subsidioMax = subsidioRegiaoStr;
+    const baseMin = isNoNe ? m.juros_f2_no_ne_cotista_min : m.juros_f2_demais_cotista_min;
+    const baseMax = isNoNe ? m.juros_f2_no_ne_cotista_max : m.juros_f2_demais_cotista_max;
+    const addCents = cotista ? 0n : toCents(m.adicional_nao_cotista);
+    taxaMin = fromCents(toCents(baseMin) + addCents);
+    taxaMax = fromCents(toCents(baseMax) + addCents);
+  } else if (faixa === "faixa_3" || faixa === "rural_3") {
+    tetoMin = m.teto_imovel_f3;
+    tetoMax = m.teto_imovel_f3;
+    taxaMin = cotista ? m.juros_f3_cotista : m.juros_f3_nao_cotista;
+    taxaMax = taxaMin;
+  } else if (faixa === "faixa_4") {
+    tetoMin = m.teto_imovel_f4;
+    tetoMax = m.teto_imovel_f4;
+    taxaMin = m.juros_f4_padrao;
+    taxaMax = m.juros_f4_padrao;
+  }
+
+  const finBaseCents = imovelCents > entradaCents ? imovelCents - entradaCents : 0n;
+  const parcelaMax30Cents = divHalfUpBigInt(
+    rendaMensalCents * toCents(m.comprometimento_max_renda_percentual),
+    10_000n,
+  );
+
+  const enquadradoRenda = faixa !== "fora_das_faixas";
+  const imovelDentroTeto = tetoMax !== null && imovelCents <= toCents(tetoMax);
+
+  const motivos = [];
+  if (!primeiroImovel) {
+    motivos.push(
+      "O MCMV exige que o comprador não possua imóvel residencial nem financiamento habitacional ativo.",
+    );
+  }
+  if (!enquadradoRenda) {
+    if (area === "urbana") {
+      motivos.push(
+        `Renda considerada (${formatBrlFromCents(rendaMensalCents)}/mês) supera o teto da Faixa 4 (${formatBrlStr(m.urbano_faixa_4_limite)}/mês).`,
+      );
+    } else {
+      motivos.push(
+        `Renda considerada (${formatBrlFromCents(rendaAnualCents)}/ano) supera o teto Rural 3 (${formatBrlStr(m.rural_faixa_3_limite_anual)}/ano).`,
+      );
+    }
+  }
+  if (enquadradoRenda && tetoMax !== null && !imovelDentroTeto) {
+    motivos.push(
+      `Valor do imóvel (${formatBrlFromCents(imovelCents)}) excede o teto máximo da ${faixaDesc} (${formatBrlStr(tetoMax)}).`,
+    );
+  }
+
+  const taxaSim = taxaMin !== null && taxaMax !== null ? midpointRateStr(taxaMin, taxaMax) : null;
+
+  const alertas = [];
+  if (exclMensalCents > 0n) {
+    alertas.push(
+      `Excluídos ${formatBrlFromCents(exclMensalCents)}/mês de benefícios (Bolsa Família/BPC/Seguro-Desemprego/Auxílio-Doença), conforme Lei nº 14.620/2023.`,
+    );
+  }
+
+  const eligible = primeiroImovel && enquadradoRenda && imovelDentroTeto;
+  let sacPrimeira = null;
+  let priceParcela = null;
+  let cabe30 = null;
+
+  if (eligible && taxaSim !== null) {
+    if (isencaoBfBpc) {
+      sacPrimeira = "0.00";
+      priceParcela = "0.00";
+      cabe30 = true;
+      alertas.push(
+        "Beneficiários de Bolsa Família ou BPC têm 100% de isenção das parcelas nas linhas subsidiadas da Faixa 1 (FAR, FDS ou MCMV Rural).",
+      );
+    } else {
+      const sim = simulateMcmvInstallments(finBaseCents, taxaSim, prazoMeses);
+      sacPrimeira = fromCents(sim.sacCents);
+      priceParcela = fromCents(sim.priceCents);
+      cabe30 = sim.priceCents <= parcelaMax30Cents;
+      if (!cabe30) {
+        alertas.push(
+          `Parcela Price estimada (${formatBrlFromCents(sim.priceCents)}) supera o limite de 30% da renda (${formatBrlFromCents(parcelaMax30Cents)}/mês); aumente a entrada/FGTS ou o prazo.`,
+        );
+      }
+    }
+
+    const maxFin80Cents = divHalfUpBigInt(
+      imovelCents * toCents(m.percentual_financiamento_tipico_max),
+      10_000n,
+    );
+    if (!isencaoBfBpc && finBaseCents > maxFin80Cents) {
+      alertas.push(
+        `Financiamento base (${formatBrlFromCents(finBaseCents)}) supera 80% do imóvel (${formatBrlFromCents(maxFin80Cents)}); a análise da Caixa pode exigir entrada, FGTS ou subsídio maior.`,
+      );
+    }
+
+    if (tetoMin !== null && tetoMax !== null && imovelCents > toCents(tetoMin) && imovelCents <= toCents(tetoMax)) {
+      alertas.push(
+        `Imóvel entre ${formatBrlStr(tetoMin)} e ${formatBrlStr(tetoMax)}: enquadramento sujeito ao porte populacional do município/região metropolitana.`,
+      );
+    }
+  }
+
+  let status;
+  let resumo;
+  if (eligible) {
+    status = "eligible";
+    if (isencaoBfBpc) {
+      resumo =
+        `Enquadrado na ${faixaDesc} com isenção total de parcelas na modalidade subsidiada ` +
+        `(Bolsa Família/BPC) ou financiamento FGTS de até ${taxaSim}% a.a.`;
+    } else {
+      const taxaStr = taxaMin === taxaMax ? `${taxaMin}% a.a.` : `${taxaMin}% a ${taxaMax}% a.a.`;
+      const priceStr = priceParcela !== null ? formatBrlStr(priceParcela) : "-";
+      resumo =
+        `Enquadrado na ${faixaDesc}. Juros nominais estimados: ${taxaStr} ` +
+        `(simulação em ${taxaSim}% a.a.); parcela Price estimada: ${priceStr}/mês em ${prazoMeses}x.`;
+    }
+  } else {
+    status = "ineligible";
+    resumo = `Não elegível ao MCMV pelos critérios atuais: ${motivos.join(" ")}`;
+  }
+
+  const proximosPassos = eligible
+    ? [
+        "Para Faixa 1 subsidiada (FAR/FDS/Rural), realizar inscrição na prefeitura local, CRAS ou entidade organizadora.",
+        "Para financiamento via FGTS (Faixas 1 a 4), reunir comprovante de renda, extrato de FGTS e simular oficialmente em um correspondente Caixa.",
+      ]
+    : [
+        "Revisar o valor do imóvel pretendido ou aguardar atualização de renda/faixas habitacionais locais.",
+      ];
+
+  return {
+    versao_parametros: params.meta.version,
+    provisional: Boolean(params.meta.provisional),
+    status,
+    area,
+    regiao,
+    faixa,
+    faixa_descricao: faixaDesc,
+    renda_considerada_mensal: fromCents(rendaMensalCents),
+    renda_considerada_anual: fromCents(rendaAnualCents),
+    valor_beneficios_excluidos_mensal: fromCents(exclMensalCents),
+    imovel_dentro_teto: imovelDentroTeto,
+    teto_imovel_min: tetoMin,
+    teto_imovel_max: tetoMax,
+    subsidio_maximo_regiao: fromCents(toCents(subsidioMax)),
+    isencao_parcelas_faixa_1_subsidiada: isencaoBfBpc,
+    taxa_juros_anual_min: taxaMin,
+    taxa_juros_anual_max: taxaMax,
+    taxa_juros_anual_simulacao: taxaSim,
+    valor_imovel: fromCents(imovelCents),
+    valor_entrada_e_fgts: fromCents(entradaCents),
+    valor_financiado_base: fromCents(finBaseCents),
+    prazo_meses: prazoMeses,
+    primeira_parcela_sac: sacPrimeira,
+    parcela_price: priceParcela,
+    parcela_maxima_renda_30: fromCents(parcelaMax30Cents),
+    cabe_na_renda_30: cabe30,
+    alertas,
+    motivos_inelegibilidade: motivos,
+    base_legal: m.legal_basis,
+    resumo,
+    proximos_passos: proximosPassos,
+  };
+}

@@ -17,6 +17,7 @@ from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
     run_inss_retirement,
+    run_mcmv,
     run_pronaf,
     run_seguro_desemprego,
 )
@@ -24,6 +25,7 @@ from direitos_br.models import (
     AbonoSalarialInput,
     HouseholdProfile,
     InssProfile,
+    McmvInput,
     PersonProfile,
     PronafProfile,
     SeguroDesempregoInput,
@@ -64,6 +66,7 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "  if (t.kind === 'abono') return eng.evaluateAbonoSalarial(bundle, t.input, t.date);\n"
         "  if (t.kind === 'inss') return eng.evaluateInssRetirement(bundle, t.input, t.date);\n"
         "  if (t.kind === 'pronaf') return eng.evaluatePronaf(bundle, t.input, t.date);\n"
+        "  if (t.kind === 'mcmv') return eng.evaluateMcmv(bundle, t.input, t.date);\n"
         "  if (t.kind === 'pii_check') {\n"
         "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
         "    catch (e) { return { rejected: true, message: e.message }; }\n"
@@ -348,3 +351,77 @@ def test_web_js_matches_python_job_transition_and_phase2_modules() -> None:
     pii_out = js_results[cursor]
     assert pii_out["rejected"] is True
     assert "zero-PII" in pii_out["message"]
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_mcmv(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    mcmv_cases = [
+        # Faixa 1 Urbana Nordeste com isenção BF/BPC
+        McmvInput(
+            area="urbana",
+            regiao="nordeste",
+            renda_familiar_bruta_mensal=Decimal("2500.00"),
+            possui_bolsa_familia_ou_bpc=True,
+            valor_imovel=Decimal("190000.00"),
+            valor_entrada_e_fgts=Decimal("0.00"),
+            prazo_meses=360,
+        ),
+        # Faixa 2 Norte cotista (juros midpoint 5.625%, subsídio 65 mil)
+        McmvInput(
+            area="urbana",
+            regiao="norte",
+            renda_familiar_bruta_mensal=Decimal("4500.00"),
+            cotista_fgts_36_meses=True,
+            valor_imovel=Decimal("250000.00"),
+            valor_entrada_e_fgts=Decimal("30000.00"),
+            prazo_meses=360,
+        ),
+        # Faixa 3 Sudeste com exclusão de benefícios e 420 meses
+        McmvInput(
+            area="urbana",
+            regiao="sudeste",
+            renda_familiar_bruta_mensal=Decimal("9000.00"),
+            valor_beneficios_excluidos_mensal=Decimal("600.00"),
+            cotista_fgts_36_meses=False,
+            valor_imovel=Decimal("380000.00"),
+            valor_entrada_e_fgts=Decimal("80000.00"),
+            prazo_meses=420,
+        ),
+        # Faixa 4 Classe Média Sul (elegível pós-Portaria 333, inelegível em 2026-01)
+        McmvInput(
+            area="urbana",
+            regiao="sul",
+            renda_familiar_bruta_mensal=Decimal("12500.00"),
+            valor_imovel=Decimal("550000.00"),
+            valor_entrada_e_fgts=Decimal("110000.00"),
+            prazo_meses=240,
+        ),
+        # Rural 1/2 Centro-Oeste não cotista
+        McmvInput(
+            area="rural",
+            regiao="centro_oeste",
+            renda_familiar_bruta_anual=Decimal("48000.00"),
+            cotista_fgts_36_meses=False,
+            valor_imovel=Decimal("200000.00"),
+            valor_entrada_e_fgts=Decimal("40000.00"),
+            prazo_meses=300,
+        ),
+        # Inelegível por não ser primeiro imóvel
+        McmvInput(
+            area="urbana",
+            regiao="sudeste",
+            renda_familiar_bruta_mensal=Decimal("2800.00"),
+            valor_imovel=Decimal("180000.00"),
+            primeiro_imovel=False,
+        ),
+    ]
+
+    tasks = [
+        {"kind": "mcmv", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in mcmv_cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(mcmv_cases, js_results, strict=True)):
+        py_out = run_mcmv(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência MCMV caso {idx} em {ref_date_str}"

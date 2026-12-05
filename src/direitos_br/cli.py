@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from datetime import date
@@ -11,10 +12,13 @@ from pathlib import Path
 import click
 from pydantic import BaseModel, ValidationError
 
+from direitos_br.bot.engine import ChatEngine
+from direitos_br.bot.telegram import TelegramBotClient, TelegramConfig, run_telegram_polling
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
     run_inss_retirement,
+    run_mcmv,
     run_pronaf,
     run_seguro_desemprego,
 )
@@ -25,6 +29,7 @@ from direitos_br.models import (
     CheckupReport,
     HouseholdProfile,
     InssProfile,
+    McmvInput,
     PersonProfile,
     PronafProfile,
     SeguroDesempregoInput,
@@ -368,6 +373,95 @@ def pronaf(input_path: str, reference_date_str: str | None, as_json: bool) -> No
 
 @main.command()
 @click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com McmvInput anônimo (ou '-' para stdin).",
+)
+@click.option("--area", type=click.Choice(["urbana", "rural"]), default="urbana", show_default=True)
+@click.option(
+    "--regiao",
+    type=click.Choice(["norte", "nordeste", "centro_oeste", "sudeste", "sul"]),
+    default="sudeste",
+    show_default=True,
+)
+@click.option("--renda", "renda_str", default=None, help="Renda familiar bruta mensal em R$.")
+@click.option(
+    "--imovel", "imovel_str", default="220000.00", show_default=True, help="Valor do imóvel."
+)
+@click.option(
+    "--entrada", "entrada_str", default="20000.00", show_default=True, help="Entrada + FGTS."
+)
+@click.option("--prazo", default=360, type=int, show_default=True, help="Prazo em meses (12-420).")
+@click.option("--cotista", is_flag=True, help="Cotista FGTS há 36+ meses (-0,5 p.p. juros).")
+@click.option("--bf-bpc", is_flag=True, help="Recebe Bolsa Família ou BPC (isenção Faixa 1).")
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def mcmv(
+    input_path: str | None,
+    area: str,
+    regiao: str,
+    renda_str: str | None,
+    imovel_str: str,
+    entrada_str: str,
+    prazo: int,
+    cotista: bool,
+    bf_bpc: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Simula enquadramento, subsídio, juros FGTS e parcelas no Minha Casa, Minha Vida."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, McmvInput)
+    else:
+        if renda_str is None and not bf_bpc:
+            raise click.UsageError("Informe --input <arquivo.json> ou --renda <valor>.")
+        try:
+            payload = {
+                "area": area,
+                "regiao": regiao,
+                "renda_familiar_bruta_mensal": Decimal(renda_str or "0.00"),
+                "possui_bolsa_familia_ou_bpc": bf_bpc,
+                "cotista_fgts_36_meses": cotista,
+                "valor_imovel": Decimal(imovel_str),
+                "valor_entrada_e_fgts": Decimal(entrada_str),
+                "prazo_meses": prazo,
+            }
+            profile = McmvInput.model_validate(payload)
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_mcmv(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"[{res.status.value.upper()}] MCMV — {res.faixa_descricao} "
+            f"({res.versao_parametros}{tag})"
+        )
+        click.echo(res.resumo)
+        if res.subsidio_maximo_regiao > Decimal("0.00"):
+            click.echo(
+                f"  Subsídio FGTS teto na região: até {format_brl(res.subsidio_maximo_regiao)}"
+            )
+        if res.parcela_price is not None and res.primeira_parcela_sac is not None:
+            click.echo(
+                f"  Price: {format_brl(res.parcela_price)}/mês | "
+                f"1ª SAC: {format_brl(res.primeira_parcela_sac)}/mês | "
+                f"Limite 30%: {format_brl(res.parcela_maxima_renda_30)}/mês"
+            )
+        for alerta in res.alertas:
+            click.echo(f"  [ALERTA] {alerta}")
+
+
+@main.command()
+@click.option(
     "--date",
     "reference_date_str",
     default=None,
@@ -453,6 +547,115 @@ def serve(transport: str, host: str, port: int) -> None:
         run_http(host=host, port=port)
     else:
         run_stdio()
+
+
+@main.group()
+def telegram() -> None:
+    """Executa e administra o bot zero-PII no Telegram (polling $0/mês ou webhook)."""
+
+
+@telegram.command("poll")
+@click.option(
+    "--token",
+    envvar="TELEGRAM_BOT_TOKEN",
+    required=True,
+    help="Token do @BotFather (ou variável TELEGRAM_BOT_TOKEN).",
+)
+@click.option(
+    "--date",
+    "reference_date_str",
+    default=None,
+    help="Data normativa fixa opcional (YYYY-MM-DD).",
+)
+@click.option(
+    "--clear-webhook/--keep-webhook",
+    default=True,
+    show_default=True,
+    help="Remove webhook antigo antes de iniciar getUpdates.",
+)
+def telegram_poll(
+    token: str,
+    reference_date_str: str | None,
+    clear_webhook: bool,
+) -> None:
+    """Inicia o bot do Telegram em modo long polling (sem precisar de HTTPS ou servidor público)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    cfg = TelegramConfig(bot_token=token.strip())
+    engine = ChatEngine(reference_date_provider=(lambda: ref_date) if ref_date else None)
+
+    async def _run() -> None:
+        async with TelegramBotClient(cfg) as client:
+            if clear_webhook:
+                await client.delete_webhook(drop_pending_updates=False)
+            click.echo("Bot Telegram zero-PII em execução via long polling (Ctrl+C para encerrar).")
+            await run_telegram_polling(cfg, engine=engine, client=client)
+
+    try:
+        asyncio.run(_run())
+    except KeyboardInterrupt:
+        click.echo("\nPolling encerrado.")
+
+
+@telegram.command("set-webhook")
+@click.option(
+    "--token",
+    envvar="TELEGRAM_BOT_TOKEN",
+    required=True,
+    help="Token do @BotFather (ou variável TELEGRAM_BOT_TOKEN).",
+)
+@click.option(
+    "--url",
+    required=True,
+    help="URL HTTPS pública completa (ex.: https://<cloud-run>/webhooks/telegram).",
+)
+@click.option(
+    "--secret",
+    envvar="TELEGRAM_WEBHOOK_SECRET",
+    default=None,
+    help="Segredo opcional para X-Telegram-Bot-Api-Secret-Token.",
+)
+def telegram_set_webhook(token: str, url: str, secret: str | None) -> None:
+    """Configura webhook HTTPS e lista de comandos do bot no Telegram."""
+    cfg = TelegramConfig(bot_token=token.strip(), webhook_secret=secret)
+
+    async def _run() -> None:
+        async with TelegramBotClient(cfg) as client:
+            await client.set_my_commands()
+            await client.set_webhook(url.strip(), secret_token=secret)
+
+    try:
+        asyncio.run(_run())
+    except RuntimeError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Webhook configurado em {url.strip()} e comandos registrados.")
+
+
+@telegram.command("webhook-info")
+@click.option(
+    "--token",
+    envvar="TELEGRAM_BOT_TOKEN",
+    required=True,
+    help="Token do @BotFather (ou variável TELEGRAM_BOT_TOKEN).",
+)
+@click.option("--json", "as_json", is_flag=True, help="Exibe resposta em JSON.")
+def telegram_webhook_info(token: str, as_json: bool) -> None:
+    """Consulta getWebhookInfo do bot no Telegram."""
+    cfg = TelegramConfig(bot_token=token.strip())
+
+    async def _run() -> dict[str, object]:
+        async with TelegramBotClient(cfg) as client:
+            return await client.get_webhook_info()
+
+    try:
+        info = asyncio.run(_run())
+    except RuntimeError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(info, ensure_ascii=False, indent=2))
+    else:
+        click.echo(f"Webhook URL: {info.get('url') or '(nenhum — pronto para polling)'}")
+        click.echo(f"Pendentes: {info.get('pending_update_count', 0)}")
 
 
 if __name__ == "__main__":
