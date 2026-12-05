@@ -830,3 +830,110 @@ class SalarioLiquidoResult(BaseModel):
     alerts: list[str] = Field(default_factory=list)
     legal_basis: list[str] = Field(default_factory=list)
     audit_trail: list[str] = Field(default_factory=list)
+
+
+RescisaoTipo = Literal[
+    "sem_justa_causa",
+    "pedido_demissao",
+    "justa_causa",
+    "acordo_mutuo",
+    "termino_contrato_prazo",
+]
+
+
+class RescisaoCltInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para simulação de rescisão trabalhista CLT."""
+
+    salario_bruto: Decimal = Field(gt=Decimal("0.00"), description="Salário bruto mensal (R$).")
+    tipo_rescisao: RescisaoTipo = Field(
+        default="sem_justa_causa",
+        description="Modalidade do desligamento CLT.",
+    )
+    aviso_previo: Literal["indenizado", "trabalhado", "dispensado", "nao_cumprido"] = Field(
+        default="indenizado",
+        description="Regime de cumprimento do aviso prévio.",
+    )
+    dias_trabalhados_no_mes: int = Field(
+        default=15,
+        ge=0,
+        le=31,
+        description="Dias trabalhados no mês da rescisão (0 a 31).",
+    )
+    anos_completos_empresa: int = Field(
+        default=2,
+        ge=0,
+        le=60,
+        description="Anos completos de contrato (define adicional de 3 dias/ano da Lei 12.506).",
+    )
+    meses_trabalhados_no_ano: int = Field(
+        default=6,
+        ge=0,
+        le=12,
+        description="Avos (meses >= 15 dias) de 13º salário no ano da saída (antes da projeção).",
+    )
+    ferias_vencidas_periodos: int = Field(
+        default=0,
+        ge=0,
+        le=3,
+        description="Quantidade de períodos completos de férias vencidas e não gozadas.",
+    )
+    meses_ferias_proporcionais: int = Field(
+        default=6,
+        ge=0,
+        le=12,
+        description="Avos de férias proporcionais do período aquisitivo atual (antes da projeção).",
+    )
+    saldo_fgts: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Saldo acumulado na conta vinculada FGTS para cálculo de multa e saque (R$).",
+    )
+    numero_dependentes: int = Field(default=0, ge=0, le=30)
+    pensao_alimenticia: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    adiantamento_13_recebido: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    incluir_projecao_aviso_previo: bool = Field(
+        default=True,
+        description="Projeta aviso prévio indenizado em +avos de 13º e férias (OJ 82 SDI-1 TST).",
+    )
+
+
+class RescisaoCltResult(BaseModel):
+    """Resultado determinístico do Termo de Rescisão CLT, tributos e FGTS."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    tipo_rescisao: RescisaoTipo
+    aviso_previo_dias_lei_12506: int
+    avos_projecao_aviso: int
+    saldo_salario: Decimal
+    aviso_previo_indenizado: Decimal
+    desconto_aviso_previo: Decimal
+    decimo_terceiro_avos: int
+    decimo_terceiro_proporcional: Decimal
+    ferias_vencidas: Decimal
+    terco_ferias_vencidas: Decimal
+    ferias_proporcionais_avos: int
+    ferias_proporcionais: Decimal
+    terco_ferias_proporcionais: Decimal
+    total_proventos_trct: Decimal
+    inss_sobre_saldo_salario: Decimal
+    irrf_sobre_saldo_salario: Decimal
+    inss_sobre_decimo_terceiro: Decimal
+    irrf_sobre_decimo_terceiro: Decimal
+    desconto_adiantamento_13: Decimal
+    total_descontos_trct: Decimal
+    liquido_rescisao_trct: Decimal
+    fgts_deposito_rescisao: Decimal
+    fgts_multa_aliquota_percentual: Decimal
+    fgts_multa_rescisoria: Decimal
+    fgts_saque_permitido: bool
+    fgts_saque_percentual: int
+    fgts_total_estimado_saque: Decimal
+    total_geral_com_fgts: Decimal
+    direito_seguro_desemprego: bool
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
