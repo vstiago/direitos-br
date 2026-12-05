@@ -16,10 +16,12 @@ from direitos_br.cli import _demo_cases
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
+    run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
     run_inss_retirement,
     run_mcmv,
+    run_mei,
     run_pronaf,
     run_rescisao_clt,
     run_salario_liquido,
@@ -27,11 +29,13 @@ from direitos_br.engine import (
 )
 from direitos_br.models import (
     AbonoSalarialInput,
+    ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
     HouseholdProfile,
     InssProfile,
     McmvInput,
+    MeiInput,
     PersonProfile,
     PronafProfile,
     RescisaoCltInput,
@@ -86,6 +90,12 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "  }\n"
         "  if (t.kind === 'decimo_terceiro') {\n"
         "    return eng.evaluateDecimoTerceiro(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'mei') {\n"
+        "    return eng.evaluateMei(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'clt_vs_pj') {\n"
+        "    return eng.evaluateComparadorCltPj(bundle, t.input, t.date);\n"
         "  }\n"
         "  if (t.kind === 'pii_check') {\n"
         "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
@@ -609,3 +619,102 @@ def test_web_js_matches_python_decimo_terceiro(ref_date_str: str) -> None:
     for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
         py_out = run_decimo_terceiro(inp, reference_date=ref_date).model_dump(mode="json")
         assert js_out == py_out, f"Divergência 13º Salário caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_mei(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        MeiInput(categoria="comercio_industria", faturamento_anual_acumulado=Decimal("50000.00")),
+        MeiInput(
+            categoria="servicos",
+            faturamento_anual_acumulado=Decimal("80000.00"),
+            despesas_comprovadas_anuais=Decimal("15000.00"),
+        ),
+        MeiInput(categoria="comercio_e_servicos", faturamento_anual_acumulado=Decimal("75000.00")),
+        MeiInput(
+            categoria="servicos",
+            faturamento_anual_acumulado=Decimal("45000.00"),
+            meses_atividade_no_ano=6,
+            despesas_comprovadas_anuais=Decimal("5000.00"),
+        ),
+        MeiInput(
+            categoria="caminhoneiro_icms",
+            faturamento_anual_acumulado=Decimal("240000.00"),
+            despesas_comprovadas_anuais=Decimal("80000.00"),
+        ),
+        MeiInput(
+            categoria="caminhoneiro_iss",
+            faturamento_anual_acumulado=Decimal("180000.00"),
+        ),
+        MeiInput(
+            categoria="caminhoneiro_ambos",
+            faturamento_anual_acumulado=Decimal("320000.00"),
+            despesas_comprovadas_anuais=Decimal("60000.00"),
+        ),
+    ]
+    tasks = [
+        {"kind": "mei", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_mei(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência MEI caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_comparador_clt_pj(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        ComparadorCltPjInput(
+            salario_clt_bruto=Decimal("12000.00"),
+            beneficios_clt_mensais=Decimal("1000.00"),
+            faturamento_pj_mensal=Decimal("25000.00"),
+            regime_pj="simples_fator_r",
+            custos_fixos_pj_mensais=Decimal("300.00"),
+        ),
+        ComparadorCltPjInput(
+            salario_clt_bruto=Decimal("12000.00"),
+            faturamento_pj_mensal=Decimal("25000.00"),
+            regime_pj="simples_fator_r",
+            pro_labore_mensal=Decimal("2000.00"),
+        ),
+        ComparadorCltPjInput(
+            salario_clt_bruto=Decimal("8000.00"),
+            faturamento_pj_mensal=Decimal("12000.00"),
+            regime_pj="simples_anexo_5",
+            numero_dependentes=2,
+            pensao_alimenticia=Decimal("800.00"),
+            incluir_fgts_no_comparativo=False,
+        ),
+        ComparadorCltPjInput(
+            salario_clt_bruto=Decimal("5000.00"),
+            faturamento_pj_mensal=Decimal("6000.00"),
+            regime_pj="mei",
+            custos_fixos_pj_mensais=Decimal("0.00"),
+        ),
+        ComparadorCltPjInput(
+            salario_clt_bruto=Decimal("5000.00"),
+            faturamento_pj_mensal=Decimal("10000.00"),
+            regime_pj="mei",
+        ),
+        ComparadorCltPjInput(
+            salario_clt_bruto=Decimal("20000.00"),
+            faturamento_pj_mensal=Decimal("320000.00"),
+            regime_pj="simples_anexo_3",
+        ),
+        ComparadorCltPjInput(
+            salario_clt_bruto=Decimal("25000.00"),
+            faturamento_pj_mensal=Decimal("450000.00"),
+            regime_pj="simples_anexo_3",
+        ),
+    ]
+    tasks = [
+        {"kind": "clt_vs_pj", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_comparador_clt_pj(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Comparador CLT x PJ caso {idx} em {ref_date_str}"

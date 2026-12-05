@@ -2,10 +2,12 @@ import {
   AVISO_LEGAL,
   evaluateAbonoSalarial,
   evaluateBpcLoas,
+  evaluateComparadorCltPj,
   evaluateDecimoTerceiro,
   evaluateFerias,
   evaluateInssRetirement,
   evaluateMcmv,
+  evaluateMei,
   evaluatePronaf,
   evaluateRescisaoClt,
   evaluateSalarioLiquido,
@@ -1128,6 +1130,185 @@ function renderCltResults() {
   }
 }
 
+function syncMeiGroupVisibility(mode) {
+  document.querySelectorAll("[data-mei-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.meiGroup !== mode;
+  });
+}
+
+function renderMeiPjResults() {
+  const target = el("mei-results");
+  const modeEl = el("mei-mode");
+  if (!target || !modeEl) return;
+
+  const mode = modeEl.value || "mei";
+  syncMeiGroupVisibility(mode);
+
+  try {
+    if (mode === "mei") {
+      const res = evaluateMei(
+        paramsBundle,
+        {
+          categoria: el("mei-categoria").value,
+          faturamento_anual_acumulado: el("mei-faturamento").value || "0.00",
+          meses_atividade_no_ano: Number(el("mei-meses").value || 12),
+          despesas_comprovadas_anuais: el("mei-despesas").value || "0.00",
+        },
+        getSelectedRefDate(),
+      );
+
+      const statusLabel =
+        res.enquadramento_status === "regular"
+          ? "Regular (MEI)"
+          : res.enquadramento_status === "excesso_ate_20_porcento"
+            ? "Excesso ≤ 20%"
+            : "Desenquadramento (>20%)";
+      const statusCls = res.enquadramento_status === "regular" ? "is-eligible" : "";
+      const coberturaHtml = res.cobertura_previdenciaria.length
+        ? `<ul class="program-sublist">${res.cobertura_previdenciaria.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Simulador MEI (${esc(res.parameter_version)})</h2>
+          <span class="mono" style="font-size:0.82rem;color:var(--ink-secondary)">${esc(statusLabel)} · Até ${esc(res.max_empregados)} empregado(s)</span>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">DAS mensal</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.das_mensal_total))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Teto proporcional (${esc(el("mei-meses").value || 12)}m)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.limite_proporcional))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Parcela isenta IRPF (${esc(res.presuncao_isencao_percentual)}%)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.parcela_isenta_irpf))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Parcela tributável IRPF</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.parcela_tributavel_irpf))}</span>
+          </div>
+        </div>
+        <div class="rule-row ${statusCls}">
+          <div class="program-head">
+            <span class="program-name">Composição do DAS &amp; Limite de Faturamento</span>
+            <span class="program-amount">${esc(res.percentual_uso_limite)}% do teto</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            INSS: <strong>${esc(formatBrlStr(res.das_inss))}</strong> ·
+            ICMS: <strong>${esc(formatBrlStr(res.das_icms))}</strong> ·
+            ISS: <strong>${esc(formatBrlStr(res.das_iss))}</strong> ·
+            DAS anual estimado: <strong>${esc(formatBrlStr(res.das_anual_estimado))}</strong><br />
+            Teto integral: ${esc(formatBrlStr(res.limite_anual_integral))} ·
+            Tolerância +20%: <strong>${esc(formatBrlStr(res.limite_tolerancia_20_porcento))}</strong> ·
+            Excedente: <strong>${esc(formatBrlStr(res.valor_excedente))}</strong> ·
+            Lucro evidenciado: <strong>${esc(formatBrlStr(res.lucro_evidenciado))}</strong>
+          </div>
+        </div>
+        ${alertasHtml}
+        ${coberturaHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    } else {
+      const proLabRaw = (el("pj-prolabore").value || "").trim();
+      const res = evaluateComparadorCltPj(
+        paramsBundle,
+        {
+          salario_clt_bruto: el("pj-clt-bruto").value || "0.00",
+          beneficios_clt_mensais: el("pj-clt-beneficios").value || "0.00",
+          faturamento_pj_mensal: el("pj-faturamento").value || "0.00",
+          regime_pj: el("pj-regime").value,
+          custos_fixos_pj_mensais: el("pj-custos").value || "300.00",
+          numero_dependentes: Number(el("pj-deps").value || 0),
+          pensao_alimenticia: el("pj-pensao").value || "0.00",
+          pro_labore_mensal: proLabRaw === "" ? null : proLabRaw,
+          incluir_fgts_no_comparativo: el("pj-fgts").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const vencedorText =
+        res.regime_mais_vantajoso === "pj"
+          ? `PJ vence (+${formatBrlStr(res.diferenca_anual_pj_menos_clt)}/ano)`
+          : res.regime_mais_vantajoso === "clt"
+            ? `CLT vence (${formatBrlStr(res.diferenca_anual_pj_menos_clt)}/ano PJ−CLT)`
+            : "Empate técnico";
+      const anexoLabel =
+        res.pj_anexo_aplicado === "anexo_3"
+          ? "Anexo III"
+          : res.pj_anexo_aplicado === "anexo_5"
+            ? "Anexo V"
+            : "MEI";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Comparador CLT × PJ (${esc(anexoLabel)})</h2>
+          <span class="mono" style="font-size:0.82rem;color:var(--ink-secondary)">${esc(vencedorText)}</span>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box">
+            <span class="kpi-label">CLT equivalente/mês</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.clt_equivalente_mensal))}</span>
+          </div>
+          <div class="kpi-box highlight">
+            <span class="kpi-label">PJ líquido/mês</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.pj_liquido_mensal))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Diferença mensal (PJ−CLT)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.diferenca_mensal_pj_menos_clt))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Relação PJ / CLT</span>
+            <span class="kpi-value">${esc(res.razao_pj_sobre_clt_percentual)}%</span>
+          </div>
+        </div>
+        <div class="rule-row is-eligible">
+          <div class="program-head">
+            <span class="program-name">Pacote Anual CLT (11m + Férias + 13º + FGTS + Benef.)</span>
+            <span class="program-amount">${esc(formatBrlStr(res.clt_total_anual))}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            Salário líquido/mês: <strong>${esc(formatBrlStr(res.clt_salario_liquido_mensal))}</strong>
+            (INSS ${esc(formatBrlStr(res.clt_inss_mensal))} · IRRF ${esc(formatBrlStr(res.clt_irrf_mensal))})<br />
+            Férias líquidas: <strong>${esc(formatBrlStr(res.clt_ferias_liquidas))}</strong> ·
+            13º líquido: <strong>${esc(formatBrlStr(res.clt_decimo_terceiro_liquido))}</strong> ·
+            FGTS anual (8%): <strong>${esc(formatBrlStr(res.clt_fgts_anual))}</strong> ·
+            Benefícios anuais: <strong>${esc(formatBrlStr(res.clt_beneficios_anuais))}</strong>
+          </div>
+        </div>
+        <div class="rule-row">
+          <div class="program-head">
+            <span class="program-name">Tributos &amp; Líquido PJ (${esc(anexoLabel)} · Fator R ${esc(res.pj_fator_r_percentual)}%)</span>
+            <span class="program-amount">${esc(formatBrlStr(res.pj_liquido_anual))}/ano</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            DAS mensal: <strong>${esc(formatBrlStr(res.pj_das_mensal))}</strong> (${esc(res.pj_aliquota_efetiva_das_percentual)}%) ·
+            Pró-labore: <strong>${esc(formatBrlStr(res.pj_pro_labore_mensal))}</strong> ·
+            INSS 11%: <strong>${esc(formatBrlStr(res.pj_inss_pro_labore_mensal))}</strong> ·
+            IRRF PL: <strong>${esc(formatBrlStr(res.pj_irrf_pro_labore_mensal))}</strong><br />
+            Impostos totais/mês: <strong>${esc(formatBrlStr(res.pj_total_impostos_mensal))}</strong>
+            (carga ${esc(res.pj_carga_tributaria_efetiva_percentual)}%) ·
+            Custos fixos: <strong>${esc(formatBrlStr(res.pj_custos_fixos_mensais))}</strong>
+          </div>
+        </div>
+        ${alertasHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    }
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
 function recomputeAll() {
   if (!paramsBundle) return;
   renderParamBanner();
@@ -1135,6 +1316,7 @@ function recomputeAll() {
   renderEmpregoResults();
   renderIrrfResults();
   renderCltResults();
+  renderMeiPjResults();
   renderMcmvResults();
   renderSeguroResults();
   renderAbonoResults();
@@ -1153,6 +1335,10 @@ const TAB_HASH_ALIASES = {
   rescisao: "tab-btn-clt",
   ferias: "tab-btn-clt",
   "decimo-terceiro": "tab-btn-clt",
+  mei: "tab-btn-mei",
+  pj: "tab-btn-mei",
+  simples: "tab-btn-mei",
+  "clt-vs-pj": "tab-btn-mei",
   mcmv: "tab-btn-mcmv",
   seguro: "tab-btn-seguro",
   "seguro-desemprego": "tab-btn-seguro",
@@ -1167,6 +1353,7 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-emprego": "emprego",
   "tab-btn-irrf": "irrf",
   "tab-btn-clt": "clt",
+  "tab-btn-mei": "mei",
   "tab-btn-mcmv": "mcmv",
   "tab-btn-seguro": "seguro",
   "tab-btn-abono": "abono",
@@ -1275,6 +1462,44 @@ const TAB_PRESETS = {
     "clt-13-pensao": "0.00",
     "clt-13-outras": "0.00",
     "clt-13-adiant": "",
+  },
+  "mei-servicos-2026": {
+    "mei-mode": "mei",
+    "mei-categoria": "servicos",
+    "mei-faturamento": "80000.00",
+    "mei-meses": "12",
+    "mei-despesas": "15000.00",
+  },
+  "mei-caminhoneiro": {
+    "mei-mode": "mei",
+    "mei-categoria": "caminhoneiro_ambos",
+    "mei-faturamento": "240000.00",
+    "mei-meses": "12",
+    "mei-despesas": "90000.00",
+  },
+  "pj-fator-r-15k": {
+    "mei-mode": "clt_pj",
+    "pj-clt-bruto": "12000.00",
+    "pj-clt-beneficios": "1000.00",
+    "pj-faturamento": "25000.00",
+    "pj-regime": "simples_fator_r",
+    "pj-custos": "300.00",
+    "pj-deps": "0",
+    "pj-pensao": "0.00",
+    "pj-prolabore": "",
+    "pj-fgts": true,
+  },
+  "pj-anexo-5-15k": {
+    "mei-mode": "clt_pj",
+    "pj-clt-bruto": "12000.00",
+    "pj-clt-beneficios": "1000.00",
+    "pj-faturamento": "25000.00",
+    "pj-regime": "simples_anexo_5",
+    "pj-custos": "300.00",
+    "pj-deps": "0",
+    "pj-pensao": "0.00",
+    "pj-prolabore": "",
+    "pj-fgts": true,
   },
   "mcmv-f1": {
     "mcmv-area": "urbana",

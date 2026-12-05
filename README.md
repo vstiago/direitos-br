@@ -3,13 +3,13 @@
 > **Deterministic, zero-PII Brazilian federal benefits, labor, pension, payroll/IRRF & family-farming rule engine, CLI, and MCP server (Official Python SDK v2).**
 > Built so cheap/local AI agents and community assistants can evaluate Brazilian social, labor, INSS, housing, payroll/IRRF 2026, and rural rights locally, accurately, and at zero runtime cost—without ever collecting CPF, NIS, PIS/PASEP, NIT, names, or addresses.
 
-Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versionadas em TOML), CLI (`click`), Web App estático zero-PII e servidor **Model Context Protocol (MCP)** (`mcp>=2.0.0`, `MCPServer`) cobrindo **direitos sociais, trabalhistas, previdenciários, habitacionais, salário líquido CLT/IRPF e agricultura familiar** do Brasil (`2026-01`, `2026-10` e *scaffold* provisório `2027-01`).
+Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versionadas em TOML), CLI (`click`), Web App estático zero-PII e servidor **Model Context Protocol (MCP)** (`mcp>=2.0.0`, `MCPServer`) cobrindo **direitos sociais, trabalhistas, previdenciários, habitacionais, salário líquido CLT/IRPF, MEI & comparador CLT × PJ e agricultura familiar** do Brasil (`2026-01`, `2026-10` e *scaffold* provisório `2027-01`).
 
 ### Acesso Rápido
 
 - **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
-- **Servidor MCP Local (15 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
+- **Servidor MCP Local (17 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
 - **API REST Zero-PII + Endpoint Remoto MCP (`/mcp`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
 - **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
 - **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
@@ -18,13 +18,13 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 ## Princípios de Arquitetura
 
-1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FeriasInput`, `DecimoTerceiroInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
+1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
 2. **Aritmética exata em `Decimal`**: zero `float` em valores monetários ou limites per capita (`renda_total <= limite_per_capita * membros`).
 3. **Versionamento normativo por data (`TOML`)**: seleção automática da tabela vigente conforme `data_referencia`:
    - `2026-01.toml` (`>= 2026-01-01`, vigente até set/2026)
    - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026 e limites MCMV da Portaria MCID nº 333/2026)
-   - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva) e projeção de SM de **R$ 1.744,00** marcada com `TODO` aguardando INPC dez/2026 e decreto oficial).
-4. **100% offline e somente leitura**: todas as 15 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
+   - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva), transição MEI da LC nº 238/2026 (**R$ 110 mil**, 2 empregados) e projeção de SM de **R$ 1.744,00** aguardando INPC dez/2026 e decreto oficial).
+4. **100% offline e somente leitura**: todas as 17 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
 
 ---
 
@@ -35,6 +35,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 | **Salário Mínimo 2026** | Decreto nº 12.797/2025 | **R$ 1.621,00** (`1/4 SM = R$ 405,25`, `1/2 SM = R$ 810,50`, `2 SM = R$ 3.242,00`, `3 SM = R$ 4.863,00`) |
 | **Salário Líquido CLT, INSS Progressivo & IRPF 2026** | Lei nº 15.270/2025; Lei nº 15.191/2025; Portaria Interministerial MPS/MF nº 13/2026 | **INSS progressivo** (7,5%–14%, teto **R$ 8.475,55**, desconto máx. **R$ 988,09**), escolha automática entre desconto simplificado (**R$ 607,20**) × deduções legais, **isenção total de IRRF até R$ 5.000/mês**, redução gradual até **R$ 7.350/mês** e depósito patronal **FGTS 8%**. |
 | **Rescisão CLT, Férias & 13º Salário** | CLT arts. 129–145, 477, 482, 484-A, 487; Lei nº 12.506/2011; Lei nº 4.090/1962; Lei nº 15.270/2025 | **TRCT completo** (5 modalidades), aviso proporcional até **90 dias** + projeção (OJ 82 TST), tributação separada INSS/IRRF (saldo vs. 13º; férias/aviso indenizados isentos), multa **40%/20% FGTS**, **Férias + abono pecuniário isento (até 10d)** e **13º (1ª e 2ª parcelas)**. |
+| **MEI 2026/2027 & Comparador CLT × PJ** | LC nº 123/2006 (Anexos III/V, Fator R); LC nº 238/2026; RIR art. 145 | **DAS-MEI 2026** (**R$ 82,05** comércio, **R$ 86,05** serviços, **R$ 87,05** misto; caminhoneiro 12% até **R$ 200,52**), teto **R$ 81 mil** / **R$ 251,6 mil** (2027 provisório **R$ 110 mil**), tolerância +20% vs. desenquadramento, isenção IRPF (**32%/8%**) e comparador CLT (13º, férias, FGTS) × PJ (**Fator R >= 28% Anexo III** / Anexo V / MEI). |
 | **Bolsa Família** | Lei nº 14.601/2023; Decreto nº 13.120/2026; Portaria MDS nº 1.191/2026 | Entrada até **R$ 218,00/capita**. Pré-out/2026 (`2026-01`): BRC **R$ 142**, piso **R$ 600**, BPI **R$ 150**, BVF **R$ 50**. Pós-out/2026 (`2026-10`): BRC **R$ 164**, piso **R$ 691**, BPI **R$ 173**, BVF **R$ 58**. |
 | **Regra de Proteção & Retorno Garantido** | Lei nº 14.601/2023; Portaria MDS nº 1.191/2026 | Coorte atual (`post_2025_07`): até **R$ 706,00/capita** por **18 meses** (50%). Legada (`pre_2025_07`): até **R$ 759,00** por **24 meses**. Retorno Garantido: **36 meses**. Inclui simulador de emprego formal. |
 | **BPC / LOAS & Auxílio-Inclusão** | Lei nº 8.742/1993; Lei nº 15.077/2024; Decreto nº 12.534/2025; Lei nº 14.176/2021 | **1 SM (R$ 1.621,00)**, 12x/ano. Auditoria em **trilha dupla** (INSS administrativa `<= 1/4 SM` com Bolsa Família vs. judicial excluindo Bolsa Família e deduzindo gastos médicos contínuos -> `potentially_eligible_judicial`). Auxílio-Inclusão: **1/2 SM (R$ 810,50/mês)** para BPC PcD em emprego formal `<= 2 SM`. |
@@ -77,6 +78,10 @@ uv run direitos-br rescisao --bruto 6000 --anos 5 --saldo-fgts 20000 --date 2026
 uv run direitos-br ferias --bruto 3000 --dias-gozo 20 --abono 10 --date 2026-10-15
 uv run direitos-br decimo-terceiro --bruto 5000 --meses 12 --date 2026-10-15
 
+# Simular MEI (DAS, Teto 2026/2027 LC 238, IRPF) e Comparador CLT x PJ (Simples Fator R)
+uv run direitos-br mei --categoria servicos --faturamento 80000 --despesas 15000 --date 2026-10-15
+uv run direitos-br clt-vs-pj --clt-bruto 12000 --beneficios-clt 1000 --pj-faturamento 25000 --date 2026-10-15
+
 # Avaliar outros perfis via arquivo JSON anônimo (ou stdin com --input -)
 uv run direitos-br checkup --input familia.json --date 2026-10-15 --json
 uv run direitos-br seguro-desemprego --input sd.json --date 2026-10-15 --json
@@ -91,7 +96,7 @@ uv run direitos-br pronaf --input pronaf.json --date 2026-10-15 --json
 
 O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio`.
 
-### Ferramentas Expostas (15 ferramentas somente leitura)
+### Ferramentas Expostas (17 ferramentas somente leitura)
 
 1. `checkup_direitos_familia` — check-up completo nos 11 programas sociais federais.
 2. `calcular_bolsa_familia` — cálculo detalhado (BRC, BCO, BPI, BVF, Regra de Proteção e Retorno Garantido).
@@ -108,6 +113,8 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 13. `simular_rescisao_clt` — simulação completa de TRCT por modalidade, aviso prévio proporcional (Lei nº 12.506/2011 e projeção OJ 82 TST), INSS/IRRF separados e multa/saque de FGTS.
 14. `calcular_ferias_clt` — cálculo de férias proporcionais/integrais (+1/3), abono pecuniário isento (art. 143 CLT), adiantamento da 1ª parcela do 13º, INSS e IRRF 2026.
 15. `calcular_decimo_terceiro` — cálculo da 1ª e 2ª parcelas do 13º salário com tributação exclusiva na fonte (INSS/IRRF Lei nº 15.270/2025) e depósito FGTS 8%.
+16. `simular_mei` — cálculo do DAS-MEI mensal por atividade, limite proporcional (e transição 2027 LC nº 238/2026), regras de excesso 20% vs. desenquadramento e parcela isenta/tributável no IRPF.
+17. `comparar_clt_pj` — comparador de ganho líquido anual CLT (salário, 13º, férias + 1/3, FGTS, benefícios) × PJ (Simples Nacional Anexo III/V por Fator R 28% ou MEI, pró-labore, INSS e IRRF).
 
 ### Recurso Exposto
 
@@ -160,6 +167,8 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
   - `POST /api/v1/rescisao-clt`
   - `POST /api/v1/ferias`
   - `POST /api/v1/decimo-terceiro`
+  - `POST /api/v1/mei`
+  - `POST /api/v1/clt-vs-pj`
 - **Webhooks de Mensageria Zero-PII**:
   - `POST /webhooks/telegram` (valida `X-Telegram-Bot-Api-Secret-Token`)
   - `GET` / `POST /webhooks/whatsapp` (handshake `hub.verify_token` + assinatura HMAC-SHA256 `X-Hub-Signature-256`)

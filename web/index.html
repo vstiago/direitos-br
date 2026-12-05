@@ -63,7 +63,8 @@
               "Tarifas Sociais de Energia (Luz do Povo), Água e Gás do Povo",
               "Pé-de-Meia, Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM",
               "Minha Casa, Minha Vida (Faixas Urbanas 1–4 e Rurais 1–3)",
-              "Salário Líquido CLT, INSS Progressivo e IRPF 2026 (Lei nº 15.270/2025)",
+              "Salário Líquido CLT, Rescisão, Férias, 13º e IRPF 2026 (Lei nº 15.270/2025)",
+              "MEI 2026/2027 (DAS, Teto LC 238/2026, IRPF) e Comparador CLT × PJ (Simples Fator R)",
               "Seguro-Desemprego, Abono Salarial PIS/PASEP, Transição INSS e PRONAF"
             ]
           },
@@ -144,8 +145,8 @@
             <p class="hero-subtitle">
               Motor determinístico de regras federais brasileiras (2026/2027): avalia 11 programas sociais
               familiares, transição de emprego no Bolsa Família, Salário Líquido CLT &amp; IRPF 2026,
-              Rescisão CLT, Férias e 13º Salário, Minha Casa Minha Vida, Seguro-Desemprego, Abono
-              Salarial, regras do INSS e PRONAF.
+              Rescisão, Férias &amp; 13º, MEI &amp; Comparador CLT × PJ, Minha Casa Minha Vida,
+              Seguro-Desemprego, Abono Salarial, INSS e PRONAF.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade">
@@ -171,6 +172,9 @@
         </button>
         <button class="tab-btn" role="tab" id="tab-btn-clt" aria-selected="false" aria-controls="panel-clt">
           Rescisão, Férias &amp; 13º
+        </button>
+        <button class="tab-btn" role="tab" id="tab-btn-mei" aria-selected="false" aria-controls="panel-mei">
+          MEI &amp; CLT × PJ
         </button>
         <button class="tab-btn" role="tab" id="tab-btn-mcmv" aria-selected="false" aria-controls="panel-mcmv">
           Minha Casa, Minha Vida
@@ -841,6 +845,109 @@
           </div>
 
           <div class="sheet" aria-live="polite" id="clt-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 10: MEI & COMPARADOR CLT x PJ -->
+      <section id="panel-mei" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-mei" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>MEI 2026/2027 &amp; Comparador CLT × PJ</h2>
+              <div class="preset-row" aria-label="Exemplos MEI e PJ">
+                <button type="button" class="btn btn-sm" data-tab-preset="mei-servicos-2026">MEI Serviços 80k</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="mei-caminhoneiro">Caminhoneiro 240k</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="pj-fator-r-15k">PJ Fator R (28%)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="pj-anexo-5-15k">PJ Anexo V</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="mei-mode">Calculadora Empreendedor / PJ</label>
+                <select id="mei-mode">
+                  <option value="mei" selected>Simulador MEI 2026/2027 (DAS, Teto LC 238/2026 e IRPF)</option>
+                  <option value="clt_pj">Comparador CLT × PJ (Simples Fator R, Anexo III/V e MEI)</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-mei-group="mei">
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="mei-categoria">Atividade / Categoria MEI</label>
+                  <select id="mei-categoria">
+                    <option value="comercio_industria">Comércio / Indústria (5% INSS + R$ 1,00 ICMS)</option>
+                    <option value="servicos" selected>Serviços (5% INSS + R$ 5,00 ISS)</option>
+                    <option value="comercio_e_servicos">Comércio e Serviços (5% INSS + ICMS + ISS)</option>
+                    <option value="caminhoneiro_icms">MEI Caminhoneiro ICMS (12% INSS + R$ 1,00 ICMS)</option>
+                    <option value="caminhoneiro_iss">MEI Caminhoneiro ISS (12% INSS + R$ 5,00 ISS)</option>
+                    <option value="caminhoneiro_ambos">MEI Caminhoneiro ICMS+ISS (12% INSS + ICMS + ISS)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="mei-faturamento">Faturamento anual acumulado (R$)</label>
+                  <input id="mei-faturamento" type="text" inputmode="decimal" value="80000.00" />
+                </div>
+                <div class="field">
+                  <label for="mei-meses">Meses ativos no ano (1–12)</label>
+                  <input id="mei-meses" type="number" min="1" max="12" value="12" />
+                </div>
+                <div class="field full">
+                  <label for="mei-despesas">Despesas anuais comprovadas com notas (R$)</label>
+                  <input id="mei-despesas" type="text" inputmode="decimal" value="15000.00" />
+                </div>
+              </div>
+            </div>
+
+            <div data-mei-group="clt_pj" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="pj-clt-bruto">Salário bruto mensal CLT (R$)</label>
+                  <input id="pj-clt-bruto" type="text" inputmode="decimal" value="12000.00" />
+                </div>
+                <div class="field">
+                  <label for="pj-clt-beneficios">Benefícios mensais CLT isentos (VR/plano, R$)</label>
+                  <input id="pj-clt-beneficios" type="text" inputmode="decimal" value="1000.00" />
+                </div>
+                <div class="field">
+                  <label for="pj-faturamento">Faturamento mensal PJ / NF (R$)</label>
+                  <input id="pj-faturamento" type="text" inputmode="decimal" value="25000.00" />
+                </div>
+                <div class="field">
+                  <label for="pj-regime">Regime tributário PJ</label>
+                  <select id="pj-regime">
+                    <option value="simples_fator_r" selected>Simples Nacional (Fator R ≥ 28% -> Anexo III)</option>
+                    <option value="simples_anexo_3">Simples Nacional (Anexo III direto)</option>
+                    <option value="simples_anexo_5">Simples Nacional (Anexo V)</option>
+                    <option value="mei">MEI (Serviços — DAS fixo mensal)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pj-custos">Custos fixos PJ/mês (contabilidade, banco, R$)</label>
+                  <input id="pj-custos" type="text" inputmode="decimal" value="300.00" />
+                </div>
+                <div class="field">
+                  <label for="pj-prolabore">Pró-labore mensal (opcional, vazio = auto)</label>
+                  <input id="pj-prolabore" type="text" inputmode="decimal" placeholder="28% ou 1 SM" />
+                </div>
+                <div class="field">
+                  <label for="pj-deps">Dependentes legais (IRRF)</label>
+                  <input id="pj-deps" type="number" min="0" max="30" value="0" />
+                </div>
+                <div class="field">
+                  <label for="pj-pensao">Pensão alimentícia dedutível (R$)</label>
+                  <input id="pj-pensao" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <label class="checkbox-field" style="margin-top: 10px">
+                <input id="pj-fgts" type="checkbox" checked />
+                <span>Incluir depósito anual de FGTS (8% + 13º/férias) na equivalência CLT</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="mei-results"></div>
         </div>
       </section>
     </main>
