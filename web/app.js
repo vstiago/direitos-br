@@ -920,17 +920,232 @@ function recomputeAll() {
   renderPronafResults();
 }
 
+const TAB_HASH_ALIASES = {
+  familia: "tab-btn-familia",
+  "bolsa-familia": "tab-btn-familia",
+  emprego: "tab-btn-emprego",
+  irrf: "tab-btn-irrf",
+  salario: "tab-btn-irrf",
+  "salario-liquido": "tab-btn-irrf",
+  mcmv: "tab-btn-mcmv",
+  seguro: "tab-btn-seguro",
+  "seguro-desemprego": "tab-btn-seguro",
+  abono: "tab-btn-abono",
+  pis: "tab-btn-abono",
+  inss: "tab-btn-inss",
+  pronaf: "tab-btn-pronaf",
+};
+
+const TAB_CANONICAL_HASH = {
+  "tab-btn-familia": "familia",
+  "tab-btn-emprego": "emprego",
+  "tab-btn-irrf": "irrf",
+  "tab-btn-mcmv": "mcmv",
+  "tab-btn-seguro": "seguro",
+  "tab-btn-abono": "abono",
+  "tab-btn-inss": "inss",
+  "tab-btn-pronaf": "pronaf",
+};
+
+function activateTab(tabKeyOrBtnId, { updateHash = true } = {}) {
+  const normalized = String(tabKeyOrBtnId || "")
+    .replace(/^#/, "")
+    .trim()
+    .toLowerCase();
+  const targetBtnId = TAB_HASH_ALIASES[normalized] || tabKeyOrBtnId;
+  const targetBtn = el(targetBtnId);
+  if (!targetBtn) return;
+
+  const tabs = Array.from(document.querySelectorAll(".tab-btn"));
+  tabs.forEach((other) => {
+    const selected = other === targetBtn;
+    other.setAttribute("aria-selected", String(selected));
+    const panel = el(other.getAttribute("aria-controls"));
+    if (panel) panel.hidden = !selected;
+  });
+
+  if (updateHash && window.history && typeof window.history.replaceState === "function") {
+    const canonical = TAB_CANONICAL_HASH[targetBtn.id];
+    if (canonical && window.location.hash !== `#${canonical}`) {
+      window.history.replaceState(null, "", `#${canonical}`);
+    }
+  }
+}
+
+const TAB_PRESETS = {
+  "emprego-1sm": { "emp-salario": "1621.00", "emp-coorte": "" },
+  "emprego-2sm": { "emp-salario": "3242.00", "emp-coorte": "post_2025_07" },
+  "irrf-isento": {
+    "irrf-bruto": "5000.00",
+    "irrf-dependentes": "0",
+    "irrf-pensao": "0.00",
+    "irrf-outras-deducoes": "0.00",
+    "irrf-outros-descontos": "0.00",
+  },
+  "irrf-reducao": {
+    "irrf-bruto": "6500.00",
+    "irrf-dependentes": "1",
+    "irrf-pensao": "0.00",
+    "irrf-outras-deducoes": "0.00",
+    "irrf-outros-descontos": "0.00",
+  },
+  "irrf-teto": {
+    "irrf-bruto": "10000.00",
+    "irrf-dependentes": "2",
+    "irrf-pensao": "0.00",
+    "irrf-outras-deducoes": "0.00",
+    "irrf-outros-descontos": "0.00",
+  },
+  "mcmv-f1": {
+    "mcmv-area": "urbana",
+    "mcmv-regiao": "nordeste",
+    "mcmv-renda": "2800.00",
+    "mcmv-excluidos": "0.00",
+    "mcmv-imovel": "220000.00",
+    "mcmv-entrada": "22000.00",
+    "mcmv-prazo": "360",
+    "mcmv-primeiro-imovel": true,
+    "mcmv-cotista": true,
+    "mcmv-bf-bpc": false,
+  },
+  "mcmv-f1-bf": {
+    "mcmv-area": "urbana",
+    "mcmv-regiao": "norte",
+    "mcmv-renda": "1800.00",
+    "mcmv-excluidos": "691.00",
+    "mcmv-imovel": "170000.00",
+    "mcmv-entrada": "5000.00",
+    "mcmv-prazo": "360",
+    "mcmv-primeiro-imovel": true,
+    "mcmv-cotista": false,
+    "mcmv-bf-bpc": true,
+  },
+  "mcmv-f3": {
+    "mcmv-area": "urbana",
+    "mcmv-regiao": "sudeste",
+    "mcmv-renda": "7500.00",
+    "mcmv-excluidos": "0.00",
+    "mcmv-imovel": "350000.00",
+    "mcmv-entrada": "70000.00",
+    "mcmv-prazo": "360",
+    "mcmv-primeiro-imovel": true,
+    "mcmv-cotista": false,
+    "mcmv-bf-bpc": false,
+  },
+  "seguro-1sol": {
+    "sd-modalidade": "clt_formal",
+    "sd-media": "2500.00",
+    "sd-meses": "24",
+    "sd-solicitacao": "1",
+    "sd-sem-justa-causa": true,
+    "sd-outra-renda": false,
+    "sd-beneficio-inss": false,
+  },
+  "seguro-dom": {
+    "sd-modalidade": "domestico",
+    "sd-media": "1621.00",
+    "sd-meses": "18",
+    "sd-solicitacao": "1",
+    "sd-sem-justa-causa": true,
+    "sd-outra-renda": false,
+    "sd-beneficio-inss": false,
+  },
+  "abono-6m": {
+    "ab-anos-pis": "6",
+    "ab-meses": "6",
+    "ab-dias": "180",
+    "ab-remuneracao": "2200.00",
+    "ab-emp-pj": true,
+    "ab-rais": true,
+  },
+  "abono-12m": {
+    "ab-anos-pis": "8",
+    "ab-meses": "12",
+    "ab-dias": "360",
+    "ab-remuneracao": "2600.00",
+    "ab-emp-pj": true,
+    "ab-rais": true,
+  },
+  "inss-prog": {
+    "inss-sexo": "F",
+    "inss-carencia": "180",
+    "inss-idade-anos": "59",
+    "inss-idade-meses": "6",
+    "inss-tempo": "33.5",
+    "inss-tempo-2019": "28.5",
+    "inss-media": "4200.00",
+    "inss-pre-reforma": true,
+    "inss-prof": false,
+    "inss-rural": false,
+  },
+  "inss-pontos": {
+    "inss-sexo": "M",
+    "inss-carencia": "492",
+    "inss-idade-anos": "62",
+    "inss-idade-meses": "0",
+    "inss-tempo": "41",
+    "inss-tempo-2019": "34",
+    "inss-media": "6000.00",
+    "inss-pre-reforma": true,
+    "inss-prof": false,
+    "inss-rural": false,
+  },
+  "pronaf-b": {
+    "pr-rbaf": "45000.00",
+    "pr-modulos": "1.5",
+    "pr-perc-rural": "80.0",
+    "pr-empregados": "0",
+    "pr-idade": "35",
+    "pr-caf": true,
+    "pr-mao-familiar": true,
+    "pr-alimentos": true,
+    "pr-maquinas": false,
+    "pr-mulher": false,
+    "pr-reforma": false,
+    "pr-indigena": false,
+  },
+  "pronaf-maquinas": {
+    "pr-rbaf": "220000.00",
+    "pr-modulos": "3.0",
+    "pr-perc-rural": "75.0",
+    "pr-empregados": "1",
+    "pr-idade": "40",
+    "pr-caf": true,
+    "pr-mao-familiar": true,
+    "pr-alimentos": true,
+    "pr-maquinas": true,
+    "pr-mulher": false,
+    "pr-reforma": false,
+    "pr-indigena": false,
+  },
+};
+
+function applyTabPreset(presetId) {
+  const fields = TAB_PRESETS[presetId];
+  if (!fields) return;
+  Object.entries(fields).forEach(([id, val]) => {
+    const node = el(id);
+    if (!node) return;
+    if (typeof val === "boolean") {
+      node.checked = val;
+    } else {
+      node.value = val;
+    }
+  });
+  recomputeAll();
+}
+
 function bindTabs() {
   const tabs = Array.from(document.querySelectorAll(".tab-btn"));
   tabs.forEach((btn) => {
     btn.addEventListener("click", () => {
-      tabs.forEach((other) => {
-        const selected = other === btn;
-        other.setAttribute("aria-selected", String(selected));
-        const panel = el(other.getAttribute("aria-controls"));
-        if (panel) panel.hidden = !selected;
-      });
+      activateTab(btn.id, { updateHash: true });
     });
+  });
+  window.addEventListener("hashchange", () => {
+    if (window.location.hash) {
+      activateTab(window.location.hash, { updateHash: false });
+    }
   });
 }
 
@@ -941,6 +1156,12 @@ function bindEvents() {
   el("preset-caso-1").addEventListener("click", () => loadDemoCase("caso1"));
   el("preset-caso-2").addEventListener("click", () => loadDemoCase("caso2"));
   el("preset-caso-3").addEventListener("click", () => loadDemoCase("caso3"));
+
+  document.querySelectorAll("[data-tab-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      applyTabPreset(btn.dataset.tabPreset);
+    });
+  });
 
   el("btn-add-member").addEventListener("click", () => {
     membersState.push(createDefaultMember());
@@ -1037,6 +1258,9 @@ async function init() {
 
   bindTabs();
   bindEvents();
+  if (window.location.hash) {
+    activateTab(window.location.hash, { updateHash: false });
+  }
 
   const resp = await fetch("./data/params.json");
   if (!resp.ok) {
@@ -1049,4 +1273,5 @@ async function init() {
 init().catch((err) => {
   el("familia-results").innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
 });
+
 

@@ -14,6 +14,17 @@
       content="Verifique elegibilidade e valores estimados no seu navegador com regras oficiais 2026/2027 e aritmética exata em centavos."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://vstiago.github.io/direitos-br/" />
+    <meta property="og:image" content="https://vstiago.github.io/direitos-br/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="direitos-br — Direitos Sociais, Salário CLT/IRPF e INSS sem PII" />
+    <meta
+      name="twitter:description"
+      content="Simulador gratuito e 100% no navegador com regras federais 2026/2027 e aritmética exata em centavos."
+    />
+    <meta name="twitter:image" content="https://vstiago.github.io/direitos-br/og-image.png" />
     <meta name="theme-color" content="#146341" />
     <link rel="canonical" href="https://vstiago.github.io/direitos-br/" />
     <link rel="alternate" type="text/plain" href="llms.txt" title="LLMs Guide" />
@@ -27,6 +38,75 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "direitos-br — Calculadora Zero-PII de Direitos Sociais",
+            "url": "https://vstiago.github.io/direitos-br/",
+            "applicationCategory": "FinanceApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires JavaScript",
+            "inLanguage": "pt-BR",
+            "isAccessibleForFree": true,
+            "license": "https://opensource.org/licenses/MIT",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "BRL"
+            },
+            "featureList": [
+              "Bolsa Família e Regra de Proteção (2026/2027)",
+              "BPC/LOAS em trilha dupla (INSS e judicial) e Auxílio-Inclusão",
+              "Tarifas Sociais de Energia (Luz do Povo), Água e Gás do Povo",
+              "Pé-de-Meia, Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM",
+              "Minha Casa, Minha Vida (Faixas Urbanas 1–4 e Rurais 1–3)",
+              "Salário Líquido CLT, INSS Progressivo e IRPF 2026 (Lei nº 15.270/2025)",
+              "Seguro-Desemprego, Abono Salarial PIS/PASEP, Transição INSS e PRONAF"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "A calculadora direitos-br coleta CPF, NIS ou dados pessoais?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Não. Todos os cálculos rodam 100% localmente no seu navegador com aritmética exata em BigInt (centavos), sem envio de rede e sem solicitar CPF, NIS, PIS, nome ou endereço."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Como funciona a isenção de IRRF até R$ 5.000 em 2026?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Pela Lei nº 15.270/2025, rendimentos tributáveis brutos de até R$ 5.000,00 por mês têm redução integral do imposto apurado na tabela, com transição gradual entre R$ 5.000,01 e R$ 7.350,00 por mês após o desconto automático mais vantajoso entre simplificado (R$ 607,20) e deduções legais."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Quem consegue emprego formal perde o Bolsa Família imediatamente?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Não necessariamente. Se a renda per capita familiar ficar entre R$ 218,01 e o teto da Regra de Proteção vigente (R$ 706,00/pessoa na coorte atual), a família mantém 50% do benefício por até 18 meses e tem direito ao Retorno Garantido por 36 meses caso volte a precisar."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Por que o módulo de BPC/LOAS mostra duas trilhas de análise?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "O INSS aplica o limite administrativo de 1/4 do salário mínimo (R$ 405,25 em 2026), mas decisões judiciais consolidadas costumam excluir o Bolsa Família do cálculo e abater despesas médicas contínuas não supridas pelo SUS, gerando casos potencialmente elegíveis pela via judicial."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <header class="topbar">
@@ -207,6 +287,10 @@
           <div class="sheet">
             <div class="sheet-header">
               <h2>Simular Emprego Formal</h2>
+              <div class="preset-row" aria-label="Exemplos Emprego">
+                <button type="button" class="btn btn-sm" data-tab-preset="emprego-1sm">Emprego 1 SM (R$ 1.621)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="emprego-2sm">Emprego 2 SM (R$ 3.242)</button>
+              </div>
             </div>
             <p style="margin-top: 0; color: var(--ink-secondary); font-size: 0.9rem">
               Utiliza os membros e rendas informados na aba <strong>Família</strong> e calcula se vale a
@@ -239,6 +323,10 @@
           <div class="sheet">
             <div class="sheet-header">
               <h2>Dados do Trabalhador Dispensado</h2>
+              <div class="preset-row" aria-label="Exemplos Seguro-Desemprego">
+                <button type="button" class="btn btn-sm" data-tab-preset="seguro-1sol">CLT 1ª solic. (24m)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="seguro-dom">Doméstico (1 SM)</button>
+              </div>
             </div>
             <div class="form-grid">
               <div class="field full">
@@ -292,6 +380,10 @@
           <div class="sheet">
             <div class="sheet-header">
               <h2>Abono Salarial PIS/PASEP</h2>
+              <div class="preset-row" aria-label="Exemplos Abono">
+                <button type="button" class="btn btn-sm" data-tab-preset="abono-6m">6 meses (R$ 811)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="abono-12m">12 meses (1 SM)</button>
+              </div>
             </div>
             <div class="form-grid">
               <div class="field">
@@ -333,6 +425,10 @@
           <div class="sheet">
             <div class="sheet-header">
               <h2>Regras de Transição INSS (RGPS)</h2>
+              <div class="preset-row" aria-label="Exemplos INSS">
+                <button type="button" class="btn btn-sm" data-tab-preset="inss-prog">Idade Prog. (59a6m M)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="inss-pontos">Pontos H (62a + 41a)</button>
+              </div>
             </div>
             <div class="form-grid">
               <div class="field">
@@ -393,6 +489,10 @@
           <div class="sheet">
             <div class="sheet-header">
               <h2>Agricultura Familiar (PRONAF)</h2>
+              <div class="preset-row" aria-label="Exemplos PRONAF">
+                <button type="button" class="btn btn-sm" data-tab-preset="pronaf-b">PRONAF B (0,5%)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="pronaf-maquinas">Mais Alimentos (1,5%)</button>
+              </div>
             </div>
             <div class="form-grid">
               <div class="field">
@@ -458,6 +558,11 @@
           <div class="sheet">
             <div class="sheet-header">
               <h2>Minha Casa, Minha Vida (2026/2027)</h2>
+              <div class="preset-row" aria-label="Exemplos MCMV">
+                <button type="button" class="btn btn-sm" data-tab-preset="mcmv-f1">Faixa 1 Urbana (NE)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="mcmv-f1-bf">Faixa 1 + BF (Isento)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="mcmv-f3">Faixa 3 Urbana (SE)</button>
+              </div>
             </div>
             <div class="form-grid">
               <div class="field">
@@ -524,6 +629,11 @@
           <div class="sheet">
             <div class="sheet-header">
               <h2>Salário Líquido CLT &amp; IRPF 2026</h2>
+              <div class="preset-row" aria-label="Exemplos Salário e IRPF">
+                <button type="button" class="btn btn-sm" data-tab-preset="irrf-isento">Isento R$ 5.000</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="irrf-reducao">R$ 6.500 + 1 dep.</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="irrf-teto">R$ 10.000 (Teto INSS)</button>
+              </div>
             </div>
             <div class="form-grid">
               <div class="field">

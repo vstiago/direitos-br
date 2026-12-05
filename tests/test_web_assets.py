@@ -66,3 +66,41 @@ def test_service_worker_precache_and_js_syntax() -> None:
             text=True,
         )
         assert proc.returncode == 0, f"Erro de sintaxe JS em {js_file.name}: {proc.stderr}"
+
+
+def test_seo_jsonld_og_image_and_tab_presets() -> None:
+    index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+
+    ld_match = re.search(
+        r'<script\s+type="application/ld\+json">\s*(.*?)\s*</script>',
+        index_html,
+        re.DOTALL,
+    )
+    assert ld_match is not None, "Bloco JSON-LD ausente em web/index.html"
+    ld_data = json.loads(ld_match.group(1))
+    assert ld_data["@context"] == "https://schema.org"
+    graph_types = {entry.get("@type") for entry in ld_data["@graph"]}
+    assert {"WebApplication", "FAQPage"}.issubset(graph_types)
+
+    assert "https://vstiago.github.io/direitos-br/og-image.png" in index_html
+    og_path = WEB_DIR / "og-image.png"
+    assert og_path.is_file()
+    assert _png_dimensions(og_path) == (1200, 630)
+
+    preset_ids = re.findall(r'data-tab-preset="([^"]+)"', index_html)
+    assert len(preset_ids) >= 14
+    for preset_id in preset_ids:
+        assert f'"{preset_id}"' in app_js, f"Preset ausente em web/app.js: {preset_id}"
+
+    for expected_hash in (
+        "familia",
+        "emprego",
+        "irrf",
+        "mcmv",
+        "seguro",
+        "abono",
+        "inss",
+        "pronaf",
+    ):
+        assert expected_hash in app_js
