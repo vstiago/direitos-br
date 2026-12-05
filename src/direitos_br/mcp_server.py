@@ -20,12 +20,15 @@ from direitos_br.engine import (
     run_decimo_terceiro,
     run_educacao_e_extras,
     run_ferias,
+    run_incapacidade_temporaria,
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_pensao_morte,
     run_pronaf,
     run_rescisao_clt,
     run_salario_liquido,
+    run_salario_maternidade,
     run_seguro_desemprego,
     run_tarifas_e_gas,
 )
@@ -35,12 +38,15 @@ from direitos_br.models import (
     DecimoTerceiroInput,
     FeriasInput,
     HouseholdProfile,
+    IncapacidadeTemporariaInput,
     InssProfile,
     McmvInput,
     MeiInput,
+    PensaoMorteInput,
     PronafProfile,
     RescisaoCltInput,
     SalarioLiquidoInput,
+    SalarioMaternidadeInput,
     SeguroDesempregoInput,
 )
 from direitos_br.params import list_parameter_versions, load_params
@@ -67,8 +73,8 @@ mcp = MCPServer(
         "trabalhistas, previdenciários, habitacionais e rurais federais do Brasil (Bolsa Família, "
         "BPC/LOAS, Auxílio-Inclusão, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia "
         "Popular, ID Jovem, Carteira do Idoso, Isenção ENEM, Minha Casa Minha Vida, "
-        "Seguro-Desemprego, Abono Salarial PIS/PASEP, Regras de Transição do INSS, PRONAF, "
-        "Salário Líquido CLT / IRRF 2026, Rescisão CLT, Férias, 13º Salário, MEI e CLT vs PJ)."
+        "Seguro-Desemprego, Abono Salarial PIS/PASEP, Aposentadoria e Benefícios INSS, PRONAF, "
+        "Salário Líquido CLT / Salário-Família / IRRF 2026, Rescisão, Férias, 13º, MEI e CLT/PJ)."
     ),
     instructions=(
         "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
@@ -385,6 +391,57 @@ def comparar_clt_pj(
     try:
         ref_date = _parse_reference_date(data_referencia)
         result = run_comparador_clt_pj(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Auxílio por Incapacidade Temporária INSS (Auxílio-Doença)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_auxilio_incapacidade(
+    perfil: IncapacidadeTemporariaInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula auxílio por incapacidade (91% média, trava 12 últimas e carência/acidente)."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_incapacidade_temporaria(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Salário-Maternidade INSS (120/180 Dias, ADI 2.110 MEI/CI)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_salario_maternidade(
+    perfil: SalarioMaternidadeInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula Salário-Maternidade para CLT, MEI/CI (carência ADI 2.110) e rural."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_salario_maternidade(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Pensão por Morte INSS (EC 103/2019 e Portaria ME 424/2020)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_pensao_morte(
+    perfil: PensaoMorteInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula cotas da pensão por morte (50% + 10%/dep.) e duração do cônjuge por idade."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_pensao_morte(perfil, reference_date=ref_date)
         return result.model_dump(mode="json")
     except (ValueError, ValidationError) as exc:
         raise ToolError(str(exc)) from exc

@@ -46,12 +46,15 @@ from direitos_br.engine import (
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
+    run_incapacidade_temporaria,
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_pensao_morte,
     run_pronaf,
     run_rescisao_clt,
     run_salario_liquido,
+    run_salario_maternidade,
     run_seguro_desemprego,
 )
 from direitos_br.mcp_server import mcp
@@ -61,12 +64,15 @@ from direitos_br.models import (
     DecimoTerceiroInput,
     FeriasInput,
     HouseholdProfile,
+    IncapacidadeTemporariaInput,
     InssProfile,
     McmvInput,
     MeiInput,
+    PensaoMorteInput,
     PronafProfile,
     RescisaoCltInput,
     SalarioLiquidoInput,
+    SalarioMaternidadeInput,
     SeguroDesempregoInput,
     StrictZeroPIIModel,
 )
@@ -514,6 +520,54 @@ async def _comparador_clt_pj_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _inss_incapacidade_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, IncapacidadeTemporariaInput)
+        result = run_incapacidade_temporaria(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _inss_maternidade_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, SalarioMaternidadeInput)
+        result = run_salario_maternidade(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _inss_pensao_morte_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, PensaoMorteInput)
+        result = run_pensao_morte(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _root_discovery_endpoint(_request: Request) -> Response:
     return JSONResponse(
         {
@@ -533,6 +587,9 @@ async def _root_discovery_endpoint(_request: Request) -> Response:
                 "seguro_desemprego": "/api/v1/seguro-desemprego",
                 "abono_salarial": "/api/v1/abono-salarial",
                 "inss_aposentadoria": "/api/v1/inss-aposentadoria",
+                "inss_incapacidade": "/api/v1/inss-incapacidade",
+                "inss_maternidade": "/api/v1/inss-maternidade",
+                "inss_pensao_morte": "/api/v1/inss-pensao-morte",
                 "pronaf": "/api/v1/pronaf",
                 "mcmv": "/api/v1/mcmv",
                 "salario_liquido": "/api/v1/salario-liquido",
@@ -722,6 +779,21 @@ def create_http_app(
         Route(
             "/api/v1/inss-aposentadoria",
             endpoint=_inss_aposentadoria_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/inss-incapacidade",
+            endpoint=_inss_incapacidade_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/inss-maternidade",
+            endpoint=_inss_maternidade_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/inss-pensao-morte",
+            endpoint=_inss_pensao_morte_endpoint,
             methods=["POST"],
         ),
         Route("/api/v1/pronaf", endpoint=_pronaf_endpoint, methods=["POST"]),

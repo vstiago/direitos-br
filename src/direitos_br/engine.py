@@ -18,12 +18,16 @@ from direitos_br.models import (
     FeriasInput,
     FeriasResult,
     HouseholdProfile,
+    IncapacidadeTemporariaInput,
+    IncapacidadeTemporariaResult,
     InssProfile,
     InssSimulationResult,
     McmvInput,
     McmvResult,
     MeiInput,
     MeiResult,
+    PensaoMorteInput,
+    PensaoMorteResult,
     ProgramResult,
     PronafProfile,
     PronafResult,
@@ -31,6 +35,8 @@ from direitos_br.models import (
     RescisaoCltResult,
     SalarioLiquidoInput,
     SalarioLiquidoResult,
+    SalarioMaternidadeInput,
+    SalarioMaternidadeResult,
     SeguroDesempregoInput,
     SeguroDesempregoResult,
     TarifasEGasResult,
@@ -59,6 +65,11 @@ from direitos_br.rules.ferias_decimo_terceiro import (
 )
 from direitos_br.rules.gas_do_povo import evaluate_gas_do_povo
 from direitos_br.rules.inss_aposentadoria import evaluate_inss_retirement
+from direitos_br.rules.inss_beneficios import (
+    evaluate_incapacidade_temporaria,
+    evaluate_pensao_morte,
+    evaluate_salario_maternidade,
+)
 from direitos_br.rules.irpf_clt import evaluate_salario_liquido
 from direitos_br.rules.mcmv import evaluate_mcmv
 from direitos_br.rules.mei_clt_pj import evaluate_comparador_clt_pj, evaluate_mei
@@ -201,6 +212,33 @@ def run_comparador_clt_pj(
     """Compara remuneração líquida anual/mensal CLT (c/ férias, 13º e FGTS) vs. PJ."""
     ref_date = reference_date if reference_date is not None else date.today()
     return evaluate_comparador_clt_pj(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_incapacidade_temporaria(
+    inp: IncapacidadeTemporariaInput,
+    reference_date: date | None = None,
+) -> IncapacidadeTemporariaResult:
+    """Calcula Auxílio por Incapacidade Temporária (antigo auxílio-doença RGPS)."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_incapacidade_temporaria(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_salario_maternidade(
+    inp: SalarioMaternidadeInput,
+    reference_date: date | None = None,
+) -> SalarioMaternidadeResult:
+    """Calcula Salário-Maternidade (CLT, MEI/CI pós-ADI 2.110 e segurada especial)."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_salario_maternidade(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_pensao_morte(
+    inp: PensaoMorteInput,
+    reference_date: date | None = None,
+) -> PensaoMorteResult:
+    """Calcula Pensão por Morte do RGPS (cotas EC 103/2019 e tabela etária Portaria 424/2020)."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_pensao_morte(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

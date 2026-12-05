@@ -21,6 +21,8 @@ from direitos_br.models import (
     FeriasInput,
     FeriasResult,
     HouseholdProfile,
+    IncapacidadeTemporariaInput,
+    IncapacidadeTemporariaResult,
     InssProfile,
     InssSimulationResult,
     JobTransitionSimulationResult,
@@ -28,12 +30,16 @@ from direitos_br.models import (
     McmvResult,
     MeiInput,
     MeiResult,
+    PensaoMorteInput,
+    PensaoMorteResult,
     PronafProfile,
     PronafResult,
     RescisaoCltInput,
     RescisaoCltResult,
     SalarioLiquidoInput,
     SalarioLiquidoResult,
+    SalarioMaternidadeInput,
+    SalarioMaternidadeResult,
     SeguroDesempregoInput,
     SeguroDesempregoResult,
 )
@@ -139,6 +145,9 @@ def build_openapi_schema(
         SeguroDesempregoInput,
         AbonoSalarialInput,
         InssProfile,
+        IncapacidadeTemporariaInput,
+        SalarioMaternidadeInput,
+        PensaoMorteInput,
         PronafProfile,
         McmvInput,
         SalarioLiquidoInput,
@@ -159,6 +168,9 @@ def build_openapi_schema(
         SeguroDesempregoResult,
         AbonoSalarialResult,
         InssSimulationResult,
+        IncapacidadeTemporariaResult,
+        SalarioMaternidadeResult,
+        PensaoMorteResult,
         PronafResult,
         McmvResult,
         SalarioLiquidoResult,
@@ -373,6 +385,39 @@ def build_openapi_schema(
             request_model="ComparadorCltPjInput",
             response_model="ComparadorCltPjResult",
         ),
+        "/api/v1/inss-incapacidade": _post_operation(
+            operation_id="postInssIncapacidade",
+            summary="Auxílio por Incapacidade Temporária INSS (91% e Trava das 12 Últimas)",
+            description=(
+                "Calcula Auxílio por Incapacidade Temporária RGPS (91% do SB, trava art. 29 "
+                "par. 10 Lei 8.213/1991, carência 12m vs. acidente e dias empresa/INSS)."
+            ),
+            tag="Previdência (INSS)",
+            request_model="IncapacidadeTemporariaInput",
+            response_model="IncapacidadeTemporariaResult",
+        ),
+        "/api/v1/inss-maternidade": _post_operation(
+            operation_id="postInssMaternidade",
+            summary="Salário-Maternidade INSS (120/180 Dias e ADI 2.110 MEI/CI)",
+            description=(
+                "Calcula Salário-Maternidade CLT, Empresa Cidadã (180d), MEI/CI pós-ADI "
+                "2.110/STF (carência de 1 contribuição), rural e eventos parto/adoção/aborto."
+            ),
+            tag="Previdência (INSS)",
+            request_model="SalarioMaternidadeInput",
+            response_model="SalarioMaternidadeResult",
+        ),
+        "/api/v1/inss-pensao-morte": _post_operation(
+            operation_id="postInssPensaoMorte",
+            summary="Pensão por Morte INSS (Cotas EC 103/2019 e Portaria ME 424/2020)",
+            description=(
+                "Calcula cotas da pensão por morte (50% + 10%/dep. ou 100% PcD) e duração "
+                "do benefício para cônjuge/companheiro conforme Portaria ME nº 424/2020."
+            ),
+            tag="Previdência (INSS)",
+            request_model="PensaoMorteInput",
+            response_model="PensaoMorteResult",
+        ),
     }
 
     return {
@@ -383,9 +428,9 @@ def build_openapi_schema(
             "summary": "API determinística e estritamente zero-PII para direitos brasileiros.",
             "description": (
                 "Motor determinístico em Decimal exato para benefícios sociais federais, "
-                "habitação (MCMV), CLT (salário líquido, rescisão, férias, 13º), MEI 2026/2027 e "
-                "comparador CLT x PJ (Simples Fator R), previdência (INSS) e PRONAF. Todos os "
-                "modelos enforçam `additionalProperties: false` (extra='forbid') e rejeitam PII."
+                "habitação (MCMV), CLT (salário líquido, Salário-Família, rescisão, férias, 13º), "
+                "MEI 2026/2027, comparador CLT x PJ, previdência (aposentadoria e benefícios "
+                "INSS) e PRONAF. Modelos enforçam `additionalProperties: false` e rejeitam PII."
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
             "contact": {"name": "direitos-br", "url": "https://github.com/vstiago/direitos-br"},

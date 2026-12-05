@@ -20,12 +20,15 @@ from direitos_br.engine import (
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
+    run_incapacidade_temporaria,
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_pensao_morte,
     run_pronaf,
     run_rescisao_clt,
     run_salario_liquido,
+    run_salario_maternidade,
     run_seguro_desemprego,
 )
 from direitos_br.http_app import run_http
@@ -37,13 +40,16 @@ from direitos_br.models import (
     DecimoTerceiroInput,
     FeriasInput,
     HouseholdProfile,
+    IncapacidadeTemporariaInput,
     InssProfile,
     McmvInput,
     MeiInput,
+    PensaoMorteInput,
     PersonProfile,
     PronafProfile,
     RescisaoCltInput,
     SalarioLiquidoInput,
+    SalarioMaternidadeInput,
     SeguroDesempregoInput,
 )
 from direitos_br.params import list_parameter_versions, load_params
@@ -508,6 +514,14 @@ def mcmv(
     show_default=True,
     help="Outros descontos em folha não dedutíveis do IRRF (R$/mês).",
 )
+@click.option(
+    "--dependentes-sf",
+    "dependentes_sf",
+    default=0,
+    type=int,
+    show_default=True,
+    help="Filhos ou equiparados até 14 anos ou inválidos para Salário-Família.",
+)
 @click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
 @click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
 def salario_liquido_cmd(
@@ -517,6 +531,7 @@ def salario_liquido_cmd(
     pensao_str: str,
     outras_deducoes_str: str,
     outros_descontos_str: str,
+    dependentes_sf: int,
     reference_date_str: str | None,
     as_json: bool,
 ) -> None:
@@ -534,6 +549,7 @@ def salario_liquido_cmd(
                 "pensao_alimenticia": Decimal(pensao_str),
                 "outras_deducoes_legais": Decimal(outras_deducoes_str),
                 "outros_descontos_folha": Decimal(outros_descontos_str),
+                "dependentes_salario_familia": dependentes_sf,
             }
             profile = SalarioLiquidoInput.model_validate(payload)
         except Exception as exc:
@@ -559,6 +575,11 @@ def salario_liquido_cmd(
             f"Redução Lei 15.270: {format_brl(res.reducao_lei_15270_aplicada)} | "
             f"FGTS (8%): {format_brl(res.fgts_deposito_empregador)}"
         )
+        if res.salario_familia_elegivel:
+            click.echo(
+                f"  Salário-Família ({res.salario_familia_cotas} cota(s)): "
+                f"+{format_brl(res.salario_familia_valor)}"
+            )
         for alerta in res.alerts:
             click.echo(f"  [INFO] {alerta}")
 
@@ -995,6 +1016,259 @@ def clt_vs_pj_cmd(
             f"IRRF PL {format_brl(res.pj_irrf_pro_labore_mensal)} | "
             f"Diferença anual: {format_brl(res.diferenca_anual_pj_menos_clt)}"
         )
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("incapacidade")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com IncapacidadeTemporariaInput anônimo (ou '-' para stdin).",
+)
+@click.option("--media", "media_str", default=None, help="Média dos salários de contribuição.")
+@click.option("--media-12", "media_12_str", default=None, help="Média dos últimos 12 salários.")
+@click.option("--carencia", default=12, type=int, show_default=True)
+@click.option("--dias", "dias_afastamento", default=30, type=int, show_default=True)
+@click.option(
+    "--categoria",
+    "categoria_segurado",
+    type=click.Choice(
+        [
+            "empregado_clt",
+            "domestico",
+            "avulso",
+            "contribuinte_individual_mei",
+            "facultativo",
+            "segurado_especial",
+        ]
+    ),
+    default="empregado_clt",
+    show_default=True,
+)
+@click.option("--acidente", is_flag=True, help="Isento de carência por acidente/doença grave.")
+@click.option("--sem-qualidade", is_flag=True, help="Indica perda de qualidade de segurado.")
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def incapacidade_cmd(
+    input_path: str | None,
+    media_str: str | None,
+    media_12_str: str | None,
+    carencia: int,
+    dias_afastamento: int,
+    categoria_segurado: str,
+    acidente: bool,
+    sem_qualidade: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula Auxílio por Incapacidade Temporária INSS (91% e trava das 12 últimas)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, IncapacidadeTemporariaInput)
+    else:
+        if media_str is None:
+            raise click.UsageError("Informe --input <arquivo.json> ou --media <valor>.")
+        try:
+            payload: dict[str, object] = {
+                "media_salarios_contribuicao": Decimal(media_str),
+                "contribuicoes_carencia_meses": carencia,
+                "mantem_qualidade_segurado": not sem_qualidade,
+                "acidente_ou_doenca_grave_isenta_carencia": acidente,
+                "categoria_segurado": categoria_segurado,
+                "dias_afastamento": dias_afastamento,
+            }
+            if media_12_str is not None:
+                payload["media_ultimos_12_salarios"] = Decimal(media_12_str)
+            profile = IncapacidadeTemporariaInput.model_validate(payload)
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_incapacidade_temporaria(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        status_txt = "Elegível" if res.elegivel else "Inelegível"
+        click.echo(
+            f"Auxílio Incapacidade ({res.parameter_version}{tag}) | {status_txt} | "
+            f"RMI: {format_brl(res.rmi_mensal)} | "
+            f"INSS ({res.dias_pagos_inss}d): {format_brl(res.valor_estimado_inss_periodo)}"
+        )
+        for motivo in res.motivos_inelegibilidade:
+            click.echo(f"  [MOTIVO] {motivo}")
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("salario-maternidade")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com SalarioMaternidadeInput anônimo (ou '-' para stdin).",
+)
+@click.option(
+    "--categoria",
+    "categoria_segurada",
+    type=click.Choice(
+        [
+            "empregada_clt",
+            "domestica",
+            "avulsa",
+            "contribuinte_individual",
+            "mei",
+            "facultativa",
+            "segurada_especial",
+            "desempregada_periodo_graca",
+        ]
+    ),
+    default="empregada_clt",
+    show_default=True,
+)
+@click.option(
+    "--evento",
+    type=click.Choice(["parto", "adocao_guarda", "natimorto", "aborto_nao_criminoso"]),
+    default="parto",
+    show_default=True,
+)
+@click.option("--remuneracao", "rem_str", default="1621.00", show_default=True)
+@click.option("--contribuicoes", default=12, type=int, show_default=True)
+@click.option("--empresa-cidada", is_flag=True, help="Prorrogação 180 dias (CLT).")
+@click.option("--sem-qualidade", is_flag=True, help="Sem qualidade de segurada.")
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def salario_maternidade_cmd(
+    input_path: str | None,
+    categoria_segurada: str,
+    evento: str,
+    rem_str: str,
+    contribuicoes: int,
+    empresa_cidada: bool,
+    sem_qualidade: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula Salário-Maternidade (120/180 dias, ADI 2.110 MEI/CI e rural)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, SalarioMaternidadeInput)
+    else:
+        try:
+            profile = SalarioMaternidadeInput.model_validate(
+                {
+                    "categoria_segurada": categoria_segurada,
+                    "evento": evento,
+                    "remuneracao_ou_media_mensal": Decimal(rem_str),
+                    "contribuicoes_meses": contribuicoes,
+                    "mantem_qualidade_segurada": not sem_qualidade,
+                    "empresa_cidada": empresa_cidada,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_salario_maternidade(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        status_txt = "Elegível" if res.elegivel else "Inelegível"
+        click.echo(
+            f"Salário-Maternidade ({res.parameter_version}{tag}) | {status_txt} | "
+            f"{res.duracao_dias}d | RMI: {format_brl(res.rmi_mensal)} | "
+            f"Total: {format_brl(res.valor_total_estimado)}"
+        )
+        for motivo in res.motivos_inelegibilidade:
+            click.echo(f"  [MOTIVO] {motivo}")
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("pensao-morte")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com PensaoMorteInput anônimo (ou '-' para stdin).",
+)
+@click.option("--base", "base_str", default=None, help="Aposentadoria/base do instituidor (R$).")
+@click.option("--dependentes", default=1, type=int, show_default=True)
+@click.option("--idade-conjuge", "idade_conjuge", default=None, type=int)
+@click.option("--meses-uniao", default=24, type=int, show_default=True)
+@click.option("--contribuicoes", default=18, type=int, show_default=True)
+@click.option("--pcd-grave", is_flag=True, help="Cota 100% por dependente inválido/PcD grave.")
+@click.option("--outra-renda", is_flag=True, help="Permite cota < 1 SM (outra renda formal).")
+@click.option("--sem-conjuge", is_flag=True, help="Sem cônjuge/companheiro incluído.")
+@click.option("--acidente", is_flag=True, help="Óbito por acidente/doença do trabalho.")
+@click.option("--sem-qualidade", is_flag=True, help="Instituidor sem qualidade de segurado.")
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def pensao_morte_cmd(
+    input_path: str | None,
+    base_str: str | None,
+    dependentes: int,
+    idade_conjuge: int | None,
+    meses_uniao: int,
+    contribuicoes: int,
+    pcd_grave: bool,
+    outra_renda: bool,
+    sem_conjuge: bool,
+    acidente: bool,
+    sem_qualidade: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula Pensão por Morte INSS (cotas EC 103/2019 e duração Portaria 424/2020)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, PensaoMorteInput)
+    else:
+        if base_str is None:
+            raise click.UsageError("Informe --input <arquivo.json> ou --base <valor>.")
+        try:
+            profile = PensaoMorteInput.model_validate(
+                {
+                    "valor_aposentadoria_ou_base_instituidor": Decimal(base_str),
+                    "numero_dependentes": dependentes,
+                    "existe_dependente_invalido_ou_pcd_grave": pcd_grave,
+                    "unica_fonte_renda_formal": not outra_renda,
+                    "inclui_conjuge_ou_companheiro": not sem_conjuge,
+                    "idade_conjuge_no_obito": idade_conjuge,
+                    "meses_casamento_ou_uniao": meses_uniao,
+                    "contribuicoes_instituidor_meses": contribuicoes,
+                    "obito_acidente_ou_doenca_trabalho": acidente,
+                    "mantem_qualidade_segurado_no_obito": not sem_qualidade,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_pensao_morte(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Pensão por Morte ({res.parameter_version}{tag}) | Cota: {res.cota_percentual}% | "
+            f"Total: {format_brl(res.valor_mensal_total)}/mês | "
+            f"Duração cônjuge: {res.duracao_conjuge_descricao}"
+        )
+        for motivo in res.motivos_inelegibilidade:
+            click.echo(f"  [MOTIVO] {motivo}")
         for alerta in res.alerts:
             click.echo(f"  [INFO] {alerta}")
 

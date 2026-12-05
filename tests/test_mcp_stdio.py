@@ -35,6 +35,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "calcular_decimo_terceiro",
                 "simular_mei",
                 "comparar_clt_pj",
+                "simular_auxilio_incapacidade",
+                "simular_salario_maternidade",
+                "simular_pensao_morte",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -64,7 +67,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 17
+            assert len(tools_res.tools) == 20
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -346,6 +349,54 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             assert comp_data["pj_das_mensal"] == "2020.00"
             assert comp_data["regime_mais_vantajoso"] == "pj"
 
+            inc_res = await client.call_tool(
+                "simular_auxilio_incapacidade",
+                {
+                    "perfil": {
+                        "media_salarios_contribuicao": "4000.00",
+                        "dias_afastamento": 45,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert inc_res.is_error is False
+            inc_block = inc_res.content[0]
+            assert isinstance(inc_block, TextContent)
+            assert json.loads(inc_block.text)["rmi_mensal"] == "3640.00"
+
+            mat_res = await client.call_tool(
+                "simular_salario_maternidade",
+                {
+                    "perfil": {
+                        "categoria_segurada": "mei",
+                        "contribuicoes_meses": 1,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert mat_res.is_error is False
+            mat_block = mat_res.content[0]
+            assert isinstance(mat_block, TextContent)
+            assert json.loads(mat_block.text)["valor_total_estimado"] == "6484.00"
+
+            pen_res = await client.call_tool(
+                "simular_pensao_morte",
+                {
+                    "perfil": {
+                        "valor_aposentadoria_ou_base_instituidor": "5000.00",
+                        "numero_dependentes": 3,
+                        "idade_conjuge_no_obito": 45,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert pen_res.is_error is False
+            pen_block = pen_res.content[0]
+            assert isinstance(pen_block, TextContent)
+            pen_data = json.loads(pen_block.text)
+            assert pen_data["valor_mensal_total"] == "4000.00"
+            assert pen_data["duracao_conjuge_tipo"] == "vitalicia"
+
             # 9) Rejeição estrita de PII via MCP stdio
             pii_res = await client.call_tool(
                 "calcular_bolsa_familia",
@@ -425,5 +476,28 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 },
             )
             assert pii_comp.is_error is True
+
+            pii_inc = await client.call_tool(
+                "simular_auxilio_incapacidade",
+                {"perfil": {"media_salarios_contribuicao": "3000.00", "cpf": "12345678900"}},
+            )
+            assert pii_inc.is_error is True
+
+            pii_mat = await client.call_tool(
+                "simular_salario_maternidade",
+                {"perfil": {"nome": "Maria"}},
+            )
+            assert pii_mat.is_error is True
+
+            pii_pen = await client.call_tool(
+                "simular_pensao_morte",
+                {
+                    "perfil": {
+                        "valor_aposentadoria_ou_base_instituidor": "3000.00",
+                        "nit": "12345678901",
+                    }
+                },
+            )
+            assert pii_pen.is_error is True
 
     anyio.run(_run)

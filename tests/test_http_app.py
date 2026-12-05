@@ -90,6 +90,9 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         assert data["endpoints"]["decimo_terceiro"] == "/api/v1/decimo-terceiro"
         assert data["endpoints"]["mei"] == "/api/v1/mei"
         assert data["endpoints"]["clt_vs_pj"] == "/api/v1/clt-vs-pj"
+        assert data["endpoints"]["inss_incapacidade"] == "/api/v1/inss-incapacidade"
+        assert data["endpoints"]["inss_maternidade"] == "/api/v1/inss-maternidade"
+        assert data["endpoints"]["inss_pensao_morte"] == "/api/v1/inss-pensao-morte"
         assert data["endpoints"]["telegram_webhook"] == "/webhooks/telegram"
         assert data["endpoints"]["whatsapp_webhook"] == "/webhooks/whatsapp"
 
@@ -286,6 +289,31 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_comp.json()["pj_anexo_aplicado"] == "anexo_3"
         assert r_comp.json()["pj_das_mensal"] == "2020.00"
 
+        r_inc = client.post(
+            "/api/v1/inss-incapacidade?data_referencia=2026-10-15",
+            json={"media_salarios_contribuicao": "4000.00", "dias_afastamento": 45},
+        )
+        assert r_inc.status_code == 200
+        assert r_inc.json()["valor_estimado_inss_periodo"] == "3640.00"
+
+        r_mat = client.post(
+            "/api/v1/inss-maternidade?data_referencia=2026-10-15",
+            json={"categoria_segurada": "mei", "contribuicoes_meses": 1},
+        )
+        assert r_mat.status_code == 200
+        assert r_mat.json()["valor_total_estimado"] == "6484.00"
+
+        r_pen = client.post(
+            "/api/v1/inss-pensao-morte?data_referencia=2026-10-15",
+            json={
+                "valor_aposentadoria_ou_base_instituidor": "5000.00",
+                "numero_dependentes": 3,
+                "idade_conjuge_no_obito": 45,
+            },
+        )
+        assert r_pen.status_code == 200
+        assert r_pen.json()["valor_mensal_total"] == "4000.00"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -333,6 +361,13 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         )
         assert r_comp_pii.status_code == 422
         assert secret_cpf not in r_comp_pii.text
+
+        r_inc_pii = client.post(
+            "/api/v1/inss-incapacidade",
+            json={"media_salarios_contribuicao": "3000.00", "cpf": secret_cpf},
+        )
+        assert r_inc_pii.status_code == 422
+        assert secret_cpf not in r_inc_pii.text
 
         r_bad_json = client.post(
             "/api/v1/checkup",
@@ -384,7 +419,7 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 17
+        assert len(tool_names) == 20
         assert "checkup_direitos_familia" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
@@ -393,6 +428,9 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert "calcular_decimo_terceiro" in tool_names
         assert "simular_mei" in tool_names
         assert "comparar_clt_pj" in tool_names
+        assert "simular_auxilio_incapacidade" in tool_names
+        assert "simular_salario_maternidade" in tool_names
+        assert "simular_pensao_morte" in tool_names
 
         call_res = client.post(
             "/mcp",
@@ -473,8 +511,11 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/decimo-terceiro",
             "/api/v1/mei",
             "/api/v1/clt-vs-pj",
+            "/api/v1/inss-incapacidade",
+            "/api/v1/inss-maternidade",
+            "/api/v1/inss-pensao-morte",
         }
-        assert len(spec["paths"]) == 17
+        assert len(spec["paths"]) == 20
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -483,6 +524,9 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["DecimoTerceiroInput"]["additionalProperties"] is False
         assert schemas["MeiInput"]["additionalProperties"] is False
         assert schemas["ComparadorCltPjInput"]["additionalProperties"] is False
+        assert schemas["IncapacidadeTemporariaInput"]["additionalProperties"] is False
+        assert schemas["SalarioMaternidadeInput"]["additionalProperties"] is False
+        assert schemas["PensaoMorteInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

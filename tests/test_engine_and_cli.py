@@ -242,3 +242,61 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     assert comp_json["pj_anexo_aplicado"] == "anexo_3"
     assert comp_json["pj_das_mensal"] == "2020.00"
     assert comp_json["regime_mais_vantajoso"] == "pj"
+
+    res_sf = runner.invoke(
+        main,
+        [
+            "salario-liquido",
+            "--bruto",
+            "1800.00",
+            "--dependentes-sf",
+            "2",
+            "--date",
+            "2026-10-15",
+        ],
+    )
+    assert res_sf.exit_code == 0
+    assert "Salário-Família (2 cota(s))" in res_sf.output
+    assert "135,08" in res_sf.output
+
+    res_inc = runner.invoke(
+        main,
+        ["incapacidade", "--media", "4000.00", "--dias", "45", "--date", "2026-10-15", "--json"],
+    )
+    assert res_inc.exit_code == 0
+    assert json.loads(res_inc.output)["valor_estimado_inss_periodo"] == "3640.00"
+
+    res_mat = runner.invoke(
+        main,
+        [
+            "salario-maternidade",
+            "--categoria",
+            "mei",
+            "--contribuicoes",
+            "1",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_mat.exit_code == 0
+    assert json.loads(res_mat.output)["valor_total_estimado"] == "6484.00"
+
+    res_pen = runner.invoke(
+        main,
+        [
+            "pensao-morte",
+            "--base",
+            "5000.00",
+            "--dependentes",
+            "3",
+            "--idade-conjuge",
+            "45",
+            "--date",
+            "2026-10-15",
+        ],
+    )
+    assert res_pen.exit_code == 0
+    assert "Pensão por Morte" in res_pen.output
+    assert "4.000,00" in res_pen.output
+    assert "Vitalícia" in res_pen.output
