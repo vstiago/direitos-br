@@ -168,6 +168,9 @@
         <button class="tab-btn" role="tab" id="tab-btn-irrf" aria-selected="false" aria-controls="panel-irrf">
           Salário &amp; IRPF 2026
         </button>
+        <button class="tab-btn" role="tab" id="tab-btn-clt" aria-selected="false" aria-controls="panel-clt">
+          Rescisão, Férias &amp; 13º
+        </button>
         <button class="tab-btn" role="tab" id="tab-btn-mcmv" aria-selected="false" aria-controls="panel-mcmv">
           Minha Casa, Minha Vida
         </button>
@@ -665,6 +668,178 @@
           </div>
 
           <div class="sheet" aria-live="polite" id="irrf-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 9: RESCISÃO CLT, FÉRIAS & 13º -->
+      <section id="panel-clt" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-clt" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Rescisão CLT, Férias &amp; 13º Salário</h2>
+              <div class="preset-row" aria-label="Exemplos CLT">
+                <button type="button" class="btn btn-sm" data-tab-preset="clt-rescisao-sjc">Rescisão SJC 5a</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="clt-rescisao-acordo">Acordo 484-A</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="clt-ferias-abono">Férias 20d+10d</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="clt-13-5k">13º Isento R$ 5 mil</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="clt-mode">Calculadora CLT</label>
+                <select id="clt-mode">
+                  <option value="rescisao" selected>Rescisão Trabalhista (TRCT + Aviso Prévio + FGTS)</option>
+                  <option value="ferias">Férias CLT + 1/3 + Abono Pecuniário Isento</option>
+                  <option value="decimo_terceiro">13º Salário (1ª e 2ª Parcelas + Tributação Exclusiva)</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-clt-group="rescisao">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="clt-r-bruto">Salário bruto mensal (R$)</label>
+                  <input id="clt-r-bruto" type="text" inputmode="decimal" value="6000.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-r-tipo">Modalidade do desligamento</label>
+                  <select id="clt-r-tipo">
+                    <option value="sem_justa_causa" selected>Dispensa sem justa causa (40% FGTS)</option>
+                    <option value="acordo_mutuo">Acordo mútuo art. 484-A (20% FGTS)</option>
+                    <option value="pedido_demissao">Pedido de demissão</option>
+                    <option value="justa_causa">Dispensa por justa causa (art. 482)</option>
+                    <option value="termino_contrato_prazo">Término de contrato a prazo</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="clt-r-aviso">Aviso prévio</label>
+                  <select id="clt-r-aviso">
+                    <option value="indenizado" selected>Indenizado (+projeção Lei 12.506)</option>
+                    <option value="trabalhado">Trabalhado</option>
+                    <option value="dispensado">Dispensado / cumprido sem ônus</option>
+                    <option value="nao_cumprido">Não cumprido (desconto pedido)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="clt-r-dias">Dias trabalhados no mês (0–31)</label>
+                  <input id="clt-r-dias" type="number" min="0" max="31" value="15" />
+                </div>
+                <div class="field">
+                  <label for="clt-r-anos">Anos completos na empresa (0–60)</label>
+                  <input id="clt-r-anos" type="number" min="0" max="60" value="5" />
+                </div>
+                <div class="field">
+                  <label for="clt-r-meses-13">Avos de 13º no ano (0–12)</label>
+                  <input id="clt-r-meses-13" type="number" min="0" max="12" value="6" />
+                </div>
+                <div class="field">
+                  <label for="clt-r-ferias-vencidas">Períodos de férias vencidas (0–3)</label>
+                  <input id="clt-r-ferias-vencidas" type="number" min="0" max="3" value="1" />
+                </div>
+                <div class="field">
+                  <label for="clt-r-meses-ferias">Avos de férias proporcionais (0–12)</label>
+                  <input id="clt-r-meses-ferias" type="number" min="0" max="12" value="4" />
+                </div>
+                <div class="field">
+                  <label for="clt-r-fgts">Saldo atual do FGTS (R$)</label>
+                  <input id="clt-r-fgts" type="text" inputmode="decimal" value="20000.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-r-deps">Dependentes legais (IRRF)</label>
+                  <input id="clt-r-deps" type="number" min="0" max="30" value="0" />
+                </div>
+                <div class="field">
+                  <label for="clt-r-pensao">Pensão alimentícia dedutível (R$)</label>
+                  <input id="clt-r-pensao" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-r-adiant13">13º já adiantado no ano (R$)</label>
+                  <input id="clt-r-adiant13" type="text" inputmode="decimal" value="1000.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="clt-r-projecao" type="checkbox" checked />
+                  <span>Projetar aviso prévio indenizado em avos de 13º e férias (OJ 82 TST)</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-clt-group="ferias" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="clt-f-bruto">Salário bruto mensal (R$)</label>
+                  <input id="clt-f-bruto" type="text" inputmode="decimal" value="3000.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-f-variaveis">Média mensal de variáveis (R$)</label>
+                  <input id="clt-f-variaveis" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-f-dias">Dias de gozo (5–30)</label>
+                  <input id="clt-f-dias" type="number" min="5" max="30" value="20" />
+                </div>
+                <div class="field">
+                  <label for="clt-f-abono">Abono pecuniário isento (0–10 dias)</label>
+                  <input id="clt-f-abono" type="number" min="0" max="10" value="10" />
+                </div>
+                <div class="field">
+                  <label for="clt-f-deps">Dependentes legais (IRRF)</label>
+                  <input id="clt-f-deps" type="number" min="0" max="30" value="0" />
+                </div>
+                <div class="field">
+                  <label for="clt-f-pensao">Pensão alimentícia dedutível (R$)</label>
+                  <input id="clt-f-pensao" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field full">
+                  <label for="clt-f-outras">Outras deduções legais IRRF (R$)</label>
+                  <input id="clt-f-outras" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="clt-f-adiantar13" type="checkbox" />
+                  <span>Adiantar 1ª parcela do 13º salário (50% sem INSS/IRRF nas férias)</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-clt-group="decimo_terceiro" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="clt-13-bruto">Salário bruto mensal (R$)</label>
+                  <input id="clt-13-bruto" type="text" inputmode="decimal" value="5000.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-13-variaveis">Média mensal de variáveis (R$)</label>
+                  <input id="clt-13-variaveis" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-13-meses">Meses trabalhados no ano (1–12 avos)</label>
+                  <input id="clt-13-meses" type="number" min="1" max="12" value="12" />
+                </div>
+                <div class="field">
+                  <label for="clt-13-deps">Dependentes legais (IRRF)</label>
+                  <input id="clt-13-deps" type="number" min="0" max="30" value="0" />
+                </div>
+                <div class="field">
+                  <label for="clt-13-pensao">Pensão alimentícia dedutível (R$)</label>
+                  <input id="clt-13-pensao" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-13-outras">Outras deduções legais IRRF (R$)</label>
+                  <input id="clt-13-outras" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field full">
+                  <label for="clt-13-adiant">1ª parcela já recebida (R$, vazio = 50% automático)</label>
+                  <input id="clt-13-adiant" type="text" inputmode="decimal" placeholder="50% automático" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="clt-results"></div>
         </div>
       </section>
     </main>

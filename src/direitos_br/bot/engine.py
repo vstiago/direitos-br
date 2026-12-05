@@ -19,6 +19,7 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_rescisao_clt,
     run_salario_liquido,
     run_seguro_desemprego,
 )
@@ -30,6 +31,7 @@ from direitos_br.models import (
     McmvInput,
     PersonProfile,
     PronafProfile,
+    RescisaoCltInput,
     SalarioLiquidoInput,
     SeguroDesempregoInput,
 )
@@ -149,6 +151,7 @@ def _menu_buttons() -> tuple[BotButton, ...]:
     return (
         BotButton("flow:familia", "Família (11 prog.)"),
         BotButton("flow:irrf", "Salário & IRPF"),
+        BotButton("flow:rescisao", "Rescisão CLT"),
         BotButton("flow:mcmv", "Minha Casa (MCMV)"),
         BotButton("flow:seguro", "Seguro-Desemprego"),
         BotButton("flow:abono", "Abono PIS/PASEP"),
@@ -280,6 +283,7 @@ class ChatEngine:
             "/familia": "familia",
             "/irrf": "irrf",
             "/salario": "irrf",
+            "/rescisao": "rescisao",
             "/mcmv": "mcmv",
             "/seguro": "seguro",
             "/abono": "abono",
@@ -292,13 +296,24 @@ class ChatEngine:
         elif cmd in shortcut_map:
             chosen_flow = shortcut_map[cmd]
 
-        if chosen_flow in {"familia", "irrf", "mcmv", "seguro", "abono", "inss", "pronaf"}:
+        if chosen_flow in {
+            "familia",
+            "irrf",
+            "rescisao",
+            "mcmv",
+            "seguro",
+            "abono",
+            "inss",
+            "pronaf",
+        }:
             return self._start_flow(state, chosen_flow)
 
         if state.flow == "familia":
             return self._step_familia(state, msg, action)
         if state.flow == "irrf":
             return self._step_irrf(state, msg, action)
+        if state.flow == "rescisao":
+            return self._step_rescisao(state, msg, action)
         if state.flow == "mcmv":
             return self._step_mcmv(state, msg, action)
         if state.flow == "seguro":
@@ -346,6 +361,14 @@ class ChatEngine:
                 text=(
                     "💵 *Salário Líquido CLT & IRPF 2026* — Pergunta 1/4\n"
                     "Qual é o salário bruto mensal em R$? (ex.: `5000`)"
+                ),
+                buttons=(BotButton("menu", "Cancelar"),),
+            )
+        if flow == "rescisao":
+            return BotReply(
+                text=(
+                    "📋 *Simulador de Rescisão CLT* — Pergunta 1/4\n"
+                    "Qual é o salário bruto mensal em R$? (ex.: `6000`)"
                 ),
                 buttons=(BotButton("menu", "Cancelar"),),
             )
@@ -1311,3 +1334,146 @@ class ChatEngine:
         state.step = 0
         state.answers.clear()
         return BotReply(text="\n".join(lines), buttons=_nav_buttons("irrf"))
+
+    def _step_rescisao(self, state: _SessionState, msg: str, action: str) -> BotReply:
+        if state.step == 1:
+            bruto = _parse_br_decimal(msg)
+            if bruto is None or bruto <= Decimal("0"):
+                return BotReply(
+                    text="Informe o salário bruto mensal em R$ maior que zero (ex.: `6000`).",
+                    buttons=(BotButton("menu", "Cancelar"),),
+                )
+            state.answers["bruto"] = bruto
+            state.step = 2
+            return BotReply(
+                text="Pergunta 2/4: Qual é a modalidade do desligamento CLT?",
+                buttons=(
+                    BotButton("resc_tipo:sem_justa", "Sem justa causa"),
+                    BotButton("resc_tipo:acordo", "Acordo (art 484A)"),
+                    BotButton("resc_tipo:pedido", "Pedido demissão"),
+                    BotButton("resc_tipo:justa", "Justa causa"),
+                    BotButton("menu", "Cancelar"),
+                ),
+            )
+
+        if state.step == 2:
+            tipo_map = {
+                "resc_tipo:sem_justa": "sem_justa_causa",
+                "resc_tipo:acordo": "acordo_mutuo",
+                "resc_tipo:pedido": "pedido_demissao",
+                "resc_tipo:justa": "justa_causa",
+            }
+            tipo = tipo_map.get(action)
+            if tipo is None:
+                norm = msg.lower()
+                if "acordo" in norm:
+                    tipo = "acordo_mutuo"
+                elif "pedido" in norm:
+                    tipo = "pedido_demissao"
+                elif "justa" in norm and "sem" not in norm:
+                    tipo = "justa_causa"
+                elif "sem" in norm or "dispensa" in norm:
+                    tipo = "sem_justa_causa"
+            if tipo is None:
+                return BotReply(
+                    text="Selecione uma modalidade de desligamento CLT abaixo:",
+                    buttons=(
+                        BotButton("resc_tipo:sem_justa", "Sem justa causa"),
+                        BotButton("resc_tipo:acordo", "Acordo (art 484A)"),
+                        BotButton("resc_tipo:pedido", "Pedido demissão"),
+                        BotButton("resc_tipo:justa", "Justa causa"),
+                    ),
+                )
+            state.answers["tipo"] = tipo
+            state.step = 3
+            return BotReply(
+                text="Pergunta 3/4: Quantos anos completos você trabalha(ou) na empresa? (0 a 60)",
+                buttons=(
+                    BotButton("resc_anos:0", "Menos de 1 ano"),
+                    BotButton("resc_anos:2", "2 anos"),
+                    BotButton("resc_anos:5", "5 anos"),
+                    BotButton("menu", "Cancelar"),
+                ),
+            )
+
+        if state.step == 3:
+            anos = (
+                int(action.split(":", 1)[1])
+                if action.startswith("resc_anos:")
+                else _parse_nonneg_int(msg, max_val=60)
+            )
+            if anos is None:
+                return BotReply(
+                    text="Informe a quantidade de anos completos entre 0 e 60 (ex.: `3`).",
+                    buttons=(
+                        BotButton("resc_anos:0", "Menos de 1 ano"),
+                        BotButton("resc_anos:2", "2 anos"),
+                        BotButton("resc_anos:5", "5 anos"),
+                    ),
+                )
+            state.answers["anos"] = anos
+            state.step = 4
+            return BotReply(
+                text="Pergunta 4/4: Qual o saldo acumulado atual do FGTS em R$?",
+                buttons=(
+                    BotButton("resc_fgts:0", "Não sei / R$ 0"),
+                    BotButton("menu", "Cancelar"),
+                ),
+            )
+
+        if action == "resc_fgts:0":
+            saldo_fgts = Decimal("0.00")
+        else:
+            parsed_fgts = _parse_br_decimal(msg)
+            if parsed_fgts is None:
+                return BotReply(
+                    text="Informe o saldo acumulado do FGTS em R$ ou toque abaixo.",
+                    buttons=(BotButton("resc_fgts:0", "Não sei / R$ 0"),),
+                )
+            saldo_fgts = parsed_fgts
+
+        tipo_rescisao: Literal[
+            "sem_justa_causa",
+            "pedido_demissao",
+            "justa_causa",
+            "acordo_mutuo",
+            "termino_contrato_prazo",
+        ] = state.answers["tipo"]
+        aviso_previo: Literal["indenizado", "dispensado"] = (
+            "indenizado" if tipo_rescisao in {"sem_justa_causa", "acordo_mutuo"} else "dispensado"
+        )
+        res = run_rescisao_clt(
+            RescisaoCltInput(
+                salario_bruto=state.answers["bruto"],
+                tipo_rescisao=tipo_rescisao,
+                aviso_previo=aviso_previo,
+                anos_completos_empresa=int(state.answers["anos"]),
+                saldo_fgts=saldo_fgts,
+            ),
+            reference_date=self._ref_date_provider(),
+        )
+
+        lines = [
+            f"📋 *Rescisão CLT* ({res.parameter_version} | {res.tipo_rescisao})",
+            (
+                f"Proventos TRCT (15d saldo, 6/12 avos base + {res.avos_projecao_aviso} "
+                f"avo aviso): {format_brl(res.total_proventos_trct)}"
+            ),
+            f"Descontos INSS/IRRF separados: -{format_brl(res.total_descontos_trct)}",
+            f"✅ *Líquido TRCT: {format_brl(res.liquido_rescisao_trct)}*",
+            (
+                f"Multa FGTS ({res.fgts_multa_aliquota_percentual}%): "
+                f"{format_brl(res.fgts_multa_rescisoria)} | "
+                f"Saque FGTS est.: {format_brl(res.fgts_total_estimado_saque)}"
+            ),
+            f"💰 *Total estimado c/ FGTS: {format_brl(res.total_geral_com_fgts)}*",
+            (
+                f"Seguro-Desemprego: "
+                f"{'Elegível em tese' if res.direito_seguro_desemprego else 'Não aplicável'}"
+            ),
+        ]
+
+        state.flow = "menu"
+        state.step = 0
+        state.answers.clear()
+        return BotReply(text="\n".join(lines), buttons=_nav_buttons("rescisao"))

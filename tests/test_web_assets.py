@@ -58,7 +58,7 @@ def test_service_worker_precache_and_js_syntax() -> None:
     for skipped_prefix in ("/api/", "/mcp", "/webhooks/"):
         assert skipped_prefix in sw_text
 
-    for js_file in (sw_path, app_path):
+    for js_file in (sw_path, app_path, WEB_DIR / "engine.js"):
         proc = subprocess.run(
             ["node", "--check", str(js_file)],
             check=False,
@@ -89,7 +89,7 @@ def test_seo_jsonld_og_image_and_tab_presets() -> None:
     assert _png_dimensions(og_path) == (1200, 630)
 
     preset_ids = re.findall(r'data-tab-preset="([^"]+)"', index_html)
-    assert len(preset_ids) >= 14
+    assert len(preset_ids) >= 18
     for preset_id in preset_ids:
         assert f'"{preset_id}"' in app_js, f"Preset ausente em web/app.js: {preset_id}"
 
@@ -97,6 +97,7 @@ def test_seo_jsonld_og_image_and_tab_presets() -> None:
         "familia",
         "emprego",
         "irrf",
+        "clt",
         "mcmv",
         "seguro",
         "abono",

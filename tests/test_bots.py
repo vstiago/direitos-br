@@ -106,7 +106,7 @@ def test_chat_engine_all_six_flows_and_privacy_command() -> None:
 
     priv = engine.handle_event(channel="telegram", raw_user_id="c0", text="/privacidade")
     assert "Zero-PII" in priv.text
-    assert len(priv.buttons) == 7
+    assert len(priv.buttons) == 8
 
     # 1. Família
     for args in [
@@ -219,6 +219,20 @@ def test_chat_engine_all_six_flows_and_privacy_command() -> None:
     assert "711,51" in reply.text
     assert "569,92" in reply.text
     assert "113,18" in reply.text
+
+    # 8. Rescisão CLT (/rescisao)
+    for args in [
+        {"text": "/rescisao"},
+        {"text": "6000"},
+        {"callback_data": "resc_tipo:sem_justa"},
+        {"callback_data": "resc_anos:5"},
+        {"text": "20000"},
+    ]:
+        reply = engine.handle_event(channel="telegram", raw_user_id="resc1", **args)
+    assert "Rescisão CLT" in reply.text
+    assert "Líquido TRCT" in reply.text
+    assert "Multa FGTS" in reply.text
+    assert "Seguro-Desemprego" in reply.text
 
 
 def test_telegram_adapter_helpers_and_polling_roundtrip() -> None:

@@ -16,19 +16,25 @@ from direitos_br.cli import _demo_cases
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
+    run_decimo_terceiro,
+    run_ferias,
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_rescisao_clt,
     run_salario_liquido,
     run_seguro_desemprego,
 )
 from direitos_br.models import (
     AbonoSalarialInput,
+    DecimoTerceiroInput,
+    FeriasInput,
     HouseholdProfile,
     InssProfile,
     McmvInput,
     PersonProfile,
     PronafProfile,
+    RescisaoCltInput,
     SalarioLiquidoInput,
     SeguroDesempregoInput,
 )
@@ -71,6 +77,15 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "  if (t.kind === 'mcmv') return eng.evaluateMcmv(bundle, t.input, t.date);\n"
         "  if (t.kind === 'salario_liquido') {\n"
         "    return eng.evaluateSalarioLiquido(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'rescisao_clt') {\n"
+        "    return eng.evaluateRescisaoClt(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'ferias') {\n"
+        "    return eng.evaluateFerias(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'decimo_terceiro') {\n"
+        "    return eng.evaluateDecimoTerceiro(bundle, t.input, t.date);\n"
         "  }\n"
         "  if (t.kind === 'pii_check') {\n"
         "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
@@ -470,3 +485,127 @@ def test_web_js_matches_python_salario_liquido(ref_date_str: str) -> None:
     for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
         py_out = run_salario_liquido(inp, reference_date=ref_date).model_dump(mode="json")
         assert js_out == py_out, f"Divergência Salário/IRRF caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_rescisao_clt(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        RescisaoCltInput(
+            salario_bruto=Decimal("6000.00"),
+            tipo_rescisao="sem_justa_causa",
+            aviso_previo="indenizado",
+            dias_trabalhados_no_mes=15,
+            anos_completos_empresa=5,
+            meses_trabalhados_no_ano=6,
+            ferias_vencidas_periodos=1,
+            meses_ferias_proporcionais=4,
+            saldo_fgts=Decimal("20000.00"),
+            adiantamento_13_recebido=Decimal("1000.00"),
+        ),
+        RescisaoCltInput(
+            salario_bruto=Decimal("4000.00"),
+            tipo_rescisao="acordo_mutuo",
+            aviso_previo="indenizado",
+            dias_trabalhados_no_mes=30,
+            anos_completos_empresa=25,
+            meses_trabalhados_no_ano=11,
+            meses_ferias_proporcionais=11,
+            saldo_fgts=Decimal("10000.00"),
+        ),
+        RescisaoCltInput(
+            salario_bruto=Decimal("3000.00"),
+            tipo_rescisao="pedido_demissao",
+            aviso_previo="nao_cumprido",
+            dias_trabalhados_no_mes=10,
+            meses_trabalhados_no_ano=5,
+            meses_ferias_proporcionais=5,
+            saldo_fgts=Decimal("5000.00"),
+        ),
+        RescisaoCltInput(
+            salario_bruto=Decimal("3000.00"),
+            tipo_rescisao="justa_causa",
+            dias_trabalhados_no_mes=10,
+            ferias_vencidas_periodos=1,
+            meses_trabalhados_no_ano=8,
+            meses_ferias_proporcionais=8,
+            saldo_fgts=Decimal("5000.00"),
+        ),
+        RescisaoCltInput(
+            salario_bruto=Decimal("3000.00"),
+            tipo_rescisao="termino_contrato_prazo",
+            aviso_previo="dispensado",
+            dias_trabalhados_no_mes=30,
+            meses_trabalhados_no_ano=3,
+            meses_ferias_proporcionais=3,
+            saldo_fgts=Decimal("1000.00"),
+        ),
+        RescisaoCltInput(
+            salario_bruto=Decimal("16000.00"),
+            tipo_rescisao="sem_justa_causa",
+            aviso_previo="indenizado",
+            dias_trabalhados_no_mes=15,
+            anos_completos_empresa=0,
+            meses_trabalhados_no_ano=5,
+            meses_ferias_proporcionais=5,
+            numero_dependentes=1,
+            pensao_alimenticia=Decimal("500.00"),
+        ),
+    ]
+    tasks = [
+        {"kind": "rescisao_clt", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_rescisao_clt(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Rescisão CLT caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_ferias(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        FeriasInput(salario_bruto=Decimal("3000.00"), dias_gozo=20, dias_abono_pecuniario=10),
+        FeriasInput(
+            salario_bruto=Decimal("6000.00"),
+            media_variaveis=Decimal("300.00"),
+            dias_gozo=30,
+            dias_abono_pecuniario=0,
+            adiantar_primeira_parcela_13=True,
+            numero_dependentes=1,
+            pensao_alimenticia=Decimal("250.00"),
+        ),
+    ]
+    tasks = [
+        {"kind": "ferias", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_ferias(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Férias caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_decimo_terceiro(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        DecimoTerceiroInput(salario_bruto=Decimal("5000.00"), meses_trabalhados=12),
+        DecimoTerceiroInput(salario_bruto=Decimal("6500.00"), meses_trabalhados=12),
+        DecimoTerceiroInput(
+            salario_bruto=Decimal("8000.00"),
+            media_variaveis=Decimal("500.00"),
+            meses_trabalhados=7,
+            numero_dependentes=2,
+            adiantamento_ja_recebido=Decimal("5000.00"),
+        ),
+    ]
+    tasks = [
+        {"kind": "decimo_terceiro", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_decimo_terceiro(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência 13º Salário caso {idx} em {ref_date_str}"

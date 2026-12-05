@@ -15,7 +15,7 @@
 - `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00) and Minha Casa, Minha Vida via Portaria MCID nº 333/2026.
 - `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold.
 
-## MCP Server (12 Read-Only Zero-PII Tools)
+## MCP Server (15 Read-Only Zero-PII Tools)
 
 Install & run locally over `stdio` (zero runtime cost):
 
@@ -37,6 +37,9 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 10. `verificar_pronaf` — PRONAF family-farming credit eligibility and interest lines (Plano Safra 2026/2027).
 11. `simular_minha_casa_minha_vida` — MCMV brackets (Urban 1–4 / Rural 1–3), subsidies, FGTS interest rates, and SAC/Price installments.
 12. `calcular_salario_liquido_irrf` — Progressive INSS, IRRF with Lei nº 15.270/2025 exemption/reduction, 8% employer FGTS deposit, and net CLT pay.
+13. `simular_rescisao_clt` — CLT termination (TRCT) calculator, Lei nº 12.506/2011 proportional notice & projection (OJ 82 TST), separate INSS/IRRF, and 40%/20% FGTS fine.
+14. `calcular_ferias_clt` — Vacation pay (+1/3 constitutional bonus), tax-exempt cash-out allowance (abono pecuniário art. 143 CLT), optional 13th-salary advance, INSS, and IRRF.
+15. `calcular_decimo_terceiro` — 13th-salary (1st and 2nd installments) with exclusive-at-source INSS/IRRF (Lei nº 15.270/2025) and 8% FGTS deposit.
 
 Resource:
 
@@ -65,4 +68,7 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/pronaf`
 - `POST /api/v1/mcmv`
 - `POST /api/v1/salario-liquido`
+- `POST /api/v1/rescisao-clt`
+- `POST /api/v1/ferias`
+- `POST /api/v1/decimo-terceiro`
 - `POST /webhooks/telegram` & `GET|POST /webhooks/whatsapp` — Optional zero-PII messaging bots

@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.vstiago/direitos-br",
   "title": "direitos-br",
-  "description": "Deterministic zero-PII Brazilian benefits, CLT payroll/IRRF, MCMV, INSS & PRONAF MCP server.",
+  "description": "Deterministic zero-PII Brazilian benefits, CLT (TRCT/Férias/13º/IRRF), MCMV, INSS & PRONAF MCP.",
   "version": "0.6.0",
   "websiteUrl": "https://vstiago.github.io/direitos-br/",
   "repository": {

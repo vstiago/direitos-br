@@ -2,9 +2,12 @@ import {
   AVISO_LEGAL,
   evaluateAbonoSalarial,
   evaluateBpcLoas,
+  evaluateDecimoTerceiro,
+  evaluateFerias,
   evaluateInssRetirement,
   evaluateMcmv,
   evaluatePronaf,
+  evaluateRescisaoClt,
   evaluateSalarioLiquido,
   evaluateSeguroDesemprego,
   formatBrlStr,
@@ -907,12 +910,231 @@ function renderIrrfResults() {
   }
 }
 
+function syncCltGroupVisibility(mode) {
+  document.querySelectorAll("[data-clt-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.cltGroup !== mode;
+  });
+}
+
+function renderCltResults() {
+  const target = el("clt-results");
+  const modeEl = el("clt-mode");
+  if (!target || !modeEl) return;
+
+  const mode = modeEl.value || "rescisao";
+  syncCltGroupVisibility(mode);
+
+  try {
+    if (mode === "rescisao") {
+      const res = evaluateRescisaoClt(
+        paramsBundle,
+        {
+          salario_bruto: el("clt-r-bruto").value || "0.00",
+          tipo_rescisao: el("clt-r-tipo").value,
+          aviso_previo: el("clt-r-aviso").value,
+          dias_trabalhados_no_mes: Number(el("clt-r-dias").value || 0),
+          anos_completos_empresa: Number(el("clt-r-anos").value || 0),
+          meses_trabalhados_no_ano: Number(el("clt-r-meses-13").value || 0),
+          ferias_vencidas_periodos: Number(el("clt-r-ferias-vencidas").value || 0),
+          meses_ferias_proporcionais: Number(el("clt-r-meses-ferias").value || 0),
+          saldo_fgts: el("clt-r-fgts").value || "0.00",
+          numero_dependentes: Number(el("clt-r-deps").value || 0),
+          pensao_alimenticia: el("clt-r-pensao").value || "0.00",
+          adiantamento_13_recebido: el("clt-r-adiant13").value || "0.00",
+          incluir_projecao_aviso_previo: el("clt-r-projecao").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const feriasVencTotal =
+        formatBrlStr(res.ferias_vencidas) + " + 1/3 " + formatBrlStr(res.terco_ferias_vencidas);
+      const feriasPropTotal =
+        formatBrlStr(res.ferias_proporcionais) +
+        " + 1/3 " +
+        formatBrlStr(res.terco_ferias_proporcionais);
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Demonstrativo de Rescisão CLT (TRCT)</h2>
+          <span class="mono" style="font-size:0.82rem;color:var(--ink-secondary)">Aviso Lei 12.506: ${esc(res.aviso_previo_dias_lei_12506)}d (+${esc(res.avos_projecao_aviso)} avo)</span>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Líquido no TRCT</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.liquido_rescisao_trct))}</span>
+          </div>
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Total c/ Saque FGTS</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.total_geral_com_fgts))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Multa FGTS (${esc(res.fgts_multa_aliquota_percentual)}%)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.fgts_multa_rescisoria))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Seguro-Desemprego</span>
+            <span class="kpi-value">${res.direito_seguro_desemprego ? "Sim (elegível)" : "Não"}</span>
+          </div>
+        </div>
+        <div class="rule-row is-eligible">
+          <div class="program-head">
+            <span class="program-name">Proventos Brutos TRCT</span>
+            <span class="program-amount">${esc(formatBrlStr(res.total_proventos_trct))}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            Saldo salário: <strong>${esc(formatBrlStr(res.saldo_salario))}</strong> ·
+            Aviso indenizado: <strong>${esc(formatBrlStr(res.aviso_previo_indenizado))}</strong><br />
+            13º prop. (${esc(res.decimo_terceiro_avos)}/12): <strong>${esc(formatBrlStr(res.decimo_terceiro_proporcional))}</strong> ·
+            Férias prop. (${esc(res.ferias_proporcionais_avos)}/12): <strong>${esc(feriasPropTotal)}</strong> ·
+            Vencidas: <strong>${esc(feriasVencTotal)}</strong>
+          </div>
+        </div>
+        <div class="rule-row">
+          <div class="program-head">
+            <span class="program-name">Descontos Tributários e Legais Separados</span>
+            <span class="program-amount">-${esc(formatBrlStr(res.total_descontos_trct))}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            Saldo (INSS ${esc(formatBrlStr(res.inss_sobre_saldo_salario))} / IRRF ${esc(formatBrlStr(res.irrf_sobre_saldo_salario))}) ·
+            13º (INSS ${esc(formatBrlStr(res.inss_sobre_decimo_terceiro))} / IRRF ${esc(formatBrlStr(res.irrf_sobre_decimo_terceiro))})<br />
+            Desconto aviso: ${esc(formatBrlStr(res.desconto_aviso_previo))} · Adiantamento 13º: ${esc(formatBrlStr(res.desconto_adiantamento_13))}<br />
+            FGTS mês (8%): ${esc(formatBrlStr(res.fgts_deposito_rescisao))} · Saque FGTS estimado (${esc(res.fgts_saque_percentual)}%): <strong>${esc(formatBrlStr(res.fgts_total_estimado_saque))}</strong>
+          </div>
+        </div>
+        ${alertasHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    } else if (mode === "ferias") {
+      const res = evaluateFerias(
+        paramsBundle,
+        {
+          salario_bruto: el("clt-f-bruto").value || "0.00",
+          media_variaveis: el("clt-f-variaveis").value || "0.00",
+          dias_gozo: Number(el("clt-f-dias").value || 30),
+          dias_abono_pecuniario: Number(el("clt-f-abono").value || 0),
+          adiantar_primeira_parcela_13: el("clt-f-adiantar13").checked,
+          numero_dependentes: Number(el("clt-f-deps").value || 0),
+          pensao_alimenticia: el("clt-f-pensao").value || "0.00",
+          outras_deducoes_legais: el("clt-f-outras").value || "0.00",
+        },
+        getSelectedRefDate(),
+      );
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Recibo de Férias CLT (${esc(res.dias_gozo)}d gozo / ${esc(res.dias_abono_pecuniario)}d abono)</h2>
+          <span class="mono" style="font-size:0.82rem;color:var(--ink-secondary)">IRRF: ${esc(res.metodo_deducao_irrf)}</span>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Férias líquidas</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_liquido))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Abono pecuniário isento</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.total_abono_isento))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">INSS descontado</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.inss_descontado))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">IRRF (${esc(res.metodo_deducao_irrf)})</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.irrf_devido))}</span>
+          </div>
+        </div>
+        <div class="rule-row is-eligible">
+          <div class="program-head">
+            <span class="program-name">Composição Bruta de Férias</span>
+            <span class="program-amount">${esc(formatBrlStr(res.total_bruto))}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            Férias (${esc(formatBrlStr(res.valor_ferias_gozadas))}) + 1/3 (${esc(formatBrlStr(res.terco_ferias_gozadas))}) =
+            Base tributável <strong>${esc(formatBrlStr(res.base_tributavel))}</strong><br />
+            Abono (${esc(formatBrlStr(res.valor_abono_pecuniario))}) + 1/3 (${esc(formatBrlStr(res.terco_abono_pecuniario))}) ·
+            Adianto 13º: <strong>${esc(formatBrlStr(res.adiantamento_primeira_parcela_13))}</strong> ·
+            Redução Lei 15.270: -${esc(formatBrlStr(res.reducao_lei_15270_aplicada))}
+          </div>
+        </div>
+        ${alertasHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    } else {
+      const adiantRaw = (el("clt-13-adiant").value || "").trim();
+      const res = evaluateDecimoTerceiro(
+        paramsBundle,
+        {
+          salario_bruto: el("clt-13-bruto").value || "0.00",
+          media_variaveis: el("clt-13-variaveis").value || "0.00",
+          meses_trabalhados: Number(el("clt-13-meses").value || 12),
+          numero_dependentes: Number(el("clt-13-deps").value || 0),
+          pensao_alimenticia: el("clt-13-pensao").value || "0.00",
+          outras_deducoes_legais: el("clt-13-outras").value || "0.00",
+          adiantamento_ja_recebido: adiantRaw === "" ? null : adiantRaw,
+        },
+        getSelectedRefDate(),
+      );
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>13º Salário CLT (${esc(res.meses_trabalhados)}/12 avos)</h2>
+          <span class="mono" style="font-size:0.82rem;color:var(--ink-secondary)">Tributação exclusiva na fonte</span>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">1ª Parcela (sem descontos)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.primeira_parcela))}</span>
+          </div>
+          <div class="kpi-box highlight">
+            <span class="kpi-label">2ª Parcela líquida</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.segunda_parcela_liquida))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Líquido total no ano</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_liquido_total))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">FGTS patronal (8%)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.fgts_total_empregador))}</span>
+          </div>
+        </div>
+        <div class="rule-row is-eligible">
+          <div class="program-head">
+            <span class="program-name">Descontos Exclusivos (2ª Parcela)</span>
+            <span class="program-amount">-${esc(formatBrlStr(res.total_descontos))}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            13º bruto total: <strong>${esc(formatBrlStr(res.valor_bruto_total))}</strong> ·
+            INSS exclusivo: <strong>${esc(formatBrlStr(res.inss_descontado))}</strong> ·
+            IRRF (${esc(res.metodo_deducao_irrf)}): <strong>${esc(formatBrlStr(res.irrf_devido))}</strong>
+            (Redução Lei 15.270: -${esc(formatBrlStr(res.reducao_lei_15270_aplicada))})
+          </div>
+        </div>
+        ${alertasHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    }
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
 function recomputeAll() {
   if (!paramsBundle) return;
   renderParamBanner();
   renderFamiliaResults();
   renderEmpregoResults();
   renderIrrfResults();
+  renderCltResults();
   renderMcmvResults();
   renderSeguroResults();
   renderAbonoResults();
@@ -927,6 +1149,10 @@ const TAB_HASH_ALIASES = {
   irrf: "tab-btn-irrf",
   salario: "tab-btn-irrf",
   "salario-liquido": "tab-btn-irrf",
+  clt: "tab-btn-clt",
+  rescisao: "tab-btn-clt",
+  ferias: "tab-btn-clt",
+  "decimo-terceiro": "tab-btn-clt",
   mcmv: "tab-btn-mcmv",
   seguro: "tab-btn-seguro",
   "seguro-desemprego": "tab-btn-seguro",
@@ -940,6 +1166,7 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-familia": "familia",
   "tab-btn-emprego": "emprego",
   "tab-btn-irrf": "irrf",
+  "tab-btn-clt": "clt",
   "tab-btn-mcmv": "mcmv",
   "tab-btn-seguro": "seguro",
   "tab-btn-abono": "abono",
@@ -995,6 +1222,59 @@ const TAB_PRESETS = {
     "irrf-pensao": "0.00",
     "irrf-outras-deducoes": "0.00",
     "irrf-outros-descontos": "0.00",
+  },
+  "clt-rescisao-sjc": {
+    "clt-mode": "rescisao",
+    "clt-r-bruto": "6000.00",
+    "clt-r-tipo": "sem_justa_causa",
+    "clt-r-aviso": "indenizado",
+    "clt-r-dias": "15",
+    "clt-r-anos": "5",
+    "clt-r-meses-13": "6",
+    "clt-r-ferias-vencidas": "1",
+    "clt-r-meses-ferias": "4",
+    "clt-r-fgts": "20000.00",
+    "clt-r-deps": "0",
+    "clt-r-pensao": "0.00",
+    "clt-r-adiant13": "1000.00",
+    "clt-r-projecao": true,
+  },
+  "clt-rescisao-acordo": {
+    "clt-mode": "rescisao",
+    "clt-r-bruto": "4500.00",
+    "clt-r-tipo": "acordo_mutuo",
+    "clt-r-aviso": "indenizado",
+    "clt-r-dias": "20",
+    "clt-r-anos": "4",
+    "clt-r-meses-13": "6",
+    "clt-r-ferias-vencidas": "0",
+    "clt-r-meses-ferias": "6",
+    "clt-r-fgts": "12000.00",
+    "clt-r-deps": "0",
+    "clt-r-pensao": "0.00",
+    "clt-r-adiant13": "0.00",
+    "clt-r-projecao": true,
+  },
+  "clt-ferias-abono": {
+    "clt-mode": "ferias",
+    "clt-f-bruto": "3000.00",
+    "clt-f-variaveis": "0.00",
+    "clt-f-dias": "20",
+    "clt-f-abono": "10",
+    "clt-f-deps": "0",
+    "clt-f-pensao": "0.00",
+    "clt-f-outras": "0.00",
+    "clt-f-adiantar13": false,
+  },
+  "clt-13-5k": {
+    "clt-mode": "decimo_terceiro",
+    "clt-13-bruto": "5000.00",
+    "clt-13-variaveis": "0.00",
+    "clt-13-meses": "12",
+    "clt-13-deps": "0",
+    "clt-13-pensao": "0.00",
+    "clt-13-outras": "0.00",
+    "clt-13-adiant": "",
   },
   "mcmv-f1": {
     "mcmv-area": "urbana",
