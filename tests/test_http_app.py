@@ -80,6 +80,8 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         data = root.json()
         assert data["service"] == "direitos-br"
         assert data["zero_pii"] is True
+        assert data["endpoints"]["openapi"] == "/openapi.json"
+        assert data["endpoints"]["docs"] == "/docs"
         assert data["endpoints"]["mcp_streamable_http"] == "/mcp"
         assert data["endpoints"]["mcmv"] == "/api/v1/mcmv"
         assert data["endpoints"]["salario_liquido"] == "/api/v1/salario-liquido"
@@ -353,3 +355,45 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert pii_res.status_code == 200
         pii_payload = _extract_jsonrpc_body(pii_res.text)
         assert pii_payload["result"]["isError"] is True
+
+
+def test_openapi_schema_and_docs_endpoints() -> None:
+    app = create_http_app()
+    with TestClient(app) as client:
+        spec_resp = client.get("/openapi.json")
+        assert spec_resp.status_code == 200
+        assert spec_resp.headers["x-content-type-options"] == "nosniff"
+        assert spec_resp.headers["x-robots-tag"] == "noindex, nofollow"
+        spec = spec_resp.json()
+        assert spec["openapi"] == "3.1.0"
+        assert spec["info"]["version"] == __version__
+
+        expected_paths = {
+            "/health",
+            "/api/v1/params",
+            "/api/v1/checkup",
+            "/api/v1/bolsa-familia",
+            "/api/v1/bpc-loas",
+            "/api/v1/simular-emprego-bf",
+            "/api/v1/seguro-desemprego",
+            "/api/v1/abono-salarial",
+            "/api/v1/inss-aposentadoria",
+            "/api/v1/pronaf",
+            "/api/v1/mcmv",
+            "/api/v1/salario-liquido",
+        }
+        assert expected_paths.issubset(set(spec["paths"].keys()))
+        schemas = spec["components"]["schemas"]
+        assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
+        assert schemas["HouseholdProfile"]["additionalProperties"] is False
+
+        docs_resp = client.get("/docs")
+        assert docs_resp.status_code == 200
+        assert "text/html" in docs_resp.headers["content-type"]
+        assert docs_resp.headers["x-content-type-options"] == "nosniff"
+        assert docs_resp.headers["x-robots-tag"] == "noindex, nofollow"
+        assert "./openapi.json" in docs_resp.text
+        lowered = docs_resp.text.lower()
+        assert "unpkg" not in lowered
+        assert "jsdelivr" not in lowered
+        assert "cdnjs" not in lowered

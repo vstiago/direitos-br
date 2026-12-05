@@ -52,6 +52,8 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 
 - `POST /mcp` — Stateless Streamable HTTP MCP endpoint
 - `GET /health` — Service health & version metadata
+- `GET /openapi.json` — OpenAPI 3.1 schema (Strict Zero-PII Pydantic models)
+- `GET /docs` — Interactive API explorer (Zero-CDN HTML)
 - `GET /api/v1/params?data_referencia=YYYY-MM-DD` — Statutory tables JSON
 - `POST /api/v1/checkup`
 - `POST /api/v1/bolsa-familia`

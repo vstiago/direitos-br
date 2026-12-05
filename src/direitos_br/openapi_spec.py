@@ -1,0 +1,552 @@
+"""Geração automática de schema OpenAPI 3.1 e UI Zero-CDN (/docs) via modelos Pydantic v2."""
+
+from __future__ import annotations
+
+import html
+from typing import Any
+
+from pydantic import BaseModel
+from pydantic.json_schema import models_json_schema
+
+from direitos_br.models import (
+    AbonoSalarialInput,
+    AbonoSalarialResult,
+    BolsaFamiliaResult,
+    BpcAndInclusaoResult,
+    CheckupReport,
+    HouseholdProfile,
+    InssProfile,
+    InssSimulationResult,
+    JobTransitionSimulationResult,
+    McmvInput,
+    McmvResult,
+    PronafProfile,
+    PronafResult,
+    SalarioLiquidoInput,
+    SalarioLiquidoResult,
+    SeguroDesempregoInput,
+    SeguroDesempregoResult,
+)
+from direitos_br.params import ParameterVersionSummary, StatutoryParams
+
+
+class HealthResponse(BaseModel):
+    """Metadados de saúde e disponibilidade do servidor ASGI."""
+
+    status: str
+    service: str
+    version: str
+    zero_pii: bool
+    mcp_endpoint: str
+
+
+class ParamsResponse(BaseModel):
+    """Tabelas normativas vigentes e catálogo das versões embarcadas."""
+
+    vigente: StatutoryParams
+    versoes_disponiveis: list[ParameterVersionSummary]
+
+
+class ErrorResponse(BaseModel):
+    """Estrutura padrão de erros da API REST Zero-PII."""
+
+    error: str
+    detail: Any
+
+
+_ERROR_RESPONSES: dict[str, Any] = {
+    "400": {
+        "description": "Parâmetro ou JSON inválido.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}},
+    },
+    "413": {
+        "description": "Corpo da requisição excede o limite de tamanho permitido.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}},
+    },
+    "422": {
+        "description": "Erro de validação (inclui rejeição automática de campos PII extras).",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}},
+    },
+}
+
+_REF_DATE_PARAM: dict[str, Any] = {
+    "name": "data_referencia",
+    "in": "query",
+    "required": False,
+    "description": "Data normativa ISO (YYYY-MM-DD) para seleção automática da tabela TOML.",
+    "schema": {"type": "string", "format": "date", "example": "2026-10-15"},
+}
+
+
+def _post_operation(
+    *,
+    operation_id: str,
+    summary: str,
+    description: str,
+    tag: str,
+    request_model: str,
+    response_model: str,
+) -> dict[str, Any]:
+    return {
+        "post": {
+            "operationId": operation_id,
+            "summary": summary,
+            "description": description,
+            "tags": [tag],
+            "parameters": [_REF_DATE_PARAM],
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {
+                        "schema": {"$ref": f"#/components/schemas/{request_model}"}
+                    }
+                },
+            },
+            "responses": {
+                "200": {
+                    "description": "Resultado determinístico calculado sem persistência nem PII.",
+                    "content": {
+                        "application/json": {
+                            "schema": {"$ref": f"#/components/schemas/{response_model}"}
+                        }
+                    },
+                },
+                **_ERROR_RESPONSES,
+            },
+        }
+    }
+
+
+def build_openapi_schema(
+    version: str,
+    *,
+    job_transition_model: type[BaseModel],
+) -> dict[str, Any]:
+    """Constrói especificação OpenAPI 3.1.0 completa a partir dos modelos Pydantic v2."""
+    validation_models: list[type[BaseModel]] = [
+        HouseholdProfile,
+        job_transition_model,
+        SeguroDesempregoInput,
+        AbonoSalarialInput,
+        InssProfile,
+        PronafProfile,
+        McmvInput,
+        SalarioLiquidoInput,
+    ]
+    serialization_models: list[type[BaseModel]] = [
+        HealthResponse,
+        ParamsResponse,
+        ErrorResponse,
+        CheckupReport,
+        BolsaFamiliaResult,
+        BpcAndInclusaoResult,
+        JobTransitionSimulationResult,
+        SeguroDesempregoResult,
+        AbonoSalarialResult,
+        InssSimulationResult,
+        PronafResult,
+        McmvResult,
+        SalarioLiquidoResult,
+    ]
+
+    model_specs: list[tuple[type[BaseModel], str]] = [
+        *((model, "validation") for model in validation_models),
+        *((model, "serialization") for model in serialization_models),
+    ]
+    _, top_level = models_json_schema(
+        model_specs,  # type: ignore[arg-type]
+        ref_template="#/components/schemas/{model}",
+    )
+    schemas: dict[str, Any] = dict(top_level.get("$defs", {}))
+
+    job_req_name = job_transition_model.__name__
+
+    paths: dict[str, Any] = {
+        "/health": {
+            "get": {
+                "operationId": "getHealth",
+                "summary": "Health check e metadados do serviço",
+                "tags": ["Sistema"],
+                "responses": {
+                    "200": {
+                        "description": "Serviço operacional.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/HealthResponse"}
+                            }
+                        },
+                    }
+                },
+            }
+        },
+        "/api/v1/params": {
+            "get": {
+                "operationId": "getParams",
+                "summary": "Parâmetros normativos vigentes e histórico TOML",
+                "tags": ["Parâmetros"],
+                "parameters": [_REF_DATE_PARAM],
+                "responses": {
+                    "200": {
+                        "description": "Tabela normativa selecionada e catálogo de versões.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ParamsResponse"}
+                            }
+                        },
+                    },
+                    "400": _ERROR_RESPONSES["400"],
+                },
+            }
+        },
+        "/api/v1/checkup": _post_operation(
+            operation_id="postCheckup",
+            summary="Check-up completo nos 11 programas sociais federais",
+            description=(
+                "Avalia simultaneamente Bolsa Família, BPC/LOAS, Auxílio-Inclusão, Luz do Povo, "
+                "Água Social, Gás do Povo, Pé-de-Meia, Farmácia Popular, ID Jovem, "
+                "Carteira do Idoso e isenção ENEM/concursos sem coletar PII."
+            ),
+            tag="Programas Sociais",
+            request_model="HouseholdProfile",
+            response_model="CheckupReport",
+        ),
+        "/api/v1/bolsa-familia": _post_operation(
+            operation_id="postBolsaFamilia",
+            summary="Cálculo detalhado do Bolsa Família e Regra de Proteção",
+            description="Calcula BRC, piso familiar, BPI, BVF e faixas de Regra de Proteção.",
+            tag="Programas Sociais",
+            request_model="HouseholdProfile",
+            response_model="BolsaFamiliaResult",
+        ),
+        "/api/v1/bpc-loas": _post_operation(
+            operation_id="postBpcLoas",
+            summary="Auditoria em trilha dupla do BPC/LOAS e Auxílio-Inclusão",
+            description=(
+                "Compara regra administrativa do INSS vs. critério judicial e Auxílio-Inclusão."
+            ),
+            tag="Programas Sociais",
+            request_model="HouseholdProfile",
+            response_model="BpcAndInclusaoResult",
+        ),
+        "/api/v1/simular-emprego-bf": _post_operation(
+            operation_id="postSimularEmpregoBf",
+            summary="Simulador de transição de emprego formal no Bolsa Família",
+            description=(
+                "Simula ganho líquido domiciliar ao aceitar emprego formal e alertas de "
+                "cruzamento de faixas em outros benefícios."
+            ),
+            tag="Programas Sociais",
+            request_model=job_req_name,
+            response_model="JobTransitionSimulationResult",
+        ),
+        "/api/v1/seguro-desemprego": _post_operation(
+            operation_id="postSeguroDesemprego",
+            summary="Cálculo do Seguro-Desemprego 2026/2027",
+            description="Calcula parcelas e faixas para CLT formal, doméstico e resgatado.",
+            tag="Trabalhista & Renda",
+            request_model="SeguroDesempregoInput",
+            response_model="SeguroDesempregoResult",
+        ),
+        "/api/v1/abono-salarial": _post_operation(
+            operation_id="postAbonoSalarial",
+            summary="Verificação e valor do Abono Salarial PIS/PASEP",
+            description=(
+                "Avalia elegibilidade, carência de 5 anos e valor proporcional (1/12 avos)."
+            ),
+            tag="Trabalhista & Renda",
+            request_model="AbonoSalarialInput",
+            response_model="AbonoSalarialResult",
+        ),
+        "/api/v1/inss-aposentadoria": _post_operation(
+            operation_id="postInssAposentadoria",
+            summary="Simulação das 6 regras do RGPS / Transição INSS (EC 103/2019)",
+            description=(
+                "Avalia regra urbana, pontos, idade progressiva, pedágios 50%/100% e rural."
+            ),
+            tag="Previdência",
+            request_model="InssProfile",
+            response_model="InssSimulationResult",
+        ),
+        "/api/v1/pronaf": _post_operation(
+            operation_id="postPronaf",
+            summary="Enquadramento e linhas de crédito PRONAF (Plano Safra 2026/2027)",
+            description=(
+                "Avalia elegibilidade CAF, módulos fiscais e taxas anuais por perfil rural."
+            ),
+            tag="Rural",
+            request_model="PronafProfile",
+            response_model="PronafResult",
+        ),
+        "/api/v1/mcmv": _post_operation(
+            operation_id="postMcmv",
+            summary="Simulador Minha Casa, Minha Vida (Faixas Urbanas 1-4 e Rurais 1-3)",
+            description=(
+                "Calcula enquadramento, subsídio FGTS, juros nominais e parcelas SAC/Price."
+            ),
+            tag="Habitação",
+            request_model="McmvInput",
+            response_model="McmvResult",
+        ),
+        "/api/v1/salario-liquido": _post_operation(
+            operation_id="postSalarioLiquido",
+            summary="Salário Líquido CLT, INSS Progressivo, IRRF 2026 (Lei 15.270) e FGTS",
+            description=(
+                "Aplica tabela progressiva INSS (Portaria MPS/MF nº 13/2026), comparação "
+                "simplificado vs. legal, redução Lei nº 15.270/2025 até R$ 7.350 e FGTS 8%."
+            ),
+            tag="Trabalhista & Renda",
+            request_model="SalarioLiquidoInput",
+            response_model="SalarioLiquidoResult",
+        ),
+    }
+
+    return {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "direitos-br API (Zero-PII)",
+            "version": version,
+            "summary": "API determinística e estritamente zero-PII para direitos brasileiros.",
+            "description": (
+                "Motor determinístico em Decimal exato para benefícios sociais federais, "
+                "habitação (MCMV), trabalho/salário líquido CLT (IRPF 2026 Lei nº 15.270/2025), "
+                "previdência (INSS) e agricultura familiar (PRONAF). Todos os modelos de entrada "
+                "enforçam `additionalProperties: false` (extra='forbid') e rejeitam CPF, NIS, "
+                "nome ou endereço."
+            ),
+            "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
+            "contact": {"name": "direitos-br", "url": "https://github.com/vstiago/direitos-br"},
+        },
+        "servers": [{"url": "/", "description": "Instância atual"}],
+        "paths": paths,
+        "components": {"schemas": schemas},
+    }
+
+
+def render_docs_html(version: str) -> str:
+    """Renderiza página interativa leve e 100% Zero-CDN consumindo `./openapi.json`."""
+    safe_ver = html.escape(version)
+    return f"""<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>direitos-br API v{safe_ver} - OpenAPI 3.1 Docs (Zero-PII)</title>
+    <style>
+      :root {{
+        --bg: #faf8f3;
+        --surface: #ffffff;
+        --subtle: #f3efe6;
+        --ink: #182430;
+        --muted: #4a5a6a;
+        --green: #146341;
+        --green-soft: #eaf5ef;
+        --blue: #184e8c;
+        --blue-soft: #eaf1fa;
+        --border: #e2dacb;
+        --code-bg: #141c24;
+        --code-ink: #edf2f7;
+      }}
+      * {{ box-sizing: border-box; }}
+      body {{
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        line-height: 1.5;
+      }}
+      .wrap {{ max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }}
+      header {{
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px 24px;
+        margin-bottom: 20px;
+      }}
+      h1 {{ margin: 0 0 8px; font-size: 1.55rem; }}
+      .meta {{ display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }}
+      .pill {{
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--green-soft);
+        color: var(--green);
+        font-size: 0.82rem;
+        font-weight: 600;
+      }}
+      a.btn {{
+        display: inline-block;
+        padding: 5px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--subtle);
+        color: var(--ink);
+        text-decoration: none;
+        font-size: 0.85rem;
+        font-weight: 600;
+      }}
+      .endpoint {{
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        margin-bottom: 12px;
+        overflow: hidden;
+      }}
+      .endpoint summary {{
+        cursor: pointer;
+        padding: 13px 18px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        list-style: none;
+      }}
+      .endpoint summary::-webkit-details-marker {{ display: none; }}
+      .method {{
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 6px;
+        text-transform: uppercase;
+      }}
+      .method-get {{ background: var(--blue-soft); color: var(--blue); }}
+      .method-post {{ background: var(--green-soft); color: var(--green); }}
+      .path {{
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-weight: 600;
+        font-size: 0.94rem;
+      }}
+      .summary-txt {{ color: var(--muted); font-size: 0.9rem; }}
+      .details-body {{
+        border-top: 1px solid var(--border);
+        padding: 14px 18px;
+        background: #fcfbf8;
+      }}
+      pre {{
+        margin: 8px 0 0;
+        padding: 12px;
+        border-radius: 8px;
+        background: var(--code-bg);
+        color: var(--code-ink);
+        overflow-x: auto;
+        font-size: 0.8rem;
+      }}
+      .tag {{
+        margin-left: auto;
+        font-size: 0.78rem;
+        color: var(--muted);
+      }}
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>direitos-br API (Zero-PII)</h1>
+        <p style="margin: 0; color: var(--muted)" id="api-desc">
+          Carregando especificação OpenAPI 3.1...
+        </p>
+        <div class="meta">
+          <span class="pill">v{safe_ver} · OpenAPI 3.1 · Zero-PII</span>
+          <a class="btn" href="./openapi.json">Baixar /openapi.json</a>
+          <a class="btn" href="./">Calculadora Web</a>
+          <a class="btn" href="./llms.txt">llms.txt</a>
+        </div>
+      </header>
+      <main id="endpoints"></main>
+    </div>
+    <script>
+      function escapeHtml(text) {{
+        return String(text)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;");
+      }}
+
+      function resolveRef(doc, schema) {{
+        if (!schema || !schema.$ref) return schema;
+        const name = schema.$ref.replace("#/components/schemas/", "");
+        return (
+          (doc.components && doc.components.schemas && doc.components.schemas[name]) || schema
+        );
+      }}
+
+      fetch("./openapi.json")
+        .then((r) => r.json())
+        .then((doc) => {{
+          document.getElementById("api-desc").textContent = doc.info.description || "";
+          const container = document.getElementById("endpoints");
+          const origin = window.location.origin;
+
+          Object.entries(doc.paths || {{}}).forEach(([path, methods]) => {{
+            Object.entries(methods).forEach(([method, op]) => {{
+              const details = document.createElement("details");
+              details.className = "endpoint";
+
+              const reqRef =
+                op.requestBody &&
+                op.requestBody.content &&
+                op.requestBody.content["application/json"] &&
+                op.requestBody.content["application/json"].schema;
+              const reqSchema = resolveRef(doc, reqRef);
+              const resRef =
+                op.responses &&
+                op.responses["200"] &&
+                op.responses["200"].content &&
+                op.responses["200"].content["application/json"] &&
+                op.responses["200"].content["application/json"].schema;
+              const resSchema = resolveRef(doc, resRef);
+
+              const postCmd =
+                'curl -sS -X POST "' +
+                origin +
+                path +
+                '?data_referencia=2026-10-15" \\\n' +
+                '  -H "Content-Type: application/json" \\\n' +
+                "  -d '{{}}'";
+              const curlCmd = method === "get" ? `curl -sS "${{origin}}${{path}}"` : postCmd;
+
+              const reqBlock = reqSchema
+                ? '<strong style="display:block;margin-top:12px;font-size:0.82rem">' +
+                  "Request Schema (Zero-PII):</strong><pre>" +
+                  escapeHtml(JSON.stringify(reqSchema, null, 2)) +
+                  "</pre>"
+                : "";
+              const resBlock = resSchema
+                ? '<strong style="display:block;margin-top:12px;font-size:0.82rem">' +
+                  "Response Schema (200 OK):</strong><pre>" +
+                  escapeHtml(JSON.stringify(resSchema, null, 2)) +
+                  "</pre>"
+                : "";
+
+              const tag = (op.tags && op.tags[0]) || "API";
+              details.innerHTML = `
+                <summary>
+                  <span class="method method-${{escapeHtml(method)}}">
+                    ${{escapeHtml(method)}}
+                  </span>
+                  <span class="path">${{escapeHtml(path)}}</span>
+                  <span class="summary-txt">${{escapeHtml(op.summary || "")}}</span>
+                  <span class="tag">${{escapeHtml(tag)}}</span>
+                </summary>
+                <div class="details-body">
+                  <p style="margin:0 0 8px;font-size:0.9rem">
+                    ${{escapeHtml(op.description || "")}}
+                  </p>
+                  <strong style="font-size:0.82rem">Exemplo cURL:</strong>
+                  <pre>${{escapeHtml(curlCmd)}}</pre>
+                  ${{reqBlock}}
+                  ${{resBlock}}
+                </div>
+              `;
+              container.appendChild(details);
+            }});
+          }});
+        }})
+        .catch((err) => {{
+          document.getElementById("endpoints").innerHTML =
+            `<p style="color:#9f2626">Erro ao carregar OpenAPI: ${{escapeHtml(err.message)}}</p>`;
+        }});
+    </script>
+  </body>
+</html>
+"""

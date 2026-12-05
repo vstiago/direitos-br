@@ -135,6 +135,8 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
 - **Endpoint MCP remoto (Streamable HTTP, stateless)**: `POST /mcp`
 - **Endpoints REST zero-PII**:
   - `GET /health`
+  - `GET /openapi.json` (OpenAPI 3.1 auto-gerado dos modelos Pydantic v2)
+  - `GET /docs` (Documentação interativa Zero-CDN)
   - `GET /api/v1/params?data_referencia=YYYY-MM-DD`
   - `POST /api/v1/checkup`
   - `POST /api/v1/bolsa-familia`

@@ -21,7 +21,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, PlainTextResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -60,6 +60,7 @@ from direitos_br.models import (
     SeguroDesempregoInput,
     StrictZeroPIIModel,
 )
+from direitos_br.openapi_spec import build_openapi_schema, render_docs_html
 from direitos_br.params import list_parameter_versions, load_params
 from direitos_br.rules.bolsa_familia import (
     evaluate_bolsa_familia,
@@ -431,6 +432,8 @@ async def _root_discovery_endpoint(_request: Request) -> Response:
             "zero_pii": True,
             "endpoints": {
                 "health": "/health",
+                "openapi": "/openapi.json",
+                "docs": "/docs",
                 "mcp_streamable_http": "/mcp",
                 "params": "/api/v1/params",
                 "checkup": "/api/v1/checkup",
@@ -461,6 +464,14 @@ def create_http_app(
 ) -> Starlette:
     """Constrói a aplicação ASGI Starlette com MCP Streamable HTTP, API REST, Web UI e Bots."""
     active_bot_engine = bot_engine if bot_engine is not None else ChatEngine()
+    openapi_doc = build_openapi_schema(__version__, job_transition_model=JobTransitionRequest)
+    docs_html = render_docs_html(__version__)
+
+    async def _openapi_endpoint(_request: Request) -> Response:
+        return JSONResponse(openapi_doc)
+
+    async def _docs_endpoint(_request: Request) -> Response:
+        return HTMLResponse(docs_html)
 
     async def _telegram_webhook_endpoint(request: Request) -> Response:
         cfg = TelegramConfig.from_env()
@@ -600,6 +611,8 @@ def create_http_app(
 
     routes: list[BaseRoute] = [
         Route("/health", endpoint=_health_endpoint, methods=["GET"]),
+        Route("/openapi.json", endpoint=_openapi_endpoint, methods=["GET"]),
+        Route("/docs", endpoint=_docs_endpoint, methods=["GET"]),
         Route("/api/v1/params", endpoint=_params_endpoint, methods=["GET"]),
         Route("/api/v1/checkup", endpoint=_checkup_endpoint, methods=["POST"]),
         Route("/api/v1/bolsa-familia", endpoint=_bolsa_familia_endpoint, methods=["POST"]),
