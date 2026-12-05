@@ -17,10 +17,12 @@ from direitos_br.bot.telegram import TelegramBotClient, TelegramConfig, run_tele
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
+    run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
     run_inss_retirement,
     run_mcmv,
+    run_mei,
     run_pronaf,
     run_rescisao_clt,
     run_salario_liquido,
@@ -31,11 +33,13 @@ from direitos_br.mcp_server import run_stdio
 from direitos_br.models import (
     AbonoSalarialInput,
     CheckupReport,
+    ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
     HouseholdProfile,
     InssProfile,
     McmvInput,
+    MeiInput,
     PersonProfile,
     PronafProfile,
     RescisaoCltInput,
@@ -823,6 +827,173 @@ def decimo_terceiro_cmd(
             f"INSS: {format_brl(res.inss_descontado)} | "
             f"IRRF: {format_brl(res.irrf_devido)} | "
             f"FGTS: {format_brl(res.fgts_total_empregador)}"
+        )
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("mei")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com MeiInput anônimo (ou '-' para stdin).",
+)
+@click.option(
+    "--categoria",
+    type=click.Choice(
+        [
+            "comercio_industria",
+            "servicos",
+            "comercio_e_servicos",
+            "caminhoneiro_icms",
+            "caminhoneiro_iss",
+            "caminhoneiro_ambos",
+        ]
+    ),
+    default="servicos",
+    show_default=True,
+)
+@click.option("--faturamento", "faturamento_str", default="0.00", show_default=True)
+@click.option("--meses", default=12, type=int, show_default=True)
+@click.option("--despesas", "despesas_str", default="0.00", show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def mei_cmd(
+    input_path: str | None,
+    categoria: str,
+    faturamento_str: str,
+    meses: int,
+    despesas_str: str,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula DAS-MEI, limite proporcional (2026/2027 LC 238), excesso e IRPF."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, MeiInput)
+    else:
+        try:
+            profile = MeiInput.model_validate(
+                {
+                    "categoria": categoria,
+                    "faturamento_anual_acumulado": Decimal(faturamento_str),
+                    "meses_atividade_no_ano": meses,
+                    "despesas_comprovadas_anuais": Decimal(despesas_str),
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_mei(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"MEI ({res.parameter_version}{tag}) | Categoria: {res.categoria} | "
+            f"DAS mensal: {format_brl(res.das_mensal_total)} | "
+            f"Status: {res.enquadramento_status}"
+        )
+        click.echo(
+            f"  Limite proporcional: {format_brl(res.limite_proporcional)} "
+            f"(tolerância +20%: {format_brl(res.limite_tolerancia_20_porcento)}) | "
+            f"Isento IRPF: {format_brl(res.parcela_isenta_irpf)} | "
+            f"Tributável IRPF: {format_brl(res.parcela_tributavel_irpf)}"
+        )
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("clt-vs-pj")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com ComparadorCltPjInput anônimo (ou '-' para stdin).",
+)
+@click.option("--clt-bruto", "clt_bruto_str", default=None, help="Salário bruto CLT mensal (R$).")
+@click.option("--beneficios-clt", "beneficios_str", default="0.00", show_default=True)
+@click.option("--pj-faturamento", "pj_fat_str", default=None, help="Faturamento mensal PJ (R$).")
+@click.option(
+    "--regime",
+    "regime_pj",
+    type=click.Choice(["simples_fator_r", "simples_anexo_3", "simples_anexo_5", "mei"]),
+    default="simples_fator_r",
+    show_default=True,
+)
+@click.option("--custos-pj", "custos_str", default="300.00", show_default=True)
+@click.option("--dependentes", default=0, type=int, show_default=True)
+@click.option("--pensao", "pensao_str", default="0.00", show_default=True)
+@click.option("--pro-labore", "pro_labore_str", default=None)
+@click.option("--sem-fgts", is_flag=True, help="Desconsidera FGTS 8% no comparativo CLT.")
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def clt_vs_pj_cmd(
+    input_path: str | None,
+    clt_bruto_str: str | None,
+    beneficios_str: str,
+    pj_fat_str: str | None,
+    regime_pj: str,
+    custos_str: str,
+    dependentes: int,
+    pensao_str: str,
+    pro_labore_str: str | None,
+    sem_fgts: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Compara remuneração líquida equivalente CLT (c/ 13º, férias e FGTS) vs. PJ."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, ComparadorCltPjInput)
+    else:
+        if clt_bruto_str is None or pj_fat_str is None:
+            raise click.UsageError(
+                "Informe --input <arquivo.json> ou --clt-bruto e --pj-faturamento."
+            )
+        try:
+            payload: dict[str, object] = {
+                "salario_clt_bruto": Decimal(clt_bruto_str),
+                "beneficios_clt_mensais": Decimal(beneficios_str),
+                "faturamento_pj_mensal": Decimal(pj_fat_str),
+                "regime_pj": regime_pj,
+                "custos_fixos_pj_mensais": Decimal(custos_str),
+                "numero_dependentes": dependentes,
+                "pensao_alimenticia": Decimal(pensao_str),
+                "incluir_fgts_no_comparativo": not sem_fgts,
+            }
+            if pro_labore_str is not None:
+                payload["pro_labore_mensal"] = Decimal(pro_labore_str)
+            profile = ComparadorCltPjInput.model_validate(payload)
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_comparador_clt_pj(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Comparador CLT vs PJ ({res.parameter_version}{tag}) | "
+            f"Vantagem: {res.regime_mais_vantajoso.upper()} | "
+            f"CLT equiv.: {format_brl(res.clt_equivalente_mensal)}/mês | "
+            f"PJ líq.: {format_brl(res.pj_liquido_mensal)}/mês"
+        )
+        click.echo(
+            f"  PJ {res.pj_anexo_aplicado} (Fator R {res.pj_fator_r_percentual}%): "
+            f"DAS {format_brl(res.pj_das_mensal)} ({res.pj_aliquota_efetiva_das_percentual}%) | "
+            f"INSS PL {format_brl(res.pj_inss_pro_labore_mensal)} | "
+            f"IRRF PL {format_brl(res.pj_irrf_pro_labore_mensal)} | "
+            f"Diferença anual: {format_brl(res.diferenca_anual_pj_menos_clt)}"
         )
         for alerta in res.alerts:
             click.echo(f"  [INFO] {alerta}")

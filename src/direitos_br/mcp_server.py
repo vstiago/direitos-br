@@ -16,11 +16,13 @@ from pydantic import ValidationError
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
+    run_comparador_clt_pj,
     run_decimo_terceiro,
     run_educacao_e_extras,
     run_ferias,
     run_inss_retirement,
     run_mcmv,
+    run_mei,
     run_pronaf,
     run_rescisao_clt,
     run_salario_liquido,
@@ -29,11 +31,13 @@ from direitos_br.engine import (
 )
 from direitos_br.models import (
     AbonoSalarialInput,
+    ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
     HouseholdProfile,
     InssProfile,
     McmvInput,
+    MeiInput,
     PronafProfile,
     RescisaoCltInput,
     SalarioLiquidoInput,
@@ -64,7 +68,7 @@ mcp = MCPServer(
         "BPC/LOAS, Auxílio-Inclusão, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia "
         "Popular, ID Jovem, Carteira do Idoso, Isenção ENEM, Minha Casa Minha Vida, "
         "Seguro-Desemprego, Abono Salarial PIS/PASEP, Regras de Transição do INSS, PRONAF, "
-        "Salário Líquido CLT / IRRF 2026, Rescisão CLT, Férias e 13º Salário)."
+        "Salário Líquido CLT / IRRF 2026, Rescisão CLT, Férias, 13º Salário, MEI e CLT vs PJ)."
     ),
     instructions=(
         "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
@@ -347,6 +351,40 @@ def calcular_decimo_terceiro(
     try:
         ref_date = _parse_reference_date(data_referencia)
         result = run_decimo_terceiro(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular MEI (DAS, Limite Proporcional, Excesso 20%, Parcela Isenta IRPF)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_mei(
+    perfil: MeiInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Simula DAS mensal do MEI, teto proporcional, excesso de 20% e parcela isenta de IRPF."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_mei(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Comparar CLT x PJ (Simples Anexo III/V, Fator R, MEI, FGTS, 13º e Férias)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def comparar_clt_pj(
+    perfil: ComparadorCltPjInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Compara ganho líquido anual entre CLT (com 13º, férias e FGTS) e PJ (Simples ou MEI)."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_comparador_clt_pj(perfil, reference_date=ref_date)
         return result.model_dump(mode="json")
     except (ValueError, ValidationError) as exc:
         raise ToolError(str(exc)) from exc

@@ -14,6 +14,8 @@ from direitos_br.models import (
     BolsaFamiliaResult,
     BpcAndInclusaoResult,
     CheckupReport,
+    ComparadorCltPjInput,
+    ComparadorCltPjResult,
     DecimoTerceiroInput,
     DecimoTerceiroResult,
     FeriasInput,
@@ -24,6 +26,8 @@ from direitos_br.models import (
     JobTransitionSimulationResult,
     McmvInput,
     McmvResult,
+    MeiInput,
+    MeiResult,
     PronafProfile,
     PronafResult,
     RescisaoCltInput,
@@ -141,6 +145,8 @@ def build_openapi_schema(
         RescisaoCltInput,
         FeriasInput,
         DecimoTerceiroInput,
+        MeiInput,
+        ComparadorCltPjInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
@@ -159,6 +165,8 @@ def build_openapi_schema(
         RescisaoCltResult,
         FeriasResult,
         DecimoTerceiroResult,
+        MeiResult,
+        ComparadorCltPjResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -343,6 +351,28 @@ def build_openapi_schema(
             request_model="DecimoTerceiroInput",
             response_model="DecimoTerceiroResult",
         ),
+        "/api/v1/mei": _post_operation(
+            operation_id="postMei",
+            summary="Simulador MEI 2026/2027 (DAS, Teto Proporcional, Excesso 20%, IRPF Isento)",
+            description=(
+                "Calcula DAS mensal do MEI por categoria, limite anual proporcional, regras de "
+                "excesso ate 20% ou desenquadramento e parcela isenta/tributavel no IRPF."
+            ),
+            tag="Empreendedor & PJ",
+            request_model="MeiInput",
+            response_model="MeiResult",
+        ),
+        "/api/v1/clt-vs-pj": _post_operation(
+            operation_id="postCltVsPj",
+            summary="Comparador CLT x PJ (Simples Anexo III/V, Fator R, MEI, FGTS, 13º e Férias)",
+            description=(
+                "Compara ganho líquido anual entre CLT (incluindo 13º, férias e FGTS) e PJ "
+                "(Simples Nacional Anexo III/V por Fator R ou MEI com pró-labore, INSS e IRPF)."
+            ),
+            tag="Empreendedor & PJ",
+            request_model="ComparadorCltPjInput",
+            response_model="ComparadorCltPjResult",
+        ),
     }
 
     return {
@@ -353,10 +383,9 @@ def build_openapi_schema(
             "summary": "API determinística e estritamente zero-PII para direitos brasileiros.",
             "description": (
                 "Motor determinístico em Decimal exato para benefícios sociais federais, "
-                "habitação (MCMV), trabalho/salário líquido, rescisão, férias e 13º CLT "
-                "(IRPF 2026 Lei nº 15.270/2025), previdência (INSS) e agricultura familiar "
-                "(PRONAF). Todos os modelos de entrada enforçam `additionalProperties: false` "
-                "(extra='forbid') e rejeitam CPF, NIS, nome ou endereço."
+                "habitação (MCMV), CLT (salário líquido, rescisão, férias, 13º), MEI 2026/2027 e "
+                "comparador CLT x PJ (Simples Fator R), previdência (INSS) e PRONAF. Todos os "
+                "modelos enforçam `additionalProperties: false` (extra='forbid') e rejeitam PII."
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
             "contact": {"name": "direitos-br", "url": "https://github.com/vstiago/direitos-br"},

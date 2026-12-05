@@ -33,6 +33,8 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "simular_rescisao_clt",
                 "calcular_ferias_clt",
                 "calcular_decimo_terceiro",
+                "simular_mei",
+                "comparar_clt_pj",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -62,7 +64,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 15
+            assert len(tools_res.tools) == 17
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -304,6 +306,46 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             assert isinstance(d13_block, TextContent)
             assert json.loads(d13_block.text)["valor_liquido_total"] == "4498.49"
 
+            mei_res = await client.call_tool(
+                "simular_mei",
+                {
+                    "perfil": {
+                        "categoria": "servicos",
+                        "faturamento_anual_acumulado": "80000.00",
+                        "despesas_comprovadas_anuais": "15000.00",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert mei_res.is_error is False
+            mei_block = mei_res.content[0]
+            assert isinstance(mei_block, TextContent)
+            mei_data = json.loads(mei_block.text)
+            assert mei_data["das_mensal_total"] == "86.05"
+            assert mei_data["parcela_isenta_irpf"] == "25600.00"
+            assert mei_data["parcela_tributavel_irpf"] == "39400.00"
+
+            comp_res = await client.call_tool(
+                "comparar_clt_pj",
+                {
+                    "perfil": {
+                        "salario_clt_bruto": "12000.00",
+                        "beneficios_clt_mensais": "1000.00",
+                        "faturamento_pj_mensal": "25000.00",
+                        "regime_pj": "simples_fator_r",
+                        "custos_fixos_pj_mensais": "300.00",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert comp_res.is_error is False
+            comp_block = comp_res.content[0]
+            assert isinstance(comp_block, TextContent)
+            comp_data = json.loads(comp_block.text)
+            assert comp_data["pj_anexo_aplicado"] == "anexo_3"
+            assert comp_data["pj_das_mensal"] == "2020.00"
+            assert comp_data["regime_mais_vantajoso"] == "pj"
+
             # 9) Rejeição estrita de PII via MCP stdio
             pii_res = await client.call_tool(
                 "calcular_bolsa_familia",
@@ -360,5 +402,28 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 },
             )
             assert pii_resc.is_error is True
+
+            pii_mei = await client.call_tool(
+                "simular_mei",
+                {
+                    "perfil": {
+                        "categoria": "servicos",
+                        "cnpj": "12345678000199",
+                    }
+                },
+            )
+            assert pii_mei.is_error is True
+
+            pii_comp = await client.call_tool(
+                "comparar_clt_pj",
+                {
+                    "perfil": {
+                        "salario_clt_bruto": "12000.00",
+                        "faturamento_pj_mensal": "25000.00",
+                        "cpf": "12345678900",
+                    }
+                },
+            )
+            assert pii_comp.is_error is True
 
     anyio.run(_run)

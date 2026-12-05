@@ -43,10 +43,12 @@ from direitos_br.bot.whatsapp import (
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
+    run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
     run_inss_retirement,
     run_mcmv,
+    run_mei,
     run_pronaf,
     run_rescisao_clt,
     run_salario_liquido,
@@ -55,11 +57,13 @@ from direitos_br.engine import (
 from direitos_br.mcp_server import mcp
 from direitos_br.models import (
     AbonoSalarialInput,
+    ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
     HouseholdProfile,
     InssProfile,
     McmvInput,
+    MeiInput,
     PronafProfile,
     RescisaoCltInput,
     SalarioLiquidoInput,
@@ -478,6 +482,38 @@ async def _decimo_terceiro_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _mei_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, MeiInput)
+        result = run_mei(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _comparador_clt_pj_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, ComparadorCltPjInput)
+        result = run_comparador_clt_pj(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _root_discovery_endpoint(_request: Request) -> Response:
     return JSONResponse(
         {
@@ -503,6 +539,8 @@ async def _root_discovery_endpoint(_request: Request) -> Response:
                 "rescisao_clt": "/api/v1/rescisao-clt",
                 "ferias": "/api/v1/ferias",
                 "decimo_terceiro": "/api/v1/decimo-terceiro",
+                "mei": "/api/v1/mei",
+                "clt_vs_pj": "/api/v1/clt-vs-pj",
                 "telegram_webhook": "/webhooks/telegram",
                 "whatsapp_webhook": "/webhooks/whatsapp",
             },
@@ -692,6 +730,8 @@ def create_http_app(
         Route("/api/v1/rescisao-clt", endpoint=_rescisao_clt_endpoint, methods=["POST"]),
         Route("/api/v1/ferias", endpoint=_ferias_endpoint, methods=["POST"]),
         Route("/api/v1/decimo-terceiro", endpoint=_decimo_terceiro_endpoint, methods=["POST"]),
+        Route("/api/v1/mei", endpoint=_mei_endpoint, methods=["POST"]),
+        Route("/api/v1/clt-vs-pj", endpoint=_comparador_clt_pj_endpoint, methods=["POST"]),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_get, methods=["GET"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_post, methods=["POST"]),

@@ -199,3 +199,46 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     assert res_13.exit_code == 0
     assert "13º Salário CLT" in res_13.output
     assert "4.498,49" in res_13.output
+
+    res_mei = runner.invoke(
+        main,
+        [
+            "mei",
+            "--categoria",
+            "servicos",
+            "--faturamento",
+            "80000.00",
+            "--despesas",
+            "15000.00",
+            "--date",
+            "2026-10-15",
+        ],
+    )
+    assert res_mei.exit_code == 0
+    assert "MEI (2026-10)" in res_mei.output
+    assert "86,05" in res_mei.output
+
+    res_comp = runner.invoke(
+        main,
+        [
+            "clt-vs-pj",
+            "--clt-bruto",
+            "12000.00",
+            "--beneficios-clt",
+            "1000.00",
+            "--pj-faturamento",
+            "25000.00",
+            "--regime",
+            "simples_fator_r",
+            "--custos-pj",
+            "300.00",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_comp.exit_code == 0
+    comp_json = json.loads(res_comp.output)
+    assert comp_json["pj_anexo_aplicado"] == "anexo_3"
+    assert comp_json["pj_das_mensal"] == "2020.00"
+    assert comp_json["regime_mais_vantajoso"] == "pj"

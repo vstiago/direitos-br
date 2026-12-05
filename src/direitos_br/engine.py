@@ -9,6 +9,8 @@ from direitos_br.models import (
     AbonoSalarialInput,
     AbonoSalarialResult,
     CheckupReport,
+    ComparadorCltPjInput,
+    ComparadorCltPjResult,
     DecimoTerceiroInput,
     DecimoTerceiroResult,
     EducacaoEExtrasResult,
@@ -20,6 +22,8 @@ from direitos_br.models import (
     InssSimulationResult,
     McmvInput,
     McmvResult,
+    MeiInput,
+    MeiResult,
     ProgramResult,
     PronafProfile,
     PronafResult,
@@ -57,6 +61,7 @@ from direitos_br.rules.gas_do_povo import evaluate_gas_do_povo
 from direitos_br.rules.inss_aposentadoria import evaluate_inss_retirement
 from direitos_br.rules.irpf_clt import evaluate_salario_liquido
 from direitos_br.rules.mcmv import evaluate_mcmv
+from direitos_br.rules.mei_clt_pj import evaluate_comparador_clt_pj, evaluate_mei
 from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
 from direitos_br.rules.pronaf import evaluate_pronaf
 from direitos_br.rules.rescisao_clt import evaluate_rescisao_clt
@@ -178,6 +183,24 @@ def run_decimo_terceiro(
     """Calcula 1ª e 2ª parcelas do 13º salário com tributação exclusiva e Lei 15.270/2025."""
     ref_date = reference_date if reference_date is not None else date.today()
     return evaluate_decimo_terceiro(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_mei(
+    inp: MeiInput,
+    reference_date: date | None = None,
+) -> MeiResult:
+    """Calcula DAS-MEI, limite proporcional, tolerância de 20% e parcela isenta IRPF."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_mei(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_comparador_clt_pj(
+    inp: ComparadorCltPjInput,
+    reference_date: date | None = None,
+) -> ComparadorCltPjResult:
+    """Compara remuneração líquida anual/mensal CLT (c/ férias, 13º e FGTS) vs. PJ."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_comparador_clt_pj(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

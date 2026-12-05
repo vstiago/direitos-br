@@ -88,6 +88,8 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         assert data["endpoints"]["rescisao_clt"] == "/api/v1/rescisao-clt"
         assert data["endpoints"]["ferias"] == "/api/v1/ferias"
         assert data["endpoints"]["decimo_terceiro"] == "/api/v1/decimo-terceiro"
+        assert data["endpoints"]["mei"] == "/api/v1/mei"
+        assert data["endpoints"]["clt_vs_pj"] == "/api/v1/clt-vs-pj"
         assert data["endpoints"]["telegram_webhook"] == "/webhooks/telegram"
         assert data["endpoints"]["whatsapp_webhook"] == "/webhooks/whatsapp"
 
@@ -258,6 +260,32 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_13.status_code == 200
         assert r_13.json()["valor_liquido_total"] == "4498.49"
 
+        r_mei = client.post(
+            "/api/v1/mei?data_referencia=2026-10-15",
+            json={
+                "categoria": "servicos",
+                "faturamento_anual_acumulado": "80000.00",
+                "despesas_comprovadas_anuais": "15000.00",
+            },
+        )
+        assert r_mei.status_code == 200
+        assert r_mei.json()["das_mensal_total"] == "86.05"
+        assert r_mei.json()["parcela_isenta_irpf"] == "25600.00"
+
+        r_comp = client.post(
+            "/api/v1/clt-vs-pj?data_referencia=2026-10-15",
+            json={
+                "salario_clt_bruto": "12000.00",
+                "beneficios_clt_mensais": "1000.00",
+                "faturamento_pj_mensal": "25000.00",
+                "regime_pj": "simples_fator_r",
+                "custos_fixos_pj_mensais": "300.00",
+            },
+        )
+        assert r_comp.status_code == 200
+        assert r_comp.json()["pj_anexo_aplicado"] == "anexo_3"
+        assert r_comp.json()["pj_das_mensal"] == "2020.00"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -287,6 +315,24 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         )
         assert r_sal_pii.status_code == 422
         assert secret_cpf not in r_sal_pii.text
+
+        r_mei_pii = client.post(
+            "/api/v1/mei",
+            json={"categoria": "servicos", "cnpj": "12345678000199"},
+        )
+        assert r_mei_pii.status_code == 422
+        assert "12345678000199" not in r_mei_pii.text
+
+        r_comp_pii = client.post(
+            "/api/v1/clt-vs-pj",
+            json={
+                "salario_clt_bruto": "12000.00",
+                "faturamento_pj_mensal": "25000.00",
+                "cpf": secret_cpf,
+            },
+        )
+        assert r_comp_pii.status_code == 422
+        assert secret_cpf not in r_comp_pii.text
 
         r_bad_json = client.post(
             "/api/v1/checkup",
@@ -338,13 +384,15 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 15
+        assert len(tool_names) == 17
         assert "checkup_direitos_familia" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
         assert "simular_rescisao_clt" in tool_names
         assert "calcular_ferias_clt" in tool_names
         assert "calcular_decimo_terceiro" in tool_names
+        assert "simular_mei" in tool_names
+        assert "comparar_clt_pj" in tool_names
 
         call_res = client.post(
             "/mcp",
@@ -423,14 +471,18 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/rescisao-clt",
             "/api/v1/ferias",
             "/api/v1/decimo-terceiro",
+            "/api/v1/mei",
+            "/api/v1/clt-vs-pj",
         }
-        assert len(spec["paths"]) == 15
+        assert len(spec["paths"]) == 17
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
         assert schemas["RescisaoCltInput"]["additionalProperties"] is False
         assert schemas["FeriasInput"]["additionalProperties"] is False
         assert schemas["DecimoTerceiroInput"]["additionalProperties"] is False
+        assert schemas["MeiInput"]["additionalProperties"] is False
+        assert schemas["ComparadorCltPjInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")
