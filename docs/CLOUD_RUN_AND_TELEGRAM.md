@@ -1,4 +1,4 @@
-# Runbook: Google Cloud Run (`v0.5.1+`), WIF & Bot Telegram Zero-PII
+# Runbook: Google Cloud Run (`v0.9.0+`), WIF & Bot Telegram Zero-PII
 
 Guia operacional para manter o servidor remoto do **direitos-br** sincronizado no Google Cloud Run com custo zero dentro da cota gratuita (`--min-instances=0`, escala automática limitada) e opcionalmente conectar um bot gratuito do Telegram (`@BotFather`).
 
@@ -6,7 +6,7 @@ Guia operacional para manter o servidor remoto do **direitos-br** sincronizado n
 
 ## 1. Redeploy Seguro no Google Cloud Run
 
-O script [deploy/cloudrun-deploy.sh](../deploy/cloudrun-deploy.sh) implanta direto do código-fonte com escala a zero e proteção de recursos:
+O script [deploy/cloudrun-deploy.sh](../deploy/cloudrun-deploy.sh) implanta direto do código-fonte com escala a zero, proteção de recursos e `--update-env-vars` (preservando `TELEGRAM_BOT_TOKEN` e `TELEGRAM_WEBHOOK_SECRET` entre redeploys):
 
 ```bash
 ./deploy/cloudrun-deploy.sh direitos-br southamerica-east1
@@ -32,7 +32,7 @@ curl -sS -X POST "<CLOUD_RUN_URL>/api/v1/salario-liquido?data_referencia=2026-10
   -H "Content-Type: application/json" \
   -d '{"salario_bruto":"5000.00"}'
 
-# Conferir as 12 ferramentas MCP no endpoint Streamable HTTP (/mcp)
+# Conferir as 20 ferramentas MCP no endpoint Streamable HTTP (/mcp)
 curl -sS -X POST "<CLOUD_RUN_URL>/mcp" \
   -H "Accept: application/json, text/event-stream" \
   -H "Content-Type: application/json" \
@@ -83,7 +83,7 @@ O módulo `ChatEngine` usa apenas memória volátil (HMAC-SHA256 efêmero + TTL 
    uv run direitos-br telegram set-webhook --url "<CLOUD_RUN_URL>/webhooks/telegram"
    ```
 
-5. Teste enviando `/start`, `/privacidade` e `/salario` (ou `/irrf`) no chat privado com o bot (grupos são ignorados automaticamente por política Zero-PII).
+5. Teste enviando `/start`, `/privacidade`, `/salario` (ou `/irrf`) e `/rescisao` no chat privado com o bot (grupos são ignorados automaticamente por política Zero-PII).
 
 ### Alternativa 100% Local (Sem Webhook)
 

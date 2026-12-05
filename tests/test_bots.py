@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 from datetime import date
 from typing import Any
 
@@ -15,6 +16,7 @@ from starlette.testclient import TestClient
 
 from direitos_br.bot.engine import BotButton, BotReply, ChatEngine, contains_possible_pii
 from direitos_br.bot.telegram import (
+    TELEGRAM_COMMANDS,
     TelegramBotClient,
     TelegramConfig,
     build_telegram_reply_markup,
@@ -573,3 +575,27 @@ def test_http_webhooks_telegram_and_whatsapp(monkeypatch: pytest.MonkeyPatch) ->
     assert len(wa_sent) == 1
     assert wa_sent[0]["to"] == "5511999990000"
     assert wa_sent[0]["interactive"]["type"] == "button"
+
+
+def test_telegram_client_silences_httpx_and_hides_token_on_error() -> None:
+    cmds = {item["command"] for item in TELEGRAM_COMMANDS}
+    assert {"salario", "rescisao"}.issubset(cmds)
+
+    secret_token = "999999:SECRET_TOKEN_SHOULD_NOT_LEAK"
+    transport = httpx.MockTransport(
+        lambda _req: httpx.Response(401, json={"ok": False, "description": "Unauthorized"})
+    )
+
+    async def _run() -> None:
+        async with (
+            httpx.AsyncClient(transport=transport) as raw_client,
+            TelegramBotClient(TelegramConfig(secret_token), client=raw_client) as tg,
+        ):
+            assert logging.getLogger("httpx").level >= logging.WARNING
+            assert logging.getLogger("httpcore").level >= logging.WARNING
+            with pytest.raises(RuntimeError) as exc_info:
+                await tg.get_webhook_info()
+            assert exc_info.value.__cause__ is None
+            assert secret_token not in str(exc_info.value)
+
+    anyio.run(_run)

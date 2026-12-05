@@ -615,6 +615,8 @@ def create_http_app(
     whatsapp_client: WhatsAppCloudClient | None = None,
 ) -> Starlette:
     """Constrói a aplicação ASGI Starlette com MCP Streamable HTTP, API REST, Web UI e Bots."""
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     active_bot_engine = bot_engine if bot_engine is not None else ChatEngine()
     openapi_doc = build_openapi_schema(__version__, job_transition_model=JobTransitionRequest)
     docs_html = render_docs_html(__version__)
@@ -844,6 +846,8 @@ def create_http_app(
 def run_http(host: str = "0.0.0.0", port: int = 8080) -> None:
     """Inicia o servidor Uvicorn (zero access log para não registrar payloads ou URLs)."""
     logging.basicConfig(level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     uvicorn.run(
         create_http_app(),
         host=host,

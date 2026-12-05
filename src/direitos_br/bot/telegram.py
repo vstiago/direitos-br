@@ -23,6 +23,8 @@ _CODE_RE = re.compile(r"`([^`\n]+)`")
 TELEGRAM_COMMANDS: list[dict[str, str]] = [
     {"command": "menu", "description": "Abrir menu principal zero-PII"},
     {"command": "familia", "description": "Check-up familiar (11 programas)"},
+    {"command": "salario", "description": "Calcular Salário Líquido e IRPF 2026"},
+    {"command": "rescisao", "description": "Simular Rescisão CLT (TRCT)"},
     {"command": "mcmv", "description": "Simular Minha Casa, Minha Vida"},
     {"command": "seguro", "description": "Calcular Seguro-Desemprego"},
     {"command": "abono", "description": "Verificar Abono PIS/PASEP"},
@@ -146,6 +148,12 @@ def extract_telegram_event(update: Any) -> TelegramInboundEvent | None:
     )
 
 
+def _silence_httpx_token_logs() -> None:
+    """Impede que httpx/httpcore registrem URLs com o token do bot em INFO."""
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
 class TelegramBotClient:
     """Cliente assíncrono mínimo para a Telegram Bot API (sem logging de tokens ou chat_id)."""
 
@@ -156,6 +164,7 @@ class TelegramBotClient:
         client: httpx.AsyncClient | None = None,
         timeout: float = 40.0,
     ) -> None:
+        _silence_httpx_token_logs()
         self._config = config
         self._owns_client = client is None
         self._client = (
@@ -180,8 +189,14 @@ class TelegramBotClient:
             resp = await self._client.post(self._method_url(method), json=payload or {})
             resp.raise_for_status()
             data = resp.json()
+        except httpx.HTTPStatusError as exc:
+            raise RuntimeError(
+                f"Falha HTTP ({exc.response.status_code}) na chamada Telegram '{method}'."
+            ) from None
         except httpx.HTTPError as exc:
-            raise RuntimeError(f"Falha HTTP na chamada Telegram '{method}'.") from exc
+            raise RuntimeError(
+                f"Falha HTTP ({type(exc).__name__}) na chamada Telegram '{method}'."
+            ) from None
 
         if not isinstance(data, dict) or not data.get("ok"):
             desc = data.get("description") if isinstance(data, dict) else "resposta inválida"
