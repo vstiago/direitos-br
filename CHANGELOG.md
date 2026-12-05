@@ -8,6 +8,22 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-05
+
+- Commits: [`bc13dd9`](https://github.com/vstiago/direitos-br/commit/bc13dd9) (Refs [#12](https://github.com/vstiago/direitos-br/issues/12)), [`5fa5521`](https://github.com/vstiago/direitos-br/commit/5fa5521) (Refs [#12](https://github.com/vstiago/direitos-br/issues/12)), [`eaa7d58`](https://github.com/vstiago/direitos-br/commit/eaa7d58) (Closes [#12](https://github.com/vstiago/direitos-br/issues/12))
+
+### Added
+
+- **Salário-Família Integrado ao Salário Líquido CLT** ([`src/direitos_br/rules/irpf_clt.py`](src/direitos_br/rules/irpf_clt.py), [#12](https://github.com/vstiago/direitos-br/issues/12)):
+  - Parâmetros `[inss_beneficios]` nas tabelas `2026-01.toml`, `2026-10.toml` e `2027-01.toml` com limite de remuneração de **R$ 1.980,38** e cota de **R$ 67,54/dependente** (Portaria Interministerial MPS/MF nº 13/2026), somados ao líquido CLT via `dependentes_salario_familia` / `--dependentes-sf` sem integrar a base de INSS ou IRRF.
+- **Benefícios Previdenciários INSS (RGPS)** ([`src/direitos_br/rules/inss_beneficios.py`](src/direitos_br/rules/inss_beneficios.py), [#12](https://github.com/vstiago/direitos-br/issues/12)):
+  - **Auxílio por Incapacidade Temporária** (`IncapacidadeTemporariaInput`/`Result`): cálculo de 91% do salário de benefício com trava na média dos 12 últimos salários (art. 29 § 10), piso/teto RGPS, carência de 12 meses ou isenção por acidente/doença grave e rateio de 15 dias pelo empregador na CLT.
+  - **Salário-Maternidade** (`SalarioMaternidadeInput`/`Result`): 120 dias (180 dias na Empresa Cidadã CLT; 14 dias em aborto não criminoso), carência zero para CLT/doméstica/avulsa e **1 contribuição** para MEI/CI/facultativa pós-STF ADI 2.110 (IN PRES/INSS nº 188/2025).
+  - **Pensão por Morte** (`PensaoMorteInput`/`Result`): cota EC nº 103/2019 de **50% + 10%/dependente** (ou 100% com dependente inválido/PcD grave), piso de 1 SM quando única fonte formal de renda e tabela completa de duração do cônjuge por idade (Portaria ME nº 424/2020).
+- **Paridade Full-Stack: CLI, 20 Ferramentas MCP, REST, OpenAPI 3.1 & Aba INSS Unificada**:
+  - Novos subcomandos CLI (`incapacidade`, `salario-maternidade`, `pensao-morte`), novas ferramentas MCP somente leitura (`simular_auxilio_incapacidade`, `simular_salario_maternidade`, `simular_pensao_morte` — totalizando **20** tools) e endpoints REST + OpenAPI 3.1 (`/api/v1/inss-incapacidade`, `/api/v1/inss-maternidade`, `/api/v1/inss-pensao-morte` — totalizando **20** paths).
+  - Paridade centavo-a-centavo em JavaScript `BigInt` (`web/engine.js`, validada em `2026-06-15`, `2026-10-15` e `2027-01-15` via `tests/test_web_parity.py`) e submodos na aba **INSS & Benefícios** (`#inss`, `#incapacidade`, `#maternidade`, `#pensao-morte`) + Salário-Família na aba Salário/IRPF (`#salario-familia`).
+
 ## [0.8.0] - 2026-12-05
 
 - Commits: [`d50fc64`](https://github.com/vstiago/direitos-br/commit/d50fc64) (Refs [#11](https://github.com/vstiago/direitos-br/issues/11)), [`1b34503`](https://github.com/vstiago/direitos-br/commit/1b34503) (Refs [#11](https://github.com/vstiago/direitos-br/issues/11)), [`ab31c7d`](https://github.com/vstiago/direitos-br/commit/ab31c7d) (Closes [#11](https://github.com/vstiago/direitos-br/issues/11))

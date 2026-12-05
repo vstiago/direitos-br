@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "direitos-br"
-version = "0.8.0"
+version = "0.9.0"
 description = "Motor determinístico, zero-PII e servidor MCP (SDK v2) para direitos sociais, trabalhistas, previdenciários e rurais do Brasil"
 readme = "README.md"
 license = "MIT"

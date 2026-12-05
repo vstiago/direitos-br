@@ -3,7 +3,7 @@
   "name": "io.github.vstiago/direitos-br",
   "title": "direitos-br",
   "description": "Zero-PII Brazilian social, CLT/MEI/PJ, MCMV, INSS benefits & PRONAF rules MCP server (20 tools).",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "websiteUrl": "https://vstiago.github.io/direitos-br/",
   "repository": {
     "url": "https://github.com/vstiago/direitos-br",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "direitos-br",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "runtimeHint": "uvx",
       "packageArguments": [
         {
