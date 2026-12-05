@@ -106,7 +106,7 @@ def test_chat_engine_all_six_flows_and_privacy_command() -> None:
 
     priv = engine.handle_event(channel="telegram", raw_user_id="c0", text="/privacidade")
     assert "Zero-PII" in priv.text
-    assert len(priv.buttons) == 6
+    assert len(priv.buttons) == 7
 
     # 1. Família
     for args in [
@@ -183,6 +183,42 @@ def test_chat_engine_all_six_flows_and_privacy_command() -> None:
         reply = engine.handle_event(channel="telegram", raw_user_id="pr1", **args)
     assert "PRONAF Rural" in reply.text
     assert "PRONAF B" in reply.text
+
+    # 7. Salário Líquido & IRPF 2026 (/salario e /irrf + rejeição PII no meio do fluxo)
+    for args in [
+        {"text": "/salario"},
+        {"text": "5000"},
+        {"callback_data": "irrf_dep:0"},
+        {"callback_data": "irrf_pensao:0"},
+        {"callback_data": "irrf_desc:0"},
+    ]:
+        reply = engine.handle_event(channel="telegram", raw_user_id="irrf1", **args)
+    assert "Salário Líquido CLT & IRPF" in reply.text
+    assert "4.498,49" in reply.text
+    assert "501,51" in reply.text
+    assert "0,00" in reply.text
+    assert "312,89" in reply.text
+    assert "400,00" in reply.text
+
+    start_irrf = engine.handle_event(channel="whatsapp", raw_user_id="5511900000003", text="/irrf")
+    assert "Pergunta 1/4" in start_irrf.text
+    pii_mid = engine.handle_event(
+        channel="whatsapp",
+        raw_user_id="5511900000003",
+        text="meu cpf é 123.456.789-00",
+    )
+    assert "descartada" in pii_mid.text
+    for args in [
+        {"text": "6500"},
+        {"text": "0"},
+        {"text": "0"},
+        {"text": "0"},
+    ]:
+        reply = engine.handle_event(channel="whatsapp", raw_user_id="5511900000003", **args)
+    assert "5.218,57" in reply.text
+    assert "711,51" in reply.text
+    assert "569,92" in reply.text
+    assert "113,18" in reply.text
 
 
 def test_telegram_adapter_helpers_and_polling_roundtrip() -> None:

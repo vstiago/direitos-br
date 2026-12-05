@@ -19,6 +19,7 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_salario_liquido,
     run_seguro_desemprego,
 )
 from direitos_br.models import (
@@ -29,6 +30,7 @@ from direitos_br.models import (
     McmvInput,
     PersonProfile,
     PronafProfile,
+    SalarioLiquidoInput,
     SeguroDesempregoInput,
 )
 from direitos_br.rules.common import format_brl
@@ -146,6 +148,7 @@ def _parse_yes_no(raw: str) -> bool | None:
 def _menu_buttons() -> tuple[BotButton, ...]:
     return (
         BotButton("flow:familia", "Família (11 prog.)"),
+        BotButton("flow:irrf", "Salário & IRPF"),
         BotButton("flow:mcmv", "Minha Casa (MCMV)"),
         BotButton("flow:seguro", "Seguro-Desemprego"),
         BotButton("flow:abono", "Abono PIS/PASEP"),
@@ -275,6 +278,8 @@ class ChatEngine:
 
         shortcut_map = {
             "/familia": "familia",
+            "/irrf": "irrf",
+            "/salario": "irrf",
             "/mcmv": "mcmv",
             "/seguro": "seguro",
             "/abono": "abono",
@@ -287,11 +292,13 @@ class ChatEngine:
         elif cmd in shortcut_map:
             chosen_flow = shortcut_map[cmd]
 
-        if chosen_flow in {"familia", "mcmv", "seguro", "abono", "inss", "pronaf"}:
+        if chosen_flow in {"familia", "irrf", "mcmv", "seguro", "abono", "inss", "pronaf"}:
             return self._start_flow(state, chosen_flow)
 
         if state.flow == "familia":
             return self._step_familia(state, msg, action)
+        if state.flow == "irrf":
+            return self._step_irrf(state, msg, action)
         if state.flow == "mcmv":
             return self._step_mcmv(state, msg, action)
         if state.flow == "seguro":
@@ -333,6 +340,14 @@ class ChatEngine:
                     BotButton("fam_p:4", "4 pessoas"),
                     BotButton("menu", "Cancelar"),
                 ),
+            )
+        if flow == "irrf":
+            return BotReply(
+                text=(
+                    "💵 *Salário Líquido CLT & IRPF 2026* — Pergunta 1/4\n"
+                    "Qual é o salário bruto mensal em R$? (ex.: `5000`)"
+                ),
+                buttons=(BotButton("menu", "Cancelar"),),
             )
         if flow == "mcmv":
             return BotReply(
@@ -1183,3 +1198,116 @@ class ChatEngine:
         state.step = 0
         state.answers.clear()
         return BotReply(text="\n".join(lines), buttons=_nav_buttons("pronaf"))
+
+    def _step_irrf(self, state: _SessionState, msg: str, action: str) -> BotReply:
+        if state.step == 1:
+            bruto = _parse_br_decimal(msg)
+            if bruto is None or bruto <= Decimal("0"):
+                return BotReply(
+                    text="Informe um salário bruto mensal maior que zero em R$ (ex.: `5000`).",
+                    buttons=(BotButton("menu", "Cancelar"),),
+                )
+            state.answers["bruto"] = bruto
+            state.step = 2
+            return BotReply(
+                text="Pergunta 2/4: Quantos dependentes legais para IRRF? (ex.: `0`)",
+                buttons=(
+                    BotButton("irrf_dep:0", "Nenhum (0)"),
+                    BotButton("irrf_dep:1", "1 dependente"),
+                    BotButton("irrf_dep:2", "2 dependentes"),
+                    BotButton("menu", "Cancelar"),
+                ),
+            )
+
+        if state.step == 2:
+            deps = (
+                int(action.split(":", 1)[1])
+                if action.startswith("irrf_dep:")
+                else _parse_nonneg_int(msg, max_val=30)
+            )
+            if deps is None:
+                return BotReply(
+                    text="Informe a quantidade de dependentes entre 0 e 30 (ex.: `1`).",
+                    buttons=(
+                        BotButton("irrf_dep:0", "Nenhum (0)"),
+                        BotButton("irrf_dep:1", "1 dependente"),
+                        BotButton("irrf_dep:2", "2 dependentes"),
+                    ),
+                )
+            state.answers["dependentes"] = deps
+            state.step = 3
+            return BotReply(
+                text="Pergunta 3/4: Paga pensão alimentícia dedutível (R$/mês)?",
+                buttons=(
+                    BotButton("irrf_pensao:0", "Nenhuma (R$ 0)"),
+                    BotButton("menu", "Cancelar"),
+                ),
+            )
+
+        if state.step == 3:
+            if action == "irrf_pensao:0":
+                pensao = Decimal("0.00")
+            else:
+                parsed_pensao = _parse_br_decimal(msg)
+                if parsed_pensao is None:
+                    return BotReply(
+                        text="Informe o valor mensal da pensão em R$ ou toque abaixo.",
+                        buttons=(BotButton("irrf_pensao:0", "Nenhuma (R$ 0)"),),
+                    )
+                pensao = parsed_pensao
+            state.answers["pensao"] = pensao
+            state.step = 4
+            return BotReply(
+                text="Pergunta 4/4: Outros descontos mensais em folha (VT, saúde, etc.) em R$?",
+                buttons=(
+                    BotButton("irrf_desc:0", "Nenhum (R$ 0)"),
+                    BotButton("menu", "Cancelar"),
+                ),
+            )
+
+        if action == "irrf_desc:0":
+            outros_descontos = Decimal("0.00")
+        else:
+            parsed_desc = _parse_br_decimal(msg)
+            if parsed_desc is None:
+                return BotReply(
+                    text="Informe os outros descontos em R$ ou toque abaixo.",
+                    buttons=(BotButton("irrf_desc:0", "Nenhum (R$ 0)"),),
+                )
+            outros_descontos = parsed_desc
+
+        res = run_salario_liquido(
+            SalarioLiquidoInput(
+                salario_bruto=state.answers["bruto"],
+                numero_dependentes=int(state.answers["dependentes"]),
+                pensao_alimenticia=state.answers["pensao"],
+                outros_descontos_folha=outros_descontos,
+            ),
+            reference_date=self._ref_date_provider(),
+        )
+
+        lines = [
+            f"💵 *Salário Líquido CLT & IRPF* ({res.parameter_version})",
+            f"Salário bruto: {format_brl(res.salario_bruto)}",
+            f"INSS progressivo: -{format_brl(res.inss_descontado)}",
+        ]
+        if res.reducao_lei_15270_aplicada > Decimal("0"):
+            lines.append(
+                f"IRRF devido ({res.metodo_deducao}): -{format_brl(res.irrf_devido)} "
+                f"(Redução Lei 15.270/2025: -{format_brl(res.reducao_lei_15270_aplicada)})"
+            )
+        else:
+            lines.append(f"IRRF devido ({res.metodo_deducao}): -{format_brl(res.irrf_devido)}")
+        if res.outros_descontos > Decimal("0"):
+            lines.append(f"Outros descontos: -{format_brl(res.outros_descontos)}")
+        lines.extend(
+            [
+                f"✅ *Salário Líquido: {format_brl(res.salario_liquido)}*",
+                f"FGTS patronal (8%): {format_brl(res.fgts_deposito_empregador)}",
+            ]
+        )
+
+        state.flow = "menu"
+        state.step = 0
+        state.answers.clear()
+        return BotReply(text="\n".join(lines), buttons=_nav_buttons("irrf"))
