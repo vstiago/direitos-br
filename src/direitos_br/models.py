@@ -937,3 +937,128 @@ class RescisaoCltResult(BaseModel):
     alerts: list[str] = Field(default_factory=list)
     legal_basis: list[str] = Field(default_factory=list)
     audit_trail: list[str] = Field(default_factory=list)
+
+
+class FeriasInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para cálculo de férias CLT com opcional de abono."""
+
+    salario_bruto: Decimal = Field(gt=Decimal("0.00"), description="Salário bruto mensal (R$).")
+    media_variaveis: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Média mensal de horas extras, comissões e adicionais habituais (R$).",
+    )
+    dias_gozo: int = Field(
+        default=30,
+        ge=5,
+        le=30,
+        description="Dias de descanso efetivo de férias (5 a 30).",
+    )
+    dias_abono_pecuniario: int = Field(
+        default=0,
+        ge=0,
+        le=10,
+        description="Dias convertidos em dinheiro (abono pecuniário, máx. 10).",
+    )
+    adiantar_primeira_parcela_13: bool = Field(
+        default=False,
+        description="Inclui adiantamento de 50% da 1ª parcela do 13º salário nas férias.",
+    )
+    numero_dependentes: int = Field(default=0, ge=0, le=30)
+    pensao_alimenticia: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    outras_deducoes_legais: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+
+    @model_validator(mode="after")
+    def _validate_dias_totais(self) -> FeriasInput:
+        if self.dias_gozo + self.dias_abono_pecuniario > 30:
+            raise ValueError(
+                "A soma de dias_gozo e dias_abono_pecuniario não pode ultrapassar 30 dias."
+            )
+        return self
+
+
+class FeriasResult(BaseModel):
+    """Resultado determinístico do recibo de férias CLT, abono pecuniário e tributos."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    remuneracao_base: Decimal
+    dias_gozo: int
+    dias_abono_pecuniario: int
+    valor_ferias_gozadas: Decimal
+    terco_ferias_gozadas: Decimal
+    base_tributavel: Decimal
+    valor_abono_pecuniario: Decimal
+    terco_abono_pecuniario: Decimal
+    total_abono_isento: Decimal
+    adiantamento_primeira_parcela_13: Decimal
+    total_bruto: Decimal
+    inss_descontado: Decimal
+    metodo_deducao_irrf: Literal["simplificado", "legal"]
+    base_calculo_irrf: Decimal
+    irrf_tabela_progressiva: Decimal
+    reducao_lei_15270_aplicada: Decimal
+    irrf_devido: Decimal
+    pensao_alimenticia: Decimal
+    total_descontos: Decimal
+    valor_liquido: Decimal
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+
+
+class DecimoTerceiroInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para cálculo de 13º salário (1ª e 2ª parcelas)."""
+
+    salario_bruto: Decimal = Field(gt=Decimal("0.00"), description="Salário bruto mensal (R$).")
+    media_variaveis: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Média mensal de variáveis habituais no ano (R$).",
+    )
+    meses_trabalhados: int = Field(
+        default=12,
+        ge=1,
+        le=12,
+        description="Quantidade de meses com >= 15 dias trabalhados no ano (1 a 12 avos).",
+    )
+    numero_dependentes: int = Field(default=0, ge=0, le=30)
+    pensao_alimenticia: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    outras_deducoes_legais: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    adiantamento_ja_recebido: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        description="Valor opcional já recebido na 1ª parcela (padrão: 50% do bruto).",
+    )
+
+
+class DecimoTerceiroResult(BaseModel):
+    """Resultado determinístico do 13º salário (Lei nº 4.090/1962 e Lei nº 15.270/2025)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    remuneracao_base: Decimal
+    meses_trabalhados: int
+    valor_bruto_total: Decimal
+    primeira_parcela: Decimal
+    inss_descontado: Decimal
+    metodo_deducao_irrf: Literal["simplificado", "legal"]
+    base_calculo_irrf: Decimal
+    irrf_tabela_progressiva: Decimal
+    reducao_lei_15270_faixa: Literal["isencao_total", "reducao_gradual", "sem_reducao"]
+    reducao_lei_15270_aplicada: Decimal
+    irrf_devido: Decimal
+    pensao_alimenticia: Decimal
+    total_descontos: Decimal
+    valor_liquido_total: Decimal
+    segunda_parcela_liquida: Decimal
+    fgts_total_empregador: Decimal
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
