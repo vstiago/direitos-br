@@ -1,0 +1,31 @@
+{
+  "name": "direitos-br — Calculadora Zero-PII de Direitos Sociais",
+  "short_name": "direitos-br",
+  "description": "Calculadora determinística, gratuita e 100% offline para direitos sociais, CLT/IRPF, MCMV, INSS e PRONAF.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "lang": "pt-BR",
+  "background_color": "#faf8f3",
+  "theme_color": "#146341",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

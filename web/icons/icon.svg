@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="direitos-br">
+  <rect width="512" height="512" rx="108" fill="#146341" />
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="none" stroke="#faf8f3" stroke-opacity="0.22" stroke-width="8" />
+  <path d="M256 92L388 144v96c0 92-56 164-132 192-76-28-132-100-132-192v-96L256 92z" fill="#faf8f3" />
+  <path d="M214 258l30 32 62-70" fill="none" stroke="#146341" stroke-linecap="round" stroke-linejoin="round" stroke-width="26" />
+</svg>

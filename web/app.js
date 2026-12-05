@@ -1015,8 +1015,18 @@ function bindEvents() {
   });
 }
 
+function registerServiceWorker() {
+  if (
+    "serviceWorker" in navigator &&
+    window.location.protocol.startsWith("http")
+  ) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+}
+
 async function init() {
   el("footer-disclaimer").textContent = AVISO_LEGAL;
+  registerServiceWorker();
 
   // Quando servido pelo próprio Cloud Run, mostra a URL ativa nos exemplos de API/MCP
   const isGithubPages = window.location.hostname.endsWith("github.io");
@@ -1028,7 +1038,7 @@ async function init() {
   bindTabs();
   bindEvents();
 
-  const resp = await fetch("./data/params.json", { cache: "no-store" });
+  const resp = await fetch("./data/params.json");
   if (!resp.ok) {
     throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${resp.status}).`);
   }
@@ -1039,3 +1049,4 @@ async function init() {
 init().catch((err) => {
   el("familia-results").innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
 });
+
