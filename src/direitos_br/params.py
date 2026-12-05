@@ -328,6 +328,73 @@ class IrrfParams(BaseModel):
     legal_basis: str
 
 
+class MeiParams(BaseModel):
+    """Parâmetros vigentes de MEI (DAS, tetos anuais, tolerância 20% e IRPF)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    limite_anual_geral: Decimal
+    limite_anual_caminhoneiro: Decimal
+    tolerancia_excesso_percentual: Decimal
+    inss_aliquota_geral: Decimal
+    inss_aliquota_caminhoneiro: Decimal
+    icms_fixo: Decimal
+    iss_fixo: Decimal
+    max_empregados: int
+    presuncao_isencao_comercio: Decimal
+    presuncao_isencao_transporte_passageiros: Decimal
+    presuncao_isencao_servicos: Decimal
+    legal_basis: str
+
+
+class SimplesNacionalParams(BaseModel):
+    """Parâmetros do Simples Nacional (Fator R, INSS pró-labore, Anexos III e V)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    fator_r_limite: Decimal
+    inss_pro_labore_aliquota: Decimal
+    teto_anual_simples: Decimal
+    sublimite_iss_icms: Decimal
+    anexo_3_faixa_1_limite: Decimal
+    anexo_3_faixa_1_aliquota: Decimal
+    anexo_3_faixa_1_deducao: Decimal
+    anexo_3_faixa_2_limite: Decimal
+    anexo_3_faixa_2_aliquota: Decimal
+    anexo_3_faixa_2_deducao: Decimal
+    anexo_3_faixa_3_limite: Decimal
+    anexo_3_faixa_3_aliquota: Decimal
+    anexo_3_faixa_3_deducao: Decimal
+    anexo_3_faixa_4_limite: Decimal
+    anexo_3_faixa_4_aliquota: Decimal
+    anexo_3_faixa_4_deducao: Decimal
+    anexo_3_faixa_5_limite: Decimal
+    anexo_3_faixa_5_aliquota: Decimal
+    anexo_3_faixa_5_deducao: Decimal
+    anexo_3_faixa_6_limite: Decimal
+    anexo_3_faixa_6_aliquota: Decimal
+    anexo_3_faixa_6_deducao: Decimal
+    anexo_5_faixa_1_limite: Decimal
+    anexo_5_faixa_1_aliquota: Decimal
+    anexo_5_faixa_1_deducao: Decimal
+    anexo_5_faixa_2_limite: Decimal
+    anexo_5_faixa_2_aliquota: Decimal
+    anexo_5_faixa_2_deducao: Decimal
+    anexo_5_faixa_3_limite: Decimal
+    anexo_5_faixa_3_aliquota: Decimal
+    anexo_5_faixa_3_deducao: Decimal
+    anexo_5_faixa_4_limite: Decimal
+    anexo_5_faixa_4_aliquota: Decimal
+    anexo_5_faixa_4_deducao: Decimal
+    anexo_5_faixa_5_limite: Decimal
+    anexo_5_faixa_5_aliquota: Decimal
+    anexo_5_faixa_5_deducao: Decimal
+    anexo_5_faixa_6_limite: Decimal
+    anexo_5_faixa_6_aliquota: Decimal
+    anexo_5_faixa_6_deducao: Decimal
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -349,6 +416,8 @@ class StatutoryParams(BaseModel):
     mcmv: McmvParams
     inss_contribuicao: InssContribuicaoParams
     irrf: IrrfParams
+    mei: MeiParams
+    simples_nacional: SimplesNacionalParams
 
 
 class ParameterVersionSummary(BaseModel):

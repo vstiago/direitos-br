@@ -1062,3 +1062,156 @@ class DecimoTerceiroResult(BaseModel):
     alerts: list[str] = Field(default_factory=list)
     legal_basis: list[str] = Field(default_factory=list)
     audit_trail: list[str] = Field(default_factory=list)
+
+
+MeiCategoria = Literal[
+    "comercio_industria",
+    "servicos",
+    "comercio_e_servicos",
+    "caminhoneiro_icms",
+    "caminhoneiro_iss",
+    "caminhoneiro_ambos",
+]
+
+
+class MeiInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para cálculo de DAS-MEI, teto e IRPF."""
+
+    categoria: MeiCategoria = Field(
+        default="servicos",
+        description="Enquadramento de atividade MEI (geral ou caminhoneiro).",
+    )
+    faturamento_anual_acumulado: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Receita bruta anual acumulada no ano-calendário (R$).",
+    )
+    meses_atividade_no_ano: int = Field(
+        default=12,
+        ge=1,
+        le=12,
+        description="Meses de CNPJ ativo no ano-calendário (12 se ano cheio; 1..11 se abertura).",
+    )
+    despesas_comprovadas_anuais: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Despesas operacionais anuais comprovadas por notas/recibos (R$).",
+    )
+
+
+class MeiResult(BaseModel):
+    """Resultado determinístico de DAS-MEI, limite proporcional, desenquadramento e IRPF."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    categoria: MeiCategoria
+    das_inss: Decimal
+    das_icms: Decimal
+    das_iss: Decimal
+    das_mensal_total: Decimal
+    das_anual_estimado: Decimal
+    limite_anual_integral: Decimal
+    limite_mensal_medio: Decimal
+    limite_proporcional: Decimal
+    limite_tolerancia_20_porcento: Decimal
+    faturamento_anual_acumulado: Decimal
+    percentual_uso_limite: Decimal
+    valor_excedente: Decimal
+    enquadramento_status: Literal[
+        "regular", "excesso_ate_20_porcento", "desenquadramento_retroativo"
+    ]
+    max_empregados: int
+    presuncao_isencao_percentual: Decimal
+    lucro_evidenciado: Decimal
+    parcela_isenta_irpf: Decimal
+    parcela_tributavel_irpf: Decimal
+    cobertura_previdenciaria: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+
+
+RegimePjTipo = Literal["simples_fator_r", "simples_anexo_3", "simples_anexo_5", "mei"]
+
+
+class ComparadorCltPjInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para comparação líquida anual/mensal CLT vs. PJ."""
+
+    salario_clt_bruto: Decimal = Field(
+        gt=Decimal("0.00"),
+        description="Salário bruto mensal CLT (R$).",
+    )
+    beneficios_clt_mensais: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Soma mensal de VR/VA, plano de saúde e outros benefícios CLT isentos (R$).",
+    )
+    faturamento_pj_mensal: Decimal = Field(
+        gt=Decimal("0.00"),
+        description="Faturamento bruto mensal como PJ (nota fiscal, R$).",
+    )
+    regime_pj: RegimePjTipo = Field(
+        default="simples_fator_r",
+        description="Regime tributário PJ simulado (Simples Fator R, Anexo III, Anexo V ou MEI).",
+    )
+    custos_fixos_pj_mensais: Decimal = Field(
+        default=Decimal("300.00"),
+        ge=Decimal("0.00"),
+        description="Custos operacionais PJ mensais (contabilidade, taxa bancária, certificado).",
+    )
+    numero_dependentes: int = Field(default=0, ge=0, le=30)
+    pensao_alimenticia: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    pro_labore_mensal: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        description="Pró-labore mensal opcional (padrão: 28% Fator R ou 1 SM).",
+    )
+    incluir_fgts_no_comparativo: bool = Field(
+        default=True,
+        description="Inclui depósito anual de FGTS (8%) na remuneração total equivalente da CLT.",
+    )
+
+
+class ComparadorCltPjResult(BaseModel):
+    """Resultado comparativo determinístico CLT (salário, 13º, férias, FGTS) vs. PJ."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    clt_salario_bruto: Decimal
+    clt_salario_liquido_mensal: Decimal
+    clt_inss_mensal: Decimal
+    clt_irrf_mensal: Decimal
+    clt_ferias_liquidas: Decimal
+    clt_decimo_terceiro_liquido: Decimal
+    clt_fgts_anual: Decimal
+    clt_beneficios_anuais: Decimal
+    clt_total_anual: Decimal
+    clt_equivalente_mensal: Decimal
+    pj_faturamento_mensal: Decimal
+    pj_rbt12_estimado: Decimal
+    pj_regime_solicitado: RegimePjTipo
+    pj_anexo_aplicado: Literal["anexo_3", "anexo_5", "mei"]
+    pj_fator_r_percentual: Decimal
+    pj_aliquota_efetiva_das_percentual: Decimal
+    pj_das_mensal: Decimal
+    pj_pro_labore_mensal: Decimal
+    pj_inss_pro_labore_mensal: Decimal
+    pj_irrf_pro_labore_mensal: Decimal
+    pj_total_impostos_mensal: Decimal
+    pj_custos_fixos_mensais: Decimal
+    pj_carga_tributaria_efetiva_percentual: Decimal
+    pj_liquido_mensal: Decimal
+    pj_liquido_anual: Decimal
+    diferenca_mensal_pj_menos_clt: Decimal
+    diferenca_anual_pj_menos_clt: Decimal
+    razao_pj_sobre_clt_percentual: Decimal
+    regime_mais_vantajoso: Literal["pj", "clt", "empate"]
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)

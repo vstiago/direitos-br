@@ -18,6 +18,7 @@ legal_sources = [
   "Lei nº 11.326/2006 e Plano Safra da Agricultura Familiar 2026/2027 (PRONAF)",
   "Lei nº 14.620/2023 (Minha Casa, Minha Vida — faixas iniciais de 2026; limites atualizados pela Portaria MCID nº 333/2026 constam em 2026-10)",
   "Lei nº 9.250/1995, art. 3º-A (redação da Lei nº 15.270/2025), Lei nº 15.191/2025 e Portaria Interministerial MPS/MF nº 13/2026 (INSS progressivo e isenção/redução IRRF até R$ 5.000 / R$ 7.350)",
+  "LC nº 123/2006 e Resolução CGSN nº 140/2018 (MEI e Simples Nacional Anexos III e V)",
 ]
 
 [salario_minimo]
@@ -242,3 +243,60 @@ reducao_gradual_limite_rendimento = "7350.00"
 reducao_gradual_constante = "978.62"
 reducao_gradual_fator = "0.133145"
 legal_basis = "Lei nº 9.250/1995, art. 3º-A (redação da Lei nº 15.270/2025); Lei nº 15.191/2025 (tabela progressiva mensal)"
+
+[mei]
+limite_anual_geral = "81000.00"
+limite_anual_caminhoneiro = "251600.00"
+tolerancia_excesso_percentual = "0.20"
+inss_aliquota_geral = "0.05"
+inss_aliquota_caminhoneiro = "0.12"
+icms_fixo = "1.00"
+iss_fixo = "5.00"
+max_empregados = 1
+presuncao_isencao_comercio = "0.08"
+presuncao_isencao_transporte_passageiros = "0.16"
+presuncao_isencao_servicos = "0.32"
+legal_basis = "LC nº 123/2006 (arts. 18-A e 18-F); Resolução CGSN nº 140/2018; Decreto nº 12.797/2025"
+
+[simples_nacional]
+fator_r_limite = "0.28"
+inss_pro_labore_aliquota = "0.11"
+teto_anual_simples = "4800000.00"
+sublimite_iss_icms = "3600000.00"
+anexo_3_faixa_1_limite = "180000.00"
+anexo_3_faixa_1_aliquota = "0.060"
+anexo_3_faixa_1_deducao = "0.00"
+anexo_3_faixa_2_limite = "360000.00"
+anexo_3_faixa_2_aliquota = "0.112"
+anexo_3_faixa_2_deducao = "9360.00"
+anexo_3_faixa_3_limite = "720000.00"
+anexo_3_faixa_3_aliquota = "0.135"
+anexo_3_faixa_3_deducao = "17640.00"
+anexo_3_faixa_4_limite = "1800000.00"
+anexo_3_faixa_4_aliquota = "0.160"
+anexo_3_faixa_4_deducao = "35640.00"
+anexo_3_faixa_5_limite = "3600000.00"
+anexo_3_faixa_5_aliquota = "0.210"
+anexo_3_faixa_5_deducao = "125640.00"
+anexo_3_faixa_6_limite = "4800000.00"
+anexo_3_faixa_6_aliquota = "0.330"
+anexo_3_faixa_6_deducao = "648000.00"
+anexo_5_faixa_1_limite = "180000.00"
+anexo_5_faixa_1_aliquota = "0.155"
+anexo_5_faixa_1_deducao = "0.00"
+anexo_5_faixa_2_limite = "360000.00"
+anexo_5_faixa_2_aliquota = "0.180"
+anexo_5_faixa_2_deducao = "4500.00"
+anexo_5_faixa_3_limite = "720000.00"
+anexo_5_faixa_3_aliquota = "0.195"
+anexo_5_faixa_3_deducao = "9900.00"
+anexo_5_faixa_4_limite = "1800000.00"
+anexo_5_faixa_4_aliquota = "0.205"
+anexo_5_faixa_4_deducao = "17100.00"
+anexo_5_faixa_5_limite = "3600000.00"
+anexo_5_faixa_5_aliquota = "0.230"
+anexo_5_faixa_5_deducao = "62100.00"
+anexo_5_faixa_6_limite = "4800000.00"
+anexo_5_faixa_6_aliquota = "0.305"
+anexo_5_faixa_6_deducao = "540000.00"
+legal_basis = "LC nº 123/2006 (Anexos III e V, art. 18 par. 5º-J Fator R >= 28%); Resolução CGSN nº 140/2018"
