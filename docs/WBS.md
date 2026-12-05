@@ -41,7 +41,7 @@ flowchart TD
 
 | Versão / Marco | Foco Principal | Tickets | Link no GitHub |
 | --- | --- | --- | --- |
-| **`v0.5.1`** | Paridade do Bot (`Salário Líquido`), OpenAPI 3.1 (`/openapi.json` + `/docs`) e sincronização Cloud Run | `#1` ✅, `#2` ✅, `#3` 🔄 | [Milestone #1](https://github.com/vstiago/direitos-br/milestone/1) |
+| **`v0.5.1`** | Paridade do Bot (`Salário Líquido`), OpenAPI 3.1 (`/openapi.json` + `/docs`) e sincronização Cloud Run | `#1` ✅, `#2` ✅, `#3` ✅ | [Milestone #1](https://github.com/vstiago/direitos-br/milestone/1) |
 | **`v0.6.0`** | PWA Offline-First, SEO JSON-LD / `og:image` / deep-links, PyPI OIDC Trusted Publishing e Official MCP Registry (`server.json`) | `#4` ✅, `#5` ✅, `#6` ✅, `#7` ✅ | [Milestone #2](https://github.com/vstiago/direitos-br/milestone/2) |
 | **`v0.7.0`** | Rescisão Trabalhista CLT, Férias (+ Abono Pecuniário) e 13º Salário com paridade completa | `#8` ✅, `#9` ✅, `#10` ✅ | [Milestone #3](https://github.com/vstiago/direitos-br/milestone/3) |
 | **`v0.8.0`** | MEI 2026 (DAS, teto proporcional, desenquadramento e INSS) + Comparador CLT × PJ (Simples Nacional) | `#11` ✅ | [Milestone #4](https://github.com/vstiago/direitos-br/milestone/4) |
@@ -56,7 +56,7 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **1.1** | Fluxo `Salário Líquido & IRPF 2026` no `ChatEngine` | `v0.5.1` ✅ | Alta | `area:bot` | [#1](https://github.com/vstiago/direitos-br/issues/1) ✅ | — | Novo fluxo guiado em `bot/engine.py`, botões `<= 20` chars, guardrails Zero-PII e testes em `tests/test_bots.py` (`v0.5.1`). |
 | **1.2** | Schema OpenAPI 3.1 (`/openapi.json`) + UI interativa (`/docs`) | `v0.5.1` ✅ | Alta | `area:api-mcp` | [#2](https://github.com/vstiago/direitos-br/issues/2) ✅ | — | Geração automática via modelos Pydantic v2 no Starlette (`openapi_spec.py`), UI Zero-CDN, testes e docs (`v0.5.1`). |
-| **1.3** | Sincronização Cloud Run `v0.5.0+` + guia WIF / Telegram webhook | `v0.5.1` | Alta | `area:release`, `area:bot` | [#3](https://github.com/vstiago/direitos-br/issues/3) 🔄 | Opcional após `#1`/`#2` | Runbook entregue (`docs/CLOUD_RUN_AND_TELEGRAM.md`); redeploy & webhook Telegram agendados após estabilizar marcos. |
+| **1.3** | Sincronização Cloud Run `v0.5.0+` + guia WIF / Telegram webhook | `v0.5.1` ✅ | Alta | `area:release`, `area:bot` | [#3](https://github.com/vstiago/direitos-br/issues/3) ✅ | Opcional após `#1`/`#2` | Runbook entregue (`docs/CLOUD_RUN_AND_TELEGRAM.md`); Cloud Run sincronizado em `v0.9.0` (`20` tools MCP / OpenAPI `3.1`) e webhook Telegram (`t.me/direitos_br_bot`) ativo e validado. |
 | **2.1** | Web App instalável como PWA Offline-First | `v0.6.0` ✅ | Alta | `area:web` | [#4](https://github.com/vstiago/direitos-br/issues/4) ✅ | — | `web/manifest.webmanifest`, ícones SVG/PNG (`192`/`512`/maskable) e Service Worker `web/sw.js` (`v0.6.0`). |
 | **2.2** | SEO JSON-LD, `og:image`, deep-link por hash de aba e presets por aba | `v0.6.0` ✅ | Média | `area:web` | [#5](https://github.com/vstiago/direitos-br/issues/5) ✅ | Coordena com `#4` | `WebApplication` + `FAQPage` JSON-LD, `web/og-image.png`, navegação `#irrf`/`#mcmv`/etc. e presets em todas as abas (`v0.6.0`). |
 | **3.1** | Publicação no PyPI via OIDC Trusted Publishing + Releases automáticos | `v0.6.0` ✅ | Alta | `area:release` | [#6](https://github.com/vstiago/direitos-br/issues/6) ✅ | — | `.github/workflows/publish.yml` em tags `v*`, validação wheel (`.toml` + `py.typed`), release automática e marcador MCP (`v0.6.0`). |
