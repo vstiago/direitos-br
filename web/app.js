@@ -5,12 +5,15 @@ import {
   evaluateComparadorCltPj,
   evaluateDecimoTerceiro,
   evaluateFerias,
+  evaluateIncapacidadeTemporaria,
   evaluateInssRetirement,
   evaluateMcmv,
   evaluateMei,
+  evaluatePensaoMorte,
   evaluatePronaf,
   evaluateRescisaoClt,
   evaluateSalarioLiquido,
+  evaluateSalarioMaternidade,
   evaluateSeguroDesemprego,
   formatBrlStr,
   loadParams,
@@ -607,31 +610,43 @@ function renderAbonoResults() {
   }
 }
 
+function syncInssGroupVisibility(mode) {
+  document.querySelectorAll("[data-inss-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.inssGroup !== mode;
+  });
+}
+
 function renderInssResults() {
   const target = el("inss-results");
-  try {
-    const t19 = el("inss-tempo-2019").value.trim();
-    const mediaRaw = el("inss-media").value.trim();
-    const res = evaluateInssRetirement(
-      paramsBundle,
-      {
-        sexo: el("inss-sexo").value,
-        idade_anos: Number(el("inss-idade-anos").value || 0),
-        idade_meses_adicionais: Number(el("inss-idade-meses").value || 0),
-        tempo_contribuicao_anos: el("inss-tempo").value || "0.0",
-        carencia_meses: Number(el("inss-carencia").value || 0),
-        filiado_antes_reforma_2019: el("inss-pre-reforma").checked,
-        tempo_contribuicao_ate_2019_11_anos: t19 === "" ? null : t19,
-        professor_educacao_basica: el("inss-prof").checked,
-        trabalhador_rural_segurado_especial: el("inss-rural").checked,
-        media_salarial_desde_1994: mediaRaw === "" ? null : mediaRaw,
-      },
-      getSelectedRefDate(),
-    );
+  if (!target) return;
+  const modeEl = el("inss-mode");
+  const mode = modeEl ? modeEl.value || "aposentadoria" : "aposentadoria";
+  syncInssGroupVisibility(mode);
 
-    const rulesHtml = res.regras
-      .map(
-        (r) => `
+  try {
+    if (mode === "aposentadoria") {
+      const t19 = el("inss-tempo-2019").value.trim();
+      const mediaRaw = el("inss-media").value.trim();
+      const res = evaluateInssRetirement(
+        paramsBundle,
+        {
+          sexo: el("inss-sexo").value,
+          idade_anos: Number(el("inss-idade-anos").value || 0),
+          idade_meses_adicionais: Number(el("inss-idade-meses").value || 0),
+          tempo_contribuicao_anos: el("inss-tempo").value || "0.0",
+          carencia_meses: Number(el("inss-carencia").value || 0),
+          filiado_antes_reforma_2019: el("inss-pre-reforma").checked,
+          tempo_contribuicao_ate_2019_11_anos: t19 === "" ? null : t19,
+          professor_educacao_basica: el("inss-prof").checked,
+          trabalhador_rural_segurado_especial: el("inss-rural").checked,
+          media_salarial_desde_1994: mediaRaw === "" ? null : mediaRaw,
+        },
+        getSelectedRefDate(),
+      );
+
+      const rulesHtml = res.regras
+        .map(
+          (r) => `
       <div class="rule-row ${r.elegivel ? "is-eligible" : ""}">
         <div class="program-head">
           <span class="program-name">${esc(r.nome)}</span>
@@ -647,10 +662,10 @@ function renderInssResults() {
             : ""
         }
       </div>`,
-      )
-      .join("");
+        )
+        .join("");
 
-    target.innerHTML = `
+      target.innerHTML = `
       <div class="sheet-header">
         <h2>Análise das 6 Regras do INSS</h2>
         <span class="mono" style="font-size:0.82rem;color:var(--ink-secondary)">Pontos: ${esc(res.pontos_atuais)}</span>
@@ -669,6 +684,173 @@ function renderInssResults() {
       ${rulesHtml}
       <div class="program-legal">${esc(res.base_legal)}</div>
     `;
+    } else if (mode === "incapacidade") {
+      const m12Raw = (el("inc-media-12").value || "").trim();
+      const res = evaluateIncapacidadeTemporaria(
+        paramsBundle,
+        {
+          categoria_segurado: el("inc-categoria").value,
+          media_salarios_contribuicao: el("inc-media").value || "0.00",
+          media_ultimos_12_salarios: m12Raw === "" ? null : m12Raw,
+          contribuicoes_carencia_meses: Number(el("inc-carencia").value || 0),
+          dias_afastamento: Number(el("inc-dias").value || 30),
+          mantem_qualidade_segurado: el("inc-qualidade").checked,
+          acidente_ou_doenca_grave_isenta_carencia: el("inc-acidente").checked,
+        },
+        getSelectedRefDate(),
+      );
+      const motivosHtml = res.motivos_inelegibilidade.length
+        ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição:</strong> ${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Auxílio por Incapacidade Temporária</h2>
+          ${statusBadge(res.elegivel ? "eligible" : "ineligible")}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">RMI mensal</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.rmi_mensal))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Estimativa INSS (${esc(res.dias_pagos_inss)}d)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_estimado_inss_periodo))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">91% do Salário Benef.</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.rmi_91_porcento))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Carência exigida</span>
+            <span class="kpi-value">${res.carencia_exigida_meses}m</span>
+          </div>
+        </div>
+        <div class="rule-row ${res.elegivel ? "is-eligible" : ""}">
+          <div class="program-head">
+            <span class="program-name">Rateio Empresa × INSS</span>
+            <span class="program-amount">${res.dias_pagos_empregador}d empresa / ${res.dias_pagos_inss}d INSS</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            Salário de benefício base: <strong>${esc(formatBrlStr(res.salario_beneficio_base))}</strong> ·
+            Limitado à média dos 12 últimos: <strong>${res.limitado_media_ultimos_12 ? "Sim" : "Não"}</strong>
+          </div>
+        </div>
+        ${motivosHtml}
+        ${alertasHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    } else if (mode === "maternidade") {
+      const res = evaluateSalarioMaternidade(
+        paramsBundle,
+        {
+          categoria_segurada: el("mat-categoria").value,
+          evento: el("mat-evento").value,
+          remuneracao_ou_media_mensal: el("mat-remuneracao").value || "1621.00",
+          contribuicoes_meses: Number(el("mat-contribuicoes").value || 0),
+          mantem_qualidade_segurada: el("mat-qualidade").checked,
+          empresa_cidada: el("mat-empresa-cidada").checked,
+        },
+        getSelectedRefDate(),
+      );
+      const motivosHtml = res.motivos_inelegibilidade.length
+        ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição:</strong> ${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const respLabel =
+        res.responsavel_pagamento === "empregador_com_compensacao_inss"
+          ? "Empregador (c/ compensação)"
+          : "INSS direto";
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Salário-Maternidade (${esc(res.duracao_dias)} dias)</h2>
+          ${statusBadge(res.elegivel ? "eligible" : "ineligible")}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">RMI mensal</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.rmi_mensal))}</span>
+          </div>
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Total estimado (${esc(res.duracao_dias)}d)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_total_estimado))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Carência exigida</span>
+            <span class="kpi-value">${esc(res.carencia_exigida_meses)} contrib.</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Pagamento</span>
+            <span class="kpi-value" style="font-size:0.9rem">${esc(respLabel)}</span>
+          </div>
+        </div>
+        ${motivosHtml}
+        ${alertasHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    } else {
+      const idadeRaw = (el("pen-idade").value || "").trim();
+      const res = evaluatePensaoMorte(
+        paramsBundle,
+        {
+          valor_aposentadoria_ou_base_instituidor: el("pen-base").value || "0.00",
+          numero_dependentes: Number(el("pen-deps").value || 1),
+          idade_conjuge_no_obito: idadeRaw === "" ? null : Number(idadeRaw),
+          meses_casamento_ou_uniao: Number(el("pen-uniao").value || 0),
+          contribuicoes_instituidor_meses: Number(el("pen-contribs").value || 0),
+          mantem_qualidade_segurado_no_obito: el("pen-qualidade").checked,
+          inclui_conjuge_ou_companheiro: el("pen-conjuge").checked,
+          unica_fonte_renda_formal: el("pen-unica").checked,
+          existe_dependente_invalido_ou_pcd_grave: el("pen-pcd").checked,
+          obito_acidente_ou_doenca_trabalho: el("pen-acidente").checked,
+        },
+        getSelectedRefDate(),
+      );
+      const motivosHtml = res.motivos_inelegibilidade.length
+        ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição:</strong> ${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Pensão por Morte (EC 103/2019)</h2>
+          ${statusBadge(res.elegivel ? "eligible" : "ineligible")}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box">
+            <span class="kpi-label">Cota aplicada</span>
+            <span class="kpi-value">${esc(res.cota_percentual)}%</span>
+          </div>
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Valor mensal total</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_mensal_total))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Cota por dependente</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_por_dependente))}</span>
+          </div>
+        </div>
+        <div class="rule-row ${res.elegivel ? "is-eligible" : ""}">
+          <div class="program-head">
+            <span class="program-name">Duração do Cônjuge / Companheiro(a)</span>
+            <span class="program-amount">${esc(res.duracao_conjuge_meses !== null ? `${res.duracao_conjuge_meses} meses` : res.duracao_conjuge_tipo)}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            ${esc(res.duracao_conjuge_descricao)}<br />
+            Base do instituidor: <strong>${esc(formatBrlStr(res.base_calculo))}</strong> ·
+            Valor bruto das cotas: <strong>${esc(formatBrlStr(res.valor_bruto_cotas))}</strong>
+          </div>
+        </div>
+        ${motivosHtml}
+        ${alertasHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    }
   } catch (err) {
     target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
   }
@@ -826,6 +1008,7 @@ function renderIrrfResults() {
   if (!target) return;
 
   try {
+    const depsSf = Number(el("irrf-dependentes-sf")?.value || 0);
     const res = evaluateSalarioLiquido(
       paramsBundle,
       {
@@ -834,6 +1017,7 @@ function renderIrrfResults() {
         pensao_alimenticia: el("irrf-pensao").value || "0.00",
         outras_deducoes_legais: el("irrf-outras-deducoes").value || "0.00",
         outros_descontos_folha: el("irrf-outros-descontos").value || "0.00",
+        dependentes_salario_familia: depsSf,
       },
       getSelectedRefDate(),
     );
@@ -903,6 +1087,23 @@ function renderIrrfResults() {
           <strong>${esc(formatBrlStr(res.economia_anual_lei_15270))}</strong>
         </div>
       </div>
+      ${
+        depsSf > 0 || res.salario_familia_elegivel
+          ? `<div class="rule-row ${res.salario_familia_elegivel ? "is-eligible" : "is-ineligible"}">
+        <div class="program-head">
+          <span class="program-name">Salário-Família (${esc(String(res.salario_familia_cotas))} cota${res.salario_familia_cotas === 1 ? "" : "s"})</span>
+          <span class="program-amount">${res.salario_familia_elegivel ? `+${esc(formatBrlStr(res.salario_familia_valor))}` : "R$ 0,00"}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          ${
+            res.salario_familia_elegivel
+              ? `Soma líquida ao salário (Portaria MPS/MF nº 13/2026) · ${esc(String(depsSf))} filho(s)/equiparado(s) até 14 anos ou PcD.`
+              : `Inelegível: salário bruto (${esc(formatBrlStr(res.salario_bruto))}) excede o limite de Salário-Família para ${esc(String(depsSf))} cota(s).`
+          }
+        </div>
+      </div>`
+          : ""
+      }
       ${faixasHtml}
       ${alertasHtml}
       <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
@@ -1331,6 +1532,7 @@ const TAB_HASH_ALIASES = {
   irrf: "tab-btn-irrf",
   salario: "tab-btn-irrf",
   "salario-liquido": "tab-btn-irrf",
+  "salario-familia": "tab-btn-irrf",
   clt: "tab-btn-clt",
   rescisao: "tab-btn-clt",
   ferias: "tab-btn-clt",
@@ -1345,6 +1547,11 @@ const TAB_HASH_ALIASES = {
   abono: "tab-btn-abono",
   pis: "tab-btn-abono",
   inss: "tab-btn-inss",
+  incapacidade: "tab-btn-inss",
+  "auxilio-doenca": "tab-btn-inss",
+  maternidade: "tab-btn-inss",
+  "salario-maternidade": "tab-btn-inss",
+  "pensao-morte": "tab-btn-inss",
   pronaf: "tab-btn-pronaf",
 };
 
@@ -1392,6 +1599,7 @@ const TAB_PRESETS = {
   "irrf-isento": {
     "irrf-bruto": "5000.00",
     "irrf-dependentes": "0",
+    "irrf-dependentes-sf": "0",
     "irrf-pensao": "0.00",
     "irrf-outras-deducoes": "0.00",
     "irrf-outros-descontos": "0.00",
@@ -1399,6 +1607,7 @@ const TAB_PRESETS = {
   "irrf-reducao": {
     "irrf-bruto": "6500.00",
     "irrf-dependentes": "1",
+    "irrf-dependentes-sf": "0",
     "irrf-pensao": "0.00",
     "irrf-outras-deducoes": "0.00",
     "irrf-outros-descontos": "0.00",
@@ -1406,6 +1615,15 @@ const TAB_PRESETS = {
   "irrf-teto": {
     "irrf-bruto": "10000.00",
     "irrf-dependentes": "2",
+    "irrf-dependentes-sf": "0",
+    "irrf-pensao": "0.00",
+    "irrf-outras-deducoes": "0.00",
+    "irrf-outros-descontos": "0.00",
+  },
+  "irrf-salario-familia": {
+    "irrf-bruto": "1800.00",
+    "irrf-dependentes": "0",
+    "irrf-dependentes-sf": "2",
     "irrf-pensao": "0.00",
     "irrf-outras-deducoes": "0.00",
     "irrf-outros-descontos": "0.00",
@@ -1572,6 +1790,7 @@ const TAB_PRESETS = {
     "ab-rais": true,
   },
   "inss-prog": {
+    "inss-mode": "aposentadoria",
     "inss-sexo": "F",
     "inss-carencia": "180",
     "inss-idade-anos": "59",
@@ -1584,6 +1803,7 @@ const TAB_PRESETS = {
     "inss-rural": false,
   },
   "inss-pontos": {
+    "inss-mode": "aposentadoria",
     "inss-sexo": "M",
     "inss-carencia": "492",
     "inss-idade-anos": "62",
@@ -1594,6 +1814,38 @@ const TAB_PRESETS = {
     "inss-pre-reforma": true,
     "inss-prof": false,
     "inss-rural": false,
+  },
+  "inss-incapacidade": {
+    "inss-mode": "incapacidade",
+    "inc-categoria": "empregado_clt",
+    "inc-media": "4000.00",
+    "inc-media-12": "",
+    "inc-carencia": "12",
+    "inc-dias": "45",
+    "inc-qualidade": true,
+    "inc-acidente": false,
+  },
+  "inss-maternidade-mei": {
+    "inss-mode": "maternidade",
+    "mat-categoria": "mei",
+    "mat-evento": "parto",
+    "mat-remuneracao": "1621.00",
+    "mat-contribuicoes": "1",
+    "mat-qualidade": true,
+    "mat-empresa-cidada": false,
+  },
+  "inss-pensao-conjuge": {
+    "inss-mode": "pensao_morte",
+    "pen-base": "5000.00",
+    "pen-deps": "1",
+    "pen-idade": "45",
+    "pen-uniao": "36",
+    "pen-contribs": "60",
+    "pen-qualidade": true,
+    "pen-conjuge": true,
+    "pen-unica": true,
+    "pen-pcd": false,
+    "pen-acidente": false,
   },
   "pronaf-b": {
     "pr-rbaf": "45000.00",

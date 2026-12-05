@@ -89,7 +89,7 @@ def test_seo_jsonld_og_image_and_tab_presets() -> None:
     assert _png_dimensions(og_path) == (1200, 630)
 
     preset_ids = re.findall(r'data-tab-preset="([^"]+)"', index_html)
-    assert len(preset_ids) >= 22
+    assert len(preset_ids) >= 26
     for preset_id in preset_ids:
         assert f'"{preset_id}"' in app_js, f"Preset ausente em web/app.js: {preset_id}"
 

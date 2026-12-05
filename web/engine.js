@@ -4457,3 +4457,499 @@ export function evaluateComparadorCltPj(bundle, rawInput = {}, referenceDateIso 
   };
 }
 
+// ---------------------------------------------------------------------------
+// 12. Benefícios INSS (Incapacidade Temporária, Maternidade, Pensão por Morte)
+// ---------------------------------------------------------------------------
+
+const VALID_INCAPACIDADE_CATEGORIAS = new Set([
+  "empregado_clt",
+  "domestico",
+  "avulso",
+  "contribuinte_individual_mei",
+  "facultativo",
+  "segurado_especial",
+]);
+
+const VALID_MATERNIDADE_CATEGORIAS = new Set([
+  "empregada_clt",
+  "domestica",
+  "avulsa",
+  "contribuinte_individual",
+  "mei",
+  "facultativa",
+  "segurada_especial",
+  "desempregada_periodo_graca",
+]);
+
+const VALID_MATERNIDADE_EVENTOS = new Set([
+  "parto",
+  "adocao_guarda",
+  "natimorto",
+  "aborto_nao_criminoso",
+]);
+
+export function evaluateIncapacidadeTemporaria(bundle, rawInput = {}, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const { params, refDate } = loadParams(bundle, referenceDateIso);
+  const inssCfg = params.inss_aposentadoria;
+  const benCfg = params.inss_beneficios;
+  const pisoCents = toCents(inssCfg.piso);
+  const tetoCents = toCents(inssCfg.teto);
+  const alerts = [];
+  const motivos = [];
+
+  if (params.meta.provisional) {
+    alerts.push(
+      "Tabela normativa provisória para o exercício: piso e teto do RGPS aguardam " +
+        "decreto e portaria oficiais de 2027.",
+    );
+  }
+
+  const categoria = rawInput.categoria_segurado ?? "empregado_clt";
+  if (!VALID_INCAPACIDADE_CATEGORIAS.has(categoria)) {
+    throw new Error(`Categoria de segurado inválida: '${categoria}'.`);
+  }
+  const mediaRawCents = parsePositiveCentsRequired(
+    rawInput.media_salarios_contribuicao,
+    "Média dos salários de contribuição",
+  );
+  const hasMedia12 =
+    rawInput.media_ultimos_12_salarios !== undefined &&
+    rawInput.media_ultimos_12_salarios !== null &&
+    String(rawInput.media_ultimos_12_salarios).trim() !== "";
+  const media12Cents = hasMedia12
+    ? parsePositiveCentsRequired(rawInput.media_ultimos_12_salarios, "Média dos últimos 12 salários")
+    : null;
+  const contribMeses = toIntInRange(
+    rawInput.contribuicoes_carencia_meses,
+    12,
+    0,
+    1000,
+    "Contribuições de carência",
+  );
+  const mantemQualidade =
+    rawInput.mantem_qualidade_segurado === undefined
+      ? true
+      : Boolean(rawInput.mantem_qualidade_segurado);
+  const isentoCarencia = Boolean(rawInput.acidente_ou_doenca_grave_isenta_carencia ?? false);
+  const diasAfastamento = toIntInRange(
+    rawInput.dias_afastamento,
+    30,
+    1,
+    730,
+    "Dias de afastamento",
+  );
+
+  const carenciaExigida = isentoCarencia ? 0 : Number(benCfg.incapacidade_carencia_meses);
+  if (!mantemQualidade) {
+    motivos.push(
+      "Ausência de qualidade de segurado na Data de Início da Incapacidade (DII).",
+    );
+  }
+  if (contribMeses < carenciaExigida) {
+    motivos.push(
+      `Carência insuficiente: ${contribMeses} de ${carenciaExigida} contribuições mensais exigidas.`,
+    );
+  }
+  const elegivel = motivos.length === 0;
+
+  const sbBaseCents = mediaRawCents < tetoCents ? mediaRawCents : tetoCents;
+  if (mediaRawCents > tetoCents) {
+    alerts.push(
+      `Média salarial (${formatBrlFromCents(mediaRawCents)}) limitada ao teto do RGPS ` +
+        `(${formatBrlFromCents(tetoCents)}).`,
+    );
+  }
+
+  const rmi91Cents = mulDecimalHalfUp(sbBaseCents, benCfg.incapacidade_percentual);
+  let rmiPosTeto12Cents = rmi91Cents;
+  let limitado12 = false;
+  if (media12Cents !== null) {
+    const lim12Cents = media12Cents < tetoCents ? media12Cents : tetoCents;
+    if (lim12Cents < rmi91Cents) {
+      rmiPosTeto12Cents = lim12Cents;
+      limitado12 = true;
+      alerts.push(
+        `Trava do art. 29 par. 10 da Lei nº 8.213/1991: benefício limitado à média dos ` +
+          `12 últimos salários (${formatBrlFromCents(lim12Cents)}).`,
+      );
+    }
+  }
+
+  const rmiMinPisoCents = rmiPosTeto12Cents > pisoCents ? rmiPosTeto12Cents : pisoCents;
+  const rmiCalculadaCents = rmiMinPisoCents < tetoCents ? rmiMinPisoCents : tetoCents;
+
+  let rmiMensalCents = 0n;
+  let diasEmp = 0;
+  let diasInss = 0;
+  let valorInssCents = 0n;
+  if (elegivel) {
+    rmiMensalCents = rmiCalculadaCents;
+    if (categoria === "empregado_clt") {
+      const diasMaxEmp = Number(benCfg.incapacidade_dias_empregador_clt);
+      diasEmp = diasAfastamento < diasMaxEmp ? diasAfastamento : diasMaxEmp;
+      diasInss = diasAfastamento > diasMaxEmp ? diasAfastamento - diasMaxEmp : 0;
+      if (diasInss === 0) {
+        alerts.push(
+          `Afastamento de ${diasAfastamento} dia(s) integralmente coberto pela ` +
+            `empresa (primeiros ${diasMaxEmp} dias CLT).`,
+        );
+      }
+    } else {
+      diasEmp = 0;
+      diasInss = diasAfastamento;
+    }
+    valorInssCents = divHalfUpBigInt(rmiMensalCents * BigInt(diasInss), 30n);
+  }
+
+  const auditTrail = [
+    `Categoria ${categoria} | Carência: ${contribMeses}m ` +
+      `(exigida: ${carenciaExigida}m; isento=${isentoCarencia ? "True" : "False"}).`,
+    `Salário de benefício base (limitado ao teto ${formatBrlFromCents(tetoCents)}): ${formatBrlFromCents(sbBaseCents)} ` +
+      `-> 91%: ${formatBrlFromCents(rmi91Cents)} | RMI apurada (piso/teto): ${formatBrlFromCents(rmiMensalCents)}.`,
+    `Afastamento (${diasAfastamento}d): ${diasEmp}d empresa / ${diasInss}d INSS -> ` +
+      `Estimativa INSS no período: ${formatBrlFromCents(valorInssCents)}.`,
+  ];
+
+  return {
+    parameter_version: params.meta.version,
+    provisional: Boolean(params.meta.provisional),
+    reference_date: refDate,
+    elegivel,
+    isento_carencia: isentoCarencia,
+    carencia_exigida_meses: carenciaExigida,
+    salario_beneficio_base: fromCents(sbBaseCents),
+    rmi_91_porcento: fromCents(rmi91Cents),
+    limitado_media_ultimos_12: limitado12,
+    rmi_mensal: fromCents(rmiMensalCents),
+    dias_afastamento: diasAfastamento,
+    dias_pagos_empregador: diasEmp,
+    dias_pagos_inss: diasInss,
+    valor_estimado_inss_periodo: fromCents(valorInssCents),
+    motivos_inelegibilidade: motivos,
+    alerts,
+    legal_basis: [benCfg.legal_basis],
+    audit_trail: auditTrail,
+  };
+}
+
+export function evaluateSalarioMaternidade(bundle, rawInput = {}, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const { params, refDate } = loadParams(bundle, referenceDateIso);
+  const inssCfg = params.inss_aposentadoria;
+  const benCfg = params.inss_beneficios;
+  const pisoCents = toCents(inssCfg.piso);
+  const tetoCents = toCents(inssCfg.teto);
+  const alerts = [];
+  const motivos = [];
+
+  if (params.meta.provisional) {
+    alerts.push(
+      "Tabela normativa provisória para o exercício: piso e teto do RGPS aguardam " +
+        "decreto e portaria oficiais de 2027.",
+    );
+  }
+
+  const categoria = rawInput.categoria_segurada ?? "empregada_clt";
+  if (!VALID_MATERNIDADE_CATEGORIAS.has(categoria)) {
+    throw new Error(`Categoria de segurada inválida: '${categoria}'.`);
+  }
+  const evento = rawInput.evento ?? "parto";
+  if (!VALID_MATERNIDADE_EVENTOS.has(evento)) {
+    throw new Error(`Evento de salário-maternidade inválido: '${evento}'.`);
+  }
+  const remCents = parseNonNegativeCents(
+    rawInput.remuneracao_ou_media_mensal,
+    "1621.00",
+    "Remuneração ou média mensal",
+  );
+  const contribMeses = toIntInRange(
+    rawInput.contribuicoes_meses,
+    12,
+    0,
+    1000,
+    "Contribuições mensais",
+  );
+  const mantemQualidade =
+    rawInput.mantem_qualidade_segurada === undefined
+      ? true
+      : Boolean(rawInput.mantem_qualidade_segurada);
+  const empresaCidada = Boolean(rawInput.empresa_cidada ?? false);
+
+  let carenciaExigida;
+  if (categoria === "empregada_clt" || categoria === "domestica" || categoria === "avulsa") {
+    carenciaExigida = 0;
+  } else if (categoria === "segurada_especial") {
+    carenciaExigida = 10;
+  } else {
+    carenciaExigida = Number(benCfg.maternidade_carencia_pos_adi2110_meses);
+    alerts.push(
+      "Após a ADI nº 2.110/STF e a IN PRES/INSS nº 188/2025, basta 1 contribuição válida " +
+        "(com qualidade de segurada) para contribuinte individual, MEI e facultativa.",
+    );
+  }
+
+  if (!mantemQualidade) {
+    motivos.push("Segurada sem manutenção da qualidade de segurada na data do fato gerador.");
+  }
+  if (contribMeses < carenciaExigida) {
+    motivos.push(
+      `Carência insuficiente: ${contribMeses} de ${carenciaExigida} contribuições/meses exigidos.`,
+    );
+  }
+  const elegivel = motivos.length === 0;
+
+  let duracaoDias;
+  if (evento === "aborto_nao_criminoso") {
+    duracaoDias = Number(benCfg.maternidade_dias_aborto_nao_criminoso);
+  } else if (
+    empresaCidada &&
+    categoria === "empregada_clt" &&
+    (evento === "parto" || evento === "adocao_guarda")
+  ) {
+    duracaoDias = Number(benCfg.maternidade_dias_empresa_cidada);
+    alerts.push(
+      "Programa Empresa Cidadã (Lei nº 11.770/2008): prorrogação de 60 dias pagos " +
+        "pela empresa sobre a licença de 120 dias.",
+    );
+  } else {
+    duracaoDias = Number(benCfg.maternidade_dias_padrao);
+  }
+
+  const responsavel =
+    categoria === "empregada_clt" && evento !== "adocao_guarda"
+      ? "empregador_com_compensacao_inss"
+      : "inss_direto";
+
+  let rmiCents = 0n;
+  let valorTotalCents = 0n;
+  if (elegivel) {
+    if (categoria === "segurada_especial") {
+      rmiCents = pisoCents;
+    } else if (categoria === "empregada_clt" || categoria === "avulsa") {
+      rmiCents = remCents > pisoCents ? remCents : pisoCents;
+      if (remCents > tetoCents) {
+        alerts.push(
+          "Para segurada empregada/avulsa, o Salário-Maternidade acompanha a " +
+            `remuneração integral sem trava do teto RGPS (${formatBrlFromCents(tetoCents)}), ` +
+            "observado apenas o teto constitucional do art. 248 da CF.",
+        );
+      }
+    } else {
+      const comPiso = remCents > pisoCents ? remCents : pisoCents;
+      rmiCents = comPiso < tetoCents ? comPiso : tetoCents;
+    }
+    valorTotalCents = divHalfUpBigInt(rmiCents * BigInt(duracaoDias), 30n);
+  }
+
+  const auditTrail = [
+    `Categoria ${categoria} | Evento ${evento} | Carência: ` +
+      `${contribMeses}m (exigida: ${carenciaExigida}m) -> Elegível: ${elegivel ? "True" : "False"}.`,
+    `Duração: ${duracaoDias} dias | Responsável pelo pagamento: ${responsavel}.`,
+    `RMI mensal: ${formatBrlFromCents(rmiCents)} -> Total estimado no período: ${formatBrlFromCents(valorTotalCents)}.`,
+  ];
+
+  return {
+    parameter_version: params.meta.version,
+    provisional: Boolean(params.meta.provisional),
+    reference_date: refDate,
+    elegivel,
+    categoria_segurada: categoria,
+    evento,
+    carencia_exigida_meses: carenciaExigida,
+    duracao_dias: duracaoDias,
+    rmi_mensal: fromCents(rmiCents),
+    valor_total_estimado: fromCents(valorTotalCents),
+    responsavel_pagamento: responsavel,
+    motivos_inelegibilidade: motivos,
+    alerts,
+    legal_basis: [benCfg.legal_basis],
+    audit_trail: auditTrail,
+  };
+}
+
+export function evaluatePensaoMorte(bundle, rawInput = {}, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const { params, refDate } = loadParams(bundle, referenceDateIso);
+  const inssCfg = params.inss_aposentadoria;
+  const benCfg = params.inss_beneficios;
+  const pisoCents = toCents(inssCfg.piso);
+  const tetoCents = toCents(inssCfg.teto);
+  const alerts = [];
+  const motivos = [];
+
+  if (params.meta.provisional) {
+    alerts.push(
+      "Tabela normativa provisória para o exercício: piso e teto do RGPS aguardam " +
+        "decreto e portaria oficiais de 2027.",
+    );
+  }
+
+  const baseRawCents = parsePositiveCentsRequired(
+    rawInput.valor_aposentadoria_ou_base_instituidor,
+    "Valor da aposentadoria ou base do instituidor",
+  );
+  const numDeps = toIntInRange(rawInput.numero_dependentes, 1, 1, 20, "Número de dependentes");
+  const existePcd = Boolean(rawInput.existe_dependente_invalido_ou_pcd_grave ?? false);
+  const unicaFonte =
+    rawInput.unica_fonte_renda_formal === undefined
+      ? true
+      : Boolean(rawInput.unica_fonte_renda_formal);
+  const incluiConjuge =
+    rawInput.inclui_conjuge_ou_companheiro === undefined
+      ? true
+      : Boolean(rawInput.inclui_conjuge_ou_companheiro);
+  const hasIdadeConjuge =
+    rawInput.idade_conjuge_no_obito !== undefined &&
+    rawInput.idade_conjuge_no_obito !== null &&
+    String(rawInput.idade_conjuge_no_obito).trim() !== "";
+  const idadeConjuge = hasIdadeConjuge
+    ? toIntInRange(rawInput.idade_conjuge_no_obito, 40, 14, 120, "Idade do cônjuge")
+    : null;
+  const mesesUniao = toIntInRange(rawInput.meses_casamento_ou_uniao, 24, 0, 1000, "Meses de união");
+  const contribMeses = toIntInRange(
+    rawInput.contribuicoes_instituidor_meses,
+    18,
+    0,
+    1000,
+    "Contribuições do instituidor",
+  );
+  const acidente = Boolean(rawInput.obito_acidente_ou_doenca_trabalho ?? false);
+  const mantemQualidade =
+    rawInput.mantem_qualidade_segurado_no_obito === undefined
+      ? true
+      : Boolean(rawInput.mantem_qualidade_segurado_no_obito);
+
+  if (!mantemQualidade) {
+    motivos.push("Instituidor sem qualidade de segurado na data do óbito.");
+  }
+  const elegivel = motivos.length === 0;
+
+  const baseComPisoCents = baseRawCents > pisoCents ? baseRawCents : pisoCents;
+  const baseCalculoCents = baseComPisoCents < tetoCents ? baseComPisoCents : tetoCents;
+  if (baseRawCents > tetoCents) {
+    alerts.push(
+      `Base do instituidor (${formatBrlFromCents(baseRawCents)}) limitada ao teto do RGPS ` +
+        `(${formatBrlFromCents(tetoCents)}).`,
+    );
+  }
+
+  let cotaRatioScale2;
+  if (existePcd) {
+    cotaRatioScale2 = 100n;
+  } else {
+    const rawScale2 =
+      toScaled(benCfg.pensao_cota_familiar, 2) +
+      toScaled(benCfg.pensao_cota_por_dependente, 2) * BigInt(numDeps);
+    cotaRatioScale2 = rawScale2 < 100n ? rawScale2 : 100n;
+  }
+  const cotaPct = fromCents(cotaRatioScale2 * 100n);
+  const valorBrutoCotasCents = divHalfUpBigInt(baseCalculoCents * cotaRatioScale2, 100n);
+
+  let valorTotalCents = 0n;
+  let valorDepCents = 0n;
+  if (elegivel) {
+    if (unicaFonte) {
+      valorTotalCents = valorBrutoCotasCents > pisoCents ? valorBrutoCotasCents : pisoCents;
+    } else {
+      valorTotalCents = valorBrutoCotasCents;
+      if (valorBrutoCotasCents < pisoCents) {
+        alerts.push(
+          `Benefício calculado abaixo de 1 SM (${formatBrlFromCents(pisoCents)}) por haver outra ` +
+            "fonte formal de renda/benefício (EC nº 103/2019, art. 23 par. 2º).",
+        );
+      }
+    }
+    valorDepCents = divHalfUpBigInt(valorTotalCents, BigInt(numDeps));
+    if (!existePcd) {
+      alerts.push(
+        "Cotas individuais de 10% cessam quando o dependente perde essa condição e não " +
+          "revertem aos demais (EC nº 103/2019, art. 23 par. 1º).",
+      );
+    }
+  }
+
+  const minContrib = Number(benCfg.pensao_min_contribuicoes_duracao_longa);
+  const minUniao = Number(benCfg.pensao_min_meses_uniao_duracao_longa);
+  let duracaoTipo;
+  let duracaoMeses = null;
+  let duracaoDesc;
+
+  if (!incluiConjuge) {
+    duracaoTipo = "nao_aplicavel";
+    duracaoDesc =
+      "Cônjuge/companheiro não incluído; filhos/equiparados recebem até 21 anos " +
+      "(ou sem limite etário se inválido/PcD grave).";
+  } else if (!elegivel) {
+    duracaoTipo = "nao_aplicavel";
+    duracaoDesc = "Benefício inelegível por perda da qualidade de segurado.";
+  } else if (!acidente && (contribMeses < minContrib || mesesUniao < minUniao)) {
+    duracaoTipo = "temporaria_4_meses";
+    duracaoMeses = Number(benCfg.pensao_duracao_curta_meses);
+    duracaoDesc =
+      `${duracaoMeses} meses (exige >= ${minContrib} contribuições e >= ${minUniao} meses de união ` +
+      "para tabela etária; exceto acidente).";
+  } else if (idadeConjuge === null) {
+    duracaoTipo = "idade_nao_informada";
+    duracaoDesc =
+      "Informe idade_conjuge_no_obito para aplicar a tabela da Portaria ME nº 424/2020.";
+  } else if (idadeConjuge >= Number(benCfg.pensao_idade_vitalicia_min)) {
+    duracaoTipo = "vitalicia";
+    duracaoDesc =
+      `Vitalícia (cônjuge com ${idadeConjuge} anos na data do óbito, ` +
+      `>= ${Number(benCfg.pensao_idade_vitalicia_min)} anos).`;
+  } else {
+    duracaoTipo = "temporaria";
+    let anosLabel;
+    if (idadeConjuge <= Number(benCfg.pensao_idade_3_anos_max)) {
+      duracaoMeses = 36;
+      anosLabel = 3;
+    } else if (idadeConjuge <= Number(benCfg.pensao_idade_6_anos_max)) {
+      duracaoMeses = 72;
+      anosLabel = 6;
+    } else if (idadeConjuge <= Number(benCfg.pensao_idade_10_anos_max)) {
+      duracaoMeses = 120;
+      anosLabel = 10;
+    } else if (idadeConjuge <= Number(benCfg.pensao_idade_15_anos_max)) {
+      duracaoMeses = 180;
+      anosLabel = 15;
+    } else {
+      duracaoMeses = 240;
+      anosLabel = 20;
+    }
+    duracaoDesc =
+      `${anosLabel} anos (${duracaoMeses} meses) pela tabela etária da ` +
+      `Portaria ME nº 424/2020 (${idadeConjuge} anos no óbito).`;
+  }
+
+  const auditTrail = [
+    `Base do instituidor (piso ${formatBrlFromCents(pisoCents)} / teto ${formatBrlFromCents(tetoCents)}): ` +
+      `${formatBrlFromCents(baseCalculoCents)} | Dependentes: ${numDeps} ` +
+      `(inválido/PcD: ${existePcd ? "True" : "False"}).`,
+    `Cota aplicada: ${cotaPct}% -> Valor bruto das cotas: ${formatBrlFromCents(valorBrutoCotasCents)} | ` +
+      `Total mensal: ${formatBrlFromCents(valorTotalCents)} (${formatBrlFromCents(valorDepCents)}/dependente).`,
+    `Duração cônjuge (${duracaoTipo}): ${duracaoDesc}`,
+  ];
+
+  return {
+    parameter_version: params.meta.version,
+    provisional: Boolean(params.meta.provisional),
+    reference_date: refDate,
+    elegivel,
+    base_calculo: fromCents(baseCalculoCents),
+    numero_dependentes: numDeps,
+    cota_percentual: cotaPct,
+    valor_bruto_cotas: fromCents(valorBrutoCotasCents),
+    valor_mensal_total: fromCents(valorTotalCents),
+    valor_por_dependente: fromCents(valorDepCents),
+    duracao_conjuge_tipo: duracaoTipo,
+    duracao_conjuge_meses: duracaoMeses,
+    duracao_conjuge_descricao: duracaoDesc,
+    motivos_inelegibilidade: motivos,
+    alerts,
+    legal_basis: [benCfg.legal_basis],
+    audit_trail: auditTrail,
+  };
+}
+
+

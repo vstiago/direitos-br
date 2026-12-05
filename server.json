@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.vstiago/direitos-br",
   "title": "direitos-br",
-  "description": "Deterministic zero-PII Brazilian benefits, CLT, MEI & CLT/PJ, MCMV, INSS & PRONAF MCP server.",
+  "description": "Zero-PII Brazilian social, CLT/MEI/PJ, MCMV, INSS benefits & PRONAF rules MCP server (20 tools).",
   "version": "0.8.0",
   "websiteUrl": "https://vstiago.github.io/direitos-br/",
   "repository": {

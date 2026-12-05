@@ -19,12 +19,15 @@ from direitos_br.engine import (
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
+    run_incapacidade_temporaria,
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_pensao_morte,
     run_pronaf,
     run_rescisao_clt,
     run_salario_liquido,
+    run_salario_maternidade,
     run_seguro_desemprego,
 )
 from direitos_br.models import (
@@ -33,13 +36,16 @@ from direitos_br.models import (
     DecimoTerceiroInput,
     FeriasInput,
     HouseholdProfile,
+    IncapacidadeTemporariaInput,
     InssProfile,
     McmvInput,
     MeiInput,
+    PensaoMorteInput,
     PersonProfile,
     PronafProfile,
     RescisaoCltInput,
     SalarioLiquidoInput,
+    SalarioMaternidadeInput,
     SeguroDesempregoInput,
 )
 from direitos_br.params import load_params
@@ -96,6 +102,15 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "  }\n"
         "  if (t.kind === 'clt_vs_pj') {\n"
         "    return eng.evaluateComparadorCltPj(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'inss_incapacidade') {\n"
+        "    return eng.evaluateIncapacidadeTemporaria(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'inss_maternidade') {\n"
+        "    return eng.evaluateSalarioMaternidade(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'inss_pensao_morte') {\n"
+        "    return eng.evaluatePensaoMorte(bundle, t.input, t.date);\n"
         "  }\n"
         "  if (t.kind === 'pii_check') {\n"
         "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
@@ -485,6 +500,16 @@ def test_web_js_matches_python_salario_liquido(ref_date_str: str) -> None:
         SalarioLiquidoInput(salario_bruto=Decimal("7607.20"), inss_manual=Decimal("0.00")),
         # Acima do teto RGPS (R$ 9.000,00)
         SalarioLiquidoInput(salario_bruto=Decimal("9000.00")),
+        # Salário-Família elegível (<= R$ 1.980,38, 2 dependentes)
+        SalarioLiquidoInput(
+            salario_bruto=Decimal("1800.00"),
+            dependentes_salario_familia=2,
+        ),
+        # Salário-Família inelegível (> R$ 1.980,38, 2 dependentes)
+        SalarioLiquidoInput(
+            salario_bruto=Decimal("2500.00"),
+            dependentes_salario_familia=2,
+        ),
     ]
 
     tasks = [
@@ -718,3 +743,146 @@ def test_web_js_matches_python_comparador_clt_pj(ref_date_str: str) -> None:
     for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
         py_out = run_comparador_clt_pj(inp, reference_date=ref_date).model_dump(mode="json")
         assert js_out == py_out, f"Divergência Comparador CLT x PJ caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_incapacidade_temporaria(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        IncapacidadeTemporariaInput(
+            media_salarios_contribuicao=Decimal("4000.00"),
+            dias_afastamento=45,
+        ),
+        IncapacidadeTemporariaInput(
+            media_salarios_contribuicao=Decimal("5000.00"),
+            media_ultimos_12_salarios=Decimal("4000.00"),
+            categoria_segurado="contribuinte_individual_mei",
+            dias_afastamento=30,
+        ),
+        IncapacidadeTemporariaInput(
+            media_salarios_contribuicao=Decimal("1621.00"),
+            contribuicoes_carencia_meses=2,
+            acidente_ou_doenca_grave_isenta_carencia=True,
+            dias_afastamento=10,
+        ),
+        IncapacidadeTemporariaInput(
+            media_salarios_contribuicao=Decimal("12000.00"),
+            dias_afastamento=60,
+        ),
+        IncapacidadeTemporariaInput(
+            media_salarios_contribuicao=Decimal("3000.00"),
+            contribuicoes_carencia_meses=8,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "inss_incapacidade",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_incapacidade_temporaria(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Incapacidade caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_salario_maternidade(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        SalarioMaternidadeInput(
+            categoria_segurada="empregada_clt",
+            remuneracao_ou_media_mensal=Decimal("12000.00"),
+            empresa_cidada=True,
+        ),
+        SalarioMaternidadeInput(
+            categoria_segurada="mei",
+            remuneracao_ou_media_mensal=Decimal("1621.00"),
+            contribuicoes_meses=1,
+        ),
+        SalarioMaternidadeInput(
+            categoria_segurada="empregada_clt",
+            evento="adocao_guarda",
+            remuneracao_ou_media_mensal=Decimal("4000.00"),
+        ),
+        SalarioMaternidadeInput(
+            categoria_segurada="segurada_especial",
+            evento="aborto_nao_criminoso",
+            contribuicoes_meses=12,
+        ),
+        SalarioMaternidadeInput(
+            categoria_segurada="segurada_especial",
+            contribuicoes_meses=10,
+        ),
+        SalarioMaternidadeInput(
+            categoria_segurada="segurada_especial",
+            contribuicoes_meses=6,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "inss_maternidade",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_salario_maternidade(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Salário-Maternidade caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_pensao_morte(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        PensaoMorteInput(
+            valor_aposentadoria_ou_base_instituidor=Decimal("5000.00"),
+            numero_dependentes=1,
+            idade_conjuge_no_obito=45,
+        ),
+        PensaoMorteInput(
+            valor_aposentadoria_ou_base_instituidor=Decimal("5000.00"),
+            numero_dependentes=3,
+            idade_conjuge_no_obito=44,
+        ),
+        PensaoMorteInput(
+            valor_aposentadoria_ou_base_instituidor=Decimal("2000.00"),
+            numero_dependentes=1,
+            unica_fonte_renda_formal=False,
+            idade_conjuge_no_obito=35,
+        ),
+        PensaoMorteInput(
+            valor_aposentadoria_ou_base_instituidor=Decimal("2000.00"),
+            numero_dependentes=1,
+            unica_fonte_renda_formal=True,
+            idade_conjuge_no_obito=35,
+        ),
+        PensaoMorteInput(
+            valor_aposentadoria_ou_base_instituidor=Decimal("4000.00"),
+            numero_dependentes=2,
+            existe_dependente_invalido_ou_pcd_grave=True,
+            meses_casamento_ou_uniao=12,
+            idade_conjuge_no_obito=35,
+        ),
+        PensaoMorteInput(
+            valor_aposentadoria_ou_base_instituidor=Decimal("6000.00"),
+            numero_dependentes=2,
+            idade_conjuge_no_obito=None,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "inss_pensao_morte",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_pensao_morte(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Pensão por Morte caso {idx} em {ref_date_str}"

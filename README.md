@@ -9,7 +9,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 - **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
-- **Servidor MCP Local (17 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
+- **Servidor MCP Local (20 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
 - **API REST Zero-PII + Endpoint Remoto MCP (`/mcp`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
 - **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
 - **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
@@ -18,13 +18,13 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 ## Princípios de Arquitetura
 
-1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
+1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `IncapacidadeTemporariaInput`, `SalarioMaternidadeInput`, `PensaoMorteInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
 2. **Aritmética exata em `Decimal`**: zero `float` em valores monetários ou limites per capita (`renda_total <= limite_per_capita * membros`).
 3. **Versionamento normativo por data (`TOML`)**: seleção automática da tabela vigente conforme `data_referencia`:
    - `2026-01.toml` (`>= 2026-01-01`, vigente até set/2026)
    - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026 e limites MCMV da Portaria MCID nº 333/2026)
    - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva), transição MEI da LC nº 238/2026 (**R$ 110 mil**, 2 empregados) e projeção de SM de **R$ 1.744,00** aguardando INPC dez/2026 e decreto oficial).
-4. **100% offline e somente leitura**: todas as 17 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
+4. **100% offline e somente leitura**: todas as 20 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
 
 ---
 
@@ -33,8 +33,8 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 | Programa / Direito | Base Legal Principal | Regra / Valor 2026 |
 | --- | --- | --- |
 | **Salário Mínimo 2026** | Decreto nº 12.797/2025 | **R$ 1.621,00** (`1/4 SM = R$ 405,25`, `1/2 SM = R$ 810,50`, `2 SM = R$ 3.242,00`, `3 SM = R$ 4.863,00`) |
-| **Salário Líquido CLT, INSS Progressivo & IRPF 2026** | Lei nº 15.270/2025; Lei nº 15.191/2025; Portaria Interministerial MPS/MF nº 13/2026 | **INSS progressivo** (7,5%–14%, teto **R$ 8.475,55**, desconto máx. **R$ 988,09**), escolha automática entre desconto simplificado (**R$ 607,20**) × deduções legais, **isenção total de IRRF até R$ 5.000/mês**, redução gradual até **R$ 7.350/mês** e depósito patronal **FGTS 8%**. |
-| **Rescisão CLT, Férias & 13º Salário** | CLT arts. 129–145, 477, 482, 484-A, 487; Lei nº 12.506/2011; Lei nº 4.090/1962; Lei nº 15.270/2025 | **TRCT completo** (5 modalidades), aviso proporcional até **90 dias** + projeção (OJ 82 TST), tributação separada INSS/IRRF (saldo vs. 13º; férias/aviso indenizados isentos), multa **40%/20% FGTS**, **Férias + abono pecuniário isento (até 10d)** e **13º (1ª e 2ª parcelas)**. |
+| **Salário Líquido CLT, INSS Progressivo, Salário-Família & IRPF 2026** | Lei nº 15.270/2025; Lei nº 15.191/2025; Portaria Interministerial MPS/MF nº 13/2026 | **INSS progressivo** (7,5%–14%, teto **R$ 8.475,55**, desconto máx. **R$ 988,09**), **Salário-Família** (**R$ 67,54/cota** até **R$ 1.980,38**), escolha automática entre desconto simplificado (**R$ 607,20**) × deduções legais, **isenção total de IRRF até R$ 5.000/mês**, redução gradual até **R$ 7.350/mês** e depósito patronal **FGTS 8%**. |
+| **Rescisão CLT, Férias & 13º Salário** | CLT arts. 129–145, 477, 482, 484-A, 487; Lei nº 12.506/2011; Lei nº 4.090/1962; Lei nº 15.270/2025 | **TRCT completo** (5 modalidades), aviso prévio proporcional até **90 dias** + projeção (OJ 82 TST), tributação separada INSS/IRRF (saldo vs. 13º; férias/aviso indenizados isentos), multa **40%/20% FGTS**, **Férias + abono pecuniário isento (até 10d)** e **13º (1ª e 2ª parcelas)**. |
 | **MEI 2026/2027 & Comparador CLT × PJ** | LC nº 123/2006 (Anexos III/V, Fator R); LC nº 238/2026; RIR art. 145 | **DAS-MEI 2026** (**R$ 82,05** comércio, **R$ 86,05** serviços, **R$ 87,05** misto; caminhoneiro 12% até **R$ 200,52**), teto **R$ 81 mil** / **R$ 251,6 mil** (2027 provisório **R$ 110 mil**), tolerância +20% vs. desenquadramento, isenção IRPF (**32%/8%**) e comparador CLT (13º, férias, FGTS) × PJ (**Fator R >= 28% Anexo III** / Anexo V / MEI). |
 | **Bolsa Família** | Lei nº 14.601/2023; Decreto nº 13.120/2026; Portaria MDS nº 1.191/2026 | Entrada até **R$ 218,00/capita**. Pré-out/2026 (`2026-01`): BRC **R$ 142**, piso **R$ 600**, BPI **R$ 150**, BVF **R$ 50**. Pós-out/2026 (`2026-10`): BRC **R$ 164**, piso **R$ 691**, BPI **R$ 173**, BVF **R$ 58**. |
 | **Regra de Proteção & Retorno Garantido** | Lei nº 14.601/2023; Portaria MDS nº 1.191/2026 | Coorte atual (`post_2025_07`): até **R$ 706,00/capita** por **18 meses** (50%). Legada (`pre_2025_07`): até **R$ 759,00** por **24 meses**. Retorno Garantido: **36 meses**. Inclui simulador de emprego formal. |
@@ -46,6 +46,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 | **Seguro-Desemprego** | Lei nº 7.998/1990; Lei nº 13.134/2015; LC nº 150/2015; Tabela MTE 2026 | Piso **R$ 1.621,00**, teto **R$ 2.518,65** (`faixa 1 <= R$ 2.222,17` * 0,80; `faixa 2 <= R$ 3.703,99`), 3 a 5 parcelas (`clt_formal`), 3 parcelas de 1 SM (`domestico` e `resgatado`). |
 | **Abono Salarial PIS/PASEP** | Lei nº 7.998/1990, art. 9º; EC nº 135/2024; MTE 2026 (ano-base 2024) | Limite de renda média **R$ 2.766,00/mês**, cadastro `>= 5 anos`, `>= 30 dias` trabalhados; valor de **R$ 136,00** (1 mês) até **R$ 1.621,00** (12 meses) com arredondamento oficial para cima. |
 | **Regras de Transição do INSS** | EC nº 103/2019; Portaria Interministerial MPS/MF nº 13/2026 | Piso **R$ 1.621,00**, teto **R$ 8.475,55**. Avalia as 6 regras RGPS: Urbana, Pontos (`93F/103M` em 2026; `94F/104M` em 2027), Idade Progressiva (`59a6m/64a6m` em 2026; `60/65` em 2027), Pedágio 50%, Pedágio 100% e Rural (Segurado Especial), com estimativa de RMI. |
+| **Benefícios INSS (Incapacidade, Maternidade & Pensão por Morte)** | Lei nº 8.213/1991; EC nº 103/2019; STF ADI 2.110 / IN PRES/INSS nº 188/2025; Portaria ME nº 424/2020 | **Auxílio por Incapacidade:** 91% com trava na média dos 12 últimos salários e 15 dias pelo empregador na CLT (12m ou isenção por acidente). **Salário-Maternidade:** 120d / 180d Empresa Cidadã / 14d aborto; carência de **1 contribuição** para MEI/CI/facultativa pós-ADI 2.110. **Pensão por Morte:** cota de **50% + 10%/dep.** (100% se houver PcD grave) e durações do cônjuge por idade (`44a+` vitalícia). |
 | **PRONAF — Agricultura Familiar** | Lei nº 11.326/2006; MCR 10; Plano Safra 2026/2027 | CAF ativo, `<= 4` módulos fiscais, `>= 50%` renda rural, RBAF `<= R$ 500 mil`. Identifica **PRONAF B** (`<= R$ 60 mil`, 0,5% a.a.), **A/A-C**, **Custeio Alimentos** (2,0% a.a.), **Mais Alimentos** (1,5% a.a. máquinas pequenas), **PRONAF Jovem** (2,0% a.a.) e **PRONAF Mulher**. |
 
 ---
@@ -70,8 +71,9 @@ uv run direitos-br demo --date 2026-10-15
 # Simular Minha Casa, Minha Vida direto por parâmetros (ou --input mcmv.json)
 uv run direitos-br mcmv --regiao nordeste --renda 2800 --imovel 220000 --entrada 22000 --cotista --date 2026-10-15
 
-# Calcular Salário Líquido CLT, INSS progressivo e IRPF 2026 (Lei 15.270/2025)
+# Calcular Salário Líquido CLT, INSS progressivo, Salário-Família e IRPF 2026 (Lei 15.270/2025)
 uv run direitos-br salario-liquido --bruto 6000 --dependentes 1 --date 2026-10-15
+uv run direitos-br salario-liquido --bruto 1800 --dependentes-sf 2 --date 2026-10-15
 
 # Simular Rescisão CLT (TRCT), Férias (c/ abono pecuniário) e 13º Salário
 uv run direitos-br rescisao --bruto 6000 --anos 5 --saldo-fgts 20000 --date 2026-10-15
@@ -81,6 +83,11 @@ uv run direitos-br decimo-terceiro --bruto 5000 --meses 12 --date 2026-10-15
 # Simular MEI (DAS, Teto 2026/2027 LC 238, IRPF) e Comparador CLT x PJ (Simples Fator R)
 uv run direitos-br mei --categoria servicos --faturamento 80000 --despesas 15000 --date 2026-10-15
 uv run direitos-br clt-vs-pj --clt-bruto 12000 --beneficios-clt 1000 --pj-faturamento 25000 --date 2026-10-15
+
+# Simular Benefícios INSS (Incapacidade Temporária, Salário-Maternidade e Pensão por Morte)
+uv run direitos-br incapacidade --media 4000 --dias 45 --date 2026-10-15
+uv run direitos-br salario-maternidade --categoria mei --contribuicoes 1 --date 2026-10-15
+uv run direitos-br pensao-morte --base 5000 --dependentes 1 --idade-conjuge 45 --date 2026-10-15
 
 # Avaliar outros perfis via arquivo JSON anônimo (ou stdin com --input -)
 uv run direitos-br checkup --input familia.json --date 2026-10-15 --json
@@ -96,7 +103,7 @@ uv run direitos-br pronaf --input pronaf.json --date 2026-10-15 --json
 
 O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio`.
 
-### Ferramentas Expostas (17 ferramentas somente leitura)
+### Ferramentas Expostas (20 ferramentas somente leitura)
 
 1. `checkup_direitos_familia` — check-up completo nos 11 programas sociais federais.
 2. `calcular_bolsa_familia` — cálculo detalhado (BRC, BCO, BPI, BVF, Regra de Proteção e Retorno Garantido).
@@ -109,12 +116,15 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 9. `simular_aposentadoria_inss` — simulação das 6 regras do RGPS (2026 e transição 2027) com estimativa de RMI.
 10. `verificar_pronaf` — enquadramento geral e linhas compatíveis do Plano Safra 2026/2027.
 11. `simular_minha_casa_minha_vida` — faixa urbana (1–4) ou rural (1–3), teto do imóvel, subsídio FGTS regional, isenção BF/BPC Faixa 1, juros nominais e parcelas SAC/Price.
-12. `calcular_salario_liquido_irrf` — INSS progressivo, IRRF 2026 (Lei nº 15.270/2025 com isenção até R$ 5 mil e redução gradual até R$ 7.350), depósito FGTS (8%) e salário líquido CLT.
+12. `calcular_salario_liquido_irrf` — INSS progressivo, cota de Salário-Família (Portaria MPS/MF nº 13/2026), IRRF 2026 (Lei nº 15.270/2025 com isenção até R$ 5 mil e redução gradual até R$ 7.350), depósito FGTS (8%) e salário líquido CLT.
 13. `simular_rescisao_clt` — simulação completa de TRCT por modalidade, aviso prévio proporcional (Lei nº 12.506/2011 e projeção OJ 82 TST), INSS/IRRF separados e multa/saque de FGTS.
 14. `calcular_ferias_clt` — cálculo de férias proporcionais/integrais (+1/3), abono pecuniário isento (art. 143 CLT), adiantamento da 1ª parcela do 13º, INSS e IRRF 2026.
 15. `calcular_decimo_terceiro` — cálculo da 1ª e 2ª parcelas do 13º salário com tributação exclusiva na fonte (INSS/IRRF Lei nº 15.270/2025) e depósito FGTS 8%.
 16. `simular_mei` — cálculo do DAS-MEI mensal por atividade, limite proporcional (e transição 2027 LC nº 238/2026), regras de excesso 20% vs. desenquadramento e parcela isenta/tributável no IRPF.
 17. `comparar_clt_pj` — comparador de ganho líquido anual CLT (salário, 13º, férias + 1/3, FGTS, benefícios) × PJ (Simples Nacional Anexo III/V por Fator R 28% ou MEI, pró-labore, INSS e IRRF).
+18. `simular_auxilio_incapacidade` — cálculo do Auxílio por Incapacidade Temporária INSS (91% do salário de benefício com trava na média dos 12 últimos salários e rateio 15d empregador / INSS).
+19. `simular_salario_maternidade` — cálculo do Salário-Maternidade (120d / 180d Empresa Cidadã / 14d aborto) com carência reduzida de 1 contribuição para MEI/CI pós-ADI 2.110.
+20. `simular_pensao_morte` — cálculo da Pensão por Morte INSS pelas cotas da EC nº 103/2019 (50% + 10%/dependente ou 100% para PcD grave), piso de 1 SM e tabela de duração do cônjuge (Portaria ME nº 424/2020).
 
 ### Recurso Exposto
 
@@ -169,6 +179,9 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
   - `POST /api/v1/decimo-terceiro`
   - `POST /api/v1/mei`
   - `POST /api/v1/clt-vs-pj`
+  - `POST /api/v1/inss-incapacidade`
+  - `POST /api/v1/inss-maternidade`
+  - `POST /api/v1/inss-pensao-morte`
 - **Webhooks de Mensageria Zero-PII**:
   - `POST /webhooks/telegram` (valida `X-Telegram-Bot-Api-Secret-Token`)
   - `GET` / `POST /webhooks/whatsapp` (handshake `hub.verify_token` + assinatura HMAC-SHA256 `X-Hub-Signature-256`)

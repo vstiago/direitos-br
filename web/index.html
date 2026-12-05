@@ -63,9 +63,9 @@
               "Tarifas Sociais de Energia (Luz do Povo), Água e Gás do Povo",
               "Pé-de-Meia, Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM",
               "Minha Casa, Minha Vida (Faixas Urbanas 1–4 e Rurais 1–3)",
-              "Salário Líquido CLT, Rescisão, Férias, 13º e IRPF 2026 (Lei nº 15.270/2025)",
+              "Salário Líquido CLT, Salário-Família, Rescisão, Férias, 13º e IRPF 2026 (Lei nº 15.270/2025)",
               "MEI 2026/2027 (DAS, Teto LC 238/2026, IRPF) e Comparador CLT × PJ (Simples Fator R)",
-              "Seguro-Desemprego, Abono Salarial PIS/PASEP, Transição INSS e PRONAF"
+              "Seguro-Desemprego, Abono Salarial PIS/PASEP, INSS (Transição e Benefícios) e PRONAF"
             ]
           },
           {
@@ -144,9 +144,8 @@
             <h1>Descubra seus direitos sociais e previdenciários sem expor dados pessoais</h1>
             <p class="hero-subtitle">
               Motor determinístico de regras federais brasileiras (2026/2027): avalia 11 programas sociais
-              familiares, transição de emprego no Bolsa Família, Salário Líquido CLT &amp; IRPF 2026,
-              Rescisão, Férias &amp; 13º, MEI &amp; Comparador CLT × PJ, Minha Casa Minha Vida,
-              Seguro-Desemprego, Abono Salarial, INSS e PRONAF.
+              familiares, transição de emprego no Bolsa Família, Salário Líquido CLT, Salário-Família &amp;
+              IRPF 2026, Rescisão, Férias &amp; 13º, MEI &amp; CLT × PJ, MCMV, Benefícios INSS e PRONAF.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade">
@@ -186,7 +185,7 @@
           Abono PIS/PASEP
         </button>
         <button class="tab-btn" role="tab" id="tab-btn-inss" aria-selected="false" aria-controls="panel-inss">
-          INSS (Transição)
+          INSS &amp; Benefícios
         </button>
         <button class="tab-btn" role="tab" id="tab-btn-pronaf" aria-selected="false" aria-controls="panel-pronaf">
           PRONAF Rural
@@ -427,63 +426,215 @@
         </div>
       </section>
 
-      <!-- TAB 5: INSS -->
+      <!-- TAB 5: INSS & BENEFÍCIOS -->
       <section id="panel-inss" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-inss" hidden>
         <div class="split-grid">
           <div class="sheet">
             <div class="sheet-header">
-              <h2>Regras de Transição INSS (RGPS)</h2>
+              <h2>INSS: Transição &amp; Benefícios</h2>
               <div class="preset-row" aria-label="Exemplos INSS">
                 <button type="button" class="btn btn-sm" data-tab-preset="inss-prog">Idade Prog. (59a6m M)</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="inss-pontos">Pontos H (62a + 41a)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="inss-incapacidade">Auxílio Incap. 45d</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="inss-maternidade-mei">Maternidade MEI</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="inss-pensao-conjuge">Pensão Vitalícia 45a</button>
               </div>
             </div>
-            <div class="form-grid">
-              <div class="field">
-                <label for="inss-sexo">Sexo registral</label>
-                <select id="inss-sexo">
-                  <option value="F">Feminino (F)</option>
-                  <option value="M">Masculino (M)</option>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="inss-mode">Calculadora Previdenciária (RGPS)</label>
+                <select id="inss-mode">
+                  <option value="aposentadoria" selected>Aposentadoria (6 Regras de Transição EC 103/2019)</option>
+                  <option value="incapacidade">Auxílio por Incapacidade Temporária (Auxílio-Doença)</option>
+                  <option value="maternidade">Salário-Maternidade (CLT, MEI/CI pós-ADI 2.110 e Rural)</option>
+                  <option value="pensao_morte">Pensão por Morte (Cotas EC 103 + Portaria ME 424/2020)</option>
                 </select>
               </div>
-              <div class="field">
-                <label for="inss-carencia">Carência (contribuições mensais)</label>
-                <input id="inss-carencia" type="number" min="0" max="1000" value="180" />
+            </div>
+
+            <div data-inss-group="aposentadoria">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="inss-sexo">Sexo registral</label>
+                  <select id="inss-sexo">
+                    <option value="F">Feminino (F)</option>
+                    <option value="M">Masculino (M)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inss-carencia">Carência (contribuições mensais)</label>
+                  <input id="inss-carencia" type="number" min="0" max="1000" value="180" />
+                </div>
+                <div class="field">
+                  <label for="inss-idade-anos">Idade (anos completos)</label>
+                  <input id="inss-idade-anos" type="number" min="0" max="120" value="59" />
+                </div>
+                <div class="field">
+                  <label for="inss-idade-meses">Meses adicionais de idade (0–11)</label>
+                  <input id="inss-idade-meses" type="number" min="0" max="11" value="6" />
+                </div>
+                <div class="field">
+                  <label for="inss-tempo">Tempo de contribuição total (anos)</label>
+                  <input id="inss-tempo" type="text" inputmode="decimal" value="33.5" />
+                </div>
+                <div class="field">
+                  <label for="inss-tempo-2019">Tempo até 13/11/2019 (anos, opcional)</label>
+                  <input id="inss-tempo-2019" type="text" inputmode="decimal" value="28.5" />
+                </div>
+                <div class="field full">
+                  <label for="inss-media">Média salarial desde jul/1994 (R$, opcional para RMI)</label>
+                  <input id="inss-media" type="text" inputmode="decimal" value="4200.00" />
+                </div>
               </div>
-              <div class="field">
-                <label for="inss-idade-anos">Idade (anos completos)</label>
-                <input id="inss-idade-anos" type="number" min="0" max="120" value="59" />
-              </div>
-              <div class="field">
-                <label for="inss-idade-meses">Meses adicionais de idade (0–11)</label>
-                <input id="inss-idade-meses" type="number" min="0" max="11" value="6" />
-              </div>
-              <div class="field">
-                <label for="inss-tempo">Tempo de contribuição total (anos)</label>
-                <input id="inss-tempo" type="text" inputmode="decimal" value="33.5" />
-              </div>
-              <div class="field">
-                <label for="inss-tempo-2019">Tempo até 13/11/2019 (anos, opcional)</label>
-                <input id="inss-tempo-2019" type="text" inputmode="decimal" value="28.5" />
-              </div>
-              <div class="field full">
-                <label for="inss-media">Média salarial desde jul/1994 (R$, opcional para RMI)</label>
-                <input id="inss-media" type="text" inputmode="decimal" value="4200.00" />
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="inss-pre-reforma" type="checkbox" checked />
+                  <span>Filiado(a) antes de 13/11/2019</span>
+                </label>
+                <label class="check-label">
+                  <input id="inss-prof" type="checkbox" />
+                  <span>Professor(a) de educação básica</span>
+                </label>
+                <label class="check-label">
+                  <input id="inss-rural" type="checkbox" />
+                  <span>Trabalhador(a) rural / segurado especial</span>
+                </label>
               </div>
             </div>
-            <div class="checks-grid">
-              <label class="check-label">
-                <input id="inss-pre-reforma" type="checkbox" checked />
-                <span>Filiado(a) antes de 13/11/2019</span>
-              </label>
-              <label class="check-label">
-                <input id="inss-prof" type="checkbox" />
-                <span>Professor(a) de educação básica</span>
-              </label>
-              <label class="check-label">
-                <input id="inss-rural" type="checkbox" />
-                <span>Trabalhador(a) rural / segurado especial</span>
-              </label>
+
+            <div data-inss-group="incapacidade" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="inc-categoria">Categoria do segurado</label>
+                  <select id="inc-categoria">
+                    <option value="empregado_clt" selected>Empregado CLT (15d empresa + INSS)</option>
+                    <option value="domestico">Doméstico(a) (INSS desde o 1º dia)</option>
+                    <option value="avulso">Trabalhador Avulso</option>
+                    <option value="contribuinte_individual_mei">Contribuinte Individual / MEI</option>
+                    <option value="facultativo">Segurado Facultativo</option>
+                    <option value="segurado_especial">Segurado Especial (Rural)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inc-media">Média salários desde jul/1994 (R$)</label>
+                  <input id="inc-media" type="text" inputmode="decimal" value="4000.00" />
+                </div>
+                <div class="field">
+                  <label for="inc-media-12">Média 12 últimos salários (teto art. 29 §10, opcional)</label>
+                  <input id="inc-media-12" type="text" inputmode="decimal" placeholder="Opcional" />
+                </div>
+                <div class="field">
+                  <label for="inc-carencia">Contribuições de carência (meses)</label>
+                  <input id="inc-carencia" type="number" min="0" max="1000" value="12" />
+                </div>
+                <div class="field full">
+                  <label for="inc-dias">Dias totais de afastamento (1–730)</label>
+                  <input id="inc-dias" type="number" min="1" max="730" value="45" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="inc-qualidade" type="checkbox" checked />
+                  <span>Mantém qualidade de segurado na DII</span>
+                </label>
+                <label class="check-label">
+                  <input id="inc-acidente" type="checkbox" />
+                  <span>Acidente / doença grave (isento de carência)</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-inss-group="maternidade" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="mat-categoria">Categoria da segurada</label>
+                  <select id="mat-categoria">
+                    <option value="empregada_clt" selected>Empregada CLT (carência 0)</option>
+                    <option value="domestica">Empregada Doméstica (carência 0)</option>
+                    <option value="avulsa">Trabalhadora Avulsa (carência 0)</option>
+                    <option value="mei">MEI (1 contribuição — ADI 2.110)</option>
+                    <option value="contribuinte_individual">Contribuinte Individual (1 contrib.)</option>
+                    <option value="facultativa">Segurada Facultativa (1 contrib.)</option>
+                    <option value="desempregada_periodo_graca">Desempregada em período de graça</option>
+                    <option value="segurada_especial">Segurada Especial Rural (10 meses)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="mat-evento">Fato gerador</label>
+                  <select id="mat-evento">
+                    <option value="parto" selected>Parto (120 dias / 180d Emp. Cidadã)</option>
+                    <option value="adocao_guarda">Adoção ou guarda judicial</option>
+                    <option value="natimorto">Parto de natimorto (120 dias)</option>
+                    <option value="aborto_nao_criminoso">Aborto não criminoso (14 dias)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="mat-remuneracao">Remuneração ou média mensal (R$)</label>
+                  <input id="mat-remuneracao" type="text" inputmode="decimal" value="3000.00" />
+                </div>
+                <div class="field">
+                  <label for="mat-contribuicoes">Contribuições mensais / atividade rural</label>
+                  <input id="mat-contribuicoes" type="number" min="0" max="1000" value="12" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="mat-qualidade" type="checkbox" checked />
+                  <span>Mantém qualidade de segurada</span>
+                </label>
+                <label class="check-label">
+                  <input id="mat-empresa-cidada" type="checkbox" />
+                  <span>Programa Empresa Cidadã (prorroga CLT para 180d)</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-inss-group="pensao_morte" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="pen-base">Aposentadoria/base do instituidor (R$)</label>
+                  <input id="pen-base" type="text" inputmode="decimal" value="5000.00" />
+                </div>
+                <div class="field">
+                  <label for="pen-deps">Número de dependentes (1–20)</label>
+                  <input id="pen-deps" type="number" min="1" max="20" value="3" />
+                </div>
+                <div class="field">
+                  <label for="pen-idade">Idade do cônjuge no óbito (opcional)</label>
+                  <input id="pen-idade" type="number" min="14" max="120" value="45" />
+                </div>
+                <div class="field">
+                  <label for="pen-uniao">Meses de casamento / união estável</label>
+                  <input id="pen-uniao" type="number" min="0" max="1000" value="36" />
+                </div>
+                <div class="field full">
+                  <label for="pen-contribs">Contribuições do instituidor (meses)</label>
+                  <input id="pen-contribs" type="number" min="0" max="1000" value="60" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="pen-qualidade" type="checkbox" checked />
+                  <span>Instituidor com qualidade de segurado no óbito</span>
+                </label>
+                <label class="check-label">
+                  <input id="pen-conjuge" type="checkbox" checked />
+                  <span>Inclui cônjuge ou companheiro(a)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pen-unica" type="checkbox" checked />
+                  <span>Única fonte formal de renda (piso 1 SM)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pen-pcd" type="checkbox" />
+                  <span>Dependente inválido ou PcD grave (100%)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pen-acidente" type="checkbox" />
+                  <span>Óbito por acidente / doença do trabalho</span>
+                </label>
+              </div>
             </div>
           </div>
 
@@ -641,6 +792,7 @@
                 <button type="button" class="btn btn-sm" data-tab-preset="irrf-isento">Isento R$ 5.000</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="irrf-reducao">R$ 6.500 + 1 dep.</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="irrf-teto">R$ 10.000 (Teto INSS)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="irrf-salario-familia">R$ 1.800 + Sal.-Família</button>
               </div>
             </div>
             <div class="form-grid">
@@ -653,6 +805,10 @@
                 <input id="irrf-dependentes" type="number" min="0" max="30" value="0" />
               </div>
               <div class="field">
+                <label for="irrf-dependentes-sf">Filhos/PcD (Salário-Família)</label>
+                <input id="irrf-dependentes-sf" type="number" min="0" max="30" value="0" />
+              </div>
+              <div class="field">
                 <label for="irrf-pensao">Pensão alimentícia dedutível (R$)</label>
                 <input id="irrf-pensao" type="text" inputmode="decimal" value="0.00" />
               </div>
@@ -660,15 +816,15 @@
                 <label for="irrf-outras-deducoes">Outras deduções legais IRRF (R$)</label>
                 <input id="irrf-outras-deducoes" type="text" inputmode="decimal" value="0.00" />
               </div>
-              <div class="field full">
+              <div class="field">
                 <label for="irrf-outros-descontos">Outros descontos em folha (VT, saúde, etc.) (R$)</label>
                 <input id="irrf-outros-descontos" type="text" inputmode="decimal" value="0.00" />
               </div>
             </div>
             <p style="margin: 12px 0 0; font-size: 0.84rem; color: var(--ink-secondary)">
-              Calcula INSS progressivo (Portaria MPS/MF nº 13/2026), compara automaticamente
-              desconto simplificado (R$ 607,20) × deduções legais e aplica a isenção/redução da Lei
-              nº 15.270/2025 (até R$ 5.000 / R$ 7.350 brutos).
+              Calcula INSS progressivo e Salário-Família (R$ 67,54/cota até R$ 1.980,38, Portaria
+              MPS/MF nº 13/2026), compara desconto simplificado (R$ 607,20) × deduções legais e
+              aplica a isenção/redução da Lei nº 15.270/2025 (até R$ 5.000 / R$ 7.350 brutos).
             </p>
           </div>
 
