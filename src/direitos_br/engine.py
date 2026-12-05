@@ -1,0 +1,161 @@
+"""Orquestrador determinístico de check-up completo de direitos sociais federais."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+from direitos_br.models import (
+    CheckupReport,
+    EducacaoEExtrasResult,
+    EligibilityStatus,
+    HouseholdProfile,
+    ProgramResult,
+    TarifasEGasResult,
+)
+from direitos_br.params import load_params
+from direitos_br.rules.bolsa_familia import (
+    bolsa_familia_to_program_result,
+    evaluate_bolsa_familia,
+)
+from direitos_br.rules.bpc_loas import evaluate_bpc_loas
+from direitos_br.rules.common import (
+    household_cadunico_income,
+    per_capita_display,
+    quantize_brl,
+)
+from direitos_br.rules.direitos_extras import (
+    evaluate_carteira_pessoa_idoso,
+    evaluate_farmacia_popular,
+    evaluate_id_jovem,
+    evaluate_isencao_concursos_enem,
+)
+from direitos_br.rules.gas_do_povo import evaluate_gas_do_povo
+from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
+from direitos_br.rules.tarifas_sociais import (
+    evaluate_tarifa_social_agua,
+    evaluate_tarifa_social_energia,
+)
+
+AVISO_LEGAL = (
+    "Resultado informativo baseado exclusivamente nos parâmetros legais federais vigentes e "
+    "nos dados anônimos declarados. Não substitui a análise oficial do CRAS, INSS, MEC, "
+    "distribuidoras ou Defensoria Pública, nem constitui parecer jurídico."
+)
+
+
+def run_tarifas_e_gas(
+    profile: HouseholdProfile,
+    reference_date: date | None = None,
+) -> TarifasEGasResult:
+    """Avalia Tarifa Social de Energia/Desconto Social, Água e Programa Gás do Povo."""
+    params = load_params(reference_date)
+    return TarifasEGasResult(
+        versao_parametros=params.meta.version,
+        energia=evaluate_tarifa_social_energia(profile, params),
+        agua=evaluate_tarifa_social_agua(profile, params),
+        gas_do_povo=evaluate_gas_do_povo(profile, params),
+    )
+
+
+def run_educacao_e_extras(
+    profile: HouseholdProfile,
+    reference_date: date | None = None,
+) -> EducacaoEExtrasResult:
+    """Avalia Pé-de-Meia, Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM/Concursos."""
+    params = load_params(reference_date)
+    return EducacaoEExtrasResult(
+        versao_parametros=params.meta.version,
+        pe_de_meia=evaluate_pe_de_meia(profile, params),
+        farmacia_popular=evaluate_farmacia_popular(profile, params),
+        id_jovem=evaluate_id_jovem(profile, params),
+        carteira_pessoa_idoso=evaluate_carteira_pessoa_idoso(profile, params),
+        isencao_concursos_enem=evaluate_isencao_concursos_enem(profile, params),
+    )
+
+
+def run_checkup(
+    profile: HouseholdProfile,
+    reference_date: date | None = None,
+) -> CheckupReport:
+    """Executa o check-up completo determinístico nos 11 programas federais suportados."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    params = load_params(ref_date)
+
+    total_membros = len(profile.membros)
+    renda_familiar = quantize_brl(household_cadunico_income(profile, params))
+    renda_pc = per_capita_display(renda_familiar, total_membros)
+
+    bf_result = evaluate_bolsa_familia(profile, params)
+    bpc_result = evaluate_bpc_loas(profile, params)
+
+    programas: list[ProgramResult] = [
+        bolsa_familia_to_program_result(bf_result),
+        bpc_result.bpc_programa,
+        bpc_result.auxilio_inclusao_programa,
+        evaluate_tarifa_social_energia(profile, params),
+        evaluate_tarifa_social_agua(profile, params),
+        evaluate_gas_do_povo(profile, params),
+        evaluate_pe_de_meia(profile, params),
+        evaluate_farmacia_popular(profile, params),
+        evaluate_id_jovem(profile, params),
+        evaluate_carteira_pessoa_idoso(profile, params),
+        evaluate_isencao_concursos_enem(profile, params),
+    ]
+
+    total_elegiveis = sum(1 for p in programas if p.status == EligibilityStatus.ELIGIBLE)
+    total_pendentes = sum(
+        1 for p in programas if p.status == EligibilityStatus.ELIGIBLE_PENDING_CADUNICO
+    )
+    total_judiciais = sum(
+        1 for p in programas if p.status == EligibilityStatus.POTENTIALLY_ELIGIBLE_JUDICIAL
+    )
+    total_recebidos = sum(1 for p in programas if p.status == EligibilityStatus.ALREADY_RECEIVING)
+
+    active_cash_statuses = {
+        EligibilityStatus.ELIGIBLE,
+        EligibilityStatus.ELIGIBLE_PENDING_CADUNICO,
+        EligibilityStatus.ALREADY_RECEIVING,
+    }
+    bpc_ja_ativo = bpc_result.bpc_programa.status == EligibilityStatus.ALREADY_RECEIVING
+    total_mensal = quantize_brl(
+        sum(
+            (
+                p.valor_mensal_estimado
+                for p in programas
+                if p.status in active_cash_statuses
+                and p.valor_mensal_estimado is not None
+                and not (bpc_ja_ativo and p.programa_id == "auxilio_inclusao")
+            ),
+            start=Decimal("0.00"),
+        )
+    )
+    total_anual = quantize_brl(
+        sum(
+            (
+                p.valor_anual_estimado
+                for p in programas
+                if p.status in active_cash_statuses
+                and p.valor_anual_estimado is not None
+                and not (bpc_ja_ativo and p.programa_id == "auxilio_inclusao")
+            ),
+            start=Decimal("0.00"),
+        )
+    )
+
+    return CheckupReport(
+        versao_parametros=params.meta.version,
+        data_referencia=ref_date,
+        salario_minimo=params.salario_minimo.valor,
+        total_membros=total_membros,
+        renda_familiar_cadunico=renda_familiar,
+        renda_per_capita_cadunico=renda_pc,
+        programas=programas,
+        total_elegiveis=total_elegiveis,
+        total_pendentes_cadunico=total_pendentes,
+        total_via_judicial=total_judiciais,
+        total_ja_recebidos=total_recebidos,
+        total_mensal_estimado=total_mensal,
+        total_anual_estimado=total_anual,
+        aviso_legal=AVISO_LEGAL,
+    )

@@ -1,0 +1,69 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "direitos-br"
+version = "0.1.0"
+description = "Motor determinístico, zero-PII e servidor MCP (SDK v2) para direitos e benefícios sociais federais do Brasil (2026)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [{ name = "vstiago" }]
+keywords = [
+  "brasil",
+  "beneficios-sociais",
+  "bolsa-familia",
+  "bpc-loas",
+  "civic-tech",
+  "mcp",
+  "pydantic",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Typing :: Typed",
+]
+dependencies = [
+  "pydantic>=2.10,<3",
+  "mcp>=2.0.0,<3",
+  "click>=8.1",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "ruff>=0.8",
+  "mypy>=1.13",
+]
+
+[project.scripts]
+direitos-br = "direitos_br.cli:main"
+direitos-br-mcp = "direitos_br.mcp_server:run_stdio"
+
+[project.urls]
+Homepage = "https://github.com/vstiago/direitos-br"
+Repository = "https://github.com/vstiago/direitos-br"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/direitos_br"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+disallow_any_generics = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

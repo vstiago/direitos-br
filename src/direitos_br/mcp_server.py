@@ -1,0 +1,200 @@
+"""Servidor MCP (Official SDK v2 MCPServer) para consulta determinística de direitos sociais."""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import date
+from decimal import Decimal
+from typing import Any, Literal
+
+from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from pydantic import ValidationError
+
+from direitos_br.engine import run_checkup, run_educacao_e_extras, run_tarifas_e_gas
+from direitos_br.models import HouseholdProfile
+from direitos_br.params import list_parameter_versions, load_params
+from direitos_br.rules.bolsa_familia import (
+    evaluate_bolsa_familia,
+    simulate_bolsa_familia_job_transition,
+)
+from direitos_br.rules.bpc_loas import evaluate_bpc_loas
+
+logger = logging.getLogger(__name__)
+
+READ_ONLY_ANNOTATIONS = ToolAnnotations(
+    read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=False,
+)
+
+mcp = MCPServer(
+    name="direitos-br",
+    title="Direitos Sociais Brasil (2026)",
+    description=(
+        "Motor determinístico, offline e zero-PII de elegibilidade para benefícios sociais "
+        "federais brasileiros (Bolsa Família, BPC/LOAS, Auxílio-Inclusão, Luz do Povo, Água, "
+        "Gás do Povo, Pé-de-Meia, Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM)."
+    ),
+    instructions=(
+        "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
+        "NUNCA envie CPF, NIS, nome, RG ou endereço — pedidos com PII serão rejeitados. "
+        "Use `data_referencia` (YYYY-MM-DD) para simular datas antes ou após 2026-10-01."
+    ),
+    version="0.1.0",
+)
+
+
+def _parse_reference_date(data_referencia: str | None) -> date | None:
+    if data_referencia is None:
+        return None
+    try:
+        return date.fromisoformat(data_referencia)
+    except ValueError as exc:
+        raise ToolError(
+            f"Data de referência inválida: '{data_referencia}'. Use o formato ISO YYYY-MM-DD."
+        ) from exc
+
+
+@mcp.tool(
+    title="Check-up Completo de Direitos da Família",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def checkup_direitos_familia(
+    perfil: HouseholdProfile,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Avalia todos os 11 programas sociais federais para um grupo familiar anônimo (zero-PII)."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        report = run_checkup(perfil, reference_date=ref_date)
+        return report.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Calcular Bolsa Família (Pré e Pós-Out/2026)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def calcular_bolsa_familia(
+    perfil: HouseholdProfile,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula BRC, BCO, BPI, BVF, Regra de Proteção e Retorno Garantido do Bolsa Família."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        params = load_params(ref_date)
+        result = evaluate_bolsa_familia(perfil, params)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Transição de Emprego Formal no Bolsa Família",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_transicao_emprego_bolsa_familia(
+    perfil: HouseholdProfile,
+    salario_bruto_proposto: Decimal,
+    coorte_protecao: Literal["post_2025_07", "pre_2025_07"] | None = None,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Simula ganho líquido na Regra de Proteção e impactos ao aceitar emprego formal."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        params = load_params(ref_date)
+        result = simulate_bolsa_familia_job_transition(
+            profile=perfil,
+            salario_bruto_proposto=salario_bruto_proposto,
+            params=params,
+            coorte_protecao=coorte_protecao,
+        )
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Auditar BPC/LOAS (INSS vs Judicial) e Auxílio-Inclusão",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def auditar_bpc_loas(
+    perfil: HouseholdProfile,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Audita BPC/LOAS em trilha dupla (INSS vs judicial) e elegibilidade ao Auxílio-Inclusão."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        params = load_params(ref_date)
+        result = evaluate_bpc_loas(perfil, params)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Verificar Tarifas Sociais (Energia e Água) e Gás do Povo",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def verificar_tarifas_e_gas(
+    perfil: HouseholdProfile,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Avalia TSEE / Desconto Social (Lei 15.235/2025), Água Social e Programa Gás do Povo."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_tarifas_e_gas(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Verificar Pé-de-Meia e Direitos Complementares",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def verificar_educacao_e_direitos_extras(
+    perfil: HouseholdProfile,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Avalia Pé-de-Meia (Regular/EJA), Farmácia Popular, ID Jovem, Carteira e Isenção ENEM."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_educacao_e_extras(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.resource(
+    "direitos://parametros/vigente",
+    name="parametros_vigentes",
+    title="Parâmetros Legais Vigentes (direitos-br)",
+    description=(
+        "Tabela oficial de valores, tetos e versões normativas (2026-01 e 2026-10) em JSON."
+    ),
+    mime_type="application/json",
+)
+def get_parametros_vigentes() -> str:
+    """Retorna os parâmetros legais vigentes na data atual e o índice de versões embarcadas."""
+    active = load_params()
+    payload = {
+        "vigente": active.model_dump(mode="json"),
+        "versoes_disponiveis": [v.model_dump(mode="json") for v in list_parameter_versions()],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+def run_stdio() -> None:
+    """Inicia o servidor MCP no transporte stdio (sem escrita em stdout fora do JSON-RPC)."""
+    logging.basicConfig(level=logging.WARNING)
+    mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    run_stdio()
