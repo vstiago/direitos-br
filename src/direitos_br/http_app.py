@@ -114,6 +114,7 @@ class _SecurityHeadersMiddleware:
                 headers.setdefault("x-content-type-options", "nosniff")
                 headers.setdefault("referrer-policy", "no-referrer")
                 headers.setdefault("x-frame-options", "DENY")
+                headers.setdefault("x-robots-tag", "noindex, nofollow")
                 if no_store:
                     headers["cache-control"] = "no-store"
             await send(message)

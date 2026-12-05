@@ -43,6 +43,7 @@ def test_health_static_web_and_params_endpoints() -> None:
         assert health.headers["x-content-type-options"] == "nosniff"
         assert health.headers["referrer-policy"] == "no-referrer"
         assert health.headers["x-frame-options"] == "DENY"
+        assert health.headers["x-robots-tag"] == "noindex, nofollow"
         health_json = health.json()
         assert health_json["status"] == "ok"
         assert health_json["version"] == __version__
