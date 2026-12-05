@@ -41,7 +41,7 @@ def main() -> int:
         "web/index.html",
     )
     sw_ver = _extract_single(
-        r'CACHE_NAME\s*=\s*"direitos-br-v([^"]+)"',
+        r'CACHE_NAME\s*=\s*"direitos-br-v([0-9]+\.[0-9]+\.[0-9]+)(?:-[a-z0-9]+)?"',
         (ROOT_DIR / "web" / "sw.js").read_text(encoding="utf-8"),
         "web/sw.js",
     )

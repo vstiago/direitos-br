@@ -1673,9 +1673,9 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
     panel.hidden = true;
   });
 
-  if (updateHash && window.history && typeof window.history.replaceState === "function") {
+  if (updateHash && window.history && typeof window.history.pushState === "function") {
     if (window.location.hash) {
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      window.history.pushState(null, "", window.location.pathname + window.location.search);
     }
   }
   if (scrollTop) {
@@ -1740,10 +1740,10 @@ function activateTab(
     recomputeAll();
   }
 
-  if (updateHash && window.history && typeof window.history.replaceState === "function") {
-    const canonical = TAB_CANONICAL_HASH[targetKey];
+  if (updateHash && window.history && typeof window.history.pushState === "function") {
+    const canonical = submodeValue === "incapacidade" ? "incapacidade" : TAB_CANONICAL_HASH[targetKey];
     if (canonical && window.location.hash !== `#${canonical}`) {
-      window.history.replaceState(null, "", `#${canonical}`);
+      window.history.pushState(null, "", `#${canonical}`);
     }
   }
   if (scrollTop) {
@@ -2237,7 +2237,7 @@ function bindHubAndNavigation() {
     resetSearchBtn.addEventListener("click", resetSearch);
   }
 
-  window.addEventListener("hashchange", () => {
+  function syncFromHash() {
     const h = String(window.location.hash || "")
       .replace(/^#/, "")
       .trim()
@@ -2247,7 +2247,10 @@ function bindHubAndNavigation() {
     } else {
       activateTab(window.location.hash, { updateHash: false, scrollTop: true });
     }
-  });
+  }
+
+  window.addEventListener("hashchange", syncFromHash);
+  window.addEventListener("popstate", syncFromHash);
 }
 
 function bindEvents() {
@@ -2314,7 +2317,7 @@ function bindEvents() {
   });
 
   document.querySelectorAll("main input, main select").forEach((inputEl) => {
-    if (inputEl.closest("#members-container")) return;
+    if (inputEl.id === "hub-search" || inputEl.closest("#members-container")) return;
     inputEl.addEventListener("input", recomputeAll);
     inputEl.addEventListener("change", recomputeAll);
   });
@@ -2342,7 +2345,7 @@ function registerServiceWorker() {
     "serviceWorker" in navigator &&
     window.location.protocol.startsWith("http")
   ) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
   }
 }
 

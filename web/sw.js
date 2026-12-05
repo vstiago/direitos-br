@@ -1,4 +1,4 @@
-const CACHE_NAME = "direitos-br-v0.9.0";
+const CACHE_NAME = "direitos-br-v0.9.0-r2";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -17,7 +17,18 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) =>
+        Promise.all(
+          PRECACHE_URLS.map((assetUrl) =>
+            fetch(new Request(assetUrl, { cache: "reload" })).then((response) => {
+              if (!response.ok) {
+                throw new Error(`Precache failed for ${assetUrl}: ${response.status}`);
+              }
+              return cache.put(assetUrl, response);
+            }),
+          ),
+        ),
+      )
       .then(() => self.skipWaiting()),
   );
 });
@@ -59,22 +70,35 @@ self.addEventListener("fetch", (event) => {
 
   const isNetworkFirst =
     request.mode === "navigate" ||
+    p.endsWith("/") ||
     p.endsWith("/index.html") ||
-    p.endsWith("/data/params.json") ||
-    p.endsWith("/");
+    p.endsWith("/app.js") ||
+    p.endsWith("/engine.js") ||
+    p.endsWith("/styles.css") ||
+    p.endsWith("/data/params.json");
 
   if (isNetworkFirst) {
+    const canonicalKey = new URL(url.pathname, url.origin).href;
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-cache" })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(canonicalKey, copy));
           }
           return response;
         })
         .catch(() =>
-          caches.match(request).then((cached) => cached || caches.match("./index.html")),
+          caches
+            .match(canonicalKey, { ignoreSearch: true })
+            .then((cached) => cached || caches.match(request, { ignoreSearch: true }))
+            .then((cached) => {
+              if (cached) return cached;
+              if (request.mode === "navigate") {
+                return caches.match("./index.html");
+              }
+              return Response.error();
+            }),
         ),
     );
     return;

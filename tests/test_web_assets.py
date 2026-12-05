@@ -58,6 +58,18 @@ def test_service_worker_precache_and_js_syntax() -> None:
     for skipped_prefix in ("/api/", "/mcp", "/webhooks/"):
         assert skipped_prefix in sw_text
 
+    for network_first_asset in (
+        "/index.html",
+        "/app.js",
+        "/engine.js",
+        "/styles.css",
+        "/data/params.json",
+    ):
+        assert network_first_asset in sw_text
+
+    assert "ignoreSearch: true" in sw_text
+    assert 'cache: "no-cache"' in sw_text
+
     for js_file in (sw_path, app_path, WEB_DIR / "engine.js"):
         proc = subprocess.run(
             ["node", "--check", str(js_file)],
@@ -109,9 +121,9 @@ def test_seo_jsonld_og_image_and_tab_presets() -> None:
 
 
 def test_card_hub_accessibility_and_folded_dev_section() -> None:
-    web_dir = Path(__file__).resolve().parents[1] / "web"
-    index_html = (web_dir / "index.html").read_text(encoding="utf-8")
-    app_js = (web_dir / "app.js").read_text(encoding="utf-8")
+    index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    styles_css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
 
     for required_attr in (
         'id="calc-hub"',
@@ -121,11 +133,21 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
         'id="btn-font-inc"',
         'class="dev-details"',
         'class="norm-picker"',
+        "./styles.css?v=",
+        "./app.js?v=",
     ):
         assert required_attr in index_html
 
     assert '<details class="dev-details" open' not in index_html
+    assert 'aria-labelledby="tab-btn-' not in index_html
     assert "telegram" not in index_html.lower()
+
+    assert "[hidden]" in styles_css
+    assert "display: none !important;" in styles_css
+    defined_vars = set(re.findall(r"(--[a-z0-9-]+)\s*:", styles_css))
+    used_vars = set(re.findall(r"var\((--[a-z0-9-]+)\)", styles_css))
+    undefined_vars = sorted(used_vars - defined_vars)
+    assert not undefined_vars, f"Variáveis CSS indefinidas em web/styles.css: {undefined_vars}"
 
     hub_targets = re.findall(r'data-open-calc="([^"]+)"', index_html)
     assert len(hub_targets) >= 11
