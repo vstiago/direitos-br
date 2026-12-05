@@ -85,6 +85,9 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         assert data["endpoints"]["mcp_streamable_http"] == "/mcp"
         assert data["endpoints"]["mcmv"] == "/api/v1/mcmv"
         assert data["endpoints"]["salario_liquido"] == "/api/v1/salario-liquido"
+        assert data["endpoints"]["rescisao_clt"] == "/api/v1/rescisao-clt"
+        assert data["endpoints"]["ferias"] == "/api/v1/ferias"
+        assert data["endpoints"]["decimo_terceiro"] == "/api/v1/decimo-terceiro"
         assert data["endpoints"]["telegram_webhook"] == "/webhooks/telegram"
         assert data["endpoints"]["whatsapp_webhook"] == "/webhooks/whatsapp"
 
@@ -222,6 +225,39 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_sal.json()["irrf_devido"] == "0.00"
         assert r_sal.json()["salario_liquido"] == "4498.49"
 
+        r_resc = client.post(
+            "/api/v1/rescisao-clt?data_referencia=2026-10-15",
+            json={
+                "salario_bruto": "6000.00",
+                "tipo_rescisao": "sem_justa_causa",
+                "aviso_previo": "indenizado",
+                "dias_trabalhados_no_mes": 15,
+                "anos_completos_empresa": 5,
+                "meses_trabalhados_no_ano": 6,
+                "ferias_vencidas_periodos": 1,
+                "meses_ferias_proporcionais": 4,
+                "saldo_fgts": "20000.00",
+                "adiantamento_13_recebido": "1000.00",
+            },
+        )
+        assert r_resc.status_code == 200
+        assert r_resc.json()["liquido_rescisao_trct"] == "25276.13"
+        assert r_resc.json()["total_geral_com_fgts"] == "55012.13"
+
+        r_fer = client.post(
+            "/api/v1/ferias?data_referencia=2026-10-15",
+            json={"salario_bruto": "3000.00", "dias_gozo": 20, "dias_abono_pecuniario": 10},
+        )
+        assert r_fer.status_code == 200
+        assert r_fer.json()["valor_liquido"] == "3784.31"
+
+        r_13 = client.post(
+            "/api/v1/decimo-terceiro?data_referencia=2026-10-15",
+            json={"salario_bruto": "5000.00", "meses_trabalhados": 12},
+        )
+        assert r_13.status_code == 200
+        assert r_13.json()["valor_liquido_total"] == "4498.49"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -302,10 +338,13 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 12
+        assert len(tool_names) == 15
         assert "checkup_direitos_familia" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
+        assert "simular_rescisao_clt" in tool_names
+        assert "calcular_ferias_clt" in tool_names
+        assert "calcular_decimo_terceiro" in tool_names
 
         call_res = client.post(
             "/mcp",
@@ -381,10 +420,17 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/pronaf",
             "/api/v1/mcmv",
             "/api/v1/salario-liquido",
+            "/api/v1/rescisao-clt",
+            "/api/v1/ferias",
+            "/api/v1/decimo-terceiro",
         }
+        assert len(spec["paths"]) == 15
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
+        assert schemas["RescisaoCltInput"]["additionalProperties"] is False
+        assert schemas["FeriasInput"]["additionalProperties"] is False
+        assert schemas["DecimoTerceiroInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

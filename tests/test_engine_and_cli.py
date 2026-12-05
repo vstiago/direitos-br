@@ -145,3 +145,57 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     )
     assert res_pronaf.exit_code == 0
     assert json.loads(res_pronaf.output)["elegivel_enquadramento_geral"] is True
+
+    res_resc = runner.invoke(
+        main,
+        [
+            "rescisao",
+            "--bruto",
+            "6000.00",
+            "--anos",
+            "5",
+            "--meses-13",
+            "6",
+            "--ferias-vencidas",
+            "1",
+            "--meses-ferias",
+            "4",
+            "--saldo-fgts",
+            "20000.00",
+            "--adiantamento-13",
+            "1000.00",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_resc.exit_code == 0
+    resc_json = json.loads(res_resc.output)
+    assert resc_json["liquido_rescisao_trct"] == "25276.13"
+    assert resc_json["total_geral_com_fgts"] == "55012.13"
+
+    res_fer = runner.invoke(
+        main,
+        [
+            "ferias",
+            "--bruto",
+            "3000.00",
+            "--dias-gozo",
+            "20",
+            "--abono",
+            "10",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_fer.exit_code == 0
+    assert json.loads(res_fer.output)["valor_liquido"] == "3784.31"
+
+    res_13 = runner.invoke(
+        main,
+        ["decimo-terceiro", "--bruto", "5000.00", "--date", "2026-10-15"],
+    )
+    assert res_13.exit_code == 0
+    assert "13º Salário CLT" in res_13.output
+    assert "4.498,49" in res_13.output

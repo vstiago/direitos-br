@@ -9,8 +9,12 @@ from direitos_br.models import (
     AbonoSalarialInput,
     AbonoSalarialResult,
     CheckupReport,
+    DecimoTerceiroInput,
+    DecimoTerceiroResult,
     EducacaoEExtrasResult,
     EligibilityStatus,
+    FeriasInput,
+    FeriasResult,
     HouseholdProfile,
     InssProfile,
     InssSimulationResult,
@@ -19,6 +23,8 @@ from direitos_br.models import (
     ProgramResult,
     PronafProfile,
     PronafResult,
+    RescisaoCltInput,
+    RescisaoCltResult,
     SalarioLiquidoInput,
     SalarioLiquidoResult,
     SeguroDesempregoInput,
@@ -43,12 +49,17 @@ from direitos_br.rules.direitos_extras import (
     evaluate_id_jovem,
     evaluate_isencao_concursos_enem,
 )
+from direitos_br.rules.ferias_decimo_terceiro import (
+    evaluate_decimo_terceiro,
+    evaluate_ferias,
+)
 from direitos_br.rules.gas_do_povo import evaluate_gas_do_povo
 from direitos_br.rules.inss_aposentadoria import evaluate_inss_retirement
 from direitos_br.rules.irpf_clt import evaluate_salario_liquido
 from direitos_br.rules.mcmv import evaluate_mcmv
 from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
 from direitos_br.rules.pronaf import evaluate_pronaf
+from direitos_br.rules.rescisao_clt import evaluate_rescisao_clt
 from direitos_br.rules.seguro_desemprego import evaluate_seguro_desemprego
 from direitos_br.rules.tarifas_sociais import (
     evaluate_tarifa_social_agua,
@@ -140,6 +151,33 @@ def run_salario_liquido(
     """Calcula INSS progressivo, IRRF com redução da Lei nº 15.270/2025 e salário líquido CLT."""
     ref_date = reference_date if reference_date is not None else date.today()
     return evaluate_salario_liquido(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_rescisao_clt(
+    inp: RescisaoCltInput,
+    reference_date: date | None = None,
+) -> RescisaoCltResult:
+    """Calcula verbas rescisórias CLT, projeção do aviso prévio, tributos, multa e saque FGTS."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_rescisao_clt(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_ferias(
+    inp: FeriasInput,
+    reference_date: date | None = None,
+) -> FeriasResult:
+    """Calcula recibo de férias CLT, abono pecuniário isento, 1ª parcela do 13º, INSS e IRRF."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_ferias(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_decimo_terceiro(
+    inp: DecimoTerceiroInput,
+    reference_date: date | None = None,
+) -> DecimoTerceiroResult:
+    """Calcula 1ª e 2ª parcelas do 13º salário com tributação exclusiva e Lei 15.270/2025."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_decimo_terceiro(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

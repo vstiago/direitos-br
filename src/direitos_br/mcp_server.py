@@ -16,20 +16,26 @@ from pydantic import ValidationError
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
+    run_decimo_terceiro,
     run_educacao_e_extras,
+    run_ferias,
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_rescisao_clt,
     run_salario_liquido,
     run_seguro_desemprego,
     run_tarifas_e_gas,
 )
 from direitos_br.models import (
     AbonoSalarialInput,
+    DecimoTerceiroInput,
+    FeriasInput,
     HouseholdProfile,
     InssProfile,
     McmvInput,
     PronafProfile,
+    RescisaoCltInput,
     SalarioLiquidoInput,
     SeguroDesempregoInput,
 )
@@ -57,8 +63,8 @@ mcp = MCPServer(
         "trabalhistas, previdenciários, habitacionais e rurais federais do Brasil (Bolsa Família, "
         "BPC/LOAS, Auxílio-Inclusão, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia "
         "Popular, ID Jovem, Carteira do Idoso, Isenção ENEM, Minha Casa Minha Vida, "
-        "Seguro-Desemprego, Abono Salarial PIS/PASEP, Regras de Transição do INSS, PRONAF e "
-        "Salário Líquido CLT / IRRF 2026)."
+        "Seguro-Desemprego, Abono Salarial PIS/PASEP, Regras de Transição do INSS, PRONAF, "
+        "Salário Líquido CLT / IRRF 2026, Rescisão CLT, Férias e 13º Salário)."
     ),
     instructions=(
         "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
@@ -290,6 +296,57 @@ def calcular_salario_liquido_irrf(
     try:
         ref_date = _parse_reference_date(data_referencia)
         result = run_salario_liquido(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Rescisão CLT, Aviso Prévio, Tributos e Multa/Saque FGTS",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_rescisao_clt(
+    perfil: RescisaoCltInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula TRCT CLT completo, projeção do aviso prévio, INSS/IRRF exclusivos e FGTS."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_rescisao_clt(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Calcular Férias CLT, Abono Pecuniário Isento e 1ª Parcela do 13º",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def calcular_ferias_clt(
+    perfil: FeriasInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula férias CLT + 1/3, abono pecuniário isento (art. 143 CLT), INSS e IRRF 2026."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_ferias(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Calcular 13º Salário CLT (1ª e 2ª Parcelas, Tributação Exclusiva)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def calcular_decimo_terceiro(
+    perfil: DecimoTerceiroInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula 1ª e 2ª parcelas do 13º salário com INSS/IRRF exclusivos e Lei 15.270/2025."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_decimo_terceiro(perfil, reference_date=ref_date)
         return result.model_dump(mode="json")
     except (ValueError, ValidationError) as exc:
         raise ToolError(str(exc)) from exc

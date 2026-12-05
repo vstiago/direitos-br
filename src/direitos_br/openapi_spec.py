@@ -14,6 +14,10 @@ from direitos_br.models import (
     BolsaFamiliaResult,
     BpcAndInclusaoResult,
     CheckupReport,
+    DecimoTerceiroInput,
+    DecimoTerceiroResult,
+    FeriasInput,
+    FeriasResult,
     HouseholdProfile,
     InssProfile,
     InssSimulationResult,
@@ -22,6 +26,8 @@ from direitos_br.models import (
     McmvResult,
     PronafProfile,
     PronafResult,
+    RescisaoCltInput,
+    RescisaoCltResult,
     SalarioLiquidoInput,
     SalarioLiquidoResult,
     SeguroDesempregoInput,
@@ -132,6 +138,9 @@ def build_openapi_schema(
         PronafProfile,
         McmvInput,
         SalarioLiquidoInput,
+        RescisaoCltInput,
+        FeriasInput,
+        DecimoTerceiroInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
@@ -147,6 +156,9 @@ def build_openapi_schema(
         PronafResult,
         McmvResult,
         SalarioLiquidoResult,
+        RescisaoCltResult,
+        FeriasResult,
+        DecimoTerceiroResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -298,6 +310,39 @@ def build_openapi_schema(
             request_model="SalarioLiquidoInput",
             response_model="SalarioLiquidoResult",
         ),
+        "/api/v1/rescisao-clt": _post_operation(
+            operation_id="postRescisaoClt",
+            summary="Rescisão CLT, Aviso Prévio (Lei 12.506/2011), Tributos e Multa/Saque FGTS",
+            description=(
+                "Calcula TRCT CLT por modalidade, projeção do aviso prévio indenizado (OJ 82 "
+                "SDI-1 TST), tributação separada INSS/IRRF (saldo e 13º) e multa/saque FGTS."
+            ),
+            tag="Trabalhista & Renda",
+            request_model="RescisaoCltInput",
+            response_model="RescisaoCltResult",
+        ),
+        "/api/v1/ferias": _post_operation(
+            operation_id="postFerias",
+            summary="Férias CLT + 1/3, Abono Pecuniário Isento e 1ª Parcela do 13º",
+            description=(
+                "Calcula férias proporcionais ou integrais com 1/3 constitucional, abono "
+                "pecuniário isento (art. 143 CLT), adiantamento do 13º, INSS e IRRF Lei 15.270."
+            ),
+            tag="Trabalhista & Renda",
+            request_model="FeriasInput",
+            response_model="FeriasResult",
+        ),
+        "/api/v1/decimo-terceiro": _post_operation(
+            operation_id="postDecimoTerceiro",
+            summary="13º Salário CLT (1ª e 2ª Parcelas, Tributação Exclusiva na Fonte)",
+            description=(
+                "Calcula 1ª e 2ª parcelas do 13º salário com INSS e IRRF exclusivos na fonte "
+                "(Lei nº 4.090/1962 e redução Lei nº 15.270/2025) e depósito mensal FGTS 8%."
+            ),
+            tag="Trabalhista & Renda",
+            request_model="DecimoTerceiroInput",
+            response_model="DecimoTerceiroResult",
+        ),
     }
 
     return {
@@ -308,10 +353,10 @@ def build_openapi_schema(
             "summary": "API determinística e estritamente zero-PII para direitos brasileiros.",
             "description": (
                 "Motor determinístico em Decimal exato para benefícios sociais federais, "
-                "habitação (MCMV), trabalho/salário líquido CLT (IRPF 2026 Lei nº 15.270/2025), "
-                "previdência (INSS) e agricultura familiar (PRONAF). Todos os modelos de entrada "
-                "enforçam `additionalProperties: false` (extra='forbid') e rejeitam CPF, NIS, "
-                "nome ou endereço."
+                "habitação (MCMV), trabalho/salário líquido, rescisão, férias e 13º CLT "
+                "(IRPF 2026 Lei nº 15.270/2025), previdência (INSS) e agricultura familiar "
+                "(PRONAF). Todos os modelos de entrada enforçam `additionalProperties: false` "
+                "(extra='forbid') e rejeitam CPF, NIS, nome ou endereço."
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
             "contact": {"name": "direitos-br", "url": "https://github.com/vstiago/direitos-br"},

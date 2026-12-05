@@ -17,9 +17,12 @@ from direitos_br.bot.telegram import TelegramBotClient, TelegramConfig, run_tele
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
+    run_decimo_terceiro,
+    run_ferias,
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_rescisao_clt,
     run_salario_liquido,
     run_seguro_desemprego,
 )
@@ -28,11 +31,14 @@ from direitos_br.mcp_server import run_stdio
 from direitos_br.models import (
     AbonoSalarialInput,
     CheckupReport,
+    DecimoTerceiroInput,
+    FeriasInput,
     HouseholdProfile,
     InssProfile,
     McmvInput,
     PersonProfile,
     PronafProfile,
+    RescisaoCltInput,
     SalarioLiquidoInput,
     SeguroDesempregoInput,
 )
@@ -548,6 +554,275 @@ def salario_liquido_cmd(
             f"IRRF: {format_brl(res.irrf_devido)} ({res.irrf_aliquota_efetiva_percentual}%) | "
             f"Redução Lei 15.270: {format_brl(res.reducao_lei_15270_aplicada)} | "
             f"FGTS (8%): {format_brl(res.fgts_deposito_empregador)}"
+        )
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("rescisao")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com RescisaoCltInput anônimo (ou '-' para stdin).",
+)
+@click.option("--bruto", "bruto_str", default=None, help="Salário bruto mensal em R$.")
+@click.option(
+    "--tipo",
+    "tipo_rescisao",
+    type=click.Choice(
+        [
+            "sem_justa_causa",
+            "pedido_demissao",
+            "justa_causa",
+            "acordo_mutuo",
+            "termino_contrato_prazo",
+        ]
+    ),
+    default="sem_justa_causa",
+    show_default=True,
+    help="Modalidade do desligamento CLT.",
+)
+@click.option(
+    "--aviso",
+    "aviso_previo",
+    type=click.Choice(["indenizado", "trabalhado", "dispensado", "nao_cumprido"]),
+    default="indenizado",
+    show_default=True,
+    help="Regime de cumprimento do aviso prévio.",
+)
+@click.option("--dias", "dias_trabalhados", default=15, type=int, show_default=True)
+@click.option("--anos", "anos_empresa", default=2, type=int, show_default=True)
+@click.option("--meses-13", "meses_13", default=6, type=int, show_default=True)
+@click.option("--ferias-vencidas", "ferias_vencidas", default=0, type=int, show_default=True)
+@click.option("--meses-ferias", "meses_ferias", default=6, type=int, show_default=True)
+@click.option("--saldo-fgts", "saldo_fgts_str", default="0.00", show_default=True)
+@click.option("--dependentes", default=0, type=int, show_default=True)
+@click.option("--pensao", "pensao_str", default="0.00", show_default=True)
+@click.option("--adiantamento-13", "adiantamento_13_str", default="0.00", show_default=True)
+@click.option(
+    "--sem-projecao-aviso",
+    is_flag=True,
+    help="Não projeta aviso prévio indenizado em avos de 13º e férias (OJ 82 TST).",
+)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def rescisao_cmd(
+    input_path: str | None,
+    bruto_str: str | None,
+    tipo_rescisao: str,
+    aviso_previo: str,
+    dias_trabalhados: int,
+    anos_empresa: int,
+    meses_13: int,
+    ferias_vencidas: int,
+    meses_ferias: int,
+    saldo_fgts_str: str,
+    dependentes: int,
+    pensao_str: str,
+    adiantamento_13_str: str,
+    sem_projecao_aviso: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Simula verbas rescisórias CLT, tributos (INSS/IRRF) e multa/saque de FGTS."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, RescisaoCltInput)
+    else:
+        if bruto_str is None:
+            raise click.UsageError("Informe --input <arquivo.json> ou --bruto <valor>.")
+        try:
+            payload = {
+                "salario_bruto": Decimal(bruto_str),
+                "tipo_rescisao": tipo_rescisao,
+                "aviso_previo": aviso_previo,
+                "dias_trabalhados_no_mes": dias_trabalhados,
+                "anos_completos_empresa": anos_empresa,
+                "meses_trabalhados_no_ano": meses_13,
+                "ferias_vencidas_periodos": ferias_vencidas,
+                "meses_ferias_proporcionais": meses_ferias,
+                "saldo_fgts": Decimal(saldo_fgts_str),
+                "numero_dependentes": dependentes,
+                "pensao_alimenticia": Decimal(pensao_str),
+                "adiantamento_13_recebido": Decimal(adiantamento_13_str),
+                "incluir_projecao_aviso_previo": not sem_projecao_aviso,
+            }
+            profile = RescisaoCltInput.model_validate(payload)
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_rescisao_clt(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Rescisão CLT ({res.parameter_version}{tag}) | Tipo: {res.tipo_rescisao} | "
+            f"Líquido TRCT: {format_brl(res.liquido_rescisao_trct)} | "
+            f"Total c/ FGTS: {format_brl(res.total_geral_com_fgts)}"
+        )
+        click.echo(
+            f"  Proventos TRCT: {format_brl(res.total_proventos_trct)} | "
+            f"Descontos TRCT: {format_brl(res.total_descontos_trct)} | "
+            f"Multa FGTS ({res.fgts_multa_aliquota_percentual}%): "
+            f"{format_brl(res.fgts_multa_rescisoria)} | "
+            f"Saque FGTS est.: {format_brl(res.fgts_total_estimado_saque)}"
+        )
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("ferias")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com FeriasInput anônimo (ou '-' para stdin).",
+)
+@click.option("--bruto", "bruto_str", default=None, help="Salário bruto mensal em R$.")
+@click.option("--variaveis", "variaveis_str", default="0.00", show_default=True)
+@click.option("--dias-gozo", default=30, type=int, show_default=True)
+@click.option("--abono", "dias_abono", default=0, type=int, show_default=True)
+@click.option("--adiantar-13", is_flag=True, help="Adianta 50% da 1ª parcela do 13º.")
+@click.option("--dependentes", default=0, type=int, show_default=True)
+@click.option("--pensao", "pensao_str", default="0.00", show_default=True)
+@click.option("--outras-deducoes", "outras_deducoes_str", default="0.00", show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def ferias_cmd(
+    input_path: str | None,
+    bruto_str: str | None,
+    variaveis_str: str,
+    dias_gozo: int,
+    dias_abono: int,
+    adiantar_13: bool,
+    dependentes: int,
+    pensao_str: str,
+    outras_deducoes_str: str,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula recibo de férias CLT, abono pecuniário isento, INSS e IRRF 2026."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, FeriasInput)
+    else:
+        if bruto_str is None:
+            raise click.UsageError("Informe --input <arquivo.json> ou --bruto <valor>.")
+        try:
+            payload = {
+                "salario_bruto": Decimal(bruto_str),
+                "media_variaveis": Decimal(variaveis_str),
+                "dias_gozo": dias_gozo,
+                "dias_abono_pecuniario": dias_abono,
+                "adiantar_primeira_parcela_13": adiantar_13,
+                "numero_dependentes": dependentes,
+                "pensao_alimenticia": Decimal(pensao_str),
+                "outras_deducoes_legais": Decimal(outras_deducoes_str),
+            }
+            profile = FeriasInput.model_validate(payload)
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_ferias(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Férias CLT ({res.parameter_version}{tag}) | "
+            f"Base: {format_brl(res.remuneracao_base)} | Líquido: {format_brl(res.valor_liquido)}"
+        )
+        click.echo(
+            f"  Férias + 1/3: {format_brl(res.base_tributavel)} | "
+            f"Abono isento: {format_brl(res.total_abono_isento)} | "
+            f"Adianto 13º: {format_brl(res.adiantamento_primeira_parcela_13)} | "
+            f"INSS: {format_brl(res.inss_descontado)} | IRRF: {format_brl(res.irrf_devido)}"
+        )
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("decimo-terceiro")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com DecimoTerceiroInput anônimo (ou '-' para stdin).",
+)
+@click.option("--bruto", "bruto_str", default=None, help="Salário bruto mensal em R$.")
+@click.option("--variaveis", "variaveis_str", default="0.00", show_default=True)
+@click.option("--meses", default=12, type=int, show_default=True)
+@click.option("--dependentes", default=0, type=int, show_default=True)
+@click.option("--pensao", "pensao_str", default="0.00", show_default=True)
+@click.option("--outras-deducoes", "outras_deducoes_str", default="0.00", show_default=True)
+@click.option("--adiantamento", "adiantamento_str", default=None)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def decimo_terceiro_cmd(
+    input_path: str | None,
+    bruto_str: str | None,
+    variaveis_str: str,
+    meses: int,
+    dependentes: int,
+    pensao_str: str,
+    outras_deducoes_str: str,
+    adiantamento_str: str | None,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula 1ª e 2ª parcelas do 13º salário com tributação exclusiva e Lei 15.270/2025."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, DecimoTerceiroInput)
+    else:
+        if bruto_str is None:
+            raise click.UsageError("Informe --input <arquivo.json> ou --bruto <valor>.")
+        try:
+            payload: dict[str, object] = {
+                "salario_bruto": Decimal(bruto_str),
+                "media_variaveis": Decimal(variaveis_str),
+                "meses_trabalhados": meses,
+                "numero_dependentes": dependentes,
+                "pensao_alimenticia": Decimal(pensao_str),
+                "outras_deducoes_legais": Decimal(outras_deducoes_str),
+            }
+            if adiantamento_str is not None:
+                payload["adiantamento_ja_recebido"] = Decimal(adiantamento_str)
+            profile = DecimoTerceiroInput.model_validate(payload)
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_decimo_terceiro(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"13º Salário CLT ({res.parameter_version}{tag}) | "
+            f"{res.meses_trabalhados}/12 avos | "
+            f"Bruto: {format_brl(res.valor_bruto_total)} -> "
+            f"Líquido total: {format_brl(res.valor_liquido_total)}"
+        )
+        click.echo(
+            f"  1ª parcela: {format_brl(res.primeira_parcela)} | "
+            f"2ª parcela líquida: {format_brl(res.segunda_parcela_liquida)} | "
+            f"INSS: {format_brl(res.inss_descontado)} | "
+            f"IRRF: {format_brl(res.irrf_devido)} | "
+            f"FGTS: {format_brl(res.fgts_total_empregador)}"
         )
         for alerta in res.alerts:
             click.echo(f"  [INFO] {alerta}")

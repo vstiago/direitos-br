@@ -30,6 +30,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "verificar_pronaf",
                 "simular_minha_casa_minha_vida",
                 "calcular_salario_liquido_irrf",
+                "simular_rescisao_clt",
+                "calcular_ferias_clt",
+                "calcular_decimo_terceiro",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -59,7 +62,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 12
+            assert len(tools_res.tools) == 15
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -247,6 +250,60 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             assert irrf_data["irrf_devido"] == "569.92"
             assert irrf_data["salario_liquido"] == "5218.57"
 
+            # 8c) Rescisão CLT, Férias e 13º via stdio
+            resc_res = await client.call_tool(
+                "simular_rescisao_clt",
+                {
+                    "perfil": {
+                        "salario_bruto": "6000.00",
+                        "tipo_rescisao": "sem_justa_causa",
+                        "aviso_previo": "indenizado",
+                        "dias_trabalhados_no_mes": 15,
+                        "anos_completos_empresa": 5,
+                        "meses_trabalhados_no_ano": 6,
+                        "ferias_vencidas_periodos": 1,
+                        "meses_ferias_proporcionais": 4,
+                        "saldo_fgts": "20000.00",
+                        "adiantamento_13_recebido": "1000.00",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert resc_res.is_error is False
+            resc_block = resc_res.content[0]
+            assert isinstance(resc_block, TextContent)
+            resc_data = json.loads(resc_block.text)
+            assert resc_data["liquido_rescisao_trct"] == "25276.13"
+            assert resc_data["total_geral_com_fgts"] == "55012.13"
+
+            fer_res = await client.call_tool(
+                "calcular_ferias_clt",
+                {
+                    "perfil": {
+                        "salario_bruto": "3000.00",
+                        "dias_gozo": 20,
+                        "dias_abono_pecuniario": 10,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert fer_res.is_error is False
+            fer_block = fer_res.content[0]
+            assert isinstance(fer_block, TextContent)
+            assert json.loads(fer_block.text)["valor_liquido"] == "3784.31"
+
+            d13_res = await client.call_tool(
+                "calcular_decimo_terceiro",
+                {
+                    "perfil": {"salario_bruto": "5000.00", "meses_trabalhados": 12},
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert d13_res.is_error is False
+            d13_block = d13_res.content[0]
+            assert isinstance(d13_block, TextContent)
+            assert json.loads(d13_block.text)["valor_liquido_total"] == "4498.49"
+
             # 9) Rejeição estrita de PII via MCP stdio
             pii_res = await client.call_tool(
                 "calcular_bolsa_familia",
@@ -292,5 +349,16 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 },
             )
             assert pii_irrf.is_error is True
+
+            pii_resc = await client.call_tool(
+                "simular_rescisao_clt",
+                {
+                    "perfil": {
+                        "salario_bruto": "5000.00",
+                        "cpf": "12345678900",
+                    }
+                },
+            )
+            assert pii_resc.is_error is True
 
     anyio.run(_run)

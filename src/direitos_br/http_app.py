@@ -43,19 +43,25 @@ from direitos_br.bot.whatsapp import (
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
+    run_decimo_terceiro,
+    run_ferias,
     run_inss_retirement,
     run_mcmv,
     run_pronaf,
+    run_rescisao_clt,
     run_salario_liquido,
     run_seguro_desemprego,
 )
 from direitos_br.mcp_server import mcp
 from direitos_br.models import (
     AbonoSalarialInput,
+    DecimoTerceiroInput,
+    FeriasInput,
     HouseholdProfile,
     InssProfile,
     McmvInput,
     PronafProfile,
+    RescisaoCltInput,
     SalarioLiquidoInput,
     SeguroDesempregoInput,
     StrictZeroPIIModel,
@@ -424,6 +430,54 @@ async def _salario_liquido_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _rescisao_clt_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, RescisaoCltInput)
+        result = run_rescisao_clt(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _ferias_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, FeriasInput)
+        result = run_ferias(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _decimo_terceiro_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, DecimoTerceiroInput)
+        result = run_decimo_terceiro(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _root_discovery_endpoint(_request: Request) -> Response:
     return JSONResponse(
         {
@@ -446,6 +500,9 @@ async def _root_discovery_endpoint(_request: Request) -> Response:
                 "pronaf": "/api/v1/pronaf",
                 "mcmv": "/api/v1/mcmv",
                 "salario_liquido": "/api/v1/salario-liquido",
+                "rescisao_clt": "/api/v1/rescisao-clt",
+                "ferias": "/api/v1/ferias",
+                "decimo_terceiro": "/api/v1/decimo-terceiro",
                 "telegram_webhook": "/webhooks/telegram",
                 "whatsapp_webhook": "/webhooks/whatsapp",
             },
@@ -632,6 +689,9 @@ def create_http_app(
         Route("/api/v1/pronaf", endpoint=_pronaf_endpoint, methods=["POST"]),
         Route("/api/v1/mcmv", endpoint=_mcmv_endpoint, methods=["POST"]),
         Route("/api/v1/salario-liquido", endpoint=_salario_liquido_endpoint, methods=["POST"]),
+        Route("/api/v1/rescisao-clt", endpoint=_rescisao_clt_endpoint, methods=["POST"]),
+        Route("/api/v1/ferias", endpoint=_ferias_endpoint, methods=["POST"]),
+        Route("/api/v1/decimo-terceiro", endpoint=_decimo_terceiro_endpoint, methods=["POST"]),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_get, methods=["GET"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_post, methods=["POST"]),
