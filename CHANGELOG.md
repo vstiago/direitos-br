@@ -1,0 +1,84 @@
+# Changelog
+
+Todas as mudanças notáveis do projeto **direitos-br** são documentadas neste arquivo.
+
+O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota [Versionamento Semântico (SemVer)](https://semver.org/lang/pt-BR/).
+
+> **Nota sobre tags Git / PyPI:** Os marcos abaixo (`0.1.0` a `0.5.0`) correspondem às versões lançadas em `pyproject.toml` e `main` via commits diretos. Links apontam para os respectivos commits no GitHub enquanto a automação de tags/releases ([WBS 3.1](docs/WBS.md)) é configurada.
+
+## [Unreleased]
+
+### Added
+
+- Documento de histórico de versões (`CHANGELOG.md`) cobrindo `0.1.0`–`0.5.0`.
+- Estrutura Analítica do Projeto (`docs/WBS.md`) mapeando marcos futuros (`v0.5.1` a `v0.9.0` e `Normativa 2027-01`) diretamente para Milestones e Issues no GitHub.
+
+## [0.5.0] - 2026-12-05
+
+- Commit principal: [`9eead1a`](https://github.com/vstiago/direitos-br/commit/9eead1a02a5194a1492f277feeb0bbef2014b345)
+
+### Added
+
+- **Salário Líquido CLT, INSS Progressivo & IRPF 2026** (`src/direitos_br/rules/irpf_clt.py`):
+  - Tabelas `[inss_contribuicao]` (Portaria Interministerial MPS/MF nº 13/2026: faixas de 7,5% a 14%, teto de R$ 8.475,55, desconto máximo de R$ 988,09) e `[irrf]` (Lei nº 15.270/2025: isenção até R$ 5.000,00/mês e redução gradual até R$ 7.350,00/mês; desconto simplificado mensal de R$ 607,20 vs. deduções legais) adicionadas a `2026-01.toml`, `2026-10.toml` e `2027-01.toml`.
+  - Modelos Zero-PII `SalarioLiquidoInput`, `InssFaixaDetalhe` e `SalarioLiquidoResult`, além do depósito patronal de FGTS (8%).
+  - Subcomando CLI `direitos-br salario-liquido`.
+  - 12ª ferramenta MCP somente leitura: `calcular_salario_liquido_irrf`.
+  - Endpoint REST Zero-PII `POST /api/v1/salario-liquido`.
+  - Aba **Salário & IRPF 2026** (`panel-irrf`) na Calculadora Web Zero-PII com paridade `BigInt` exata em `web/engine.js` e `web/data/params.json`.
+- **Descoberta para Agentes de IA (`web/llms.txt`):** Guia estruturado em Markdown com parâmetros normativos, todas as 12 ferramentas MCP, endpoints REST e tag `<link rel="alternate" type="text/plain" href="llms.txt" title="LLMs Guide" />` em `web/index.html`.
+- Suíte de testes em `tests/test_irpf_clt.py` e extensão de `tests/test_web_parity.py`, `tests/test_http_app.py` e `tests/test_mcp_stdio.py`.
+
+## [0.4.0] - 2026-12-05
+
+- Commits: [`b4c4903`](https://github.com/vstiago/direitos-br/commit/b4c4903af8a40bd629b563cb0174fbf66be055ec), [`b9a3c07`](https://github.com/vstiago/direitos-br/commit/b9a3c07) (SEO), [`1727406`](https://github.com/vstiago/direitos-br/commit/1727406) (Google Search Console)
+
+### Added
+
+- **Minha Casa, Minha Vida (MCMV) 2026** (`src/direitos_br/rules/mcmv.py`):
+  - Enquadramento nas Faixas Urbanas 1–4 (R$ 3.200 / R$ 5.000 / R$ 9.600 / R$ 13.000 em `2026-10` via Portaria MCID nº 333/2026; ou limites iniciais em `2026-01`) e Faixas Rurais 1–3, tetos de imóvel (R$ 275 mil / R$ 400 mil / R$ 600 mil), subsídio FGTS regional (até R$ 65 mil no Norte / R$ 55 mil nas demais regiões), isenção de 100% na Faixa 1 subsidiada para BF/BPC, juros FGTS (4,0%–10,0% a.a.) e simulação de parcelas SAC e Price.
+  - CLI (`direitos-br mcmv`), 11ª ferramenta MCP (`simular_minha_casa_minha_vida`), endpoint REST `POST /api/v1/mcmv`, aba Web e testes em `tests/test_mcmv.py`.
+- **Bots Zero-PII (Telegram & WhatsApp Cloud API)** (`src/direitos_br/bot/`):
+  - Máquina de estados `ChatEngine` com sessões efêmeras em RAM (expiração de 15 minutos, limite de 5.000 sessões), HMAC-SHA256 com chave aleatória em memória e detecção/descarte automático de possível PII (`contains_possible_pii`).
+  - Cliente Telegram (`polling` via `direitos-br telegram poll` e webhook `POST /webhooks/telegram` validando `X-Telegram-Bot-Api-Secret-Token`).
+  - Adaptador WhatsApp Business Cloud API (`GET`/`POST /webhooks/whatsapp` com validação HMAC-SHA256 `X-Hub-Signature-256`) e 525 linhas de testes em `tests/test_bots.py`.
+- **SEO & Indexação:** Adicionados `web/robots.txt`, `web/sitemap.xml`, link canônico e verificação Google Search Console (`web/google92b539d17b95fd22.html`) para o GitHub Pages, além de cabeçalho `X-Robots-Tag: noindex, nofollow` para rotas dinâmicas/espelho no Cloud Run (`src/direitos_br/http_app.py`).
+
+## [0.3.0] - 2026-12-05
+
+- Commit: [`fec74dc`](https://github.com/vstiago/direitos-br/commit/fec74dca57d713f5e1478e99a662d8689e846f8d)
+
+### Added
+
+- **Servidor HTTP ASGI de Produção (Cloud Run):** `src/direitos_br/http_app.py` com transporte MCP Streamable HTTP stateless (`POST /mcp`), endpoints REST Zero-PII (`/health`, `/api/v1/params`, `/api/v1/checkup`, `/api/v1/bolsa-familia`, `/api/v1/bpc-loas`, `/api/v1/simular-emprego-bf`, `/api/v1/seguro-desemprego`, `/api/v1/abono-salarial`, `/api/v1/inss-aposentadoria`, `/api/v1/pronaf`), `Dockerfile`, `deploy/cloudrun-deploy.sh` e workflow `.github/workflows/cloudrun.yml`.
+- **Calculadora Web Estática Zero-PII (GitHub Pages):** Interface em Vanilla HTML/CSS/ES Modules (`web/index.html`, `web/app.js`, `web/styles.css`), motor `web/engine.js` com aritmética exata em `BigInt`, exportador automático `scripts/export_web_params.py` -> `web/data/params.json` e workflow `.github/workflows/pages.yml`.
+- **Testes de Paridade & HTTP:** `tests/test_web_parity.py` (executando Node.js contra `web/engine.js` para garantir igualdade centavo-a-centavo com o motor Python em todas as versões TOML) e `tests/test_http_app.py`.
+
+## [0.2.0] - 2026-12-05
+
+- Commits: [`b84bf26`](https://github.com/vstiago/direitos-br/commit/b84bf264d0c7ef2743bcd7d5835e4e1d36c1910c), [`ed1e5b4`](https://github.com/vstiago/direitos-br/commit/ed1e5b4) (CI pin)
+
+### Added
+
+- **Módulos Trabalhistas, Previdenciários e Rurais (Fase 2):**
+  - `src/direitos_br/rules/seguro_desemprego.py`: cálculo de parcelas e faixas (`clt_formal`, `domestico`, `resgatado`; piso R$ 1.621,00 e teto R$ 2.518,65 em 2026).
+  - `src/direitos_br/rules/abono_salarial.py`: PIS/PASEP 2026 (ano-base 2024, limite R$ 2.766,00/mês, 1/12 avos com arredondamento oficial para cima).
+  - `src/direitos_br/rules/inss_aposentadoria.py`: 6 regras do RGPS (Urbana, Pontos `93F/103M`, Idade Progressiva `59a6m/64a6m`, Pedágio 50%, Pedágio 100% e Rural/Segurado Especial) com estimativa de RMI.
+  - `src/direitos_br/rules/pronaf.py`: enquadramento CAF e linhas do Plano Safra 2026/2027 (PRONAF B, A/A-C, Custeio Alimentos, Mais Alimentos, Jovem, Mulher).
+- ***Scaffold* normativo `2027-01.toml`:** `provisional = true` com escalonamento constitucional da EC nº 103/2019 (`94/104` pontos, `60/65` anos na idade progressiva) e projeção provisória marcada com `TODO`.
+- Subcomandos CLI, ferramentas MCP (`7` a `10`) e suítes `tests/test_seguro_desemprego.py`, `tests/test_abono_salarial.py`, `tests/test_inss_aposentadoria.py` e `tests/test_pronaf.py`.
+
+## [0.1.0] - 2026-12-05
+
+- Commit: [`e774598`](https://github.com/vstiago/direitos-br/commit/e7745985cddbb4a0c7c7e9077ef4900dcaa34a1e)
+
+### Added
+
+- **Núcleo Determinístico Zero-PII:** Modelos Pydantic v2 `StrictZeroPIIModel` (`extra="forbid"`), aritmética exata em `Decimal` (`src/direitos_br/rules/common.py`) e carregamento de tabelas normativas versionadas (`2026-01.toml` e `2026-10.toml` com reajuste do Bolsa Família via Decreto nº 13.120/2026).
+- **11 Programas Sociais Federais:**
+  - Bolsa Família (`bolsa_familia.py`): BRC, piso, BPI, BVF, Regra de Proteção (`post_2025_07` 18 meses vs. `pre_2025_07` 24 meses), Retorno Garantido (36 meses) e simulador de transição para emprego formal.
+  - BPC/LOAS & Auxílio-Inclusão (`bpc_loas.py`): auditoria em trilha dupla (INSS administrativa `<= 1/4 SM` vs. judicial excluindo Bolsa Família e deduzindo gastos médicos contínuos -> `potentially_eligible_judicial`).
+  - Tarifas Sociais & Gás do Povo (`tarifas_sociais.py`, `gas_do_povo.py`): Luz do Povo (TSEE Faixa 1 gratuita até 80 kWh/mês e Desconto Social Faixa 2 até 120 kWh/mês), Tarifa Social de Água e Gás do Povo (4 ou 6 recargas/ano).
+  - Educação & Direitos Extras (`pe_de_meia.py`, `direitos_extras.py`): Pé-de-Meia (Regular e EJA), Farmácia Popular, Dignidade Menstrual, ID Jovem, Carteira do Idoso e Isenção ENEM/Concursos.
+- **CLI (`direitos-br`) e Servidor MCP SDK v2 (`direitos-br-mcp`, `stdio`):** Primeiras 6 ferramentas somente leitura + recurso `direitos://parametros/vigente`.
+- Workflow CI (`.github/workflows/ci.yml`) com `ruff`, `mypy --strict` e `pytest`.

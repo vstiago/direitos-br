@@ -11,6 +11,8 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
 - **Servidor MCP Local (12 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp`
 - **API REST Zero-PII + Endpoint Remoto MCP (`/mcp`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
+- **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
+- **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
