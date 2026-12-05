@@ -9,7 +9,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 - **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
-- **Servidor MCP Local (12 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp`
+- **Servidor MCP Local (12 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
 - **API REST Zero-PII + Endpoint Remoto MCP (`/mcp`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
 - **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
 - **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
@@ -219,3 +219,6 @@ uv run pytest -v
 Este projeto tem caráter exclusivamente informativo e educacional de **civic tech**, traduzindo critérios públicos federais em regras determinísticas auditáveis. Os resultados **não substituem** a análise oficial dos órgãos gestores (CRAS, MDS, INSS, MTE, MEC, instituições financeiras, distribuidoras) nem constituem aconselhamento ou parecer jurídico.
 
 Licença: [MIT](LICENSE).
+
+<!-- mcp-name: io.github.vstiago/direitos-br -->
+

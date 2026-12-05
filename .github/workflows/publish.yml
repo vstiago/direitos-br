@@ -1,0 +1,136 @@
+name: Publish Package & GitHub Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish_pypi:
+        description: "Publish package to PyPI via OIDC Trusted Publishing"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Ruff lint & format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Verify web params match TOML tables
+        run: uv run python scripts/export_web_params.py --check
+
+      - name: Mypy strict type check
+        run: uv run mypy --strict src tests scripts
+
+      - name: Run full test suite
+        run: uv run pytest -v
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Verify wheel includes TOML tables and py.typed
+        run: |
+          python3 - <<'PY'
+          import glob
+          import zipfile
+
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
+          with zipfile.ZipFile(wheels[0]) as zf:
+              names = set(zf.namelist())
+          required = {
+              "direitos_br/py.typed",
+              "direitos_br/data/2026-01.toml",
+              "direitos_br/data/2026-10.toml",
+              "direitos_br/data/2027-01.toml",
+          }
+          missing = required - names
+          assert not missing, f"Missing files in wheel: {missing}"
+          print("Verified wheel contents:", sorted(required))
+          PY
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-artifacts
+          path: dist/*
+
+  github-release:
+    needs: build-and-verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-artifacts
+          path: dist
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          python3 - "$VER" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          ver = sys.argv[1]
+          changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = rf"^## \[{re.escape(ver)}\].*?(?=^## \[|\Z)"
+          m = re.search(pattern, changelog, flags=re.MULTILINE | re.DOTALL)
+          if m:
+              notes = m.group(0).strip()
+          else:
+              notes = f"Release {ver}\n\nVeja detalhes completos em `CHANGELOG.md`."
+          pathlib.Path("release_notes.md").write_text(notes + "\n", encoding="utf-8")
+          PY
+
+      - name: Create or update GitHub Release with wheel/sdist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            gh release create "${TAG}" dist/* --title "${TAG}" --notes-file release_notes.md
+          fi
+
+  publish-pypi:
+    needs: build-and-verify
+    if: ${{ vars.ENABLE_PYPI_PUBLISH == 'true' || inputs.publish_pypi == true }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-artifacts
+          path: dist
+
+      - name: Publish package to PyPI (OIDC Trusted Publishing)
+        uses: pypa/gh-action-pypi-publish@release/v1

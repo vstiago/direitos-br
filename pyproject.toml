@@ -19,6 +19,9 @@ keywords = [
   "pis-pasep",
   "inss",
   "pronaf",
+  "mcmv",
+  "irpf",
+  "salario-liquido",
   "civic-tech",
   "mcp",
   "pydantic",
@@ -55,6 +58,9 @@ direitos-br-http = "direitos_br.http_app:run_http_cli"
 [project.urls]
 Homepage = "https://github.com/vstiago/direitos-br"
 Repository = "https://github.com/vstiago/direitos-br"
+Documentation = "https://vstiago.github.io/direitos-br/"
+Changelog = "https://github.com/vstiago/direitos-br/blob/main/CHANGELOG.md"
+Issues = "https://github.com/vstiago/direitos-br/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/direitos_br"]
