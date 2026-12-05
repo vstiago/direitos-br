@@ -8,10 +8,18 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-05
+
+- Commits: [`c9bad32`](https://github.com/vstiago/direitos-br/commit/c9bad32) ([#1](https://github.com/vstiago/direitos-br/issues/1)), [`3c2f37c`](https://github.com/vstiago/direitos-br/commit/3c2f37c) ([#2](https://github.com/vstiago/direitos-br/issues/2)), [`4048b7a`](https://github.com/vstiago/direitos-br/commit/4048b7a) (Refs [#3](https://github.com/vstiago/direitos-br/issues/3))
+
 ### Added
 
-- Documento de histórico de versões (`CHANGELOG.md`) cobrindo `0.1.0`–`0.5.0`.
-- Estrutura Analítica do Projeto (`docs/WBS.md`) mapeando marcos futuros (`v0.5.1` a `v0.9.0` e `Normativa 2027-01`) diretamente para Milestones e Issues no GitHub.
+- **Fluxo `Salário Líquido & IRPF 2026` no Bot Zero-PII** ([`src/direitos_br/bot/engine.py`](src/direitos_br/bot/engine.py), [#1](https://github.com/vstiago/direitos-br/issues/1)):
+  - Novo botão principal (`Salário & IRPF`), comandos `/salario` e `/irrf`, fluxo guiado de 4 perguntas com `run_salario_liquido`, redução da Lei nº 15.270/2025 e FGTS 8%, além de guardrails anti-PII e testes em `tests/test_bots.py`.
+- **OpenAPI 3.1 (`/openapi.json`) & Documentação Zero-CDN (`/docs`)** ([`src/direitos_br/openapi_spec.py`](src/direitos_br/openapi_spec.py), [#2](https://github.com/vstiago/direitos-br/issues/2)):
+  - Schema OpenAPI `3.1.0` gerado dinamicamente dos modelos Pydantic v2 (`additionalProperties: false` preservado), explorador HTML leve Zero-CDN em `/docs` e listagem em `/`, `README.md` e `web/llms.txt`.
+- **Runbook Cloud Run, WIF & Telegram Webhook** ([`docs/CLOUD_RUN_AND_TELEGRAM.md`](docs/CLOUD_RUN_AND_TELEGRAM.md), Refs [#3](https://github.com/vstiago/direitos-br/issues/3)):
+  - Guia operacional passo a passo para sincronização segura no Cloud Run (`--min-instances=0`), Workload Identity Federation e registro de webhook `@BotFather` no Telegram.
 
 ## [0.5.0] - 2026-12-05
 
