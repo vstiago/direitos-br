@@ -112,90 +112,313 @@
   <body>
     <header class="topbar">
       <div class="container topbar-inner">
-        <a href="./" class="brand">
+        <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
           <span class="brand-tag">v0.9.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
-          <label class="date-control" for="ref-date-select">
-            <span>Tabela normativa:</span>
-            <select id="ref-date-select" aria-label="Selecionar data normativa">
-              <option value="2026-10-15" selected>Out/2026+ (Dec. 13.120 + MCMV 333/2026)</option>
-              <option value="2026-06-15">Jan–Set/2026 (Piso R$ 600)</option>
-              <option value="2027-01-15">Jan/2027 [Provisório]</option>
-            </select>
-          </label>
+          <div class="font-controls" role="group" aria-label="Tamanho da letra">
+            <span class="font-controls-label">Letra:</span>
+            <button type="button" class="btn btn-sm font-btn" id="btn-font-dec" aria-label="Diminuir tamanho da letra">A−</button>
+            <button type="button" class="btn btn-sm font-btn" id="btn-font-reset" aria-label="Tamanho padrão da letra">A</button>
+            <button type="button" class="btn btn-sm font-btn" id="btn-font-inc" aria-label="Aumentar tamanho da letra">A+</button>
+          </div>
           <a
             href="https://github.com/vstiago/direitos-br"
             class="topbar-link"
             target="_blank"
             rel="noopener noreferrer"
           >
-            GitHub / Código-fonte
+            Código aberto
           </a>
         </div>
       </div>
     </header>
 
-    <section class="hero">
+    <section class="hero" id="hero-section">
       <div class="container">
         <div class="hero-layout">
           <div class="hero-copy">
-            <h1>Descubra seus direitos sociais e previdenciários sem expor dados pessoais</h1>
+            <h1>Descubra seus direitos sociais, trabalhistas e do INSS</h1>
             <p class="hero-subtitle">
-              Motor determinístico de regras federais brasileiras (2026/2027): avalia 11 programas sociais
-              familiares, transição de emprego no Bolsa Família, Salário Líquido CLT, Salário-Família &amp;
-              IRPF 2026, Rescisão, Férias &amp; 13º, MEI &amp; CLT × PJ, MCMV, Benefícios INSS e PRONAF.
+              Simule grátis Bolsa Família, BPC, Salário, Rescisão, Férias, Minha Casa Minha Vida,
+              MEI, INSS e crédito rural — sem cadastro e sem pedir CPF, NIS ou nome.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade">
-            <strong>100% no seu navegador · Zero PII</strong>
-            Nenhum CPF, NIS, PIS, nome ou endereço é pedido, salvo ou enviado pela internet. Todos os
-            cálculos ocorrem localmente no seu dispositivo.
+            <strong>100% anônimo · Sem cadastro</strong>
+            Não pedimos CPF, NIS, nome ou endereço. Tudo é calculado apenas no seu celular ou
+            computador.
           </aside>
         </div>
-        <div class="param-banner" id="param-banner"></div>
+        <div class="param-bar">
+          <div class="param-banner" id="param-banner"></div>
+          <details class="norm-picker">
+            <summary class="norm-picker-summary">Alterar ano / tabela</summary>
+            <label class="date-control" for="ref-date-select">
+              <span>Tabela normativa:</span>
+              <select id="ref-date-select" aria-label="Selecionar data normativa">
+                <option value="2026-10-15" selected>Out/2026+ (Dec. 13.120 + MCMV 333/2026)</option>
+                <option value="2026-06-15">Jan–Set/2026 (Piso R$ 600)</option>
+                <option value="2027-01-15">Jan/2027 [Provisório]</option>
+              </select>
+            </label>
+          </details>
+        </div>
       </div>
     </section>
 
-    <div class="tabs-wrapper">
-      <nav class="container tabs" role="tablist" aria-label="Módulos de avaliação">
-        <button class="tab-btn" role="tab" id="tab-btn-familia" aria-selected="true" aria-controls="panel-familia">
-          Família (11 Programas)
+    <div id="active-calc-bar" class="active-calc-bar" hidden>
+      <div class="container active-calc-inner">
+        <button type="button" id="btn-back-hub" class="btn btn-primary btn-back">
+          ← Voltar para todos os cálculos
         </button>
-        <button class="tab-btn" role="tab" id="tab-btn-emprego" aria-selected="false" aria-controls="panel-emprego">
-          Emprego × Bolsa Família
-        </button>
-        <button class="tab-btn" role="tab" id="tab-btn-irrf" aria-selected="false" aria-controls="panel-irrf">
-          Salário &amp; IRPF 2026
-        </button>
-        <button class="tab-btn" role="tab" id="tab-btn-clt" aria-selected="false" aria-controls="panel-clt">
-          Rescisão, Férias &amp; 13º
-        </button>
-        <button class="tab-btn" role="tab" id="tab-btn-mei" aria-selected="false" aria-controls="panel-mei">
-          MEI &amp; CLT × PJ
-        </button>
-        <button class="tab-btn" role="tab" id="tab-btn-mcmv" aria-selected="false" aria-controls="panel-mcmv">
-          Minha Casa, Minha Vida
-        </button>
-        <button class="tab-btn" role="tab" id="tab-btn-seguro" aria-selected="false" aria-controls="panel-seguro">
-          Seguro-Desemprego
-        </button>
-        <button class="tab-btn" role="tab" id="tab-btn-abono" aria-selected="false" aria-controls="panel-abono">
-          Abono PIS/PASEP
-        </button>
-        <button class="tab-btn" role="tab" id="tab-btn-inss" aria-selected="false" aria-controls="panel-inss">
-          INSS &amp; Benefícios
-        </button>
-        <button class="tab-btn" role="tab" id="tab-btn-pronaf" aria-selected="false" aria-controls="panel-pronaf">
-          PRONAF Rural
-        </button>
-      </nav>
+        <div class="active-calc-meta">
+          <span id="active-calc-breadcrumb" class="active-calc-breadcrumb"></span>
+        </div>
+        <div class="active-calc-actions">
+          <button type="button" id="btn-jump-result" class="btn btn-sm btn-jump-result">
+            Ver resultado ↓
+          </button>
+          <label class="quick-switch-wrap">
+            <span class="sr-only">Trocar de calculadora</span>
+            <select id="quick-calc-select" aria-label="Trocar de calculadora">
+              <optgroup label="Família, Casa e Contas">
+                <option value="tab-btn-familia">Família (11 Programas Sociais)</option>
+                <option value="tab-btn-emprego">Assinar Carteira × Bolsa Família</option>
+                <option value="tab-btn-mcmv">Minha Casa, Minha Vida</option>
+              </optgroup>
+              <optgroup label="Trabalho e Salário (CLT)">
+                <option value="tab-btn-irrf">Salário Líquido, IRPF e Salário-Família</option>
+                <option value="tab-btn-clt">Rescisão, Férias e 13º Salário</option>
+                <option value="tab-btn-seguro">Seguro-Desemprego</option>
+                <option value="tab-btn-abono">Abono Salarial (PIS/PASEP)</option>
+              </optgroup>
+              <optgroup label="INSS e Previdência">
+                <option value="tab-btn-inss">INSS (Aposentadoria, Auxílios e Pensão)</option>
+              </optgroup>
+              <optgroup label="Autônomo, MEI e Campo">
+                <option value="tab-btn-mei">MEI e Comparador CLT × PJ</option>
+                <option value="tab-btn-pronaf">Agricultura Familiar (PRONAF)</option>
+              </optgroup>
+            </select>
+          </label>
+        </div>
+      </div>
     </div>
 
     <main class="container workspace">
+      <section id="calc-hub" class="calc-hub" aria-label="Escolher calculadora">
+        <div class="hub-header">
+          <h2>O que você quer calcular hoje?</h2>
+          <p class="hub-subtitle">
+            Escolha um assunto abaixo ou digite uma palavra para encontrar rápido.
+          </p>
+        </div>
+
+        <div class="hub-search-wrap">
+          <label for="hub-search" class="sr-only">Procurar calculadora</label>
+          <input
+            id="hub-search"
+            type="search"
+            placeholder="Procure pelo assunto: ex. bolsa família, férias, aposentadoria, luz, MEI, maternidade…"
+            autocomplete="off"
+          />
+          <button type="button" id="btn-clear-search" class="btn btn-sm" hidden>Limpar</button>
+        </div>
+
+        <div id="hub-empty" class="hub-empty" hidden>
+          <p>Nenhum cálculo encontrado para essa busca.</p>
+          <button type="button" id="btn-reset-search" class="btn btn-sm">
+            Mostrar todos os cálculos
+          </button>
+        </div>
+
+        <div class="hub-group">
+          <div class="hub-group-head">
+            <h3>Família, Casa e Contas</h3>
+            <p>Benefícios do CadÚnico, descontos em contas e moradia</p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-familia"
+              data-search-terms="familia bolsa familia bpc loas auxilio inclusao energia luz agua gas pe de meia farmacia popular id jovem carteira idoso enem cadunico baixa renda"
+            >
+              <span class="hub-card-title">Família — 11 Programas Sociais</span>
+              <span class="hub-card-desc">
+                Bolsa Família, BPC/LOAS, Tarifa de Luz e Água, Gás do Povo, Pé-de-Meia, Farmácia
+                Popular, ID Jovem, Carteira do Idoso e Isenção ENEM.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-emprego"
+              data-search-terms="emprego carteira assinada bolsa familia regra protecao perder beneficio trabalho salario clt"
+            >
+              <span class="hub-card-title">Assinar Carteira × Bolsa Família</span>
+              <span class="hub-card-desc">
+                Veja se aceitar um emprego formal faz perder o Bolsa Família e como fica a renda na
+                Regra de Proteção.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-mcmv"
+              data-search-terms="minha casa minha vida mcmv casa imovel financiamento subsidio parcela fgts moradia"
+            >
+              <span class="hub-card-title">Minha Casa, Minha Vida</span>
+              <span class="hub-card-desc">
+                Descubra sua faixa urbana ou rural, subsídio do governo, juros e estimativa das
+                parcelas.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-group">
+          <div class="hub-group-head">
+            <h3>Trabalho e Salário (CLT)</h3>
+            <p>Carteira assinada, descontos, demissão e abono</p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-irrf"
+              data-search-terms="salario liquido irrf irpf imposto renda inss fgts salario familia filhos isencao 5000 clt holerite"
+            >
+              <span class="hub-card-title">Salário Líquido, IRPF 2026 e Salário-Família</span>
+              <span class="hub-card-desc">
+                Veja quanto cai na conta com INSS, isenção de IR até R$ 5 mil, FGTS e cota do
+                Salário-Família.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-clt"
+              data-search-terms="rescisao demissao acerto trct ferias abono pecuniario decimo terceiro 13 salario fgts multa acordo aviso previo"
+            >
+              <span class="hub-card-title">Rescisão, Férias e 13º Salário</span>
+              <span class="hub-card-desc">
+                Calcule acerto de demissão (TRCT), multa do FGTS, férias com abono pecuniário e
+                parcelas do 13º.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-seguro"
+              data-search-terms="seguro desemprego demitido parcelas valor domestico resgatado trabalho"
+            >
+              <span class="hub-card-title">Seguro-Desemprego</span>
+              <span class="hub-card-desc">
+                Confira se você tem direito, quantas parcelas vai receber e o valor estimado de
+                cada uma.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-abono"
+              data-search-terms="abono salarial pis pasep abono caixa banco brasil trabalho"
+            >
+              <span class="hub-card-title">Abono Salarial (PIS/PASEP)</span>
+              <span class="hub-card-desc">
+                Saiba se você cumpre os critérios de tempo e renda e o valor proporcional pelos
+                meses trabalhados.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-group">
+          <div class="hub-group-head">
+            <h3>INSS e Previdência</h3>
+            <p>Aposentadoria, afastamento por doença, maternidade e pensão</p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-inss"
+              data-submode-select="inss-mode"
+              data-submode-value="aposentadoria"
+              data-search-terms="aposentadoria inss idade pontos pedagio rural professor contribuicao previdencia rgps"
+            >
+              <span class="hub-card-title">Aposentadoria do INSS</span>
+              <span class="hub-card-desc">
+                Compare as 6 regras de transição (idade, pontos, pedágio e rural) e estime o valor
+                mensal.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-inss"
+              data-submode-select="inss-mode"
+              data-submode-value="incapacidade"
+              data-search-terms="auxilio doenca incapacidade temporaria salario maternidade licenca gestante pensao por morte inss beneficios"
+            >
+              <span class="hub-card-title">Auxílio-Doença, Maternidade e Pensão por Morte</span>
+              <span class="hub-card-desc">
+                Simule Auxílio por Incapacidade Temporária, Salário-Maternidade (CLT, MEI e Rural)
+                e Pensão por Morte.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-group">
+          <div class="hub-group-head">
+            <h3>Autônomo, MEI e Campo</h3>
+            <p>Trabalho por conta própria e agricultura familiar</p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-mei"
+              data-search-terms="mei microempreendedor das boleto caminhoneiro pj clt comparador simples nacional fator r autonomo"
+            >
+              <span class="hub-card-title">MEI e Comparador CLT × PJ</span>
+              <span class="hub-card-desc">
+                Calcule o boleto mensal DAS-MEI, limite anual e compare se compensa trabalhar CLT
+                ou PJ.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-pronaf"
+              data-search-terms="pronaf agricultura familiar rural campo caf credito financiamento jovem mulher"
+            >
+              <span class="hub-card-title">Agricultura Familiar (PRONAF)</span>
+              <span class="hub-card-desc">
+                Verifique enquadramento com CAF e linhas de crédito rural com juros reduzidos.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 1: FAMILIA -->
-      <section id="panel-familia" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-familia">
+      <section id="panel-familia" class="tab-panel" role="tabpanel" aria-label="Família (11 Programas)" hidden>
         <div class="split-grid">
           <div class="sheet no-print">
             <div class="sheet-header">
@@ -1110,19 +1333,29 @@
 
     <section class="dev-section">
       <div class="container">
-        <h2>Para Desenvolvedores e Agentes de IA (MCP + Cloud Run REST)</h2>
-        <p style="margin: 0; color: var(--ink-secondary); font-size: 0.92rem">
-          Rode localmente sem custo via <code>stdio</code> para agentes de IA, ou suba em segundos no
-          Google Cloud Run com <code>/mcp</code> (Streamable HTTP) e API REST <code>/api/v1/*</code>.
-        </p>
+        <details class="dev-details">
+          <summary class="dev-summary">
+            <span>Para desenvolvedores e agentes de IA (MCP, API REST e código aberto)</span>
+            <span class="dev-summary-hint">Abrir / fechar</span>
+          </summary>
+          <div class="dev-details-body">
+            <p style="margin: 0; color: var(--ink-secondary); font-size: 0.92rem">
+              Rode localmente sem custo via <code>stdio</code> para agentes de IA, ou suba em
+              segundos no Google Cloud Run com <code>/mcp</code> (Streamable HTTP) e API REST
+              <code>/api/v1/*</code>. Consulte também
+              <a href="./llms.txt"><code>llms.txt</code></a> e o repositório
+              <a href="https://github.com/vstiago/direitos-br" target="_blank" rel="noopener noreferrer"
+                >vstiago/direitos-br</a
+              >.
+            </p>
 
-        <div class="dev-grid">
-          <div class="code-card">
-            <div class="code-card-head">
-              <span>Cliente MCP local (Claude Desktop / Cursor · zero custo)</span>
-              <button type="button" class="btn btn-sm" data-copy-target="snippet-mcp-stdio">Copiar</button>
-            </div>
-            <pre id="snippet-mcp-stdio">{
+            <div class="dev-grid">
+              <div class="code-card">
+                <div class="code-card-head">
+                  <span>Cliente MCP local (Claude Desktop / Cursor · zero custo)</span>
+                  <button type="button" class="btn btn-sm" data-copy-target="snippet-mcp-stdio">Copiar</button>
+                </div>
+                <pre id="snippet-mcp-stdio">{
   "mcpServers": {
     "direitos-br": {
       "command": "uvx",
@@ -1130,19 +1363,21 @@
     }
   }
 }</pre>
-          </div>
+              </div>
 
-          <div class="code-card">
-            <div class="code-card-head">
-              <span>API REST Cloud Run &amp; Endpoint MCP Streamable HTTP</span>
-              <button type="button" class="btn btn-sm" data-copy-target="snippet-cloudrun">Copiar</button>
-            </div>
-            <pre id="snippet-cloudrun"># Endpoint MCP remoto: &lt;URL_CLOUD_RUN&gt;/mcp
+              <div class="code-card">
+                <div class="code-card-head">
+                  <span>API REST Cloud Run &amp; Endpoint MCP Streamable HTTP</span>
+                  <button type="button" class="btn btn-sm" data-copy-target="snippet-cloudrun">Copiar</button>
+                </div>
+                <pre id="snippet-cloudrun"># Endpoint MCP remoto: &lt;URL_CLOUD_RUN&gt;/mcp
 curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-15" \
   -H "Content-Type: application/json" \
   -d '{"membros":[{"idade":31,"renda_mensal":"400.00"},{"idade":4}]}'</pre>
+              </div>
+            </div>
           </div>
-        </div>
+        </details>
       </div>
     </section>
 

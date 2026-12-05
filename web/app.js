@@ -1525,6 +1525,79 @@ function recomputeAll() {
   renderPronafResults();
 }
 
+const CALC_META = {
+  "tab-btn-familia": {
+    panelId: "panel-familia",
+    resultsId: "familia-results",
+    category: "Família, Casa e Contas",
+    title: "Família (11 Programas Sociais)",
+    hash: "familia",
+  },
+  "tab-btn-emprego": {
+    panelId: "panel-emprego",
+    resultsId: "emprego-results",
+    category: "Família, Casa e Contas",
+    title: "Assinar Carteira × Bolsa Família",
+    hash: "emprego",
+  },
+  "tab-btn-mcmv": {
+    panelId: "panel-mcmv",
+    resultsId: "mcmv-results",
+    category: "Família, Casa e Contas",
+    title: "Minha Casa, Minha Vida",
+    hash: "mcmv",
+  },
+  "tab-btn-irrf": {
+    panelId: "panel-irrf",
+    resultsId: "irrf-results",
+    category: "Trabalho e Salário (CLT)",
+    title: "Salário Líquido, IRPF e Salário-Família",
+    hash: "irrf",
+  },
+  "tab-btn-clt": {
+    panelId: "panel-clt",
+    resultsId: "clt-results",
+    category: "Trabalho e Salário (CLT)",
+    title: "Rescisão, Férias e 13º Salário",
+    hash: "clt",
+  },
+  "tab-btn-seguro": {
+    panelId: "panel-seguro",
+    resultsId: "seguro-results",
+    category: "Trabalho e Salário (CLT)",
+    title: "Seguro-Desemprego",
+    hash: "seguro",
+  },
+  "tab-btn-abono": {
+    panelId: "panel-abono",
+    resultsId: "abono-results",
+    category: "Trabalho e Salário (CLT)",
+    title: "Abono Salarial (PIS/PASEP)",
+    hash: "abono",
+  },
+  "tab-btn-inss": {
+    panelId: "panel-inss",
+    resultsId: "inss-results",
+    category: "INSS e Previdência",
+    title: "INSS (Aposentadoria, Auxílios e Pensão)",
+    hash: "inss",
+  },
+  "tab-btn-mei": {
+    panelId: "panel-mei",
+    resultsId: "mei-results",
+    category: "Autônomo, MEI e Campo",
+    title: "MEI e Comparador CLT × PJ",
+    hash: "mei",
+  },
+  "tab-btn-pronaf": {
+    panelId: "panel-pronaf",
+    resultsId: "pronaf-results",
+    category: "Autônomo, MEI e Campo",
+    title: "Agricultura Familiar (PRONAF)",
+    hash: "pronaf",
+  },
+};
+
 const TAB_HASH_ALIASES = {
   familia: "tab-btn-familia",
   "bolsa-familia": "tab-btn-familia",
@@ -1568,28 +1641,113 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-pronaf": "pronaf",
 };
 
-function activateTab(tabKeyOrBtnId, { updateHash = true } = {}) {
+const HASH_SUBMODE_MAP = {
+  incapacidade: { selectId: "inss-mode", value: "incapacidade" },
+  "auxilio-doenca": { selectId: "inss-mode", value: "incapacidade" },
+  maternidade: { selectId: "inss-mode", value: "maternidade" },
+  "salario-maternidade": { selectId: "inss-mode", value: "maternidade" },
+  "pensao-morte": { selectId: "inss-mode", value: "pensao_morte" },
+  rescisao: { selectId: "clt-mode", value: "rescisao" },
+  ferias: { selectId: "clt-mode", value: "ferias" },
+  "decimo-terceiro": { selectId: "clt-mode", value: "decimo_terceiro" },
+  "clt-vs-pj": { selectId: "mei-mode", value: "clt_pj" },
+  simples: { selectId: "mei-mode", value: "clt_pj" },
+  pj: { selectId: "mei-mode", value: "clt_pj" },
+  mei: { selectId: "mei-mode", value: "mei" },
+};
+
+let activeCalcKey = null;
+
+function showHub({ updateHash = true, scrollTop = true } = {}) {
+  activeCalcKey = null;
+  const hub = el("calc-hub");
+  if (hub) hub.hidden = false;
+
+  const activeBar = el("active-calc-bar");
+  if (activeBar) activeBar.hidden = true;
+
+  const hero = el("hero-section");
+  if (hero) hero.classList.remove("is-compact");
+
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    panel.hidden = true;
+  });
+
+  if (updateHash && window.history && typeof window.history.replaceState === "function") {
+    if (window.location.hash) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }
+  if (scrollTop) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
+function activateTab(
+  tabKeyOrBtnId,
+  { updateHash = true, submodeSelect = null, submodeValue = null, scrollTop = false } = {},
+) {
   const normalized = String(tabKeyOrBtnId || "")
     .replace(/^#/, "")
     .trim()
     .toLowerCase();
-  const targetBtnId = TAB_HASH_ALIASES[normalized] || tabKeyOrBtnId;
-  const targetBtn = el(targetBtnId);
-  if (!targetBtn) return;
 
-  const tabs = Array.from(document.querySelectorAll(".tab-btn"));
-  tabs.forEach((other) => {
-    const selected = other === targetBtn;
-    other.setAttribute("aria-selected", String(selected));
-    const panel = el(other.getAttribute("aria-controls"));
-    if (panel) panel.hidden = !selected;
+  if (!normalized || normalized === "inicio" || normalized === "hub") {
+    showHub({ updateHash, scrollTop });
+    return;
+  }
+
+  const targetKey = TAB_HASH_ALIASES[normalized] || tabKeyOrBtnId;
+  const meta = CALC_META[targetKey];
+  if (!meta) return;
+
+  const submode =
+    submodeSelect && submodeValue
+      ? { selectId: submodeSelect, value: submodeValue }
+      : HASH_SUBMODE_MAP[normalized];
+  if (submode) {
+    const modeNode = el(submode.selectId);
+    if (modeNode) {
+      modeNode.value = submode.value;
+    }
+  }
+
+  activeCalcKey = targetKey;
+  const hub = el("calc-hub");
+  if (hub) hub.hidden = true;
+
+  const hero = el("hero-section");
+  if (hero) hero.classList.add("is-compact");
+
+  const activeBar = el("active-calc-bar");
+  if (activeBar) activeBar.hidden = false;
+
+  const breadcrumb = el("active-calc-breadcrumb");
+  if (breadcrumb) {
+    breadcrumb.textContent = `Início › ${meta.category} › ${meta.title}`;
+  }
+
+  const quickSelect = el("quick-calc-select");
+  if (quickSelect && quickSelect.value !== targetKey) {
+    quickSelect.value = targetKey;
+  }
+
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    panel.hidden = panel.id !== meta.panelId;
   });
 
+  if (paramsBundle) {
+    recomputeAll();
+  }
+
   if (updateHash && window.history && typeof window.history.replaceState === "function") {
-    const canonical = TAB_CANONICAL_HASH[targetBtn.id];
+    const canonical = TAB_CANONICAL_HASH[targetKey];
     if (canonical && window.location.hash !== `#${canonical}`) {
       window.history.replaceState(null, "", `#${canonical}`);
     }
+  }
+  if (scrollTop) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 }
 
@@ -1892,16 +2050,202 @@ function applyTabPreset(presetId) {
   recomputeAll();
 }
 
-function bindTabs() {
-  const tabs = Array.from(document.querySelectorAll(".tab-btn"));
-  tabs.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      activateTab(btn.id, { updateHash: true });
+const FONT_SCALES = ["sm", "md", "lg", "xl"];
+const FONT_SCALE_STORAGE_KEY = "direitos-br:font-scale";
+
+function applyFontScale(scale, { persist = true } = {}) {
+  const validScale = FONT_SCALES.includes(scale) ? scale : "md";
+  document.documentElement.dataset.fontScale = validScale;
+
+  const decBtn = el("btn-font-dec");
+  const resetBtn = el("btn-font-reset");
+  const incBtn = el("btn-font-inc");
+  if (decBtn) {
+    decBtn.disabled = validScale === "sm";
+    decBtn.classList.toggle("is-active", validScale === "sm");
+    decBtn.setAttribute("aria-pressed", String(validScale === "sm"));
+  }
+  if (resetBtn) {
+    resetBtn.classList.toggle("is-active", validScale === "md");
+    resetBtn.setAttribute("aria-pressed", String(validScale === "md"));
+  }
+  if (incBtn) {
+    incBtn.disabled = validScale === "xl";
+    const isLarge = validScale === "lg" || validScale === "xl";
+    incBtn.classList.toggle("is-active", isLarge);
+    incBtn.setAttribute("aria-pressed", String(isLarge));
+  }
+
+  if (persist) {
+    try {
+      window.localStorage.setItem(FONT_SCALE_STORAGE_KEY, validScale);
+    } catch {
+      // Ignore storage failures in restricted browsing modes
+    }
+  }
+}
+
+function bindFontScale() {
+  let savedScale = "md";
+  try {
+    const raw = window.localStorage.getItem(FONT_SCALE_STORAGE_KEY);
+    if (raw && FONT_SCALES.includes(raw)) {
+      savedScale = raw;
+    }
+  } catch {
+    savedScale = "md";
+  }
+  applyFontScale(savedScale, { persist: false });
+
+  const decBtn = el("btn-font-dec");
+  const resetBtn = el("btn-font-reset");
+  const incBtn = el("btn-font-inc");
+  if (decBtn) {
+    decBtn.addEventListener("click", () => {
+      const current = document.documentElement.dataset.fontScale || "md";
+      const idx = FONT_SCALES.indexOf(current);
+      const next = FONT_SCALES[Math.max(0, (idx === -1 ? 1 : idx) - 1)];
+      applyFontScale(next);
+    });
+  }
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      applyFontScale("md");
+    });
+  }
+  if (incBtn) {
+    incBtn.addEventListener("click", () => {
+      const current = document.documentElement.dataset.fontScale || "md";
+      const idx = FONT_SCALES.indexOf(current);
+      const next = FONT_SCALES[Math.min(FONT_SCALES.length - 1, (idx === -1 ? 1 : idx) + 1)];
+      applyFontScale(next);
+    });
+  }
+}
+
+function normalizeSearchText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function bindHubAndNavigation() {
+  document.querySelectorAll(".hub-card[data-open-calc]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const target = card.dataset.openCalc;
+      const submodeSelect = card.dataset.submodeSelect || null;
+      const submodeValue = card.dataset.submodeValue || null;
+      activateTab(target, { updateHash: true, submodeSelect, submodeValue, scrollTop: true });
     });
   });
+
+  const backBtn = el("btn-back-hub");
+  if (backBtn) {
+    backBtn.addEventListener("click", () => {
+      showHub({ updateHash: true, scrollTop: true });
+    });
+  }
+
+  const brandHomeLink = el("brand-home-link");
+  if (brandHomeLink) {
+    brandHomeLink.addEventListener("click", (event) => {
+      event.preventDefault();
+      showHub({ updateHash: true, scrollTop: true });
+    });
+  }
+
+  const quickSelect = el("quick-calc-select");
+  if (quickSelect) {
+    quickSelect.addEventListener("change", () => {
+      if (quickSelect.value) {
+        activateTab(quickSelect.value, { updateHash: true, scrollTop: true });
+      }
+    });
+  }
+
+  const jumpResultBtn = el("btn-jump-result");
+  if (jumpResultBtn) {
+    jumpResultBtn.addEventListener("click", () => {
+      const meta = activeCalcKey ? CALC_META[activeCalcKey] : null;
+      const targetEl = meta ? el(meta.resultsId) : null;
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }
+
+  const searchInput = el("hub-search");
+  const clearSearchBtn = el("btn-clear-search");
+  const resetSearchBtn = el("btn-reset-search");
+  const emptyState = el("hub-empty");
+  const groups = Array.from(document.querySelectorAll(".hub-group"));
+
+  function filterHubCards() {
+    const query = normalizeSearchText(searchInput ? searchInput.value : "");
+    const tokens = query ? query.split(" ").filter(Boolean) : [];
+    let visibleCount = 0;
+
+    groups.forEach((group) => {
+      const cards = Array.from(group.querySelectorAll(".hub-card"));
+      let groupVisible = 0;
+      cards.forEach((card) => {
+        const haystack = normalizeSearchText(
+          `${card.textContent || ""} ${card.dataset.searchTerms || ""}`,
+        );
+        const matched = tokens.every((tok) => haystack.includes(tok));
+        card.hidden = !matched;
+        if (matched) {
+          groupVisible += 1;
+          visibleCount += 1;
+        }
+      });
+      group.hidden = groupVisible === 0;
+    });
+
+    if (emptyState) {
+      emptyState.hidden = visibleCount > 0;
+    }
+    if (clearSearchBtn) {
+      clearSearchBtn.hidden = !query;
+    }
+  }
+
+  function resetSearch() {
+    if (!searchInput) return;
+    searchInput.value = "";
+    filterHubCards();
+    searchInput.focus();
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", filterHubCards);
+    searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && searchInput.value) {
+        event.preventDefault();
+        resetSearch();
+      }
+    });
+    filterHubCards();
+  }
+  if (clearSearchBtn) {
+    clearSearchBtn.addEventListener("click", resetSearch);
+  }
+  if (resetSearchBtn) {
+    resetSearchBtn.addEventListener("click", resetSearch);
+  }
+
   window.addEventListener("hashchange", () => {
-    if (window.location.hash) {
-      activateTab(window.location.hash, { updateHash: false });
+    const h = String(window.location.hash || "")
+      .replace(/^#/, "")
+      .trim()
+      .toLowerCase();
+    if (!h || h === "inicio" || h === "hub") {
+      showHub({ updateHash: false, scrollTop: true });
+    } else {
+      activateTab(window.location.hash, { updateHash: false, scrollTop: true });
     }
   });
 }
@@ -2013,10 +2357,18 @@ async function init() {
     cloudEl.textContent = cloudEl.textContent.replaceAll("<URL_CLOUD_RUN>", window.location.origin);
   }
 
-  bindTabs();
+  bindFontScale();
+  bindHubAndNavigation();
   bindEvents();
-  if (window.location.hash) {
-    activateTab(window.location.hash, { updateHash: false });
+
+  const initialHash = String(window.location.hash || "")
+    .replace(/^#/, "")
+    .trim()
+    .toLowerCase();
+  if (initialHash && initialHash !== "inicio" && initialHash !== "hub") {
+    activateTab(window.location.hash, { updateHash: false, scrollTop: false });
+  } else {
+    showHub({ updateHash: false, scrollTop: false });
   }
 
   const resp = await fetch("./data/params.json");

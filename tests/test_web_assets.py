@@ -106,3 +106,28 @@ def test_seo_jsonld_og_image_and_tab_presets() -> None:
         "pronaf",
     ):
         assert expected_hash in app_js
+
+
+def test_card_hub_accessibility_and_folded_dev_section() -> None:
+    web_dir = Path(__file__).resolve().parents[1] / "web"
+    index_html = (web_dir / "index.html").read_text(encoding="utf-8")
+    app_js = (web_dir / "app.js").read_text(encoding="utf-8")
+
+    for required_attr in (
+        'id="calc-hub"',
+        'id="hub-search"',
+        'id="active-calc-bar"',
+        'id="btn-back-hub"',
+        'id="btn-font-inc"',
+        'class="dev-details"',
+        'class="norm-picker"',
+    ):
+        assert required_attr in index_html
+
+    assert '<details class="dev-details" open' not in index_html
+    assert "telegram" not in index_html.lower()
+
+    hub_targets = re.findall(r'data-open-calc="([^"]+)"', index_html)
+    assert len(hub_targets) >= 11
+    for target in hub_targets:
+        assert f'"{target}"' in app_js, f"Card hub target ausente em web/app.js: {target}"
