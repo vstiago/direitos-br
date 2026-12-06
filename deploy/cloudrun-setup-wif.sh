@@ -63,7 +63,8 @@ if ! gcloud iam workload-identity-pools providers describe "${PROVIDER_ID}" \
     --project="${PROJECT_ID}" \
     --location="global" \
     --workload-identity-pool="${POOL_ID}" \
-    --display-name="GitHub Provider (${GITHUB_REPO})" \
+    --display-name="GitHub Actions OIDC" \
+    --description="OIDC provider para ${GITHUB_REPO}" \
     --issuer-uri="https://token.actions.githubusercontent.com" \
     --attribute-mapping="google.subject=assertion.sub,attribute.actor=assertion.actor,attribute.repository=assertion.repository,attribute.repository_owner=assertion.repository_owner" \
     --attribute-condition="assertion.repository == '${GITHUB_REPO}'"
@@ -73,6 +74,7 @@ if ! gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}
   gcloud iam service-accounts create "${SA_NAME}" \
     --project="${PROJECT_ID}" \
     --display-name="GitHub Actions Cloud Run Deployer"
+  sleep 3
 fi
 
 for role in \
@@ -110,19 +112,20 @@ cat > "${POLICY_FILE}" <<'JSON'
 [
   {
     "name": "keep-recent-2",
-    "action": {"type": "Keep"},
+    "action": {"type": "KEEP"},
     "mostRecentVersions": {"keepCount": 2}
   },
   {
-    "name": "delete-old-untagged",
-    "action": {"type": "Delete"},
-    "condition": {"tagState": "UNTAGGED", "olderThan": "604800s"}
+    "name": "delete-old-versions",
+    "action": {"type": "DELETE"},
+    "condition": {"tagState": "ANY", "olderThan": "7d"}
   }
 ]
 JSON
 gcloud artifacts repositories set-cleanup-policies "${AR_REPO}" \
   --project="${PROJECT_ID}" \
   --location="${REGION}" \
+  --no-dry-run \
   --policy="${POLICY_FILE}" >/dev/null
 rm -f "${POLICY_FILE}"
 
