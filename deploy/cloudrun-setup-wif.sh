@@ -55,6 +55,7 @@ if ! gcloud iam workload-identity-pools describe "${POOL_ID}" \
     --description="OIDC pool para ${GITHUB_REPO}"
 fi
 
+WIF_CONDITION="assertion.repository == '${GITHUB_REPO}' && (assertion.ref == 'refs/heads/main' || assertion.ref.startsWith('refs/tags/v'))"
 if ! gcloud iam workload-identity-pools providers describe "${PROVIDER_ID}" \
   --project="${PROJECT_ID}" \
   --location="global" \
@@ -67,7 +68,13 @@ if ! gcloud iam workload-identity-pools providers describe "${PROVIDER_ID}" \
     --description="OIDC provider para ${GITHUB_REPO}" \
     --issuer-uri="https://token.actions.githubusercontent.com" \
     --attribute-mapping="google.subject=assertion.sub,attribute.actor=assertion.actor,attribute.repository=assertion.repository,attribute.repository_owner=assertion.repository_owner" \
-    --attribute-condition="assertion.repository == '${GITHUB_REPO}'"
+    --attribute-condition="${WIF_CONDITION}"
+else
+  gcloud iam workload-identity-pools providers update-oidc "${PROVIDER_ID}" \
+    --project="${PROJECT_ID}" \
+    --location="global" \
+    --workload-identity-pool="${POOL_ID}" \
+    --attribute-condition="${WIF_CONDITION}"
 fi
 
 if ! gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}" >/dev/null 2>&1; then

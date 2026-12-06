@@ -44,8 +44,9 @@ jobs:
 
       - name: Run normative schedule audit
         id: audit
+        env:
+          INPUT_YEAR: ${{ inputs.target_year }}
         run: |
-          INPUT_YEAR="${{ inputs.target_year }}"
           if [ -n "${INPUT_YEAR}" ]; then
             YEAR="${INPUT_YEAR}"
           else

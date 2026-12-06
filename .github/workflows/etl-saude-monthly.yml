@@ -37,8 +37,9 @@ jobs:
 
       - name: Build ANVISA + CNES SQLite snapshot
         id: build
+        env:
+          INPUT_TAG: ${{ inputs.snapshot_tag }}
         run: |
-          INPUT_TAG="${{ inputs.snapshot_tag }}"
           if [ -n "${INPUT_TAG}" ]; then
             TAG="${INPUT_TAG}"
           else
@@ -59,8 +60,8 @@ jobs:
       - name: Publish data release assets (without replacing latest code release)
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
         run: |
-          TAG="${{ steps.build.outputs.tag }}"
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" \
               etl_out/saude.sqlite.gz \
@@ -78,9 +79,11 @@ jobs:
       - name: Prune old data-saude-* releases and tags
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+          INPUT_KEEP: ${{ inputs.keep_snapshots }}
+          VAR_KEEP: ${{ vars.SAUDE_KEEP_SNAPSHOTS }}
         run: |
-          TAG="${{ steps.build.outputs.tag }}"
-          KEEP="${{ inputs.keep_snapshots || vars.SAUDE_KEEP_SNAPSHOTS || 3 }}"
+          KEEP="${INPUT_KEEP:-${VAR_KEEP:-3}}"
           uv run python scripts/prune_data_releases.py \
             --prefix data-saude- \
             --keep "${KEEP}" \
