@@ -423,6 +423,34 @@ class InssBeneficiosParams(BaseModel):
     legal_basis: str
 
 
+class EducacaoSuperiorParams(BaseModel):
+    """Parâmetros do ProUni, FIES / FIES Social e Pé-de-Meia Licenciaturas."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    prouni_limite_integral_per_capita: Decimal
+    prouni_limite_parcial_per_capita: Decimal
+    prouni_nota_minima_enem: Decimal
+    prouni_ano_enem_min: int
+    prouni_ano_enem_max: int
+    fies_limite_per_capita: Decimal
+    fies_renda_familiar_minima_regular: Decimal
+    fies_social_limite_per_capita: Decimal
+    fies_social_percentual_financiamento_max: int
+    fies_social_reserva_vagas_percentual: int
+    fies_nota_minima_enem: Decimal
+    fies_ano_enem_minimo: int
+    pe_de_meia_lic_nota_minima_enem: Decimal
+    pe_de_meia_lic_bolsa_mensal: Decimal
+    pe_de_meia_lic_poupanca_mensal: Decimal
+    pe_de_meia_lic_total_mensal: Decimal
+    pe_de_meia_lic_max_meses: int
+    pe_de_meia_lic_prazo_ingresso_docencia_anos: int
+    legal_basis_prouni: str
+    legal_basis_fies: str
+    legal_basis_pe_de_meia_lic: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -447,6 +475,7 @@ class StatutoryParams(BaseModel):
     mei: MeiParams
     simples_nacional: SimplesNacionalParams
     inss_beneficios: InssBeneficiosParams
+    educacao_superior: EducacaoSuperiorParams
 
 
 class ParameterVersionSummary(BaseModel):

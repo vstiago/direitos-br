@@ -1378,3 +1378,160 @@ class PensaoMorteResult(BaseModel):
     alerts: list[str] = Field(default_factory=list)
     legal_basis: list[str] = Field(default_factory=list)
     audit_trail: list[str] = Field(default_factory=list)
+
+
+ProuniPerfilEscolar = Literal[
+    "escola_publica_integral",
+    "particular_bolsa_integral",
+    "particular_bolsa_parcial",
+    "particular_sem_bolsa",
+    "misto_publica_particular",
+    "pcd",
+    "professor_rede_publica",
+]
+
+
+class ProuniFiesInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para avaliação conjunta do ProUni e FIES / FIES Social."""
+
+    renda_familiar_bruta_mensal: Decimal = Field(
+        ge=Decimal("0.00"),
+        description="Renda familiar mensal bruta somada de todos os membros da casa (R$).",
+    )
+    numero_membros_familia: int = Field(
+        default=1,
+        ge=1,
+        le=30,
+        description="Quantidade total de pessoas na família (incluindo o candidato).",
+    )
+    media_enem: Decimal = Field(
+        ge=Decimal("0.00"),
+        le=Decimal("1000.00"),
+        description="Média simples das 5 notas do ENEM (0 a 1000).",
+    )
+    nota_redacao: Decimal = Field(
+        default=Decimal("500.00"),
+        ge=Decimal("0.00"),
+        le=Decimal("1000.00"),
+        description="Nota da redação do ENEM (precisa ser > 0).",
+    )
+    ano_enem: int = Field(
+        default=2025,
+        ge=2000,
+        le=2030,
+        description="Ano da edição do ENEM utilizada pelo candidato.",
+    )
+    participou_como_treineiro: bool = Field(
+        default=False,
+        description="Se true, a edição foi realizada apenas como treineiro.",
+    )
+    perfil_escolar_prouni: ProuniPerfilEscolar = Field(
+        default="escola_publica_integral",
+        description="Trajetória escolar no ensino médio ou cota legal aplicável ao ProUni.",
+    )
+    curso_licenciatura_ou_pedagogia: bool = Field(
+        default=False,
+        description="Indica se o curso pretendido é licenciatura presencial ou Pedagogia.",
+    )
+    possui_diploma_superior: bool = Field(
+        default=False,
+        description="Indica se o candidato já possui diploma de curso superior.",
+    )
+    cadunico_ativo: bool = Field(
+        default=False,
+        description="Indica inscrição ativa e atualizada no CadÚnico (para FIES Social).",
+    )
+    possui_contrato_fies_em_aberto: bool = Field(
+        default=False,
+        description="Indica existência de contrato FIES ativo ou inadimplente não quitado.",
+    )
+
+
+class ProuniFiesResult(BaseModel):
+    """Resultado determinístico da elegibilidade para ProUni e FIES / FIES Social."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    renda_per_capita: Decimal
+    prouni_status: EligibilityStatus
+    prouni_bolsa_tipo: Literal["integral_100", "parcial_50", "nao_elegivel"]
+    prouni_bolsa_percentual: int
+    prouni_dispensa_renda_professor: bool
+    prouni_motivos: list[str] = Field(default_factory=list)
+    fies_status: EligibilityStatus
+    fies_modalidade: Literal["fies_social", "fies_regular", "nao_elegivel"]
+    fies_financiamento_ate_100: bool
+    fies_dispensa_comprovacao_cpsa: bool
+    fies_motivos: list[str] = Field(default_factory=list)
+    pode_combinar_prouni_parcial_com_fies: bool
+    elegivel_pe_de_meia_licenciaturas_indicativo: bool
+    proximos_passos: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+
+
+class PeDeMeiaLicenciaturasInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para simulação do Pé-de-Meia Licenciaturas."""
+
+    media_enem: Decimal = Field(
+        ge=Decimal("0.00"),
+        le=Decimal("1000.00"),
+        description="Média simples das 5 provas do ENEM (exige >= 650,00 pontos).",
+    )
+    nota_redacao: Decimal = Field(
+        default=Decimal("600.00"),
+        ge=Decimal("0.00"),
+        le=Decimal("1000.00"),
+        description="Nota da redação do ENEM (deve ser superior a zero).",
+    )
+    participou_como_treineiro: bool = Field(
+        default=False,
+        description="Se true, participou apenas como treineiro.",
+    )
+    forma_ingresso: Literal["sisu", "prouni", "fies", "outro"] = Field(
+        default="sisu",
+        description="Processo seletivo federal de ingresso na licenciatura.",
+    )
+    curso_licenciatura_presencial: bool = Field(
+        default=True,
+        description="Curso presencial de licenciatura reconhecido pelo MEC (EAD não elegível).",
+    )
+    duracao_curso_meses: int = Field(
+        default=48,
+        ge=12,
+        le=72,
+        description="Prazo regular de integralização da licenciatura em meses (12 a 72).",
+    )
+    instituicao_habilitada_mec: bool = Field(
+        default=True,
+        description="Instituição de Ensino Superior aderente ao edital CAPES/MEC.",
+    )
+
+
+class PeDeMeiaLicenciaturasResult(BaseModel):
+    """Resultado determinístico do Pé-de-Meia Licenciaturas (Portaria CAPES nº 6/2025)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    status: EligibilityStatus
+    elegivel: bool
+    meses_beneficio_considerados: int
+    bolsa_mensal_saque_livre: Decimal
+    poupanca_mensal_retida: Decimal
+    total_mensal: Decimal
+    total_saque_livre_curso: Decimal
+    total_poupanca_acumulada_curso: Decimal
+    total_acumulado_curso: Decimal
+    prazo_ingresso_rede_publica_anos: int
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)

@@ -23,8 +23,10 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
+    run_prouni_fies,
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
@@ -40,9 +42,11 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     MeiInput,
+    PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PersonProfile,
     PronafProfile,
+    ProuniFiesInput,
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
@@ -111,6 +115,12 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "  }\n"
         "  if (t.kind === 'inss_pensao_morte') {\n"
         "    return eng.evaluatePensaoMorte(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'prouni_fies') {\n"
+        "    return eng.evaluateProuniFies(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'pe_de_meia_licenciaturas') {\n"
+        "    return eng.evaluatePeDeMeiaLicenciaturas(bundle, t.input, t.date);\n"
         "  }\n"
         "  if (t.kind === 'pii_check') {\n"
         "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
@@ -886,3 +896,107 @@ def test_web_js_matches_python_pensao_morte(ref_date_str: str) -> None:
     for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
         py_out = run_pensao_morte(inp, reference_date=ref_date).model_dump(mode="json")
         assert js_out == py_out, f"Divergência Pensão por Morte caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_prouni_fies(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        ProuniFiesInput(
+            renda_familiar_bruta_mensal=Decimal("1500.00"),
+            numero_membros_familia=3,
+            media_enem=Decimal("680.00"),
+            nota_redacao=Decimal("760.00"),
+            ano_enem=2025,
+            perfil_escolar_prouni="escola_publica_integral",
+            curso_licenciatura_ou_pedagogia=True,
+            cadunico_ativo=True,
+        ),
+        ProuniFiesInput(
+            renda_familiar_bruta_mensal=Decimal("1200.00"),
+            numero_membros_familia=2,
+            media_enem=Decimal("520.00"),
+            nota_redacao=Decimal("540.00"),
+            ano_enem=2025,
+            cadunico_ativo=False,
+        ),
+        ProuniFiesInput(
+            renda_familiar_bruta_mensal=Decimal("6000.00"),
+            numero_membros_familia=2,
+            media_enem=Decimal("590.00"),
+            nota_redacao=Decimal("600.00"),
+            ano_enem=2025,
+            perfil_escolar_prouni="particular_bolsa_integral",
+        ),
+        ProuniFiesInput(
+            renda_familiar_bruta_mensal=Decimal("18000.00"),
+            numero_membros_familia=1,
+            media_enem=Decimal("500.00"),
+            nota_redacao=Decimal("500.00"),
+            ano_enem=2025,
+            perfil_escolar_prouni="professor_rede_publica",
+            curso_licenciatura_ou_pedagogia=True,
+            possui_diploma_superior=True,
+        ),
+        ProuniFiesInput(
+            renda_familiar_bruta_mensal=Decimal("1000.00"),
+            numero_membros_familia=2,
+            media_enem=Decimal("440.00"),
+            nota_redacao=Decimal("0.00"),
+            ano_enem=2021,
+            participou_como_treineiro=True,
+            possui_contrato_fies_em_aberto=True,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "prouni_fies",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_prouni_fies(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência ProUni/FIES caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_pe_de_meia_licenciaturas(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        PeDeMeiaLicenciaturasInput(
+            media_enem=Decimal("690.50"),
+            nota_redacao=Decimal("800.00"),
+            forma_ingresso="sisu",
+            curso_licenciatura_presencial=True,
+            duracao_curso_meses=60,
+        ),
+        PeDeMeiaLicenciaturasInput(
+            media_enem=Decimal("650.00"),
+            nota_redacao=Decimal("500.00"),
+            forma_ingresso="prouni",
+            curso_licenciatura_presencial=True,
+            duracao_curso_meses=36,
+        ),
+        PeDeMeiaLicenciaturasInput(
+            media_enem=Decimal("640.00"),
+            nota_redacao=Decimal("600.00"),
+            forma_ingresso="outro",
+            curso_licenciatura_presencial=False,
+            instituicao_habilitada_mec=False,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "pe_de_meia_licenciaturas",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_pe_de_meia_licenciaturas(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Pé-de-Meia Lic caso {idx} em {ref_date_str}"

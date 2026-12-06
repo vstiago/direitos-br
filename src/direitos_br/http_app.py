@@ -50,8 +50,10 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
+    run_prouni_fies,
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
@@ -68,8 +70,10 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     MeiInput,
+    PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PronafProfile,
+    ProuniFiesInput,
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
@@ -568,6 +572,38 @@ async def _inss_pensao_morte_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _prouni_fies_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, ProuniFiesInput)
+        result = run_prouni_fies(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _pe_de_meia_licenciaturas_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, PeDeMeiaLicenciaturasInput)
+        result = run_pe_de_meia_licenciaturas(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _root_discovery_endpoint(_request: Request) -> Response:
     return JSONResponse(
         {
@@ -806,6 +842,12 @@ def create_http_app(
         Route("/api/v1/decimo-terceiro", endpoint=_decimo_terceiro_endpoint, methods=["POST"]),
         Route("/api/v1/mei", endpoint=_mei_endpoint, methods=["POST"]),
         Route("/api/v1/clt-vs-pj", endpoint=_comparador_clt_pj_endpoint, methods=["POST"]),
+        Route("/api/v1/prouni-fies", endpoint=_prouni_fies_endpoint, methods=["POST"]),
+        Route(
+            "/api/v1/pe-de-meia-licenciaturas",
+            endpoint=_pe_de_meia_licenciaturas_endpoint,
+            methods=["POST"],
+        ),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_get, methods=["GET"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_post, methods=["POST"]),

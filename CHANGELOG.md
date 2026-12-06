@@ -8,6 +8,21 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-05
+
+- Issues fechadas: [#14](https://github.com/vstiago/direitos-br/issues/14) (`[WBS 7.1]`), [#15](https://github.com/vstiago/direitos-br/issues/15) (`[WBS 7.2]`) — Milestone `v0.10.0`
+
+### Added
+
+- **ProUni & FIES / FIES Social 2026** ([`src/direitos_br/rules/educacao_superior.py`](src/direitos_br/rules/educacao_superior.py), [#14](https://github.com/vstiago/direitos-br/issues/14)):
+  - Parâmetros `[educacao_superior]` em `2026-01.toml`, `2026-10.toml` e *scaffold* provisório `2027-01.toml` com faixas per capita de **1,5 SM** (R$ 2.431,50 — bolsa integral 100%) e **3,0 SM** (R$ 4.863,00 — bolsa parcial 50%) para ProUni, nota ENEM `>= 450,00` e redação `> 0`, além da via de **professor da rede pública** em licenciatura/Pedagogia sem limite de renda.
+  - Avaliação simultânea para **FIES regular** (`<= 3,0 SM` e mínimo familiar de 1 SM) e **FIES Social** (`<= 0,5 SM` per capita = R$ 810,50 + CadÚnico ativo, liberando até **100%** de financiamento, reserva de 50% das vagas e dispensa de comprovação na CPSA), além de sinalização para combinação ProUni 50% + FIES.
+- **Pé-de-Meia Licenciaturas (CAPES / MEC)** ([`src/direitos_br/rules/educacao_superior.py`](src/direitos_br/rules/educacao_superior.py), [#15](https://github.com/vstiago/direitos-br/issues/15)):
+  - Implementação da Portaria CAPES nº 6/2025 e Edital CAPES nº 2/2026: ingresso presencial via Sisu, ProUni ou FIES com média ENEM `>= 650,00`, totalizando **R$ 1.050,00/mês** (**R$ 700,00** bolsa livre + **R$ 350,00** poupança) por até **48 meses** (até **R$ 50.400,00** no curso), com alerta explícito sobre o ingresso na rede pública básica em até **5 anos**.
+- **Paridade Full-Stack: CLI, 22 Ferramentas MCP, REST, OpenAPI 3.1 & 5º Grupo Web (`Educação e Faculdade`)**:
+  - Novos subcomandos CLI (`prouni-fies`, `pe-de-meia-licenciaturas`), novas ferramentas MCP somente leitura (`avaliar_prouni_fies`, `simular_pe_de_meia_licenciaturas` — totalizando **22** tools) e endpoints REST + OpenAPI 3.1 (`/api/v1/prouni-fies`, `/api/v1/pe-de-meia-licenciaturas` — totalizando **22** paths).
+  - Paridade centavo-a-centavo em JavaScript `BigInt` (`web/engine.js`) e novos cards no Hub Web (**Educação e Faculdade**: `#educacao`, `#prouni`, `#fies`, `#licenciaturas`) com 4 presets.
+
 ## [0.9.0] - 2026-12-05
 
 - Commits: [`bc13dd9`](https://github.com/vstiago/direitos-br/commit/bc13dd9) (Refs [#12](https://github.com/vstiago/direitos-br/issues/12)), [`5fa5521`](https://github.com/vstiago/direitos-br/commit/5fa5521) (Refs [#12](https://github.com/vstiago/direitos-br/issues/12)), [`eaa7d58`](https://github.com/vstiago/direitos-br/commit/eaa7d58) (Closes [#12](https://github.com/vstiago/direitos-br/issues/12))

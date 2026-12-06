@@ -38,6 +38,8 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "simular_auxilio_incapacidade",
                 "simular_salario_maternidade",
                 "simular_pensao_morte",
+                "avaliar_prouni_fies",
+                "simular_pe_de_meia_licenciaturas",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -50,7 +52,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
 
             read_res = await client.read_resource("direitos://parametros/vigente")
             assert read_res.contents
-            first_content = read_res.contents[0]
+            first_content = (
+                read_res.content[0] if hasattr(read_res, "content") else read_res.contents[0]
+            )
             assert isinstance(first_content, TextResourceContents)
             parsed = json.loads(first_content.text)
             assert parsed["vigente"]["meta"]["version"] == "2026-10"
@@ -67,7 +71,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 20
+            assert len(tools_res.tools) == 22
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -397,6 +401,41 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             assert pen_data["valor_mensal_total"] == "4000.00"
             assert pen_data["duracao_conjuge_tipo"] == "vitalicia"
 
+            prouni_res = await client.call_tool(
+                "avaliar_prouni_fies",
+                {
+                    "perfil": {
+                        "renda_familiar_bruta_mensal": "1500.00",
+                        "numero_membros_familia": 3,
+                        "media_enem": "680.00",
+                        "cadunico_ativo": True,
+                        "curso_licenciatura_ou_pedagogia": True,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert prouni_res.is_error is False
+            prouni_block = prouni_res.content[0]
+            assert isinstance(prouni_block, TextContent)
+            prouni_data = json.loads(prouni_block.text)
+            assert prouni_data["prouni_bolsa_percentual"] == 100
+            assert prouni_data["fies_modalidade"] == "fies_social"
+
+            pdm_lic_res = await client.call_tool(
+                "simular_pe_de_meia_licenciaturas",
+                {
+                    "perfil": {
+                        "media_enem": "680.00",
+                        "forma_ingresso": "sisu",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert pdm_lic_res.is_error is False
+            pdm_lic_block = pdm_lic_res.content[0]
+            assert isinstance(pdm_lic_block, TextContent)
+            assert json.loads(pdm_lic_block.text)["total_acumulado_curso"] == "50400.00"
+
             # 9) Rejeição estrita de PII via MCP stdio
             pii_res = await client.call_tool(
                 "calcular_bolsa_familia",
@@ -499,5 +538,23 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 },
             )
             assert pii_pen.is_error is True
+
+            pii_prouni = await client.call_tool(
+                "avaliar_prouni_fies",
+                {
+                    "perfil": {
+                        "renda_familiar_bruta_mensal": "1500.00",
+                        "media_enem": "600.00",
+                        "cpf": "12345678900",
+                    }
+                },
+            )
+            assert pii_prouni.is_error is True
+
+            pii_pdm_lic = await client.call_tool(
+                "simular_pe_de_meia_licenciaturas",
+                {"perfil": {"media_enem": "680.00", "email": "x@y.com"}},
+            )
+            assert pii_pdm_lic.is_error is True
 
     anyio.run(_run)

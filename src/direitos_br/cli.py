@@ -24,8 +24,10 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
+    run_prouni_fies,
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
@@ -44,9 +46,11 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     MeiInput,
+    PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PersonProfile,
     PronafProfile,
+    ProuniFiesInput,
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
@@ -1266,6 +1270,179 @@ def pensao_morte_cmd(
             f"Pensão por Morte ({res.parameter_version}{tag}) | Cota: {res.cota_percentual}% | "
             f"Total: {format_brl(res.valor_mensal_total)}/mês | "
             f"Duração cônjuge: {res.duracao_conjuge_descricao}"
+        )
+        for motivo in res.motivos_inelegibilidade:
+            click.echo(f"  [MOTIVO] {motivo}")
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("prouni-fies")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com ProuniFiesInput anônimo (ou '-' para stdin).",
+)
+@click.option("--renda-familiar", "renda_str", default="2000.00", show_default=True)
+@click.option("--membros", default=3, type=int, show_default=True)
+@click.option("--media-enem", "media_enem_str", default="580.00", show_default=True)
+@click.option("--redacao", "redacao_str", default="640.00", show_default=True)
+@click.option("--ano-enem", default=2025, type=int, show_default=True)
+@click.option("--treineiro", is_flag=True)
+@click.option(
+    "--perfil-prouni",
+    type=click.Choice(
+        [
+            "escola_publica_integral",
+            "particular_bolsa_integral",
+            "particular_bolsa_parcial",
+            "particular_sem_bolsa",
+            "misto_publica_particular",
+            "pcd",
+            "professor_rede_publica",
+        ]
+    ),
+    default="escola_publica_integral",
+    show_default=True,
+)
+@click.option("--licenciatura", is_flag=True)
+@click.option("--diploma-superior", is_flag=True)
+@click.option("--cadunico", is_flag=True)
+@click.option("--fies-aberto", is_flag=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def prouni_fies_cmd(
+    input_path: str | None,
+    renda_str: str,
+    membros: int,
+    media_enem_str: str,
+    redacao_str: str,
+    ano_enem: int,
+    treineiro: bool,
+    perfil_prouni: str,
+    licenciatura: bool,
+    diploma_superior: bool,
+    cadunico: bool,
+    fies_aberto: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia elegibilidade conjunta ao ProUni (100%/50%) e FIES / FIES Social."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, ProuniFiesInput)
+    else:
+        try:
+            profile = ProuniFiesInput.model_validate(
+                {
+                    "renda_familiar_bruta_mensal": Decimal(renda_str),
+                    "numero_membros_familia": membros,
+                    "media_enem": Decimal(media_enem_str),
+                    "nota_redacao": Decimal(redacao_str),
+                    "ano_enem": ano_enem,
+                    "participou_como_treineiro": treineiro,
+                    "perfil_escolar_prouni": perfil_prouni,
+                    "curso_licenciatura_ou_pedagogia": licenciatura,
+                    "possui_diploma_superior": diploma_superior,
+                    "cadunico_ativo": cadunico,
+                    "possui_contrato_fies_em_aberto": fies_aberto,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_prouni_fies(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"ProUni & FIES ({res.parameter_version}{tag}) | Renda per capita: "
+            f"{format_brl(res.renda_per_capita)} | "
+            f"ProUni: {res.prouni_status.value} ({res.prouni_bolsa_percentual}%) | "
+            f"FIES: {res.fies_status.value} ({res.fies_modalidade})"
+        )
+        for motivo in res.prouni_motivos:
+            click.echo(f"  [PROUNI] {motivo}")
+        for motivo in res.fies_motivos:
+            click.echo(f"  [FIES] {motivo}")
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("pe-de-meia-licenciaturas")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com PeDeMeiaLicenciaturasInput anônimo (ou '-' para stdin).",
+)
+@click.option("--media-enem", "media_enem_str", default="680.00", show_default=True)
+@click.option("--redacao", "redacao_str", default="720.00", show_default=True)
+@click.option("--treineiro", is_flag=True)
+@click.option(
+    "--ingresso",
+    type=click.Choice(["sisu", "prouni", "fies", "outro"]),
+    default="sisu",
+    show_default=True,
+)
+@click.option("--presencial/--ead", default=True, show_default=True)
+@click.option("--duracao-meses", default=48, type=int, show_default=True)
+@click.option("--ies-habilitada/--ies-nao-habilitada", default=True, show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def pe_de_meia_licenciaturas_cmd(
+    input_path: str | None,
+    media_enem_str: str,
+    redacao_str: str,
+    treineiro: bool,
+    ingresso: str,
+    presencial: bool,
+    duracao_meses: int,
+    ies_habilitada: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Simula elegibilidade e valores acumulados do Pé-de-Meia Licenciaturas (CAPES)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, PeDeMeiaLicenciaturasInput)
+    else:
+        try:
+            profile = PeDeMeiaLicenciaturasInput.model_validate(
+                {
+                    "media_enem": Decimal(media_enem_str),
+                    "nota_redacao": Decimal(redacao_str),
+                    "participou_como_treineiro": treineiro,
+                    "forma_ingresso": ingresso,
+                    "curso_licenciatura_presencial": presencial,
+                    "duracao_curso_meses": duracao_meses,
+                    "instituicao_habilitada_mec": ies_habilitada,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_pe_de_meia_licenciaturas(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Pé-de-Meia Licenciaturas ({res.parameter_version}{tag}) | "
+            f"Status: {res.status.value} | Mensal: {format_brl(res.total_mensal)} "
+            f"({format_brl(res.bolsa_mensal_saque_livre)} bolsa + "
+            f"{format_brl(res.poupanca_mensal_retida)} poupança) | "
+            f"Total ({res.meses_beneficio_considerados}m): {format_brl(res.total_acumulado_curso)}"
         )
         for motivo in res.motivos_inelegibilidade:
             click.echo(f"  [MOTIVO] {motivo}")

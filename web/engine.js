@@ -4952,4 +4952,421 @@ export function evaluatePensaoMorte(bundle, rawInput = {}, referenceDateIso = nu
   };
 }
 
+// ---------------------------------------------------------------------------
+// 13. Educação Superior: ProUni, FIES / FIES Social e Pé-de-Meia Licenciaturas
+// ---------------------------------------------------------------------------
+
+export function evaluateProuniFies(bundle, rawInput, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const { params, refDate } = loadParams(bundle, referenceDateIso);
+  const ed = params.educacao_superior;
+
+  const membros = Math.max(1, Number(rawInput.numero_membros_familia ?? 1));
+  const membrosBig = BigInt(membros);
+  const rendaTotalCents = toCents(rawInput.renda_familiar_bruta_mensal ?? "0.00");
+  if (rendaTotalCents < 0n) {
+    throw new Error("Renda familiar bruta mensal não pode ser negativa.");
+  }
+  const rendaPcCents = perCapitaCents(rendaTotalCents, membros);
+
+  const mediaEnemCents = toCents(rawInput.media_enem ?? "0.00");
+  const notaRedacaoCents = toCents(rawInput.nota_redacao ?? "500.00");
+  const anoEnem = Number(rawInput.ano_enem ?? 2025);
+  const treineiro = Boolean(rawInput.participou_como_treineiro ?? false);
+  const perfilProuni = rawInput.perfil_escolar_prouni ?? "escola_publica_integral";
+  const licenciaturaOuPedagogia = Boolean(rawInput.curso_licenciatura_ou_pedagogia ?? false);
+  const possuiDiploma = Boolean(rawInput.possui_diploma_superior ?? false);
+  const cadunicoAtivo = Boolean(rawInput.cadunico_ativo ?? false);
+  const contratoFiesAberto = Boolean(rawInput.possui_contrato_fies_em_aberto ?? false);
+
+  const alerts = [];
+  if (params.meta.provisional) {
+    alerts.push(
+      "Tabela normativa provisória para o exercício: tetos vinculados ao salário mínimo " +
+        "e editais MEC/CAPES de 2027 aguardam publicação oficial.",
+    );
+  }
+
+  // --- ProUni ---
+  const prouniMotivos = [];
+  const isProf = perfilProuni === "professor_rede_publica";
+  const prouniNotaMinCents = toCents(ed.prouni_nota_minima_enem);
+  const prouniIntLimCents = toCents(ed.prouni_limite_integral_per_capita);
+  const prouniParcLimCents = toCents(ed.prouni_limite_parcial_per_capita);
+
+  if (treineiro) {
+    prouniMotivos.push("Notas obtidas como treineiro no ENEM não podem ser utilizadas no ProUni.");
+  }
+  if (anoEnem < Number(ed.prouni_ano_enem_min) || anoEnem > Number(ed.prouni_ano_enem_max)) {
+    prouniMotivos.push(
+      `ProUni aceita apenas uma das duas últimas edições do ENEM ` +
+        `(${ed.prouni_ano_enem_min} ou ${ed.prouni_ano_enem_max} nesta vigência).`,
+    );
+  }
+  if (mediaEnemCents < prouniNotaMinCents) {
+    prouniMotivos.push(
+      `Média no ENEM (${fromCents(mediaEnemCents)}) inferior ao mínimo de ${ed.prouni_nota_minima_enem} pontos.`,
+    );
+  }
+  if (notaRedacaoCents <= 0n) {
+    prouniMotivos.push("Nota da redação no ENEM precisa ser superior a zero.");
+  }
+
+  if (isProf) {
+    if (!licenciaturaOuPedagogia) {
+      prouniMotivos.push(
+        "Professor da rede pública sem comprovação de renda só concorre pelo ProUni " +
+          "em cursos de licenciatura ou Pedagogia.",
+      );
+    }
+  } else if (possuiDiploma) {
+    prouniMotivos.push(
+      "ProUni exige não possuir diploma de curso superior concluído (exceto " +
+        "professores da rede pública em licenciatura/Pedagogia).",
+    );
+  }
+
+  const prouniDispensaRenda = isProf;
+  let prouniStatus = "ineligible";
+  let prouniBolsaTipo = "nao_elegivel";
+  let prouniBolsaPct = 0;
+
+  if (isProf) {
+    if (prouniMotivos.length === 0) {
+      prouniStatus = "eligible";
+      prouniBolsaTipo = "integral_100";
+      prouniBolsaPct = 100;
+    }
+  } else {
+    let candidateTipo = "parcial_50";
+    let candidatePct = 50;
+    if (rendaTotalCents <= prouniIntLimCents * membrosBig) {
+      candidateTipo = "integral_100";
+      candidatePct = 100;
+    } else if (rendaTotalCents <= prouniParcLimCents * membrosBig) {
+      candidateTipo = "parcial_50";
+      candidatePct = 50;
+    } else {
+      candidatePct = 0;
+      prouniMotivos.push(
+        `Renda familiar per capita (${formatBrlFromCents(rendaPcCents)}) superior ao teto de ` +
+          `3 salários mínimos (${formatBrlFromCents(prouniParcLimCents)}) para o ProUni.`,
+      );
+    }
+
+    if (prouniMotivos.length === 0) {
+      prouniStatus = "eligible";
+      prouniBolsaTipo = candidateTipo;
+      prouniBolsaPct = candidatePct;
+    }
+  }
+
+  if (prouniStatus === "eligible" && perfilProuni === "particular_sem_bolsa") {
+    alerts.push(
+      "Candidato egresso de escola particular sem bolsa concorre apenas após esgotadas " +
+        "as vagas prioritárias de rede pública, bolsistas e PcD (Lei nº 14.350/2022).",
+    );
+  }
+
+  // --- FIES / FIES Social ---
+  const fiesMotivos = [];
+  const fiesNotaMinCents = toCents(ed.fies_nota_minima_enem);
+  const fiesLimCents = toCents(ed.fies_limite_per_capita);
+  const fiesMinRegCents = toCents(ed.fies_renda_familiar_minima_regular);
+  const fiesSocialLimCents = toCents(ed.fies_social_limite_per_capita);
+
+  if (treineiro) {
+    fiesMotivos.push("Participação apenas como treineiro não é aceita no FIES.");
+  }
+  if (anoEnem < Number(ed.fies_ano_enem_minimo)) {
+    fiesMotivos.push(`FIES exige edição do ENEM a partir de ${ed.fies_ano_enem_minimo}.`);
+  }
+  if (mediaEnemCents < fiesNotaMinCents) {
+    fiesMotivos.push(
+      `Média no ENEM (${fromCents(mediaEnemCents)}) inferior ao mínimo de ${ed.fies_nota_minima_enem} pontos.`,
+    );
+  }
+  if (notaRedacaoCents <= 0n) {
+    fiesMotivos.push("Nota da redação no ENEM precisa ser superior a zero.");
+  }
+  if (contratoFiesAberto) {
+    fiesMotivos.push(
+      "Candidato com contrato FIES ativo/em aberto precisa quitar ou encerrar o financiamento anterior.",
+    );
+  }
+  if (rendaTotalCents > fiesLimCents * membrosBig) {
+    fiesMotivos.push(
+      `Renda familiar per capita (${formatBrlFromCents(rendaPcCents)}) superior ao teto de ` +
+        `3 salários mínimos (${formatBrlFromCents(fiesLimCents)}) do FIES.`,
+    );
+  }
+
+  let fiesStatus = "ineligible";
+  let fiesModalidade = "nao_elegivel";
+  let fiesAte100 = false;
+  let fiesDispensaCpsa = false;
+
+  if (fiesMotivos.length === 0) {
+    const isSocialIncome = rendaTotalCents <= fiesSocialLimCents * membrosBig;
+    if (isSocialIncome) {
+      if (cadunicoAtivo) {
+        fiesStatus = "eligible";
+        fiesModalidade = "fies_social";
+        fiesAte100 = true;
+        fiesDispensaCpsa = true;
+      } else if (rendaTotalCents < fiesMinRegCents) {
+        fiesStatus = "eligible_pending_cadunico";
+        fiesModalidade = "fies_social";
+        fiesAte100 = true;
+        fiesDispensaCpsa = true;
+        alerts.push(
+          "Renda familiar bruta total abaixo de 1 salário mínimo requer inscrição ativa " +
+            "no CadÚnico para liberar o FIES Social (dispensa de renda mínima e " +
+            "comprovação na CPSA).",
+        );
+      } else {
+        fiesStatus = "eligible";
+        fiesModalidade = "fies_regular";
+        alerts.push(
+          "Com inscrição ativa no CadÚnico no CRAS, esta renda per capita (<= 0,5 SM) " +
+            "enquadra no FIES Social com reserva de vagas (50%), até 100% de " +
+            "financiamento e dispensa de comprovação de renda na CPSA.",
+        );
+      }
+    } else if (rendaTotalCents < fiesMinRegCents) {
+      fiesMotivos.push(
+        `FIES regular exige renda familiar mensal bruta mínima de 1 salário mínimo ` +
+          `(${formatBrlFromCents(fiesMinRegCents)}).`,
+      );
+      fiesStatus = "ineligible";
+    } else {
+      fiesStatus = "eligible";
+      fiesModalidade = "fies_regular";
+    }
+  }
+
+  if (
+    possuiDiploma &&
+    (fiesStatus === "eligible" || fiesStatus === "eligible_pending_cadunico")
+  ) {
+    alerts.push(
+      "Candidato com curso superior concluído só pode obter FIES se não tiver sido " +
+        "beneficiado anteriormente pelo financiamento (ou se já quitou integralmente).",
+    );
+  }
+
+  const podeCombinar = prouniBolsaTipo === "parcial_50" && fiesStatus === "eligible";
+  const pdmNotaMinCents = toCents(ed.pe_de_meia_lic_nota_minima_enem);
+  const elegivelPdmLic =
+    licenciaturaOuPedagogia &&
+    !treineiro &&
+    mediaEnemCents >= pdmNotaMinCents &&
+    notaRedacaoCents > 0n;
+
+  if (podeCombinar) {
+    alerts.push(
+      "É possível combinar bolsa parcial de 50% do ProUni com financiamento pelo FIES " +
+        "para os outros 50% na mesma instituição participante.",
+    );
+  }
+  if (elegivelPdmLic) {
+    alerts.push(
+      `Nota ENEM >= ${ed.pe_de_meia_lic_nota_minima_enem} em licenciatura: verifique ` +
+        "também o Pé-de-Meia Licenciaturas (R$ 1.050,00/mês pela CAPES via " +
+        "Sisu/ProUni/FIES presencial).",
+    );
+  }
+
+  const proximosPassos = [];
+  if (prouniStatus === "eligible") {
+    proximosPassos.push(
+      `Inscrever-se no Portal Acesso Único (ProUni) para bolsa de ${prouniBolsaPct}% ` +
+        "dentro do cronograma semestral do MEC.",
+    );
+  }
+  if (fiesStatus === "eligible") {
+    if (fiesModalidade === "fies_social") {
+      proximosPassos.push(
+        "Inscrever-se no Portal Acesso Único na modalidade FIES Social (até 100% " +
+          "dos encargos financiados, sem comprovação de renda na CPSA).",
+      );
+    } else {
+      proximosPassos.push(
+        "Inscrever-se no FIES pelo Portal Acesso Único e preparar comprovantes de renda " +
+          "familiar para validação na CPSA da faculdade.",
+      );
+    }
+  } else if (fiesStatus === "eligible_pending_cadunico") {
+    proximosPassos.push(
+      "Atualizar ou realizar inscrição no CadÚnico junto ao CRAS antes do edital para " +
+        "liberar o FIES Social com até 100% de financiamento.",
+    );
+  }
+
+  if (proximosPassos.length === 0) {
+    proximosPassos.push(
+      "Conferir os requisitos pendentes de nota do ENEM ou faixa de renda para o próximo " +
+        "edital semestral do MEC.",
+    );
+  }
+
+  const auditTrail = [
+    `Renda familiar bruta: ${formatBrlFromCents(rendaTotalCents)} ÷ ${membros} ` +
+      `membro(s) = ${formatBrlFromCents(rendaPcCents)} per capita.`,
+    `ProUni: status=${prouniStatus}, bolsa=${prouniBolsaTipo} (${prouniBolsaPct}%), ` +
+      `ENEM ${anoEnem} (média ${fromCents(mediaEnemCents)}, redação ${fromCents(notaRedacaoCents)}).`,
+    `FIES: status=${fiesStatus}, modalidade=${fiesModalidade}, ` +
+      `ate_100=${fiesAte100 ? "True" : "False"}, dispensa_cpsa=${fiesDispensaCpsa ? "True" : "False"}.`,
+  ];
+
+  return {
+    parameter_version: params.meta.version,
+    provisional: Boolean(params.meta.provisional),
+    reference_date: refDate,
+    renda_per_capita: fromCents(rendaPcCents),
+    prouni_status: prouniStatus,
+    prouni_bolsa_tipo: prouniBolsaTipo,
+    prouni_bolsa_percentual: prouniBolsaPct,
+    prouni_dispensa_renda_professor: prouniDispensaRenda,
+    prouni_motivos: prouniMotivos,
+    fies_status: fiesStatus,
+    fies_modalidade: fiesModalidade,
+    fies_financiamento_ate_100: fiesAte100,
+    fies_dispensa_comprovacao_cpsa: fiesDispensaCpsa,
+    fies_motivos: fiesMotivos,
+    pode_combinar_prouni_parcial_com_fies: podeCombinar,
+    elegivel_pe_de_meia_licenciaturas_indicativo: elegivelPdmLic,
+    proximos_passos: proximosPassos,
+    alerts,
+    legal_basis: [ed.legal_basis_prouni, ed.legal_basis_fies],
+    audit_trail: auditTrail,
+  };
+}
+
+export function evaluatePeDeMeiaLicenciaturas(bundle, rawInput, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const { params, refDate } = loadParams(bundle, referenceDateIso);
+  const ed = params.educacao_superior;
+
+  const mediaEnemCents = toCents(rawInput.media_enem ?? "0.00");
+  const notaRedacaoCents = toCents(rawInput.nota_redacao ?? "600.00");
+  const treineiro = Boolean(rawInput.participou_como_treineiro ?? false);
+  const formaIngresso = rawInput.forma_ingresso ?? "sisu";
+  const presencial = rawInput.curso_licenciatura_presencial ?? true;
+  const duracaoMeses = Math.max(12, Math.min(72, Number(rawInput.duracao_curso_meses ?? 48)));
+  const iesHabilitada = rawInput.instituicao_habilitada_mec ?? true;
+
+  const motivos = [];
+  const alerts = [];
+  if (params.meta.provisional) {
+    alerts.push(
+      "Tabela normativa provisória para o exercício: aguarda publicação do Edital CAPES 2027.",
+    );
+  }
+
+  const notaMinCents = toCents(ed.pe_de_meia_lic_nota_minima_enem);
+  if (treineiro) {
+    motivos.push("Notas obtidas como treineiro no ENEM não são aceitas no Pé-de-Meia Licenciaturas.");
+  }
+  if (!["sisu", "prouni", "fies"].includes(formaIngresso)) {
+    motivos.push("Ingresso precisa ocorrer via Sisu, ProUni ou FIES em edital aderente.");
+  }
+  if (!presencial) {
+    motivos.push("Benefício restrito a cursos presenciais de licenciatura (EAD não elegível).");
+  }
+  if (mediaEnemCents < notaMinCents) {
+    motivos.push(
+      `Média no ENEM (${fromCents(mediaEnemCents)}) inferior à nota de corte mínima de ` +
+        `${ed.pe_de_meia_lic_nota_minima_enem} pontos.`,
+    );
+  }
+  if (notaRedacaoCents <= 0n) {
+    motivos.push("Nota da redação no ENEM precisa ser superior a zero.");
+  }
+  if (!iesHabilitada) {
+    motivos.push(
+      "Instituição de Ensino Superior precisa estar habilitada/aderente ao edital CAPES/MEC.",
+    );
+  }
+
+  const elegivel = motivos.length === 0;
+  let meses = 0;
+  let bolsaCents = 0n;
+  let poupancaCents = 0n;
+  let totalMensalCents = 0n;
+  let totalLivreCents = 0n;
+  let totalPoupancaCents = 0n;
+  let totalAcumCents = 0n;
+  let status = "ineligible";
+  let proximosPassos;
+
+  if (elegivel) {
+    meses = Math.min(duracaoMeses, Number(ed.pe_de_meia_lic_max_meses));
+    const mesesBig = BigInt(meses);
+    bolsaCents = toCents(ed.pe_de_meia_lic_bolsa_mensal);
+    poupancaCents = toCents(ed.pe_de_meia_lic_poupanca_mensal);
+    totalMensalCents = toCents(ed.pe_de_meia_lic_total_mensal);
+    totalLivreCents = bolsaCents * mesesBig;
+    totalPoupancaCents = poupancaCents * mesesBig;
+    totalAcumCents = totalMensalCents * mesesBig;
+    status = "eligible";
+
+    alerts.push("O Pé-de-Meia Licenciaturas não possui limite de renda familiar per capita.");
+    alerts.push(
+      `A poupança acumulada de ${formatBrlFromCents(poupancaCents)}/mês só é liberada após ` +
+        "conclusão do curso e ingresso como docente na rede pública de educação básica em " +
+        `até ${ed.pe_de_meia_lic_prazo_ingresso_docencia_anos} anos (sob pena de não saque/ressarcimento em descumprimento).`,
+    );
+    alerts.push(
+      "Seleção e pagamento dependem da adesão no cadastro na Plataforma Freire (CAPES) " +
+        "e da disponibilidade orçamentária do edital.",
+    );
+    if (duracaoMeses > Number(ed.pe_de_meia_lic_max_meses)) {
+      alerts.push(
+        `O incentivo poupança é limitado ao máximo de ${ed.pe_de_meia_lic_max_meses} ` +
+          `mensalidades regulares (duração informada: ${duracaoMeses} meses).`,
+      );
+    }
+    proximosPassos = [
+      `Cadastrar currículo na Plataforma Freire da CAPES após matrícula via ${formaIngresso.toUpperCase()} ` +
+        "dentro do prazo do edital vigente.",
+      "Manter desempenho acadêmico e integralização no prazo regular do curso.",
+    ];
+  } else {
+    proximosPassos = [
+      "Verificar os critérios de ingresso federal presencial e nota mínima (>= 650) na próxima edição.",
+    ];
+  }
+
+  const auditTrail = [
+    `Ingresso: ${formaIngresso.toUpperCase()} presencial=${presencial ? "True" : "False"} | ` +
+      `ENEM média ${fromCents(mediaEnemCents)} (mínimo ${ed.pe_de_meia_lic_nota_minima_enem}).`,
+    `Mensalidade considerada: ${meses} mês(es) x (${formatBrlFromCents(bolsaCents)} bolsa + ` +
+      `${formatBrlFromCents(poupancaCents)} poupança = ${formatBrlFromCents(totalMensalCents)}/mês) ` +
+      `-> Total ${formatBrlFromCents(totalAcumCents)}.`,
+  ];
+
+  return {
+    parameter_version: params.meta.version,
+    provisional: Boolean(params.meta.provisional),
+    reference_date: refDate,
+    status,
+    elegivel,
+    meses_beneficio_considerados: meses,
+    bolsa_mensal_saque_livre: fromCents(bolsaCents),
+    poupanca_mensal_retida: fromCents(poupancaCents),
+    total_mensal: fromCents(totalMensalCents),
+    total_saque_livre_curso: fromCents(totalLivreCents),
+    total_poupanca_acumulada_curso: fromCents(totalPoupancaCents),
+    total_acumulado_curso: fromCents(totalAcumCents),
+    prazo_ingresso_rede_publica_anos: Number(ed.pe_de_meia_lic_prazo_ingresso_docencia_anos),
+    motivos_inelegibilidade: motivos,
+    alerts,
+    proximos_passos: proximosPassos,
+    legal_basis: [ed.legal_basis_pe_de_meia_lic],
+    audit_trail: auditTrail,
+  };
+}
+
+
 

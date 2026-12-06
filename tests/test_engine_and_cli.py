@@ -300,3 +300,43 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     assert "Pensão por Morte" in res_pen.output
     assert "4.000,00" in res_pen.output
     assert "Vitalícia" in res_pen.output
+
+    res_prouni = runner.invoke(
+        main,
+        [
+            "prouni-fies",
+            "--renda-familiar",
+            "1500.00",
+            "--membros",
+            "3",
+            "--media-enem",
+            "680.00",
+            "--cadunico",
+            "--licenciatura",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_prouni.exit_code == 0
+    prouni_json = json.loads(res_prouni.output)
+    assert prouni_json["prouni_bolsa_percentual"] == 100
+    assert prouni_json["fies_modalidade"] == "fies_social"
+
+    res_pdm_lic = runner.invoke(
+        main,
+        [
+            "pe-de-meia-licenciaturas",
+            "--media-enem",
+            "680.00",
+            "--ingresso",
+            "sisu",
+            "--duracao-meses",
+            "48",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_pdm_lic.exit_code == 0
+    assert json.loads(res_pdm_lic.output)["total_acumulado_curso"] == "50400.00"

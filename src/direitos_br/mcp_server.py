@@ -24,8 +24,10 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
+    run_prouni_fies,
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
@@ -42,8 +44,10 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     MeiInput,
+    PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PronafProfile,
+    ProuniFiesInput,
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
@@ -82,7 +86,7 @@ mcp = MCPServer(
         "rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
         "2026-10 ou o scaffold provisório 2027-01."
     ),
-    version="0.9.0",
+    version="0.10.0",
 )
 
 
@@ -442,6 +446,40 @@ def simular_pensao_morte(
     try:
         ref_date = _parse_reference_date(data_referencia)
         result = run_pensao_morte(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Avaliar ProUni (100%/50%) e FIES / FIES Social 2026",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def avaliar_prouni_fies(
+    perfil: ProuniFiesInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Verifica elegibilidade ao ProUni, FIES regular e FIES Social (CadÚnico <= 0,5 SM)."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_prouni_fies(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Pé-de-Meia Licenciaturas (CAPES / MEC)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_pe_de_meia_licenciaturas(
+    perfil: PeDeMeiaLicenciaturasInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Simula elegibilidade e valores (R$ 1.050/mês) do Pé-de-Meia Licenciaturas."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_pe_de_meia_licenciaturas(perfil, reference_date=ref_date)
         return result.model_dump(mode="json")
     except (ValueError, ValidationError) as exc:
         raise ToolError(str(exc)) from exc

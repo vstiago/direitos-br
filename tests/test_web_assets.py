@@ -116,6 +116,7 @@ def test_seo_jsonld_og_image_and_tab_presets() -> None:
         "abono",
         "inss",
         "pronaf",
+        "educacao",
     ):
         assert expected_hash in app_js
 
@@ -150,6 +151,6 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
     assert not undefined_vars, f"Variáveis CSS indefinidas em web/styles.css: {undefined_vars}"
 
     hub_targets = re.findall(r'data-open-calc="([^"]+)"', index_html)
-    assert len(hub_targets) >= 11
+    assert len(hub_targets) >= 13
     for target in hub_targets:
         assert f'"{target}"' in app_js, f"Card hub target ausente em web/app.js: {target}"

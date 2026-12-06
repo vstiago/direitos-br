@@ -9,8 +9,10 @@ import {
   evaluateInssRetirement,
   evaluateMcmv,
   evaluateMei,
+  evaluatePeDeMeiaLicenciaturas,
   evaluatePensaoMorte,
   evaluatePronaf,
+  evaluateProuniFies,
   evaluateRescisaoClt,
   evaluateSalarioLiquido,
   evaluateSalarioMaternidade,
@@ -1510,6 +1512,165 @@ function renderMeiPjResults() {
   }
 }
 
+function syncEduGroupVisibility(mode) {
+  document.querySelectorAll("[data-edu-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.eduGroup !== mode;
+  });
+}
+
+function renderEducacaoResults() {
+  const target = el("educacao-results");
+  if (!target) return;
+  const modeEl = el("edu-mode");
+  const mode = modeEl ? modeEl.value || "prouni_fies" : "prouni_fies";
+  syncEduGroupVisibility(mode);
+
+  try {
+    if (mode === "prouni_fies") {
+      const res = evaluateProuniFies(
+        paramsBundle,
+        {
+          renda_familiar_bruta_mensal: el("edu-renda").value || "0.00",
+          numero_membros_familia: Number(el("edu-membros").value || 1),
+          media_enem: el("edu-enem").value || "0.00",
+          nota_redacao: el("edu-redacao").value || "0.00",
+          ano_enem: Number(el("edu-ano-enem").value || 2025),
+          participou_como_treineiro: el("edu-treineiro").checked,
+          perfil_escolar_prouni: el("edu-perfil-prouni").value,
+          curso_licenciatura_ou_pedagogia: el("edu-licenciatura").checked,
+          possui_diploma_superior: el("edu-diploma").checked,
+          cadunico_ativo: el("edu-cadunico").checked,
+          possui_contrato_fies_em_aberto: el("edu-fies-aberto").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const prouniDesc =
+        res.prouni_bolsa_percentual === 100
+          ? res.prouni_dispensa_renda_professor
+            ? "Bolsa 100% (Professor rede pública)"
+            : "Bolsa Integral (100%)"
+          : res.prouni_bolsa_percentual === 50
+            ? "Bolsa Parcial (50%)"
+            : "Não elegível";
+
+      const fiesDesc =
+        res.fies_modalidade === "fies_social"
+          ? "FIES Social (até 100%, sem CPSA)"
+          : res.fies_modalidade === "fies_regular"
+            ? "FIES Regular"
+            : "Não elegível";
+
+      const motivosProuniHtml = res.prouni_motivos.length
+        ? `<ul class="program-sublist">${res.prouni_motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const motivosFiesHtml = res.fies_motivos.length
+        ? `<ul class="program-sublist">${res.fies_motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const passosHtml = res.proximos_passos.length
+        ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>ProUni &amp; FIES / FIES Social</h2>
+          ${statusBadge(res.prouni_status === "eligible" ? "eligible" : res.fies_status)}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box">
+            <span class="kpi-label">Renda per capita</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.renda_per_capita))}</span>
+          </div>
+          <div class="kpi-box ${res.prouni_status === "eligible" ? "highlight" : ""}">
+            <span class="kpi-label">ProUni</span>
+            <span class="kpi-value">${esc(prouniDesc)}</span>
+          </div>
+          <div class="kpi-box ${res.fies_modalidade === "fies_social" ? "highlight" : ""}">
+            <span class="kpi-label">FIES</span>
+            <span class="kpi-value">${esc(fiesDesc)}</span>
+          </div>
+        </div>
+        <div class="rule-row ${res.prouni_status === "eligible" ? "is-eligible" : ""}">
+          <div class="program-head">
+            <span class="program-name">ProUni (Programa Universidade para Todos)</span>
+            ${statusBadge(res.prouni_status)}
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary)">${esc(prouniDesc)}</div>
+          ${motivosProuniHtml}
+        </div>
+        <div class="rule-row ${res.fies_status === "eligible" ? "is-eligible" : ""}">
+          <div class="program-head">
+            <span class="program-name">FIES / FIES Social</span>
+            ${statusBadge(res.fies_status)}
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary)">${esc(fiesDesc)}</div>
+          ${motivosFiesHtml}
+        </div>
+        ${alertasHtml}
+        ${passosHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    } else {
+      const res = evaluatePeDeMeiaLicenciaturas(
+        paramsBundle,
+        {
+          media_enem: el("pdm-lic-enem").value || "0.00",
+          nota_redacao: el("pdm-lic-redacao").value || "0.00",
+          participou_como_treineiro: el("pdm-lic-treineiro").checked,
+          forma_ingresso: el("pdm-lic-ingresso").value,
+          curso_licenciatura_presencial: el("pdm-lic-presencial").checked,
+          duracao_curso_meses: Number(el("pdm-lic-duracao").value || 48),
+          instituicao_habilitada_mec: el("pdm-lic-ies").checked,
+        },
+        getSelectedRefDate(),
+      );
+      const motivosHtml = res.motivos_inelegibilidade.length
+        ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição:</strong> ${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const passosHtml = res.proximos_passos.length
+        ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Pé-de-Meia Licenciaturas</h2>
+          ${statusBadge(res.status)}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Total mensal (até ${res.meses_beneficio_considerados}m)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.total_mensal))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Bolsa saque livre</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.bolsa_mensal_saque_livre))}/mês</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Poupança acumulada</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.total_poupanca_acumulada_curso))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Total do curso</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.total_acumulado_curso))}</span>
+          </div>
+        </div>
+        ${motivosHtml}
+        ${alertasHtml}
+        ${passosHtml}
+        <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    }
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
 function recomputeAll() {
   if (!paramsBundle) return;
   renderParamBanner();
@@ -1523,6 +1684,7 @@ function recomputeAll() {
   renderAbonoResults();
   renderInssResults();
   renderPronafResults();
+  renderEducacaoResults();
 }
 
 const CALC_META = {
@@ -1596,6 +1758,13 @@ const CALC_META = {
     title: "Agricultura Familiar (PRONAF)",
     hash: "pronaf",
   },
+  "tab-btn-educacao": {
+    panelId: "panel-educacao",
+    resultsId: "educacao-results",
+    category: "Educação e Faculdade",
+    title: "Educação Superior (ProUni, FIES e Licenciaturas)",
+    hash: "educacao",
+  },
 };
 
 const TAB_HASH_ALIASES = {
@@ -1626,6 +1795,13 @@ const TAB_HASH_ALIASES = {
   "salario-maternidade": "tab-btn-inss",
   "pensao-morte": "tab-btn-inss",
   pronaf: "tab-btn-pronaf",
+  educacao: "tab-btn-educacao",
+  prouni: "tab-btn-educacao",
+  fies: "tab-btn-educacao",
+  "fies-social": "tab-btn-educacao",
+  "prouni-fies": "tab-btn-educacao",
+  licenciaturas: "tab-btn-educacao",
+  "pe-de-meia-licenciaturas": "tab-btn-educacao",
 };
 
 const TAB_CANONICAL_HASH = {
@@ -1639,6 +1815,7 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-abono": "abono",
   "tab-btn-inss": "inss",
   "tab-btn-pronaf": "pronaf",
+  "tab-btn-educacao": "educacao",
 };
 
 const HASH_SUBMODE_MAP = {
@@ -1654,6 +1831,12 @@ const HASH_SUBMODE_MAP = {
   simples: { selectId: "mei-mode", value: "clt_pj" },
   pj: { selectId: "mei-mode", value: "clt_pj" },
   mei: { selectId: "mei-mode", value: "mei" },
+  prouni: { selectId: "edu-mode", value: "prouni_fies" },
+  fies: { selectId: "edu-mode", value: "prouni_fies" },
+  "fies-social": { selectId: "edu-mode", value: "prouni_fies" },
+  "prouni-fies": { selectId: "edu-mode", value: "prouni_fies" },
+  licenciaturas: { selectId: "edu-mode", value: "pe_de_meia_lic" },
+  "pe-de-meia-licenciaturas": { selectId: "edu-mode", value: "pe_de_meia_lic" },
 };
 
 let activeCalcKey = null;
@@ -1741,7 +1924,9 @@ function activateTab(
   }
 
   if (updateHash && window.history && typeof window.history.pushState === "function") {
-    const canonical = submodeValue === "incapacidade" ? "incapacidade" : TAB_CANONICAL_HASH[targetKey];
+    let canonical = TAB_CANONICAL_HASH[targetKey];
+    if (submodeValue === "incapacidade") canonical = "incapacidade";
+    if (submodeValue === "pe_de_meia_lic") canonical = "licenciaturas";
     if (canonical && window.location.hash !== `#${canonical}`) {
       window.history.pushState(null, "", `#${canonical}`);
     }
@@ -2032,6 +2217,58 @@ const TAB_PRESETS = {
     "pr-mulher": false,
     "pr-reforma": false,
     "pr-indigena": false,
+  },
+  "edu-prouni-100": {
+    "edu-mode": "prouni_fies",
+    "edu-renda": "1500.00",
+    "edu-membros": "3",
+    "edu-enem": "680.00",
+    "edu-redacao": "760.00",
+    "edu-ano-enem": "2025",
+    "edu-perfil-prouni": "escola_publica_integral",
+    "edu-cadunico": true,
+    "edu-licenciatura": true,
+    "edu-treineiro": false,
+    "edu-diploma": false,
+    "edu-fies-aberto": false,
+  },
+  "edu-fies-social": {
+    "edu-mode": "prouni_fies",
+    "edu-renda": "1200.00",
+    "edu-membros": "2",
+    "edu-enem": "520.00",
+    "edu-redacao": "540.00",
+    "edu-ano-enem": "2025",
+    "edu-perfil-prouni": "escola_publica_integral",
+    "edu-cadunico": false,
+    "edu-licenciatura": false,
+    "edu-treineiro": false,
+    "edu-diploma": false,
+    "edu-fies-aberto": false,
+  },
+  "edu-prouni-parcial-fies": {
+    "edu-mode": "prouni_fies",
+    "edu-renda": "6000.00",
+    "edu-membros": "2",
+    "edu-enem": "590.00",
+    "edu-redacao": "600.00",
+    "edu-ano-enem": "2024",
+    "edu-perfil-prouni": "particular_bolsa_integral",
+    "edu-cadunico": false,
+    "edu-licenciatura": false,
+    "edu-treineiro": false,
+    "edu-diploma": false,
+    "edu-fies-aberto": false,
+  },
+  "edu-pdm-lic-ok": {
+    "edu-mode": "pe_de_meia_lic",
+    "pdm-lic-enem": "690.00",
+    "pdm-lic-redacao": "780.00",
+    "pdm-lic-ingresso": "sisu",
+    "pdm-lic-duracao": "48",
+    "pdm-lic-presencial": true,
+    "pdm-lic-ies": true,
+    "pdm-lic-treineiro": false,
   },
 };
 

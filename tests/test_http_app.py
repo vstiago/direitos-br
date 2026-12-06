@@ -314,6 +314,27 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_pen.status_code == 200
         assert r_pen.json()["valor_mensal_total"] == "4000.00"
 
+        r_prouni = client.post(
+            "/api/v1/prouni-fies?data_referencia=2026-10-15",
+            json={
+                "renda_familiar_bruta_mensal": "1500.00",
+                "numero_membros_familia": 3,
+                "media_enem": "680.00",
+                "cadunico_ativo": True,
+                "curso_licenciatura_ou_pedagogia": True,
+            },
+        )
+        assert r_prouni.status_code == 200
+        assert r_prouni.json()["prouni_bolsa_percentual"] == 100
+        assert r_prouni.json()["fies_modalidade"] == "fies_social"
+
+        r_pdm_lic = client.post(
+            "/api/v1/pe-de-meia-licenciaturas?data_referencia=2026-10-15",
+            json={"media_enem": "680.00", "forma_ingresso": "sisu"},
+        )
+        assert r_pdm_lic.status_code == 200
+        assert r_pdm_lic.json()["total_acumulado_curso"] == "50400.00"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -369,6 +390,17 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         assert r_inc_pii.status_code == 422
         assert secret_cpf not in r_inc_pii.text
 
+        r_edu_pii = client.post(
+            "/api/v1/prouni-fies",
+            json={
+                "renda_familiar_bruta_mensal": "1500.00",
+                "media_enem": "600.00",
+                "cpf": secret_cpf,
+            },
+        )
+        assert r_edu_pii.status_code == 422
+        assert secret_cpf not in r_edu_pii.text
+
         r_bad_json = client.post(
             "/api/v1/checkup",
             content=b"{invalid json",
@@ -419,7 +451,7 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 20
+        assert len(tool_names) == 22
         assert "checkup_direitos_familia" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
@@ -431,6 +463,8 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert "simular_auxilio_incapacidade" in tool_names
         assert "simular_salario_maternidade" in tool_names
         assert "simular_pensao_morte" in tool_names
+        assert "avaliar_prouni_fies" in tool_names
+        assert "simular_pe_de_meia_licenciaturas" in tool_names
 
         call_res = client.post(
             "/mcp",
@@ -514,8 +548,10 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/inss-incapacidade",
             "/api/v1/inss-maternidade",
             "/api/v1/inss-pensao-morte",
+            "/api/v1/prouni-fies",
+            "/api/v1/pe-de-meia-licenciaturas",
         }
-        assert len(spec["paths"]) == 20
+        assert len(spec["paths"]) == 22
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -527,6 +563,8 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["IncapacidadeTemporariaInput"]["additionalProperties"] is False
         assert schemas["SalarioMaternidadeInput"]["additionalProperties"] is False
         assert schemas["PensaoMorteInput"]["additionalProperties"] is False
+        assert schemas["ProuniFiesInput"]["additionalProperties"] is False
+        assert schemas["PeDeMeiaLicenciaturasInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

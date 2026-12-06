@@ -26,11 +26,15 @@ from direitos_br.models import (
     McmvResult,
     MeiInput,
     MeiResult,
+    PeDeMeiaLicenciaturasInput,
+    PeDeMeiaLicenciaturasResult,
     PensaoMorteInput,
     PensaoMorteResult,
     ProgramResult,
     PronafProfile,
     PronafResult,
+    ProuniFiesInput,
+    ProuniFiesResult,
     RescisaoCltInput,
     RescisaoCltResult,
     SalarioLiquidoInput,
@@ -58,6 +62,10 @@ from direitos_br.rules.direitos_extras import (
     evaluate_farmacia_popular,
     evaluate_id_jovem,
     evaluate_isencao_concursos_enem,
+)
+from direitos_br.rules.educacao_superior import (
+    evaluate_pe_de_meia_licenciaturas,
+    evaluate_prouni_fies,
 )
 from direitos_br.rules.ferias_decimo_terceiro import (
     evaluate_decimo_terceiro,
@@ -239,6 +247,24 @@ def run_pensao_morte(
     """Calcula Pensão por Morte do RGPS (cotas EC 103/2019 e tabela etária Portaria 424/2020)."""
     ref_date = reference_date if reference_date is not None else date.today()
     return evaluate_pensao_morte(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_prouni_fies(
+    inp: ProuniFiesInput,
+    reference_date: date | None = None,
+) -> ProuniFiesResult:
+    """Avalia elegibilidade para ProUni (100%/50%) e FIES / FIES Social."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_prouni_fies(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_pe_de_meia_licenciaturas(
+    inp: PeDeMeiaLicenciaturasInput,
+    reference_date: date | None = None,
+) -> PeDeMeiaLicenciaturasResult:
+    """Simula elegibilidade e valores acumulados do Pé-de-Meia Licenciaturas (CAPES/MEC)."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_pe_de_meia_licenciaturas(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

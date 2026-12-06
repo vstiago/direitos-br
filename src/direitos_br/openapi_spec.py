@@ -30,10 +30,14 @@ from direitos_br.models import (
     McmvResult,
     MeiInput,
     MeiResult,
+    PeDeMeiaLicenciaturasInput,
+    PeDeMeiaLicenciaturasResult,
     PensaoMorteInput,
     PensaoMorteResult,
     PronafProfile,
     PronafResult,
+    ProuniFiesInput,
+    ProuniFiesResult,
     RescisaoCltInput,
     RescisaoCltResult,
     SalarioLiquidoInput,
@@ -156,6 +160,8 @@ def build_openapi_schema(
         DecimoTerceiroInput,
         MeiInput,
         ComparadorCltPjInput,
+        ProuniFiesInput,
+        PeDeMeiaLicenciaturasInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
@@ -179,6 +185,8 @@ def build_openapi_schema(
         DecimoTerceiroResult,
         MeiResult,
         ComparadorCltPjResult,
+        ProuniFiesResult,
+        PeDeMeiaLicenciaturasResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -417,6 +425,28 @@ def build_openapi_schema(
             tag="Previdência (INSS)",
             request_model="PensaoMorteInput",
             response_model="PensaoMorteResult",
+        ),
+        "/api/v1/prouni-fies": _post_operation(
+            operation_id="postProuniFies",
+            summary="ProUni (100%/50%) e FIES / FIES Social 2026",
+            description=(
+                "Avalia enquadramento por renda familiar per capita, notas do ENEM e "
+                "reserva do FIES Social (CadÚnico <= 0,5 SM até 100%)."
+            ),
+            tag="Educação Superior",
+            request_model="ProuniFiesInput",
+            response_model="ProuniFiesResult",
+        ),
+        "/api/v1/pe-de-meia-licenciaturas": _post_operation(
+            operation_id="postPeDeMeiaLicenciaturas",
+            summary="Pé-de-Meia Licenciaturas (CAPES / MEC — R$ 1.050/mês)",
+            description=(
+                "Calcula elegibilidade (ENEM >= 650 via Sisu/ProUni/FIES presencial) e "
+                "acumulação de bolsa + poupança docente por até 48 meses."
+            ),
+            tag="Educação Superior",
+            request_model="PeDeMeiaLicenciaturasInput",
+            response_model="PeDeMeiaLicenciaturasResult",
         ),
     }
 

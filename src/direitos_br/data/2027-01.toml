@@ -16,6 +16,7 @@ legal_sources = [
   "Lei nº 14.620/2023 e Portaria MCID nº 333/2026 (Minha Casa, Minha Vida — mantidos tetos de 2026 até eventual revisão)",
   "TODO(2027-mps-rfb): Lei nº 15.270/2025 (isenção/redução IRRF até R$ 5.000 / R$ 7.350 mantida; faixas INSS 2027 aguardam Portaria MPS/MF)",
   "LC nº 123/2006 e LC nº 238/2026 (MEI 2027 com teto provisório R$ 110 mil e até 2 empregados; Simples Nacional Anexos III/V)",
+  "TODO(2027-mec): Lei nº 11.096/2005, Lei nº 10.260/2001 e Portaria CAPES nº 6/2025 (tetos ProUni/FIES atualizados pelo SM provisório R$ 1.744,00; editais MEC/CAPES 2027 aguardam publicação)",
 ]
 
 [salario_minimo]
@@ -332,3 +333,27 @@ pensao_idade_15_anos_max = 41
 pensao_idade_20_anos_max = 44
 pensao_idade_vitalicia_min = 45
 legal_basis = "Lei nº 8.213/1991; EC nº 103/2019, art. 23; Portaria ME nº 424/2020; STF ADI 2.110 / IN PRES/INSS nº 188/2025 (cota Salário-Família aguarda Portaria MPS/MF 2027)"
+
+[educacao_superior]
+# TODO(2027-decreto): atualizar tetos vinculados ao SM (1,5 SM, 3,0 SM, 0,5 SM) e editais MEC/CAPES 2027
+prouni_limite_integral_per_capita = "2616.00"
+prouni_limite_parcial_per_capita = "5232.00"
+prouni_nota_minima_enem = "450.00"
+prouni_ano_enem_min = 2025
+prouni_ano_enem_max = 2026
+fies_limite_per_capita = "5232.00"
+fies_renda_familiar_minima_regular = "1744.00"
+fies_social_limite_per_capita = "872.00"
+fies_social_percentual_financiamento_max = 100
+fies_social_reserva_vagas_percentual = 50
+fies_nota_minima_enem = "450.00"
+fies_ano_enem_minimo = 2010
+pe_de_meia_lic_nota_minima_enem = "650.00"
+pe_de_meia_lic_bolsa_mensal = "700.00"
+pe_de_meia_lic_poupanca_mensal = "350.00"
+pe_de_meia_lic_total_mensal = "1050.00"
+pe_de_meia_lic_max_meses = 48
+pe_de_meia_lic_prazo_ingresso_docencia_anos = 5
+legal_basis_prouni = "Lei nº 11.096/2005; Lei nº 14.350/2022 (aguarda Edital SESu/MEC 2027)"
+legal_basis_fies = "Lei nº 10.260/2001; Resolução CG-Fies nº 58/2024 (aguarda Edital SESu/MEC 2027)"
+legal_basis_pe_de_meia_lic = "Portaria CAPES nº 6/2025 (aguarda Edital CAPES 2027)"
