@@ -71,6 +71,8 @@ jobs:
           }
           missing = required - names
           assert not missing, f"Missing files in wheel: {missing}"
+          forbidden = [n for n in names if n.startswith("etl") or n.endswith((".sqlite", ".sqlite.gz", ".csv"))]
+          assert not forbidden, f"Unexpected ETL/data files in core wheel: {forbidden}"
           print("Verified wheel contents:", sorted(required))
           PY
 

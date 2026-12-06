@@ -1,0 +1,71 @@
+name: Build & Publish Monthly Saúde Snapshot (ANVISA + CNES)
+
+on:
+  schedule:
+    - cron: "0 6 5 * *"
+  workflow_dispatch:
+    inputs:
+      snapshot_tag:
+        description: "Tag do snapshot de dados (padrão: data-saude-YYYY-MM)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  etl-saude:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Build ANVISA + CNES SQLite snapshot
+        id: build
+        run: |
+          INPUT_TAG="${{ inputs.snapshot_tag }}"
+          if [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="data-saude-$(date -u +%Y-%m)"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          uv run python -m etl.saude.build \
+            --output-dir etl_out \
+            --snapshot-tag "${TAG}" \
+            --min-anvisa-rows 1000 \
+            --min-cnes-rows 5000
+
+      - name: Smoke check offline catalog with compiled SQLite
+        run: |
+          DIREITOS_BR_SAUDE_DB=etl_out/saude.sqlite \
+            uv run direitos-br data status saude --json
+
+      - name: Publish data release assets (without replacing latest code release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.build.outputs.tag }}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              etl_out/saude.sqlite.gz \
+              etl_out/manifest.json \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              etl_out/saude.sqlite.gz \
+              etl_out/manifest.json \
+              --title "${TAG} (ANVISA + CNES Offline Snapshot)" \
+              --notes "Snapshot mensal compilado de DADOS_ABERTOS_MEDICAMENTOS (ANVISA) e CNES/SUS (DATASUS). Verifique \`manifest.json\` para SHA-256." \
+              --latest=false
+          fi

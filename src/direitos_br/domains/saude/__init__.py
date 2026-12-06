@@ -1,11 +1,29 @@
 """Domínio determinístico `saude` (Farmácia Popular, RENAME e Falta no SUS)."""
 
+from direitos_br.domains.saude.catalog import (
+    AnvisaGenericosInput,
+    AnvisaGenericosResult,
+    AnvisaMedicamentoItem,
+    CnesCategoria,
+    CnesUnidadeItem,
+    CnesUnidadesInput,
+    CnesUnidadesResult,
+    SaudeCatalogStatus,
+    SaudeCatalogUnavailableError,
+    SaudeSyncResult,
+    get_saude_catalog_status,
+    is_saude_catalog_available,
+    query_anvisa_genericos,
+    query_cnes_unidades,
+    sync_saude_catalog,
+)
 from direitos_br.domains.saude.engine import (
     run_falta_sus,
     run_farmacia_popular,
     run_rename_componente,
 )
 from direitos_br.domains.saude.mcp_tools import (
+    SAUDE_CATALOG_TOOL_NAMES,
     SAUDE_DOMAIN_SPEC,
     SAUDE_TOOL_NAMES,
     register_saude_tools,
@@ -27,8 +45,16 @@ from direitos_br.domains.saude.params import (
 )
 
 __all__ = [
+    "SAUDE_CATALOG_TOOL_NAMES",
     "SAUDE_DOMAIN_SPEC",
     "SAUDE_TOOL_NAMES",
+    "AnvisaGenericosInput",
+    "AnvisaGenericosResult",
+    "AnvisaMedicamentoItem",
+    "CnesCategoria",
+    "CnesUnidadeItem",
+    "CnesUnidadesInput",
+    "CnesUnidadesResult",
     "CompetenciaJudicialInfo",
     "FaltaSusInput",
     "FaltaSusResult",
@@ -36,12 +62,20 @@ __all__ = [
     "FarmaciaPopularResult",
     "RenameInput",
     "RenameResult",
+    "SaudeCatalogStatus",
+    "SaudeCatalogUnavailableError",
     "SaudeParams",
     "SaudeStatus",
+    "SaudeSyncResult",
+    "get_saude_catalog_status",
+    "is_saude_catalog_available",
     "list_saude_parameter_versions",
     "load_saude_params",
+    "query_anvisa_genericos",
+    "query_cnes_unidades",
     "register_saude_tools",
     "run_falta_sus",
     "run_farmacia_popular",
     "run_rename_componente",
+    "sync_saude_catalog",
 ]

@@ -22,6 +22,13 @@ from direitos_br.domains.consumidor.models import (
     CdcResult,
 )
 from direitos_br.domains.consumidor.params import ConsumidorParams
+from direitos_br.domains.saude.catalog.models import (
+    AnvisaGenericosInput,
+    AnvisaGenericosResult,
+    CnesUnidadesInput,
+    CnesUnidadesResult,
+    SaudeCatalogStatus,
+)
 from direitos_br.domains.saude.models import (
     FaltaSusInput,
     FaltaSusResult,
@@ -234,12 +241,15 @@ def build_openapi_schema(
         FarmaciaPopularInput,
         RenameInput,
         FaltaSusInput,
+        AnvisaGenericosInput,
+        CnesUnidadesInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
         ParamsResponse,
         ConsumidorParamsResponse,
         SaudeParamsResponse,
+        SaudeCatalogStatus,
         ErrorResponse,
         CheckupReport,
         BolsaFamiliaResult,
@@ -278,6 +288,8 @@ def build_openapi_schema(
         FarmaciaPopularResult,
         RenameResult,
         FaltaSusResult,
+        AnvisaGenericosResult,
+        CnesUnidadesResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -765,6 +777,99 @@ def build_openapi_schema(
             request_model="FaltaSusInput",
             response_model="FaltaSusResult",
         ),
+        "/api/v1/saude/catalogo/status": {
+            "get": {
+                "operationId": "getSaudeCatalogoStatus",
+                "summary": "Status e integridade do catálogo offline ANVISA/CNES",
+                "tags": ["Saúde & SUS"],
+                "responses": {
+                    "200": {
+                        "description": "Metadados do catálogo local (sem expor caminho de disco).",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/SaudeCatalogStatus"}
+                            }
+                        },
+                    }
+                },
+            }
+        },
+        "/api/v1/saude/anvisa/genericos": {
+            "post": {
+                "operationId": "postSaudeAnvisaGenericos",
+                "summary": "Busca equivalentes genéricos e similares no catálogo ANVISA",
+                "description": (
+                    "Consulta offline Zero-PII (apenas princípio ativo ou nome comercial) no "
+                    "SQLite local compilado de DADOS_ABERTOS_MEDICAMENTOS."
+                ),
+                "tags": ["Saúde & SUS"],
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        "application/json": {
+                            "schema": {"$ref": "#/components/schemas/AnvisaGenericosInput"}
+                        }
+                    },
+                },
+                "responses": {
+                    "200": {
+                        "description": "Equivalentes genéricos e similares identificados.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/AnvisaGenericosResult"}
+                            }
+                        },
+                    },
+                    "503": {
+                        "description": "Catálogo offline ainda não sincronizado neste servidor.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ErrorResponse"}
+                            }
+                        },
+                    },
+                    **_ERROR_RESPONSES,
+                },
+            }
+        },
+        "/api/v1/saude/cnes/unidades": {
+            "post": {
+                "operationId": "postSaudeCnesUnidades",
+                "summary": "Busca unidades públicas/SUS (UBS, UPA, CAPS, Farmácia) no CNES",
+                "description": (
+                    "Localização offline Zero-PII por UF, IBGE ou coordenadas aproximadas "
+                    "(arredondadas a 0,01 grau) no SQLite CNES."
+                ),
+                "tags": ["Saúde & SUS"],
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        "application/json": {
+                            "schema": {"$ref": "#/components/schemas/CnesUnidadesInput"}
+                        }
+                    },
+                },
+                "responses": {
+                    "200": {
+                        "description": "Unidades públicas/SUS ativas encontradas.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/CnesUnidadesResult"}
+                            }
+                        },
+                    },
+                    "503": {
+                        "description": "Catálogo offline ainda não sincronizado neste servidor.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ErrorResponse"}
+                            }
+                        },
+                    },
+                    **_ERROR_RESPONSES,
+                },
+            }
+        },
     }
 
     return {

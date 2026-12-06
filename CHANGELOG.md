@@ -8,6 +8,20 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-06
+
+### Adicionado
+
+- **Pipeline ETL Isolado de Saúde (`etl/saude/`, #30, `v0.17.0`):**
+  - Pipeline desacoplado fora de `src/` (`etl/saude/{schema,anvisa,cnes,build}.py` e `etl/saude/README.md`) para download em streaming dos dados oficiais ANVISA (`DADOS_ABERTOS_MEDICAMENTOS.csv`) e DATASUS/CNES (`cnes_estabelecimentos_csv.zip` + *fallback* UBS) compilando `saude.sqlite.gz` + `manifest.json` (SHA-256) com travas mínimas (`--min-anvisa-rows` / `--min-cnes-rows`).
+  - Workflow mensal automatizado [`.github/workflows/etl-saude-monthly.yml`](.github/workflows/etl-saude-monthly.yml) (dia 5 de cada mês e `workflow_dispatch`) publicando assets em releases `data-saude-YYYY-MM` com `--latest=false` para nunca sobrescrever a release principal do pacote; mantido fora da wheel PyPI (`publish.yml`) e dos testes de rede do CI core.
+- **Extra Opcional `direitos-br[saude-dados]` & Catálogo Offline ANVISA/CNES (#31, `v0.17.0`):**
+  - Extra opcional leve em `pyproject.toml` (`platformdirs>=4.2` e `rapidfuzz>=3.9`, com *fallbacks* padrão `pathlib` e `difflib`), preservando o núcleo PyPI e a página estática GitHub Pages 100% livres de SQLite pesado.
+  - Subgrupo CLI `direitos-br data` (`sync saude` com validação SHA-256 e troca atômica; `status saude`) e subcomandos `direitos-br saude anvisa-genericos` e `direitos-br saude cnes-unidades`.
+  - Modelos Zero-PII estritos (`AnvisaGenericosInput`, `CnesUnidadesInput`) restritos a busca textual sem PII, UF/município/IBGE ou grade quantizada em `0.01°` (~1,1 km), rejeitando CPF, CNS, nome, endereço e e-mail.
+  - Exposição condicional no MCP (`consultar_genericos_anvisa`, `buscar_unidades_sus_cnes` -> **41** ferramentas / **5** no domínio `saude` e recurso `direitos://saude/catalogo/status` apenas quando sincronizado) e 3 rotas REST self-hosted (`GET /api/v1/saude/catalogo/status`, `POST /api/v1/saude/anvisa/genericos`, `POST /api/v1/saude/cnes/unidades` — **44** rotas OpenAPI 3.1, com `503` seguro quando o catálogo não foi sincronizado).
+  - Bateria sintética 100% offline em `tests/test_saude_catalog.py` cobrindo ETL, verificação SHA-256, `rapidfuzz`/`difflib`, Zero-PII, CLI, MCP condicional e API HTTP/OpenAPI.
+
 ## [0.16.0] - 2026-12-06
 
 ### Adicionado

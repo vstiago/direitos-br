@@ -102,10 +102,14 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         assert data["endpoints"]["isencao_veiculo_pcd"] == "/api/v1/isencao-veiculo-pcd"
         assert data["endpoints"]["cnh_social"] == "/api/v1/cnh-social"
         assert data["endpoints"]["seguro_defeso"] == "/api/v1/seguro-defeso"
+        assert "saude_catalog_available" in data
         assert data["endpoints"]["saude_params"] == "/api/v1/saude/params"
         assert data["endpoints"]["saude_farmacia_popular"] == "/api/v1/saude/farmacia-popular"
         assert data["endpoints"]["saude_rename"] == "/api/v1/saude/rename"
         assert data["endpoints"]["saude_falta_sus"] == "/api/v1/saude/falta-sus"
+        assert data["endpoints"]["saude_catalogo_status"] == "/api/v1/saude/catalogo/status"
+        assert data["endpoints"]["saude_anvisa_genericos"] == "/api/v1/saude/anvisa/genericos"
+        assert data["endpoints"]["saude_cnes_unidades"] == "/api/v1/saude/cnes/unidades"
         assert data["endpoints"]["telegram_webhook"] == "/webhooks/telegram"
         assert data["endpoints"]["whatsapp_webhook"] == "/webhooks/whatsapp"
 
@@ -902,8 +906,11 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/saude/farmacia-popular",
             "/api/v1/saude/rename",
             "/api/v1/saude/falta-sus",
+            "/api/v1/saude/catalogo/status",
+            "/api/v1/saude/anvisa/genericos",
+            "/api/v1/saude/cnes/unidades",
         }
-        assert len(spec["paths"]) == 41
+        assert len(spec["paths"]) == 44
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -934,6 +941,8 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["FarmaciaPopularInput"]["additionalProperties"] is False
         assert schemas["RenameInput"]["additionalProperties"] is False
         assert schemas["FaltaSusInput"]["additionalProperties"] is False
+        assert schemas["AnvisaGenericosInput"]["additionalProperties"] is False
+        assert schemas["CnesUnidadesInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

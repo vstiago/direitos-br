@@ -11,6 +11,13 @@ from typing import Any, cast
 import click
 from pydantic import BaseModel, ValidationError
 
+from direitos_br.domains.saude.catalog import (
+    AnvisaGenericosInput,
+    CnesUnidadesInput,
+    SaudeCatalogUnavailableError,
+    query_anvisa_genericos,
+    query_cnes_unidades,
+)
 from direitos_br.domains.saude.engine import (
     run_falta_sus,
     run_farmacia_popular,
@@ -462,6 +469,139 @@ def saude_falta_sus_cmd(
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
     _emit_result("Falta de Medicamento no SUS / Defensoria / STF", res, as_json=as_json)
+
+
+@saude_group.command("anvisa-genericos")
+@click.option("--consulta", required=True, help="Princípio ativo ou nome comercial (sem PII).")
+@click.option(
+    "--somente-genericos",
+    is_flag=True,
+    default=False,
+    help="Lista apenas genéricos registrados (oculta similares).",
+)
+@click.option("--limite", type=int, default=15, show_default=True)
+@click.option(
+    "--db",
+    "db_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    default=None,
+    help="Caminho explícito do `saude.sqlite` local.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def saude_anvisa_genericos_cmd(
+    consulta: str,
+    somente_genericos: bool,
+    limite: int,
+    db_path: Path | None,
+    as_json: bool,
+) -> None:
+    """Consulta equivalentes genéricos e similares no catálogo offline ANVISA."""
+    model = _load_or_build_model(
+        None,
+        AnvisaGenericosInput,
+        {
+            "consulta": consulta,
+            "somente_genericos": somente_genericos,
+            "limite": limite,
+        },
+    )
+    try:
+        res = query_anvisa_genericos(model, db_path=db_path)
+    except (SaudeCatalogUnavailableError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        return
+
+    click.echo(f"ANVISA Genéricos ({res.fuzzy_engine}) | Consulta: {res.consulta_normalizada}")
+    click.echo(res.resumo)
+    for item in res.equivalentes_genericos:
+        click.echo(
+            f"  [GENÉRICO] {item.nome_produto} ({item.principio_ativo}) | "
+            f"Reg: {item.numero_registro}"
+        )
+    click.echo("-" * 78)
+    click.echo(res.aviso_legal)
+
+
+@saude_group.command("cnes-unidades")
+@click.option("--uf", default=None, help="Sigla UF (ex.: SP).")
+@click.option("--ibge", "codigo_ibge", default=None, help="Código IBGE municipal (6 ou 7 dígitos).")
+@click.option("--lat", "latitude", type=float, default=None, help="Latitude aproximada.")
+@click.option("--lon", "longitude", type=float, default=None, help="Longitude aproximada.")
+@click.option("--raio-km", type=float, default=10.0, show_default=True)
+@click.option(
+    "--categoria",
+    type=click.Choice(
+        [
+            "todas",
+            "ubs",
+            "upa",
+            "caps",
+            "farmacia_sus",
+            "hospital",
+            "pronto_socorro",
+            "policlinica",
+            "unidade_mista",
+        ]
+    ),
+    default="todas",
+    show_default=True,
+)
+@click.option("--limite", type=int, default=10, show_default=True)
+@click.option(
+    "--db",
+    "db_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    default=None,
+    help="Caminho explícito do `saude.sqlite` local.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def saude_cnes_unidades_cmd(
+    uf: str | None,
+    codigo_ibge: str | None,
+    latitude: float | None,
+    longitude: float | None,
+    raio_km: float,
+    categoria: str,
+    limite: int,
+    db_path: Path | None,
+    as_json: bool,
+) -> None:
+    """Localiza UBS, UPA, CAPS e Farmácias SUS no catálogo offline CNES."""
+    model = _load_or_build_model(
+        None,
+        CnesUnidadesInput,
+        {
+            "uf": uf,
+            "codigo_ibge": codigo_ibge,
+            "latitude": latitude,
+            "longitude": longitude,
+            "raio_km": raio_km,
+            "categoria": categoria,
+            "limite": limite,
+        },
+    )
+    try:
+        res = query_cnes_unidades(model, db_path=db_path)
+    except (SaudeCatalogUnavailableError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        return
+
+    click.echo(f"CNES SUS | Categoria: {res.categoria_filtrada}")
+    click.echo(res.resumo)
+    for unit in res.unidades:
+        dist_txt = f" ({unit.distancia_km} km)" if unit.distancia_km is not None else ""
+        click.echo(
+            f"  [{unit.categoria.upper()}] {unit.nome_fantasia} — "
+            f"{unit.municipio or unit.codigo_ibge}/{unit.uf}{dist_txt}"
+        )
+    click.echo("-" * 78)
+    click.echo(res.aviso_legal)
 
 
 __all__ = ["saude_group"]

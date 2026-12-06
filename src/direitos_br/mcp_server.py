@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from mcp.server import MCPServer
 
 from direitos_br.domains import DOMAIN_REGISTRY
+from direitos_br.domains.saude.catalog import is_saude_catalog_available
 from direitos_br.domains.social import (
     READ_ONLY_ANNOTATIONS as READ_ONLY_ANNOTATIONS,
 )
@@ -63,7 +64,7 @@ def create_mcp_server(domains: Sequence[str] | str | None = None) -> MCPServer:
         title=title,
         description=description,
         instructions=_DEFAULT_INSTRUCTIONS,
-        version="0.16.0",
+        version="0.17.0",
     )
 
     for dom in selected:
@@ -107,8 +108,15 @@ def run_stdio_cli(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     if args.list_domains:
+        catalog_ready = is_saude_catalog_available()
         for spec in DOMAIN_REGISTRY.specs():
-            print(f"{spec.name} ({len(spec.tool_names)} tools): {spec.title}")
+            if spec.name == "saude" and catalog_ready:
+                print(
+                    f"{spec.name} ({len(spec.tool_names)} tools + 2 catálogo offline "
+                    f"ANVISA/CNES): {spec.title}"
+                )
+            else:
+                print(f"{spec.name} ({len(spec.tool_names)} tools): {spec.title}")
         return
 
     try:

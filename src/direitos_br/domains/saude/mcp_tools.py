@@ -12,6 +12,15 @@ from mcp.types import ToolAnnotations
 from pydantic import ValidationError
 
 from direitos_br.core.registry import DomainSpec
+from direitos_br.domains.saude.catalog import (
+    AnvisaGenericosInput,
+    CnesUnidadesInput,
+    SaudeCatalogUnavailableError,
+    get_saude_catalog_status,
+    is_saude_catalog_available,
+    query_anvisa_genericos,
+    query_cnes_unidades,
+)
 from direitos_br.domains.saude.engine import (
     run_falta_sus,
     run_farmacia_popular,
@@ -40,6 +49,11 @@ SAUDE_TOOL_NAMES: tuple[str, ...] = (
     "avaliar_falta_medicamento_sus",
 )
 
+SAUDE_CATALOG_TOOL_NAMES: tuple[str, ...] = (
+    "consultar_genericos_anvisa",
+    "buscar_unidades_sus_cnes",
+)
+
 
 def _parse_reference_date(data_referencia: str | None) -> date | None:
     if data_referencia is None:
@@ -53,7 +67,7 @@ def _parse_reference_date(data_referencia: str | None) -> date | None:
 
 
 def register_saude_tools(server: MCPServer) -> int:
-    """Registra as 3 ferramentas MCP e o recurso normativo do domínio `saude`."""
+    """Registra as ferramentas MCP e recursos normativos/catálogo do domínio `saude`."""
 
     @server.tool(
         title="Avaliar Farmácia Popular (41 itens) e Dignidade Menstrual",
@@ -124,7 +138,51 @@ def register_saude_tools(server: MCPServer) -> int:
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
 
-    return len(SAUDE_TOOL_NAMES)
+    count = len(SAUDE_TOOL_NAMES)
+    if is_saude_catalog_available():
+
+        @server.tool(
+            title="Consultar Genéricos e Similares ANVISA (Catálogo Offline)",
+            annotations=READ_ONLY_ANNOTATIONS,
+        )
+        def consultar_genericos_anvisa(perfil: AnvisaGenericosInput) -> dict[str, Any]:
+            """Identifica princípio ativo e equivalentes genéricos/similares no SQLite ANVISA."""
+            try:
+                res = query_anvisa_genericos(perfil)
+                return res.model_dump(mode="json")
+            except (SaudeCatalogUnavailableError, ValueError, ValidationError) as exc:
+                raise ToolError(str(exc)) from exc
+
+        @server.tool(
+            title="Buscar Unidades Públicas/SUS no CNES (UBS, UPA, CAPS, Farmácia)",
+            annotations=READ_ONLY_ANNOTATIONS,
+        )
+        def buscar_unidades_sus_cnes(perfil: CnesUnidadesInput) -> dict[str, Any]:
+            """Localiza UBS/UPA/CAPS/Farmácia SUS por UF, IBGE ou raio aproximado Zero-PII."""
+            try:
+                res = query_cnes_unidades(perfil)
+                return res.model_dump(mode="json")
+            except (SaudeCatalogUnavailableError, ValueError, ValidationError) as exc:
+                raise ToolError(str(exc)) from exc
+
+        @server.resource(
+            "direitos://saude/catalogo/status",
+            name="status_catalogo_saude",
+            title="Status do Catálogo Offline ANVISA/CNES (direitos-br)",
+            description="Versão do snapshot, engine fuzzy e contagens do SQLite local de Saúde.",
+            mime_type="application/json",
+        )
+        def get_saude_catalogo_status_resource() -> str:
+            """Retorna metadados de integridade do catálogo offline Saúde."""
+            return json.dumps(
+                get_saude_catalog_status().model_dump(mode="json"),
+                ensure_ascii=False,
+                indent=2,
+            )
+
+        count += len(SAUDE_CATALOG_TOOL_NAMES)
+
+    return count
 
 
 SAUDE_DOMAIN_SPEC = DomainSpec(
@@ -140,6 +198,7 @@ SAUDE_DOMAIN_SPEC = DomainSpec(
 
 
 __all__ = [
+    "SAUDE_CATALOG_TOOL_NAMES",
     "SAUDE_DOMAIN_SPEC",
     "SAUDE_TOOL_NAMES",
     "register_saude_tools",

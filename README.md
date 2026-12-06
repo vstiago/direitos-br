@@ -3,13 +3,13 @@
 > **Deterministic, zero-PII Brazilian federal benefits, labor, pension, payroll/IRRF, family-farming, consumer-rights & SUS/health rule engine, CLI, and MCP server (Official Python SDK v2).**
 > Built so cheap/local AI agents and community assistants can evaluate Brazilian social, labor, INSS, housing, payroll/IRRF 2026, rural, consumer, and public health (SUS) rights locally, accurately, and at zero runtime cost—without ever collecting CPF, CNS, NIS, PIS/PASEP, NIT, PNR, UC, CID, names, or addresses.
 
-Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versionadas em TOML), CLI (`click`), Web App estático zero-PII (**30** cards no hub) e servidor **Model Context Protocol (MCP)** (`mcp>=2.0.0`, `MCPServer`, **39** ferramentas `read_only` em **4** domínios com escopo `--domains`) cobrindo **direitos sociais, PcD, programas com execução regional (CNH Social e Seguro-Defeso), trabalhistas, previdenciários, habitacionais, salário líquido CLT/IRPF, MEI & comparador CLT × PJ, agricultura familiar, direitos do consumidor (CDC, ANAC, ANEEL, ANATEL, ANS & JEC) e saúde pública / SUS (Farmácia Popular, RENAME CBAF/CESAF/CEAF e Falta no SUS / Ouvidoria 136 / Defensoria)** do Brasil (`2026-01`, `2026-10` e *scaffold* provisório `2027-01`).
+Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versionadas em TOML), CLI (`click`), Web App estático zero-PII (**30** cards no hub), catálogo offline opcional ANVISA/CNES (`direitos-br[saude-dados]`) e servidor **Model Context Protocol (MCP)** (`mcp>=2.0.0`, `MCPServer`, **39** ferramentas base `read_only` — ou **41** com `saude-dados` sincronizado — em **4** domínios com escopo `--domains`) cobrindo **direitos sociais, PcD, programas com execução regional (CNH Social e Seguro-Defeso), trabalhistas, previdenciários, habitacionais, salário líquido CLT/IRPF, MEI & comparador CLT × PJ, agricultura familiar, direitos do consumidor (CDC, ANAC, ANEEL, ANATEL, ANS & JEC) e saúde pública / SUS (Farmácia Popular, RENAME CBAF/CESAF/CEAF e Falta no SUS / Ouvidoria 136 / Defensoria)** do Brasil (`2026-01`, `2026-10` e *scaffold* provisório `2027-01`).
 
 ### Acesso Rápido
 
 - **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
-- **Servidor MCP Local (39 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
+- **Servidor MCP Local (39 ferramentas base / 41 com catálogo opcional ANVISA+CNES, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install "direitos-br[saude-dados]"`)*
 - **API REST Zero-PII + Endpoint Remoto MCP (`/mcp` e `/mcp/{domain}`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
 - **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
 - **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
@@ -18,13 +18,13 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 ## Princípios de Arquitetura
 
-1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `ReformaCasaBrasilInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FgtsSaqueAniversarioInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `IncapacidadeTemporariaInput`, `SalarioMaternidadeInput`, `PensaoMorteInput`, `ProuniFiesInput`, `PeDeMeiaLicenciaturasInput`, `PaaInput`, `AcreditaInput`, `MoveBrasilInput`, `PasseLivrePcdInput`, `IsencaoVeiculoPcdInput`, `CnhSocialInput`, `SeguroDefesoInput`, `CdcInput`, `AnacVooInput`, `AneelEnergiaInput`, `AnatelTelecomInput`, `AnsPlanoSaudeInput`, `FarmaciaPopularInput`, `RenameInput`, `FaltaSusInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, prazos, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone`, `email`, `localizador`, `pnr`, `localizador_pnr`, `codigo_reserva`, `unidade_consumidora`, `numero_uc`, `numero_carteirinha`, `cartao_sus`, `numero_cns`, `prontuario`, `numero_lme`, `numero_receita`, `cid`, `cid10`, `cid11`, `placa` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
+1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `ReformaCasaBrasilInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FgtsSaqueAniversarioInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `IncapacidadeTemporariaInput`, `SalarioMaternidadeInput`, `PensaoMorteInput`, `ProuniFiesInput`, `PeDeMeiaLicenciaturasInput`, `PaaInput`, `AcreditaInput`, `MoveBrasilInput`, `PasseLivrePcdInput`, `IsencaoVeiculoPcdInput`, `CnhSocialInput`, `SeguroDefesoInput`, `CdcInput`, `AnacVooInput`, `AneelEnergiaInput`, `AnatelTelecomInput`, `AnsPlanoSaudeInput`, `FarmaciaPopularInput`, `RenameInput`, `FaltaSusInput`, `AnvisaGenericosInput`, `CnesUnidadesInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, prazos, valores numéricos (`Decimal`), termos genéricos, UF/IBGE (ou grade geográfica quantizada em `0,01°`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone`, `email`, `localizador`, `pnr`, `localizador_pnr`, `codigo_reserva`, `unidade_consumidora`, `numero_uc`, `numero_carteirinha`, `cartao_sus`, `numero_cns`, `prontuario`, `numero_lme`, `numero_receita`, `cid`, `cid10`, `cid11`, `placa` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
 2. **Aritmética exata em `Decimal`**: zero `float` em valores monetários ou limites per capita (`renda_total <= limite_per_capita * membros`).
 3. **Versionamento normativo por data (`TOML`)**: seleção automática da tabela vigente conforme `data_referencia`:
    - `2026-01.toml` (`>= 2026-01-01`, vigente até set/2026; inclui Anexo LXXVII / Portaria GM/MS nº 6.613/2025 na Saúde)
    - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026, Reforma Casa Brasil — Portaria MCID nº 499/2026, MCMV — Portaria MCID nº 333/2026, Move Brasil — Lei nº 15.503/2026, transição aérea ANAC Res. nº 813/819-2026 desde `26/10/2026` e Anexo LXXVII-A do PFPB — Portaria GM/MS nº 12.091/2026)
    - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva), transição MEI da LC nº 238/2026 (**R$ 110 mil**, 2 empregados), transição tributária de veículo PcD da LC nº 214/2025 (`CBS/IBS` zerados até R$ 100 mil e IS zero até R$ 200 mil), alçadas JEC/Juizados/STF atualizadas e projeção de SM de **R$ 1.744,00** aguardando INPC dez/2026 e decreto oficial).
-4. **100% offline e somente leitura**: todas as 39 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
+4. **100% offline e somente leitura**: todas as 39 ferramentas base (e as 2 opcionais ANVISA/CNES sobre SQLite local) possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
 
 ---
 
@@ -133,6 +133,13 @@ uv run direitos-br saude farmacia-popular --tipo dignidade_menstrual --indicacao
 uv run direitos-br saude rename --componente ceaf_especializado --grupo-ceaf grupo_1a --lme --dias-lme 15 --exames-pcdt --tcle --date 2026-10-15
 uv run direitos-br saude falta-sus --situacao nao_incorporado_com_anvisa --componente nao_aplica --custo-anual 420000 --negativa --conitec-mora --sem-substituto --evidencia --laudo --incapacidade-financeira --date 2026-10-15
 
+# Extra opcional de dados offline (ANVISA Genéricos + CNES Unidades SUS; nunca entra na wheel base nem no GitHub Pages)
+pip install "direitos-br[saude-dados]"
+uv run direitos-br data sync saude
+uv run direitos-br data status saude --json
+uv run direitos-br saude anvisa-genericos --consulta "losartana" --somente-genericos
+uv run direitos-br saude cnes-unidades --uf CE --municipio FORTALEZA --tipo-servico ubs
+
 # Avaliar outros perfis via arquivo JSON anônimo (ou stdin com --input -)
 uv run direitos-br checkup --input familia.json --date 2026-10-15 --json
 uv run direitos-br seguro-desemprego --input sd.json --date 2026-10-15 --json
@@ -147,7 +154,7 @@ uv run direitos-br pronaf --input pronaf.json --date 2026-10-15 --json
 
 O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio`.
 
-### Ferramentas Expostas (39 ferramentas somente leitura)
+### Ferramentas Expostas (39 ferramentas base somente leitura; 41 com catálogo `saude-dados`)
 
 1. `checkup_direitos_familia` — check-up completo nos 11 programas sociais federais.
 2. `calcular_bolsa_familia` — cálculo detalhado (BRC, BCO, BPI, BVF, Regra de Proteção e Retorno Garantido).
@@ -188,16 +195,19 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 37. `avaliar_farmacia_popular` — Farmácia Popular (41 itens gratuitos em 12 indicações, validades 180d/365d, procuração p/ terceiro, fraldas 60+/PcD até 40/10d) e Dignidade Menstrual (10–49a, CadÚnico `<= R$ 218` ou estudante público `<= 1/2 SM`, isenção rua, 180d/40 abs.).
 38. `avaliar_rename_sus` — Roteamento RENAME (CBAF UBS/REMUME + alternativa PFPB, CESAF, CEAF Grupos 1A/1B/2/3 com LME 90d/6m, Oncologia CACON/UNACON 30d/60d, Hospitalar e não incorporado CONITEC 180+90d).
 39. `avaliar_falta_medicamento_sus` — Falta no SUS: Ouvidoria Disque 136 (30+30d), dossiê Defensoria Pública, tutela de urgência CPC art. 300, competência Federal/DPU (`>= 210 SM`/Tema 500/CEAF 1A) vs. Estadual/DPE (`< 210 SM`, ressarcimento 65%/80% onco / 0% <= 7 SM), 6 requisitos STF SV 61 e Juizados (`<= 60 SM`).
+40. `consultar_genericos_anvisa` *(condicional — registrada quando o SQLite local `saude-dados` está sincronizado)* — busca offline em `DADOS_ABERTOS_MEDICAMENTOS` (ANVISA) por marca ou princípio ativo (`rapidfuzz` / `difflib`), retornando genéricos e similares equivalentes sob a Lei nº 9.787/1999.
+41. `buscar_unidades_sus_cnes` *(condicional — registrada quando o SQLite local `saude-dados` está sincronizado)* — busca offline em estabelecimentos SUS/CNES (UBS, UPA, CAPS, Policlínica, Farmácia) por UF + município/IBGE ou grade grossa quantizada em `0,01°` (~1,1 km, Zero-PII).
 
 ### Recursos Expostos
 
 - `direitos://parametros/vigente` (`application/json`) — parâmetros legais sociais/trabalhistas vigentes e índice das versões embarcadas (`2026-01`, `2026-10`, `2027-01`).
 - `direitos://consumidor/parametros/vigente` (`application/json`) — parâmetros normativos de consumidor (`2026-01`, `2026-10`, `2027-01`) e transição ANAC de 26/10/2026.
 - `direitos://saude/parametros/vigente` (`application/json`) — parâmetros normativos de saúde / SUS (`2026-01`, `2026-10`, `2027-01`, PFPB Anexo LXXVII/LXXVII-A, RENAME e patamares STF/Juizados).
+- `direitos://saude/catalogo/status` (`application/json`, *condicional*) — metadados do snapshot SQLite ANVISA/CNES sincronizado localmente (tag, SHA-256, contagens e engine fuzzy).
 
 ### Filtragem por Domínio (Evitar Tool Bloat em Modelos Locais / Pequenos)
 
-Por padrão (`--domains` omitido), o servidor MCP expõe **todos** os domínios registrados (`all`, `39` ferramentas). Para reduzir a janela de contexto em LLMs locais/menores, filtre explicitamente por domínio via CLI (`--domains`) ou variável `DIREITOS_BR_DOMAINS`:
+Por padrão (`--domains` omitido), o servidor MCP expõe **todos** os domínios registrados (`all`, `39` ferramentas base ou `41` com `saude-dados`). Para reduzir a janela de contexto em LLMs locais/menores, filtre explicitamente por domínio via CLI (`--domains`) ou variável `DIREITOS_BR_DOMAINS`:
 
 ```bash
 # Listar domínios disponíveis e contagem de ferramentas
@@ -212,7 +222,7 @@ uv run direitos-br-mcp --domains trabalho
 # Expor apenas Direitos do Consumidor: CDC, ANAC, ANEEL, ANATEL & ANS (5 tools)
 uv run direitos-br-mcp --domains consumidor
 
-# Expor apenas Saúde & Medicamentos no SUS: Farmácia Popular, RENAME & Falta no SUS (3 tools)
+# Expor apenas Saúde & Medicamentos no SUS (3 base / 5 com catálogo SQLite sincronizado)
 uv run direitos-br-mcp --domains saude
 
 # Ou via CLI principal (stdio ou http) / variável de ambiente
@@ -294,6 +304,9 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
   - `POST /api/v1/saude/farmacia-popular`
   - `POST /api/v1/saude/rename`
   - `POST /api/v1/saude/falta-sus`
+  - `GET /api/v1/saude/catalogo/status` *(self-hosted; retorna `503` se catálogo não sincronizado)*
+  - `POST /api/v1/saude/anvisa/genericos` *(self-hosted; retorna `503` se catálogo não sincronizado)*
+  - `POST /api/v1/saude/cnes/unidades` *(self-hosted; retorna `503` se catálogo não sincronizado)*
 - **Webhooks de Mensageria Zero-PII**:
   - `POST /webhooks/telegram` (valida `X-Telegram-Bot-Api-Secret-Token`)
   - `GET` / `POST /webhooks/whatsapp` (handshake `hub.verify_token` + assinatura HMAC-SHA256 `X-Hub-Signature-256`)
@@ -312,6 +325,15 @@ docker run --rm -p 8080:8080 -e PORT=8080 direitos-br
 ```
 
 Também há um workflow manual [`.github/workflows/cloudrun.yml`](.github/workflows/cloudrun.yml) para deploy via Workload Identity Federation (`workflow_dispatch`).
+
+---
+
+## Catálogo Opcional `saude-dados` & ETL Mensal Isolado (`etl/saude/`)
+
+Os catálogos oficiais de medicamentos registrados da ANVISA (`DADOS_ABERTOS_MEDICAMENTOS.csv`) e estabelecimentos SUS do CNES (`cnes_estabelecimentos_csv.zip`) são compilados fora do pacote PyPI (`etl/saude/`, ver [etl/saude/README.md](etl/saude/README.md)) pelo workflow mensal [`.github/workflows/etl-saude-monthly.yml`](.github/workflows/etl-saude-monthly.yml) em releases `data-saude-YYYY-MM` (`saude.sqlite.gz` + `manifest.json` SHA-256):
+
+- A *wheel* base (`direitos-br`), o CI de regras puras e a página estática no GitHub Pages **nunca** embarcam SQLite pesado nem dependem de rede governamental.
+- Em ambiente local ou HTTP *self-hosted*, instale `pip install "direitos-br[saude-dados]"` (`platformdirs` + `rapidfuzz`) e execute `uv run direitos-br data sync saude` para ativar `anvisa-genericos`, `cnes-unidades`, `consultar_genericos_anvisa`, `buscar_unidades_sus_cnes` e `/api/v1/saude/{anvisa/genericos,cnes/unidades}`.
 
 ---
 
@@ -354,7 +376,7 @@ Enquanto não configurados, os endpoints `/webhooks/*` retornam `503 Service Una
 uv run python scripts/export_web_params.py --check
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy --strict src tests scripts
+uv run mypy --strict src tests scripts etl
 uv run pytest -v
 ```
 

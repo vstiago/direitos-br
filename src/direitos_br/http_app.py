@@ -56,11 +56,18 @@ from direitos_br.domains.consumidor import (
     run_cdc,
 )
 from direitos_br.domains.saude import (
+    AnvisaGenericosInput,
+    CnesUnidadesInput,
     FaltaSusInput,
     FarmaciaPopularInput,
     RenameInput,
+    SaudeCatalogUnavailableError,
+    get_saude_catalog_status,
+    is_saude_catalog_available,
     list_saude_parameter_versions,
     load_saude_params,
+    query_anvisa_genericos,
+    query_cnes_unidades,
     run_falta_sus,
     run_farmacia_popular,
     run_rename_componente,
@@ -301,6 +308,7 @@ def _build_health_payload(active_domains: tuple[str, ...]) -> dict[str, Any]:
         "mcp_endpoint": "/mcp",
         "mcp_domains": list(active_domains),
         "mcp_scoped_endpoints": {dom: f"/mcp/{dom}" for dom in active_domains},
+        "saude_catalog_available": is_saude_catalog_available(),
     }
 
 
@@ -952,6 +960,47 @@ async def _saude_falta_sus_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _saude_catalogo_status_endpoint(_request: Request) -> Response:
+    status = get_saude_catalog_status()
+    return JSONResponse(status.model_dump(mode="json"))
+
+
+async def _saude_anvisa_genericos_endpoint(request: Request) -> Response:
+    try:
+        model, _ = await _parse_model_request(request, AnvisaGenericosInput)
+        result = query_anvisa_genericos(model)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except SaudeCatalogUnavailableError as exc:
+        return JSONResponse({"error": "catalog_unavailable", "detail": str(exc)}, status_code=503)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _saude_cnes_unidades_endpoint(request: Request) -> Response:
+    try:
+        model, _ = await _parse_model_request(request, CnesUnidadesInput)
+        result = query_cnes_unidades(model)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except SaudeCatalogUnavailableError as exc:
+        return JSONResponse({"error": "catalog_unavailable", "detail": str(exc)}, status_code=503)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, Any]:
     return {
         "service": "direitos-br",
@@ -959,6 +1008,7 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
         "zero_pii": True,
         "mcp_domains": list(active_domains),
         "mcp_scoped_endpoints": {dom: f"/mcp/{dom}" for dom in active_domains},
+        "saude_catalog_available": is_saude_catalog_available(),
         "endpoints": {
             "health": "/health",
             "openapi": "/openapi.json",
@@ -1004,6 +1054,9 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
             "saude_farmacia_popular": "/api/v1/saude/farmacia-popular",
             "saude_rename": "/api/v1/saude/rename",
             "saude_falta_sus": "/api/v1/saude/falta-sus",
+            "saude_catalogo_status": "/api/v1/saude/catalogo/status",
+            "saude_anvisa_genericos": "/api/v1/saude/anvisa/genericos",
+            "saude_cnes_unidades": "/api/v1/saude/cnes/unidades",
             "telegram_webhook": "/webhooks/telegram",
             "whatsapp_webhook": "/webhooks/whatsapp",
         },
@@ -1325,6 +1378,21 @@ def create_http_app(
         Route(
             "/api/v1/saude/falta-sus",
             endpoint=_saude_falta_sus_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/saude/catalogo/status",
+            endpoint=_saude_catalogo_status_endpoint,
+            methods=["GET"],
+        ),
+        Route(
+            "/api/v1/saude/anvisa/genericos",
+            endpoint=_saude_anvisa_genericos_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/saude/cnes/unidades",
+            endpoint=_saude_cnes_unidades_endpoint,
             methods=["POST"],
         ),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),

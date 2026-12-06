@@ -3,7 +3,7 @@
   "name": "io.github.vstiago/direitos-br",
   "title": "direitos-br",
   "description": "Zero-PII Brazilian rights engine: social, CLT, INSS, consumer (CDC..ANS), SUS/health & MCP.",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "websiteUrl": "https://vstiago.github.io/direitos-br/",
   "repository": {
     "url": "https://github.com/vstiago/direitos-br",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "direitos-br",
-      "version": "0.16.0",
+      "version": "0.17.0",
       "runtimeHint": "uvx",
       "packageArguments": [
         {

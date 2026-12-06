@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "direitos-br"
-version = "0.16.0"
+version = "0.17.0"
 description = "Motor determinístico, zero-PII e servidor MCP (SDK v2) para direitos sociais, trabalhistas, previdenciários, rurais, do consumidor e de saúde (SUS) do Brasil"
 readme = "README.md"
 license = "MIT"
@@ -43,11 +43,19 @@ dependencies = [
   "httpx>=0.27",
 ]
 
+[project.optional-dependencies]
+saude-dados = [
+  "platformdirs>=4.2",
+  "rapidfuzz>=3.9",
+]
+
 [dependency-groups]
 dev = [
   "pytest>=8.3",
   "ruff>=0.8",
   "mypy>=1.13",
+  "platformdirs>=4.2",
+  "rapidfuzz>=3.9",
 ]
 
 [project.scripts]
@@ -68,7 +76,7 @@ packages = ["src/direitos_br"]
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["src", "tests", "scripts"]
+src = ["src", "tests", "scripts", "etl"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
@@ -81,3 +89,4 @@ disallow_any_generics = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

@@ -15,9 +15,9 @@
 - `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00), Minha Casa, Minha Vida via Portaria MCID nº 333/2026, ANAC Res. nº 813/819-2026 (from 26/10/2026), and Farmácia Popular Anexo LXXVII-A (Portaria GM/MS nº 12.091/2026).
 - `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold across social, consumer, and SUS tables.
 
-## MCP Server (39 Read-Only Zero-PII Tools with Domain Scoping)
+## MCP Server (39 Base Tools + 2 Optional ANVISA/CNES Catalog Tools with Domain Scoping)
 
-Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`, `saude`):
+Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`, `saude`). Installing `direitos-br[saude-dados]` and running `direitos-br data sync saude` adds 2 local SQLite lookup tools (`41` total / `5` in `saude`):
 
 ```bash
 uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp
@@ -66,12 +66,15 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 37. `avaliar_farmacia_popular` — Farmácia Popular (41 100%-free items across 12 clinical indications including dapagliflozin, 180d/365d Rx validity, third-party power-of-attorney rules, 60+/PcD diapers up to 40/10d) & Dignidade Menstrual (10–49y, <= R$ 218 or public school <= 0.5 SM, 180d Meu SUS Digital auth / 40 pads per 56d, <16 guardian exemption).
 38. `avaliar_rename_sus` — RENAME / SUS Medicine Component Routing: routes prescriptions across CBAF (UBS/REMUME + Farmácia Popular overlap), CESAF (MS endemic programs), CEAF (Grupos 1A/1B/2/3 with 90d LME entry & 6m validity per Portaria 13/2020), Oncology CACON/UNACON (30d/60d laws), Hospital (AIH), and Non-Incorporated (CONITEC 180+90d / STF Themes 6 & 500).
 39. `avaliar_falta_medicamento_sus` — SUS Drug Shortage & Defensoria Routing: Ouvidoria SUS Disque 136 (30+30d), CPC art. 300 urgent injunction, STF Súmula Vinculante 60 (Theme 1.234 Federal/DPU >= 210 SM/yr vs. State/DPE < 210 SM with 65%/80% onco Union reimbursement or 0% <= 7 SM), Small Claims (<= 60 SM), SV 61 (Theme 6 6 cumulative criteria), and Theme 500 (unregistered drugs).
+40. `consultar_genericos_anvisa` *(conditional — active when `saude-dados` local SQLite is synced via `direitos-br data sync saude`)* — Offline lookup in `DADOS_ABERTOS_MEDICAMENTOS` (ANVISA) by brand name or active ingredient (`rapidfuzz`/`difflib`) returning generic and similar equivalents (Lei nº 9.787/1999).
+41. `buscar_unidades_sus_cnes` *(conditional — active when `saude-dados` local SQLite is synced)* — Offline lookup in CNES/SUS facilities (UBS, UPA, CAPS, Policlínica, Farmácia) filtered by UF + municipality/IBGE or coarse `0.01°` (~1.1 km) Zero-PII grid.
 
 Resources:
 
 - `direitos://parametros/vigente` — Active social/labor statutory table and embedded version index (JSON).
 - `direitos://consumidor/parametros/vigente` — Active consumer rights regulatory table (`2026-01`, `2026-10`, `2027-01`) and version index (JSON).
 - `direitos://saude/parametros/vigente` — Active public health (SUS / Farmácia Popular / RENAME / STF) regulatory table (`2026-01`, `2026-10`, `2027-01`) and version index (JSON).
+- `direitos://saude/catalogo/status` *(conditional)* — Local ANVISA/CNES SQLite snapshot metadata (tag, SHA-256, row counts, fuzzy engine).
 
 ## HTTP / REST API & Streamable HTTP MCP (Self-Hosted)
 
@@ -85,8 +88,8 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /mcp/social` — Scoped MCP endpoint for social assistance, housing, education, rural, credit & PcD (`18` tools)
 - `POST /mcp/trabalho` — Scoped MCP endpoint for CLT, FGTS, IRPF, MEI & INSS (`13` tools)
 - `POST /mcp/consumidor` — Scoped MCP endpoint for consumer & regulated rights: CDC, ANAC, ANEEL, ANATEL & ANS (`5` tools)
-- `POST /mcp/saude` — Scoped MCP endpoint for public health / SUS rights: Farmácia Popular, RENAME & Falta no SUS (`3` tools)
-- `GET /health` — Service health & version metadata (`mcp_domains`, `mcp_scoped_endpoints`)
+- `POST /mcp/saude` — Scoped MCP endpoint for public health / SUS rights (`3` base tools, or `5` when `saude.sqlite` is synced)
+- `GET /health` — Service health & version metadata (`mcp_domains`, `mcp_scoped_endpoints`, `saude_catalog_available`)
 - `GET /openapi.json` — OpenAPI 3.1 schema (Strict Zero-PII Pydantic models)
 - `GET /docs` — Interactive API explorer (Zero-CDN HTML)
 - `GET /api/v1/params?data_referencia=YYYY-MM-DD` — Statutory tables JSON
@@ -129,4 +132,7 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/saude/farmacia-popular`
 - `POST /api/v1/saude/rename`
 - `POST /api/v1/saude/falta-sus`
+- `GET /api/v1/saude/catalogo/status` *(self-hosted; `503` if local SQLite not synced)*
+- `POST /api/v1/saude/anvisa/genericos` *(self-hosted; `503` if local SQLite not synced)*
+- `POST /api/v1/saude/cnes/unidades` *(self-hosted; `503` if local SQLite not synced)*
 - `POST /webhooks/telegram` & `GET|POST /webhooks/whatsapp` — Optional zero-PII messaging bots
