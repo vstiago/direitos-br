@@ -42,6 +42,7 @@ from direitos_br.bot.whatsapp import (
 )
 from direitos_br.engine import (
     run_abono_salarial,
+    run_acredita,
     run_checkup,
     run_comparador_clt_pj,
     run_decimo_terceiro,
@@ -50,6 +51,8 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_move_brasil,
+    run_paa,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
@@ -62,6 +65,7 @@ from direitos_br.engine import (
 from direitos_br.mcp_server import mcp
 from direitos_br.models import (
     AbonoSalarialInput,
+    AcreditaInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
@@ -70,6 +74,8 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     MeiInput,
+    MoveBrasilInput,
+    PaaInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PronafProfile,
@@ -604,6 +610,54 @@ async def _pe_de_meia_licenciaturas_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _paa_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, PaaInput)
+        result = run_paa(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _acredita_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, AcreditaInput)
+        result = run_acredita(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _move_brasil_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, MoveBrasilInput)
+        result = run_move_brasil(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _root_discovery_endpoint(_request: Request) -> Response:
     return JSONResponse(
         {
@@ -634,6 +688,11 @@ async def _root_discovery_endpoint(_request: Request) -> Response:
                 "decimo_terceiro": "/api/v1/decimo-terceiro",
                 "mei": "/api/v1/mei",
                 "clt_vs_pj": "/api/v1/clt-vs-pj",
+                "prouni_fies": "/api/v1/prouni-fies",
+                "pe_de_meia_licenciaturas": "/api/v1/pe-de-meia-licenciaturas",
+                "paa": "/api/v1/paa",
+                "acredita": "/api/v1/acredita",
+                "move_brasil": "/api/v1/move-brasil",
                 "telegram_webhook": "/webhooks/telegram",
                 "whatsapp_webhook": "/webhooks/whatsapp",
             },
@@ -848,6 +907,9 @@ def create_http_app(
             endpoint=_pe_de_meia_licenciaturas_endpoint,
             methods=["POST"],
         ),
+        Route("/api/v1/paa", endpoint=_paa_endpoint, methods=["POST"]),
+        Route("/api/v1/acredita", endpoint=_acredita_endpoint, methods=["POST"]),
+        Route("/api/v1/move-brasil", endpoint=_move_brasil_endpoint, methods=["POST"]),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_get, methods=["GET"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_post, methods=["POST"]),

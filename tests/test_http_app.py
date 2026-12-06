@@ -335,6 +335,46 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_pdm_lic.status_code == 200
         assert r_pdm_lic.json()["total_acumulado_curso"] == "50400.00"
 
+        r_paa = client.post(
+            "/api/v1/paa?data_referencia=2026-10-15",
+            json={
+                "modalidade": "compra_doacao_simultanea",
+                "participacao_dupla_cds": True,
+                "producao_organica_ou_agroecologica": True,
+            },
+        )
+        assert r_paa.status_code == 200
+        assert r_paa.json()["limite_anual_aplicavel"] == "30000.00"
+        assert r_paa.json()["acrescimo_organico_max_pct"] == "30.00"
+
+        r_acr = client.post(
+            "/api/v1/acredita?data_referencia=2026-10-15",
+            json={
+                "perfil_empreendedor": "microempresa",
+                "faturamento_bruto_anual_anterior": "360000.00",
+                "empresa_liderada_por_mulher": True,
+                "taxa_selic_referencia_aa_pct": "14.75",
+            },
+        )
+        assert r_acr.status_code == 200
+        assert r_acr.json()["procred360_limite_credito_estimado"] == "150000.00"
+        assert r_acr.json()["procred360_taxa_max_estimada_aa_pct"] == "19.75"
+
+        r_move = client.post(
+            "/api/v1/move-brasil?data_referencia=2026-10-15",
+            json={
+                "modalidade": "aplicativos_taxistas",
+                "perfil": "motorista_aplicativo",
+                "meses_atividade_mesma_plataforma_ou_empresa": 6,
+                "corridas_ou_entregas_periodo": 120,
+                "valor_veiculo": "180000.00",
+                "mulher_condutora": True,
+            },
+        )
+        assert r_move.status_code == 200
+        assert r_move.json()["elegivel_habilitacao"] is True
+        assert r_move.json()["teto_financiamento_referencia"] == "200000.00"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -401,6 +441,27 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         assert r_edu_pii.status_code == 422
         assert secret_cpf not in r_edu_pii.text
 
+        r_paa_pii = client.post(
+            "/api/v1/paa",
+            json={"modalidade": "compra_direta", "cpf": secret_cpf},
+        )
+        assert r_paa_pii.status_code == 422
+        assert secret_cpf not in r_paa_pii.text
+
+        r_acr_pii = client.post(
+            "/api/v1/acredita",
+            json={"perfil_empreendedor": "mei", "cnpj": "12345678000199"},
+        )
+        assert r_acr_pii.status_code == 422
+        assert "12345678000199" not in r_acr_pii.text
+
+        r_move_pii = client.post(
+            "/api/v1/move-brasil",
+            json={"modalidade": "aplicativos_taxistas", "cnh": secret_cpf},
+        )
+        assert r_move_pii.status_code == 422
+        assert secret_cpf not in r_move_pii.text
+
         r_bad_json = client.post(
             "/api/v1/checkup",
             content=b"{invalid json",
@@ -451,8 +512,11 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 22
+        assert len(tool_names) == 25
         assert "checkup_direitos_familia" in tool_names
+        assert "simular_paa" in tool_names
+        assert "avaliar_programa_acredita" in tool_names
+        assert "avaliar_move_brasil" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
         assert "simular_rescisao_clt" in tool_names
@@ -550,8 +614,11 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/inss-pensao-morte",
             "/api/v1/prouni-fies",
             "/api/v1/pe-de-meia-licenciaturas",
+            "/api/v1/paa",
+            "/api/v1/acredita",
+            "/api/v1/move-brasil",
         }
-        assert len(spec["paths"]) == 22
+        assert len(spec["paths"]) == 25
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -565,6 +632,9 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["PensaoMorteInput"]["additionalProperties"] is False
         assert schemas["ProuniFiesInput"]["additionalProperties"] is False
         assert schemas["PeDeMeiaLicenciaturasInput"]["additionalProperties"] is False
+        assert schemas["PaaInput"]["additionalProperties"] is False
+        assert schemas["AcreditaInput"]["additionalProperties"] is False
+        assert schemas["MoveBrasilInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

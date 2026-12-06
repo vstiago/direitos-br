@@ -15,7 +15,7 @@
 - `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00) and Minha Casa, Minha Vida via Portaria MCID nº 333/2026.
 - `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold.
 
-## MCP Server (22 Read-Only Zero-PII Tools)
+## MCP Server (25 Read-Only Zero-PII Tools)
 
 Install & run locally over `stdio` (zero runtime cost):
 
@@ -47,6 +47,9 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 20. `simular_pensao_morte` — INSS Survivor's Pension (EC nº 103/2019 50% + 10% per dependent up to 100%, PcD/disability full base, and Portaria ME nº 424/2020 spouse age duration table).
 21. `avaliar_prouni_fies` — ProUni (100% up to 1.5 SM / 50% up to 3.0 SM / public teacher track) and FIES / FIES Social (up to 0.5 SM + CadÚnico enabling up to 100% financing without CPSA income proof).
 22. `simular_pe_de_meia_licenciaturas` — Pé-de-Meia Licenciaturas (Portaria CAPES nº 6/2025, ENEM >= 650 via Sisu/ProUni/FIES presencial, R$ 1.050/month = R$ 700 stipend + R$ 350 savings up to 48 months).
+23. `simular_paa` — Programa de Aquisição de Alimentos (Lei nº 14.628/2023, Decreto nº 11.802/2023 & Decreto nº 13.099/2026) annual limits, dual CDS / emergency caps, +30% organic ceiling, collective indigenous exemption, and 50% women quota across all 5 modalities.
+24. `avaliar_programa_acredita` — Programa Acredita (Lei nº 14.995/2024): Acredita no Primeiro Passo (CadÚnico, 100% FGO) and ProCred 360 (MEI/ME <= R$ 360k, 30%/50% women-led up to R$ 150k, SELIC + up to 5% a.a.) with mandatory bank-risk disclaimer.
+25. `avaliar_move_brasil` — Move Brasil (MP nº 1.359/2026, Resolução CMN nº 5.304/2026, Lei nº 15.503/2026) fleet-renewal & mobility credit tracks (Trucks/Buses BNDES, App Drivers & Taxis, Delivery Riders/2-wheel) with date-versioned caps/terms, checklists, and bank-approval disclaimer.
 
 Resource:
 
@@ -85,4 +88,7 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/inss-pensao-morte`
 - `POST /api/v1/prouni-fies`
 - `POST /api/v1/pe-de-meia-licenciaturas`
+- `POST /api/v1/paa`
+- `POST /api/v1/acredita`
+- `POST /api/v1/move-brasil`
 - `POST /webhooks/telegram` & `GET|POST /webhooks/whatsapp` — Optional zero-PII messaging bots

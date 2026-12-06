@@ -451,6 +451,89 @@ class EducacaoSuperiorParams(BaseModel):
     legal_basis_pe_de_meia_lic: str
 
 
+class PaaParams(BaseModel):
+    """Parâmetros do Programa de Aquisição de Alimentos (PAA)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    limite_familia_cds: Decimal
+    limite_familia_compra_direta: Decimal
+    limite_familia_formacao_estoques: Decimal
+    limite_familia_paa_leite: Decimal
+    limite_familia_compra_institucional: Decimal
+    limite_familia_emergencial_cds_cd: Decimal
+    limite_org_cds: Decimal
+    limite_org_compra_direta: Decimal
+    limite_org_formacao_estoques: Decimal
+    limite_org_formacao_estoques_primeira_op: Decimal
+    limite_org_compra_institucional: Decimal
+    limite_org_emergencial_cds_cd: Decimal
+    percentual_minimo_mulheres_pct: Decimal
+    percentual_minimo_compra_institucional_federal_pct: Decimal
+    acrescimo_max_organicos_pct: Decimal
+    legal_basis: str
+
+
+class AcreditaParams(BaseModel):
+    """Parâmetros do Programa Acredita (Acredita no Primeiro Passo e ProCred 360)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    primeiro_passo_idade_min: int
+    primeiro_passo_idade_max: int
+    primeiro_passo_idade_min_credito: int
+    primeiro_passo_valor_min: Decimal
+    primeiro_passo_valor_max: Decimal
+    primeiro_passo_garantia_fgo_max_pct: Decimal
+    primeiro_passo_cota_mulheres_min_pct: Decimal
+    procred360_faturamento_max_anual: Decimal
+    procred360_percentual_geral_pct: Decimal
+    procred360_percentual_mulher_pct: Decimal
+    procred360_teto_por_cnpj: Decimal
+    procred360_spread_max_aa_pct: Decimal
+    procred360_prazo_max_meses: int
+    procred360_carencia_max_meses: int
+    procred360_garantia_fgo_op_max_pct: Decimal
+    procred360_garantia_fgo_carteira_max_pct: Decimal
+    legal_basis: str
+
+
+class MoveBrasilParams(BaseModel):
+    """Parâmetros do Programa Move Brasil (Caminhões/Ônibus, Aplicativos/Táxi e Entregadores)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    prazo_resposta_elegibilidade_dias_uteis: int
+    caminhoes_orcamento_total_bi: Decimal
+    caminhoes_reserva_autonomos_bi: Decimal
+    caminhoes_teto_beneficiario: Decimal
+    caminhoes_prazo_max_meses_autonomo: int
+    caminhoes_carencia_max_meses_autonomo: int
+    caminhoes_taxa_ref_aa_pct: Decimal
+    aplicativos_orcamento_total_bi: Decimal
+    aplicativos_min_meses_atividade: int
+    aplicativos_min_corridas: int
+    aplicativos_teto_veiculo: Decimal
+    aplicativos_prazo_max_meses: int
+    aplicativos_carencia_max_meses: int
+    aplicativos_taxa_max_aa_geral_pct: Decimal
+    aplicativos_taxa_max_aa_mulher_pct: Decimal
+    aplicativos_taxa_max_am_geral_pct: Decimal
+    aplicativos_taxa_max_am_mulher_pct: Decimal
+    aplicativos_itens_seguranca_max_pct: Decimal
+    aplicativos_garantia_fgi_op_pct: Decimal
+    entregadores_min_meses_atividade: int
+    entregadores_min_entregas: int
+    entregadores_min_meses_clt: int
+    entregadores_moto_flex_max_cc: int
+    entregadores_moto_eletrica_max_w: int
+    entregadores_bike_eletrica_max_w: int
+    entregadores_prazo_max_meses: int
+    entregadores_carencia_max_meses: int
+    entregadores_garantia_fgo_op_pct: Decimal
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -476,6 +559,9 @@ class StatutoryParams(BaseModel):
     simples_nacional: SimplesNacionalParams
     inss_beneficios: InssBeneficiosParams
     educacao_superior: EducacaoSuperiorParams
+    paa: PaaParams
+    acredita: AcreditaParams
+    move_brasil: MoveBrasilParams
 
 
 class ParameterVersionSummary(BaseModel):

@@ -16,6 +16,7 @@ from direitos_br.bot.engine import ChatEngine
 from direitos_br.bot.telegram import TelegramBotClient, TelegramConfig, run_telegram_polling
 from direitos_br.engine import (
     run_abono_salarial,
+    run_acredita,
     run_checkup,
     run_comparador_clt_pj,
     run_decimo_terceiro,
@@ -24,6 +25,8 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_move_brasil,
+    run_paa,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
@@ -37,6 +40,7 @@ from direitos_br.http_app import run_http
 from direitos_br.mcp_server import run_stdio
 from direitos_br.models import (
     AbonoSalarialInput,
+    AcreditaInput,
     CheckupReport,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
@@ -46,6 +50,8 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     MeiInput,
+    MoveBrasilInput,
+    PaaInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PersonProfile,
@@ -1448,6 +1454,275 @@ def pe_de_meia_licenciaturas_cmd(
             click.echo(f"  [MOTIVO] {motivo}")
         for alerta in res.alerts:
             click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("paa")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com PaaInput anônimo (ou '-' para stdin).",
+)
+@click.option(
+    "--modalidade",
+    type=click.Choice(
+        [
+            "compra_doacao_simultanea",
+            "compra_direta",
+            "formacao_estoques",
+            "paa_leite",
+            "compra_institucional",
+        ]
+    ),
+    default="compra_doacao_simultanea",
+    show_default=True,
+)
+@click.option(
+    "--perfil",
+    type=click.Choice(["unidade_familiar", "organizacao_fornecedora"]),
+    default="unidade_familiar",
+    show_default=True,
+)
+@click.option("--caf/--sem-caf", default=True, show_default=True)
+@click.option("--dupla-cds", is_flag=True)
+@click.option("--emergencial", is_flag=True)
+@click.option("--primeira-estoques", is_flag=True)
+@click.option("--orgaos", default=1, type=int, show_default=True)
+@click.option("--vendido-ano", "vendido_str", default="0.00", show_default=True)
+@click.option("--organico", is_flag=True)
+@click.option("--mulher", is_flag=True)
+@click.option("--jovem", is_flag=True)
+@click.option("--indigena-tradicional", is_flag=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def paa_cmd(
+    input_path: str | None,
+    modalidade: str,
+    perfil: str,
+    caf: bool,
+    dupla_cds: bool,
+    emergencial: bool,
+    primeira_estoques: bool,
+    orgaos: int,
+    vendido_str: str,
+    organico: bool,
+    mulher: bool,
+    jovem: bool,
+    indigena_tradicional: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia modalidades, limites anuais e prioridades do PAA (Agricultura Familiar)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, PaaInput)
+    else:
+        try:
+            profile = PaaInput.model_validate(
+                {
+                    "modalidade": modalidade,
+                    "perfil_fornecedor": perfil,
+                    "possui_caf_ativo": caf,
+                    "participacao_dupla_cds": dupla_cds,
+                    "situacao_emergencial_ou_especial": emergencial,
+                    "primeira_operacao_estoques": primeira_estoques,
+                    "numero_orgaos_compradores": orgaos,
+                    "valor_ja_vendido_ano": Decimal(vendido_str),
+                    "producao_organica_ou_agroecologica": organico,
+                    "mulher_agricultora": mulher,
+                    "jovem_rural_18_29": jovem,
+                    "povo_indigena_ou_comunidade_tradicional": indigena_tradicional,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_paa(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"PAA ({res.parameter_version}{tag}) | Status: {res.status.value} | "
+            f"Modalidade: {res.modalidade} | Limite: {format_brl(res.limite_anual_aplicavel)} | "
+            f"Saldo no ano: {format_brl(res.saldo_disponivel_ano)}"
+        )
+        for pend in res.pendencias:
+            click.echo(f"  [PENDÊNCIA] {pend}")
+        for alerta in res.alerts:
+            click.echo(f"  [INFO] {alerta}")
+
+
+@main.command("acredita")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com AcreditaInput anônimo (ou '-' para stdin).",
+)
+@click.option(
+    "--perfil",
+    type=click.Choice(["informal_pf", "mei", "microempresa", "epp_ou_maior"]),
+    default="mei",
+    show_default=True,
+)
+@click.option("--idade", default=32, type=int, show_default=True)
+@click.option("--cadunico", is_flag=True)
+@click.option("--bolsa-familia", is_flag=True)
+@click.option("--faturamento", "faturamento_str", default="60000.00", show_default=True)
+@click.option("--mulher-lideranca", is_flag=True)
+@click.option("--selic", "selic_str", default=None)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def acredita_cmd(
+    input_path: str | None,
+    perfil: str,
+    idade: int,
+    cadunico: bool,
+    bolsa_familia: bool,
+    faturamento_str: str,
+    mulher_lideranca: bool,
+    selic_str: str | None,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Roteia entre Acredita no Primeiro Passo (CadÚnico) e ProCred 360 (MEI/ME)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, AcreditaInput)
+    else:
+        try:
+            profile = AcreditaInput.model_validate(
+                {
+                    "perfil_empreendedor": perfil,
+                    "idade": idade,
+                    "cadunico_ativo": cadunico,
+                    "beneficiario_bolsa_familia": bolsa_familia,
+                    "faturamento_bruto_anual_anterior": Decimal(faturamento_str),
+                    "empresa_liderada_por_mulher": mulher_lideranca,
+                    "taxa_selic_referencia_aa_pct": (
+                        Decimal(selic_str) if selic_str is not None else None
+                    ),
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_acredita(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Programa Acredita ({res.parameter_version}{tag}) | Recomendação: "
+            f"{res.linha_recomendada} | Primeiro Passo: {res.primeiro_passo_status.value} "
+            f"(até {format_brl(res.primeiro_passo_valor_max)}) | "
+            f"ProCred 360: {res.procred360_status.value} "
+            f"({format_brl(res.procred360_limite_credito_estimado)})"
+        )
+        click.echo(f"  [AVISO] {res.aviso_analise_bancaria}")
+
+
+@main.command("move-brasil")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com MoveBrasilInput anônimo (ou '-' para stdin).",
+)
+@click.option(
+    "--modalidade",
+    type=click.Choice(["caminhoes_onibus", "aplicativos_taxistas", "entregadores_motoapps"]),
+    default="aplicativos_taxistas",
+    show_default=True,
+)
+@click.option(
+    "--perfil",
+    type=click.Choice(
+        [
+            "caminhoneiro_autonomo",
+            "cooperativado_carga",
+            "empresa_transporte",
+            "motorista_aplicativo",
+            "taxista",
+            "cooperativa_taxi",
+            "entregador_aplicativo",
+            "entregador_clt",
+        ]
+    ),
+    default="motorista_aplicativo",
+    show_default=True,
+)
+@click.option("--mulher", is_flag=True)
+@click.option("--meses-atividade", default=12, type=int, show_default=True)
+@click.option("--viagens", default=150, type=int, show_default=True)
+@click.option("--valor-veiculo", "valor_str", default="100000.00", show_default=True)
+@click.option("--novo/--seminovo", default=True, show_default=True)
+@click.option("--bike-eletrica", is_flag=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def move_brasil_cmd(
+    input_path: str | None,
+    modalidade: str,
+    perfil: str,
+    mulher: bool,
+    meses_atividade: int,
+    viagens: int,
+    valor_str: str,
+    novo: bool,
+    bike_eletrica: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia elegibilidade, condições e checklist documental do Programa Move Brasil."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, MoveBrasilInput)
+    else:
+        try:
+            profile = MoveBrasilInput.model_validate(
+                {
+                    "modalidade": modalidade,
+                    "perfil": perfil,
+                    "mulher_condutora": mulher,
+                    "meses_atividade_mesma_plataforma_ou_empresa": meses_atividade,
+                    "corridas_ou_entregas_periodo": viagens,
+                    "valor_veiculo": Decimal(valor_str),
+                    "veiculo_novo": novo,
+                    "bicicleta_eletrica_ate_1000w": bike_eletrica,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_move_brasil(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        teto_str = (
+            format_brl(res.teto_financiamento_referencia)
+            if res.teto_financiamento_referencia is not None
+            else "Lista MDIC"
+        )
+        click.echo(
+            f"Move Brasil ({res.parameter_version}{tag}) | Status: {res.status.value} | "
+            f"Modalidade: {res.modalidade} | Teto: {teto_str} | "
+            f"Prazo: {res.prazo_max_meses}m | Taxa máx.: {res.taxa_juros_max_aa_pct}% a.a."
+        )
+        click.echo(f"  [AVISO] {res.aviso_analise_bancaria}")
 
 
 @main.command()

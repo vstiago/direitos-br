@@ -11,6 +11,8 @@ from pydantic.json_schema import models_json_schema
 from direitos_br.models import (
     AbonoSalarialInput,
     AbonoSalarialResult,
+    AcreditaInput,
+    AcreditaResult,
     BolsaFamiliaResult,
     BpcAndInclusaoResult,
     CheckupReport,
@@ -30,6 +32,10 @@ from direitos_br.models import (
     McmvResult,
     MeiInput,
     MeiResult,
+    MoveBrasilInput,
+    MoveBrasilResult,
+    PaaInput,
+    PaaResult,
     PeDeMeiaLicenciaturasInput,
     PeDeMeiaLicenciaturasResult,
     PensaoMorteInput,
@@ -162,6 +168,9 @@ def build_openapi_schema(
         ComparadorCltPjInput,
         ProuniFiesInput,
         PeDeMeiaLicenciaturasInput,
+        PaaInput,
+        AcreditaInput,
+        MoveBrasilInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
@@ -187,6 +196,9 @@ def build_openapi_schema(
         ComparadorCltPjResult,
         ProuniFiesResult,
         PeDeMeiaLicenciaturasResult,
+        PaaResult,
+        AcreditaResult,
+        MoveBrasilResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -448,6 +460,39 @@ def build_openapi_schema(
             request_model="PeDeMeiaLicenciaturasInput",
             response_model="PeDeMeiaLicenciaturasResult",
         ),
+        "/api/v1/paa": _post_operation(
+            operation_id="postPaa",
+            summary="Programa de Aquisição de Alimentos — PAA (CAF, Modalidades e Limites)",
+            description=(
+                "Calcula limites anuais por unidade familiar ou organização nas 5 modalidades do "
+                "PAA (Decreto nº 11.802/2023), adicional orgânico (+30%) e prioridades GGPAA."
+            ),
+            tag="Rural",
+            request_model="PaaInput",
+            response_model="PaaResult",
+        ),
+        "/api/v1/acredita": _post_operation(
+            operation_id="postAcredita",
+            summary="Programa Acredita (Acredita no Primeiro Passo e ProCred 360)",
+            description=(
+                "Roteia entre microcrédito com garantia FGO no CadÚnico (até R$ 21 mil) e ProCred "
+                "360 (MEI/ME até 30% ou 50% do faturamento anual, teto R$ 150 mil, SELIC + 5%)."
+            ),
+            tag="Empreendedor & PJ",
+            request_model="AcreditaInput",
+            response_model="AcreditaResult",
+        ),
+        "/api/v1/move-brasil": _post_operation(
+            operation_id="postMoveBrasil",
+            summary="Move Brasil (Caminhões/Ônibus, Aplicativos/Táxi e Entregadores)",
+            description=(
+                "Avalia enquadramento temporal (MP nº 1.359/2026 vs. Lei nº 15.503/2026), taxas, "
+                "prazos, garantias FGI/FGO e checklist documental com ressalva de análise bancária."
+            ),
+            tag="Empreendedor & PJ",
+            request_model="MoveBrasilInput",
+            response_model="MoveBrasilResult",
+        ),
     }
 
     return {
@@ -458,9 +503,9 @@ def build_openapi_schema(
             "summary": "API determinística e estritamente zero-PII para direitos brasileiros.",
             "description": (
                 "Motor determinístico em Decimal exato para benefícios sociais federais, "
-                "habitação (MCMV), CLT (salário líquido, Salário-Família, rescisão, férias, 13º), "
-                "MEI 2026/2027, comparador CLT x PJ, previdência (aposentadoria e benefícios "
-                "INSS) e PRONAF. Modelos enforçam `additionalProperties: false` e rejeitam PII."
+                "educação superior (ProUni/FIES/Pé-de-Meia Licenciaturas), habitação (MCMV), "
+                "CLT, MEI 2026/2027, comparador CLT x PJ, previdência INSS, PRONAF, PAA, "
+                "Programa Acredita e Move Brasil. Enforça `additionalProperties: false` sem PII."
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
             "contact": {"name": "direitos-br", "url": "https://github.com/vstiago/direitos-br"},

@@ -2,14 +2,14 @@
 
 Estrutura Analítica do Projeto e backlog oficial rastreado no GitHub (`vstiago/direitos-br`).
 
-## 1. Baseline Atual (`v0.10.0`)
+## 1. Baseline Atual (`v0.11.0`)
 
 - **Motor Determinístico (`Python 3.12` + `Decimal`):** `StrictZeroPIIModel` (`extra="forbid"`), tabelas normativas versionadas (`2026-01.toml`, `2026-10.toml` e *scaffold* provisório `2027-01.toml`).
-- **Cobertura atual (`22` ferramentas MCP `read_only` / 11 calculadoras no Hub Web):**
+- **Cobertura atual (`25` ferramentas MCP `read_only` / `12` calculadoras no Hub Web com `16` cards em 5 grupos):**
   - 11 programas sociais familiares (`Bolsa Família + Regra de Proteção + Retorno Garantido`, `BPC/LOAS + Auxílio-Inclusão`, `Luz do Povo / TSEE`, `Tarifa Social de Água`, `Gás do Povo`, `Pé-de-Meia`, `Farmácia Popular`, `Dignidade Menstrual`, `ID Jovem`, `Carteira do Idoso`, `Isenção ENEM/Concursos`).
-  - `Minha Casa, Minha Vida (MCMV) 2026`, `Seguro-Desemprego`, `Abono Salarial PIS/PASEP`, `INSS (Aposentadoria, Incapacidade Temporária, Maternidade e Pensão por Morte)`, `PRONAF Rural`, `Salário Líquido CLT, Salário-Família & IRPF 2026 (Lei nº 15.270/2025)`, `Rescisão CLT / Férias / 13º`, `MEI 2026`, `Comparador CLT × PJ (Simples Nacional)`, `ProUni / FIES / FIES Social` e `Pé-de-Meia Licenciaturas (CAPES)`.
+  - `Minha Casa, Minha Vida (MCMV) 2026`, `Seguro-Desemprego`, `Abono Salarial PIS/PASEP`, `INSS (Aposentadoria, Incapacidade Temporária, Maternidade e Pensão por Morte)`, `PRONAF Rural`, `PAA (Agricultura Familiar / CAF)`, `Salário Líquido CLT, Salário-Família & IRPF 2026 (Lei nº 15.270/2025)`, `Rescisão CLT / Férias / 13º`, `MEI 2026`, `Comparador CLT × PJ (Simples Nacional)`, `Programa Acredita (1º Passo & ProCred 360)`, `Move Brasil (Frota, Apps, Táxis & Entregadores)`, `ProUni / FIES / FIES Social` e `Pé-de-Meia Licenciaturas (CAPES)`.
 - **Interfaces em produção:**
-  - CLI (`direitos-br`), MCP SDK v2 `stdio` (`direitos-br-mcp`, `22` ferramentas + 1 resource), ASGI HTTP/REST + Streamable HTTP `/mcp` + OpenAPI 3.1 (`/openapi.json`, `/docs`), Bot Telegram Zero-PII (`ChatEngine`), PWA Offline-First no [GitHub Pages](https://vstiago.github.io/direitos-br/) com Hub de 5 grupos em linguagem simples, busca instantânea, controle de fonte (`A−/A/A+`) e aritmética exata em `BigInt`, guia para agentes (`web/llms.txt`) e `143+` testes automatizados (incluindo paridade Node × Python).
+  - CLI (`direitos-br`), MCP SDK v2 `stdio` (`direitos-br-mcp`, `25` ferramentas + 1 resource), ASGI HTTP/REST + Streamable HTTP `/mcp` + OpenAPI 3.1 (`/openapi.json`, `/docs`), Bot Telegram Zero-PII (`ChatEngine`), PWA Offline-First no [GitHub Pages](https://vstiago.github.io/direitos-br/) com Hub de 5 grupos em linguagem simples, busca instantânea, controle de fonte (`A−/A/A+`) e aritmética exata em `BigInt`, guia para agentes (`web/llms.txt`) e `163+` testes automatizados (incluindo paridade Node × Python).
 
 ---
 
@@ -17,7 +17,7 @@ Estrutura Analítica do Projeto e backlog oficial rastreado no GitHub (`vstiago/
 
 ```mermaid
 flowchart TD
-  BASE["v0.5.0 -> v0.10.0 Baseline (22 MCP Tools, 5-Group Card Hub, PWA, Zero-PII)"]
+  BASE["v0.5.0 -> v0.11.0 Baseline (25 MCP Tools, 5-Group Card Hub, PWA, Zero-PII)"]
   WP1["WP1 — v0.5.1: Parity, OpenAPI & Cloud Run (#1, #2, #3)"]
   WP2["WP2 — v0.6.0: Offline PWA & SEO (#4, #5)"]
   WP3["WP3 — v0.6.0: PyPI OIDC & MCP Registry (#6 -> #7)"]
@@ -56,7 +56,7 @@ flowchart TD
 | **`v0.9.0`** | Benefícios INSS (Incapacidade Temporária, Maternidade, Pensão por Morte) e Salário-Família | `#12` ✅ | [Milestone #5](https://github.com/vstiago/direitos-br/milestone/5) |
 | **`Normativa 2027-01`** | Substituição dos valores provisórios em `2027-01.toml` após decretos oficiais de dez/2026 e jan/2027 | `#13` | [Milestone #6](https://github.com/vstiago/direitos-br/milestone/6) |
 | **`v0.10.0`** | Educação Superior: ProUni (100%/50%), FIES / FIES Social e Pé-de-Meia Licenciaturas (CAPES/MEC) | `#14` ✅, `#15` ✅ | [Milestone #7](https://github.com/vstiago/direitos-br/milestone/7) |
-| **`v0.11.0`** | Crédito Produtivo, Campo & Mobilidade: PAA (CAF), Programa Acredita (Primeiro Passo / ProCred 360) e Move Brasil | `#16`, `#17`, `#18` | [Milestone #8](https://github.com/vstiago/direitos-br/milestone/8) |
+| **`v0.11.0`** | Crédito Produtivo, Campo & Mobilidade: PAA (CAF), Programa Acredita (Primeiro Passo / ProCred 360) e Move Brasil | `#16` ✅, `#17` ✅, `#18` ✅ | [Milestone #8](https://github.com/vstiago/direitos-br/milestone/8) |
 | **`v0.12.0`** | Moradia & Patrimônio Trabalhista: Reforma Casa Brasil (MCID/Fundo Social) e Saque-Aniversário FGTS vs. Rescisão | `#19`, `#20` | [Milestone #9](https://github.com/vstiago/direitos-br/milestone/9) |
 | **`v0.13.0`** | Direitos PcD (Passe Livre Digital & IPI / LC nº 214/2025) e Programas com Execução Estadual (CNH Social & Seguro-Defeso) | `#21`, `#22` | [Milestone #10](https://github.com/vstiago/direitos-br/milestone/10) |
 
@@ -81,9 +81,9 @@ flowchart TD
 | **6.1** | Consolidação oficial da tabela `2027-01.toml` pós-decretos de 2027 | `Normativa 2027-01` | Média | `area:rules`, `documentation` | [#13](https://github.com/vstiago/direitos-br/issues/13) | Normas DOU 2027 | Remoção de `provisional = true` e `TODO`s com SM 2027 oficial, Portaria MPS/MF 2027 e MTE 2027 + atualização de `params.json` e testes. |
 | **7.1** | **ProUni & FIES / FIES Social 2026** (Renda per capita e notas ENEM) | `v0.10.0` ✅ | Alta | `area:rules`, `area:web`, `area:api-mcp` | [#14](https://github.com/vstiago/direitos-br/issues/14) ✅ | — | Faixas `1,5 SM` (100%) e `3,0 SM` (50%) do ProUni; FIES regular (`<= 3,0 SM`) e FIES Social (`<= 0,5 SM` + CadÚnico até 100%, ENEM `>= 450` e redação `> 0`) com paridade Web/CLI/MCP/REST (`v0.10.0`). |
 | **7.2** | **Pé-de-Meia Licenciaturas** (CAPES / MEC) | `v0.10.0` ✅ | Média | `area:rules`, `area:web`, `area:api-mcp` | [#15](https://github.com/vstiago/direitos-br/issues/15) ✅ | Coordena com `#14` | Portaria CAPES nº 6/2025 & Edital nº 2/2026: R$ 1.050/mês por até 48 meses em licenciatura presencial via Sisu/ProUni/FIES (ENEM `>= 650`) + aviso do compromisso de 5 anos na rede pública (`v0.10.0`). |
-| **8.1** | **Programa de Aquisição de Alimentos — PAA** (Agricultura Familiar / CAF) | `v0.11.0` | Alta | `area:rules`, `area:web`, `area:api-mcp` | [#16](https://github.com/vstiago/direitos-br/issues/16) | Companheiro ao `PRONAF` | Lei nº 14.628/2023, Decreto nº 11.802/2023 e Resolução GGPAA nº 20/2025: CAF ativo, 5 modalidades do PAA e limites anuais por agricultor (incluindo teto dobrado de até R$ 30 mil). |
-| **8.2** | **Programa Acredita** (Primeiro Passo CadÚnico & ProCred 360 MEI/ME) | `v0.11.0` | Alta | `area:rules`, `area:web`, `area:api-mcp` | [#17](https://github.com/vstiago/direitos-br/issues/17) | Companheiro ao `MEI` | Lei nº 14.995/2024: roteamento entre microcrédito com garantia FGO (CadÚnico) e ProCred 360 (MEI/ME até R$ 360 mil/ano) com paridade total. |
-| **8.3** | **Move Brasil** — Checklist de Elegibilidade e Modalidades de Frota/Veículos | `v0.11.0` | Média | `area:rules`, `area:web`, `area:api-mcp` | [#18](https://github.com/vstiago/direitos-br/issues/18) | — | Modalidades *Caminhões/Ônibus*, *Move Aplicativos* e *Entregadores/Motoapps*, checklist documental e aviso explícito de que elegibilidade (`<= 10` dias úteis) não garante aprovação bancária. |
+| **8.1** | **Programa de Aquisição de Alimentos — PAA** (Agricultura Familiar / CAF) | `v0.11.0` ✅ | Alta | `area:rules`, `area:web`, `area:api-mcp` | [#16](https://github.com/vstiago/direitos-br/issues/16) ✅ | Companheiro ao `PRONAF` | Lei nº 14.628/2023, Decreto nº 11.802/2023 (redação Dec. 13.099/2026) e Res. GGPAA nº 20/2025: CAF/DAP e dispensa indígena coletiva, 5 modalidades, dupla CDS (R$ 30 mil), emergência (R$ 30 mil/R$ 6 mi), `+30%` orgânicos e 50% mulheres (`v0.11.0`). |
+| **8.2** | **Programa Acredita** (Primeiro Passo CadÚnico & ProCred 360 MEI/ME) | `v0.11.0` ✅ | Alta | `area:rules`, `area:web`, `area:api-mcp` | [#17](https://github.com/vstiago/direitos-br/issues/17) ✅ | Companheiro ao `MEI` | Lei nº 14.995/2024: roteamento duplo entre 1º Passo (CadÚnico, 100% FGO, 18–65a) e ProCred 360 (MEI/ME <= R$ 360 mil/ano, 30%/50% mulher até R$ 150 mil, SELIC + 5% a.a.) com ressalva bancária (`v0.11.0`). |
+| **8.3** | **Move Brasil** — Checklist de Elegibilidade e Modalidades de Frota/Veículos | `v0.11.0` ✅ | Média | `area:rules`, `area:web`, `area:api-mcp` | [#18](https://github.com/vstiago/direitos-br/issues/18) ✅ | — | Modalidades *Caminhões/Ônibus BNDES*, *Apps & Taxistas* (versionamento MP 1.359 -> Lei 15.503/2026) e *Entregadores 2 rodas* com checklist, prazo gov.br 10d úteis e ressalva bancária (`v0.11.0`). |
 | **9.1** | **Reforma Casa Brasil** (Fundo Social / MCID — Melhoria Habitacional) | `v0.12.0` | Média | `area:rules`, `area:web`, `area:api-mcp` | [#19](https://github.com/vstiago/direitos-br/issues/19) | Companheiro ao `MCMV` | Portaria MCID nº 499/2026: faixas de renda, limites e juros reduzidos para reforma urbana após conferência integral do texto no DOU, integrado ao hub de moradia. |
 | **9.2** | **Saque-Aniversário FGTS vs. Saque-Rescisão** (Tabela 7 faixas & carência) | `v0.12.0` | Alta | `area:rules`, `area:web`, `area:api-mcp` | [#20](https://github.com/vstiago/direitos-br/issues/20) | Companheiro à `Rescisão CLT` | Tabela progressiva oficial de 7 faixas (`5%`–`50%` + parcela adicional), simulação anual e comparativo com o bloqueio de saldo na demissão sem justa causa / carência de 25 meses. |
 | **10.1** | **Direitos PcD:** Passe Livre Interestadual Digital & Isenção de IPI / LC nº 214/2025 | `v0.13.0` | Média | `area:rules`, `area:web`, `area:api-mcp`, `accessibility` | [#21](https://github.com/vstiago/direitos-br/issues/21) | — | Passe Livre ANTT (`<= 1 SM` + CadÚnico); IPI veículo PcD até R$ 200 mil + IBS/CBS/IS zerados na LC nº 214/2025 + ressalva explícita de variação estadual no ICMS (Convênio 38/2012 até 31/12/2027). |

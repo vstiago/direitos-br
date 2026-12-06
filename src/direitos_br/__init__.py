@@ -2,6 +2,7 @@
 
 from direitos_br.engine import (
     run_abono_salarial,
+    run_acredita,
     run_checkup,
     run_comparador_clt_pj,
     run_decimo_terceiro,
@@ -10,6 +11,8 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_move_brasil,
+    run_paa,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
@@ -22,6 +25,8 @@ from direitos_br.engine import (
 from direitos_br.models import (
     AbonoSalarialInput,
     AbonoSalarialResult,
+    AcreditaInput,
+    AcreditaResult,
     CheckupReport,
     ComparadorCltPjInput,
     ComparadorCltPjResult,
@@ -39,6 +44,10 @@ from direitos_br.models import (
     McmvResult,
     MeiInput,
     MeiResult,
+    MoveBrasilInput,
+    MoveBrasilResult,
+    PaaInput,
+    PaaResult,
     PeDeMeiaLicenciaturasInput,
     PeDeMeiaLicenciaturasResult,
     PensaoMorteInput,
@@ -63,6 +72,8 @@ from direitos_br.params import StatutoryParams, list_parameter_versions, load_pa
 __all__ = [
     "AbonoSalarialInput",
     "AbonoSalarialResult",
+    "AcreditaInput",
+    "AcreditaResult",
     "CheckupReport",
     "ComparadorCltPjInput",
     "ComparadorCltPjResult",
@@ -80,6 +91,10 @@ __all__ = [
     "McmvResult",
     "MeiInput",
     "MeiResult",
+    "MoveBrasilInput",
+    "MoveBrasilResult",
+    "PaaInput",
+    "PaaResult",
     "PeDeMeiaLicenciaturasInput",
     "PeDeMeiaLicenciaturasResult",
     "PensaoMorteInput",
@@ -102,6 +117,7 @@ __all__ = [
     "list_parameter_versions",
     "load_params",
     "run_abono_salarial",
+    "run_acredita",
     "run_checkup",
     "run_comparador_clt_pj",
     "run_decimo_terceiro",
@@ -110,6 +126,8 @@ __all__ = [
     "run_inss_retirement",
     "run_mcmv",
     "run_mei",
+    "run_move_brasil",
+    "run_paa",
     "run_pe_de_meia_licenciaturas",
     "run_pensao_morte",
     "run_pronaf",
@@ -120,4 +138,4 @@ __all__ = [
     "run_seguro_desemprego",
 ]
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"

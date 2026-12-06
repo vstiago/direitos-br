@@ -154,3 +154,21 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
     assert len(hub_targets) >= 13
     for target in hub_targets:
         assert f'"{target}"' in app_js, f"Card hub target ausente em web/app.js: {target}"
+
+
+def test_wave2_hub_cards_presets_and_hashes() -> None:
+    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+
+    hub_cards = re.findall(r'class="hub-card"', html)
+    assert len(hub_cards) >= 16, f"Esperado >= 16 cards no hub, encontrado {len(hub_cards)}"
+
+    presets = re.findall(r'data-tab-preset="([^"]+)"', html)
+    assert len(presets) >= 32, f"Esperado >= 32 presets na UI, encontrado {len(presets)}"
+    for preset in presets:
+        assert f'"{preset}"' in app_js, f"Preset ausente de TAB_PRESETS: {preset}"
+
+    for token in ('paa: "tab-btn-pronaf"', "acredita", "move-brasil", "tab-btn-credito", "v0.11.0"):
+        assert token in html or token in app_js
+
+    assert "telegram" not in html.lower()

@@ -8,6 +8,15 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-05
+
+### Adicionado
+
+- **Programa de Aquisição de Alimentos — PAA (#16, `v0.11.0`):** módulo completo com CAF/DAP e dispensa coletiva indígena/tradicional, todas as 5 modalidades (`compra_doacao_simultanea`, `compra_direta`, `formacao_estoques`, `paa_leite`, `compra_institucional`), participação dupla CDS (R$ 30 mil), tetos emergenciais (R$ 30 mil / R$ 6 milhões), 1ª operação estoques (R$ 500 mil), multiórgão institucional, `+30%` orgânicos/agroecológicos e cota de 50% para mulheres (`Lei nº 14.628/2023`, `Decreto nº 11.802/2023`, `Decreto nº 13.099/2026`).
+- **Programa Acredita (#17, `v0.11.0`):** avaliação dupla de **Acredita no Primeiro Passo** (CadÚnico 18–65 anos, microcrédito R$ 500–R$ 21.000 com 100% FGO, 16–17 anos qualificação, cota de 50% mulheres) e **ProCred 360** (MEI/ME `<= R$ 360 mil/ano`, 30% geral / 50% mulheres até R$ 150 mil/CNPJ, `SELIC + até 5,00% a.a.`, 48m / 6m carência), com ressalva explícita de análise bancária (`Lei nº 14.995/2024`, `Lei nº 13.999/2020`).
+- **Move Brasil (#18, `v0.11.0`):** suporte completo a *Caminhões, Ônibus & Implementos BNDES* (teto R$ 50 mi, 120m, carência 12m, ref. 11,30% a.a., FGI), *Aplicativos & Taxistas* com versionamento por data (`2026-01` MP 1.359: R$ 150 mil / 72m / 12m vs. `2026-10` Lei nº 15.503/2026: R$ 200 mil / 84m / 6m, `>= 100` corridas, juros 12,60% geral × 11,50% mulher + até 10% itens de segurança, PEAC-FGI 80%) e *Entregadores 2 rodas* (0 km até 165cc/7,5kW ou bike 1kW sem CNH A, 48m, 100% FGO), com checklist documental, prazo gov.br de 10 dias úteis e ressalva de análise bancária.
+- **Superfícies unificadas:** CLI (`paa`, `acredita`, `move-brasil`), servidor MCP (**25** ferramentas `read_only`), API REST + OpenAPI 3.1 (**25** rotas), calculadora Web Offline (`#paa` no grupo Campo e nova aba `#credito` com Acredita & Move Brasil em `BigInt`) e cobertura estendida em testes unitários, HTTP, MCP stdio e paridade Python × Node.js.
+
 ## [0.10.0] - 2026-12-05
 
 - Issues fechadas: [#14](https://github.com/vstiago/direitos-br/issues/14) (`[WBS 7.1]`), [#15](https://github.com/vstiago/direitos-br/issues/15) (`[WBS 7.2]`) — Milestone `v0.10.0`

@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from direitos_br.engine import (
     run_abono_salarial,
+    run_acredita,
     run_checkup,
     run_comparador_clt_pj,
     run_decimo_terceiro,
@@ -24,6 +25,8 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_move_brasil,
+    run_paa,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
@@ -36,6 +39,7 @@ from direitos_br.engine import (
 )
 from direitos_br.models import (
     AbonoSalarialInput,
+    AcreditaInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
@@ -44,6 +48,8 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     MeiInput,
+    MoveBrasilInput,
+    PaaInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PronafProfile,
@@ -74,11 +80,10 @@ mcp = MCPServer(
     title="Direitos Sociais Brasil (2026/2027)",
     description=(
         "Motor determinístico, offline e zero-PII de elegibilidade para direitos sociais, "
-        "trabalhistas, previdenciários, habitacionais e rurais federais do Brasil (Bolsa Família, "
-        "BPC/LOAS, Auxílio-Inclusão, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia "
-        "Popular, ID Jovem, Carteira do Idoso, Isenção ENEM, Minha Casa Minha Vida, "
-        "Seguro-Desemprego, Abono Salarial PIS/PASEP, Aposentadoria e Benefícios INSS, PRONAF, "
-        "Salário Líquido CLT / Salário-Família / IRRF 2026, Rescisão, Férias, 13º, MEI e CLT/PJ)."
+        "trabalhistas, previdenciários, educacionais, habitacionais e crédito no Brasil "
+        "(Bolsa Família, BPC/LOAS, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia "
+        "Popular, MCMV, Seguro-Desemprego, Abono, INSS, CLT, MEI, ProUni/FIES, PAA, "
+        "Programa Acredita e Move Brasil)."
     ),
     instructions=(
         "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
@@ -86,7 +91,7 @@ mcp = MCPServer(
         "rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
         "2026-10 ou o scaffold provisório 2027-01."
     ),
-    version="0.10.0",
+    version="0.11.0",
 )
 
 
@@ -480,6 +485,57 @@ def simular_pe_de_meia_licenciaturas(
     try:
         ref_date = _parse_reference_date(data_referencia)
         result = run_pe_de_meia_licenciaturas(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular PAA — Programa de Aquisição de Alimentos (Agricultura Familiar / CAF)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_paa(
+    perfil: PaaInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Avalia modalidades, limites anuais, prioridades e CAF no PAA (Decreto nº 11.802/2023)."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_paa(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Avaliar Programa Acredita (Primeiro Passo CadÚnico e ProCred 360 MEI/ME)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def avaliar_programa_acredita(
+    perfil: AcreditaInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Roteia entre microcrédito Acredita no Primeiro Passo e ProCred 360 (Lei nº 14.995/2024)."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_acredita(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Avaliar Move Brasil (Caminhões/Ônibus, Aplicativos/Táxi e Entregadores)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def avaliar_move_brasil(
+    perfil: MoveBrasilInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Avalia critérios, teto, prazos, juros e checklist de documentos no Move Brasil."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_move_brasil(perfil, reference_date=ref_date)
         return result.model_dump(mode="json")
     except (ValueError, ValidationError) as exc:
         raise ToolError(str(exc)) from exc

@@ -340,3 +340,67 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     )
     assert res_pdm_lic.exit_code == 0
     assert json.loads(res_pdm_lic.output)["total_acumulado_curso"] == "50400.00"
+
+    res_paa = runner.invoke(
+        main,
+        [
+            "paa",
+            "--modalidade",
+            "compra_doacao_simultanea",
+            "--dupla-cds",
+            "--organico",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_paa.exit_code == 0
+    paa_json = json.loads(res_paa.output)
+    assert paa_json["limite_anual_aplicavel"] == "30000.00"
+    assert paa_json["acrescimo_organico_max_pct"] == "30.00"
+
+    res_acredita = runner.invoke(
+        main,
+        [
+            "acredita",
+            "--perfil",
+            "microempresa",
+            "--faturamento",
+            "360000.00",
+            "--mulher-lideranca",
+            "--selic",
+            "14.75",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_acredita.exit_code == 0
+    acr_json = json.loads(res_acredita.output)
+    assert acr_json["procred360_limite_credito_estimado"] == "150000.00"
+    assert acr_json["procred360_taxa_max_estimada_aa_pct"] == "19.75"
+
+    res_move = runner.invoke(
+        main,
+        [
+            "move-brasil",
+            "--modalidade",
+            "aplicativos_taxistas",
+            "--perfil",
+            "motorista_aplicativo",
+            "--meses-atividade",
+            "6",
+            "--viagens",
+            "120",
+            "--valor-veiculo",
+            "180000.00",
+            "--mulher",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_move.exit_code == 0
+    move_json = json.loads(res_move.output)
+    assert move_json["elegivel_habilitacao"] is True
+    assert move_json["teto_financiamento_referencia"] == "200000.00"

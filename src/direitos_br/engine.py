@@ -8,6 +8,8 @@ from decimal import Decimal
 from direitos_br.models import (
     AbonoSalarialInput,
     AbonoSalarialResult,
+    AcreditaInput,
+    AcreditaResult,
     CheckupReport,
     ComparadorCltPjInput,
     ComparadorCltPjResult,
@@ -26,6 +28,10 @@ from direitos_br.models import (
     McmvResult,
     MeiInput,
     MeiResult,
+    MoveBrasilInput,
+    MoveBrasilResult,
+    PaaInput,
+    PaaResult,
     PeDeMeiaLicenciaturasInput,
     PeDeMeiaLicenciaturasResult,
     PensaoMorteInput,
@@ -47,6 +53,7 @@ from direitos_br.models import (
 )
 from direitos_br.params import load_params
 from direitos_br.rules.abono_salarial import evaluate_abono_salarial
+from direitos_br.rules.acredita import evaluate_acredita
 from direitos_br.rules.bolsa_familia import (
     bolsa_familia_to_program_result,
     evaluate_bolsa_familia,
@@ -81,6 +88,8 @@ from direitos_br.rules.inss_beneficios import (
 from direitos_br.rules.irpf_clt import evaluate_salario_liquido
 from direitos_br.rules.mcmv import evaluate_mcmv
 from direitos_br.rules.mei_clt_pj import evaluate_comparador_clt_pj, evaluate_mei
+from direitos_br.rules.move_brasil import evaluate_move_brasil
+from direitos_br.rules.paa import evaluate_paa
 from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
 from direitos_br.rules.pronaf import evaluate_pronaf
 from direitos_br.rules.rescisao_clt import evaluate_rescisao_clt
@@ -265,6 +274,45 @@ def run_pe_de_meia_licenciaturas(
     """Simula elegibilidade e valores acumulados do Pé-de-Meia Licenciaturas (CAPES/MEC)."""
     ref_date = reference_date if reference_date is not None else date.today()
     return evaluate_pe_de_meia_licenciaturas(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_paa(
+    inp: PaaInput,
+    reference_date: date | None = None,
+) -> PaaResult:
+    """Avalia elegibilidade, limites anuais e prioridades no PAA (Decreto nº 11.802/2023)."""
+    ref_date = (
+        reference_date
+        if reference_date is not None
+        else (inp.reference_date if inp.reference_date is not None else date.today())
+    )
+    return evaluate_paa(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_acredita(
+    inp: AcreditaInput,
+    reference_date: date | None = None,
+) -> AcreditaResult:
+    """Roteia entre Acredita no Primeiro Passo (CadÚnico) e ProCred 360 (MEI/ME)."""
+    ref_date = (
+        reference_date
+        if reference_date is not None
+        else (inp.reference_date if inp.reference_date is not None else date.today())
+    )
+    return evaluate_acredita(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_move_brasil(
+    inp: MoveBrasilInput,
+    reference_date: date | None = None,
+) -> MoveBrasilResult:
+    """Avalia elegibilidade, condições e checklist documental do Move Brasil."""
+    ref_date = (
+        reference_date
+        if reference_date is not None
+        else (inp.reference_date if inp.reference_date is not None else date.today())
+    )
+    return evaluate_move_brasil(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

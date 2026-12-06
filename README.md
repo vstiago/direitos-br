@@ -9,7 +9,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 - **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
-- **Servidor MCP Local (22 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
+- **Servidor MCP Local (25 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
 - **API REST Zero-PII + Endpoint Remoto MCP (`/mcp`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
 - **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
 - **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
@@ -18,13 +18,13 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 ## Princípios de Arquitetura
 
-1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `IncapacidadeTemporariaInput`, `SalarioMaternidadeInput`, `PensaoMorteInput`, `ProuniFiesInput`, `PeDeMeiaLicenciaturasInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
+1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `IncapacidadeTemporariaInput`, `SalarioMaternidadeInput`, `PensaoMorteInput`, `ProuniFiesInput`, `PeDeMeiaLicenciaturasInput`, `PaaInput`, `AcreditaInput`, `MoveBrasilInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
 2. **Aritmética exata em `Decimal`**: zero `float` em valores monetários ou limites per capita (`renda_total <= limite_per_capita * membros`).
 3. **Versionamento normativo por data (`TOML`)**: seleção automática da tabela vigente conforme `data_referencia`:
    - `2026-01.toml` (`>= 2026-01-01`, vigente até set/2026)
-   - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026 e limites MCMV da Portaria MCID nº 333/2026)
+   - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026, limites MCMV da Portaria MCID nº 333/2026 e Move Brasil pela Lei nº 15.503/2026)
    - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva), transição MEI da LC nº 238/2026 (**R$ 110 mil**, 2 empregados) e projeção de SM de **R$ 1.744,00** aguardando INPC dez/2026 e decreto oficial).
-4. **100% offline e somente leitura**: todas as 22 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
+4. **100% offline e somente leitura**: todas as 25 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
 
 ---
 
@@ -37,6 +37,8 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 | **Rescisão CLT, Férias & 13º Salário** | CLT arts. 129–145, 477, 482, 484-A, 487; Lei nº 12.506/2011; Lei nº 4.090/1962; Lei nº 15.270/2025 | **TRCT completo** (5 modalidades), aviso prévio proporcional até **90 dias** + projeção (OJ 82 TST), tributação separada INSS/IRRF (saldo vs. 13º; férias/aviso indenizados isentos), multa **40%/20% FGTS**, **Férias + abono pecuniário isento (até 10d)** e **13º (1ª e 2ª parcelas)**. |
 | **MEI 2026/2027 & Comparador CLT × PJ** | LC nº 123/2006 (Anexos III/V, Fator R); LC nº 238/2026; RIR art. 145 | **DAS-MEI 2026** (**R$ 82,05** comércio, **R$ 86,05** serviços, **R$ 87,05** misto; caminhoneiro 12% até **R$ 200,52**), teto **R$ 81 mil** / **R$ 251,6 mil** (2027 provisório **R$ 110 mil**), tolerância +20% vs. desenquadramento, isenção IRPF (**32%/8%**) e comparador CLT (13º, férias, FGTS) × PJ (**Fator R >= 28% Anexo III** / Anexo V / MEI). |
 | **ProUni, FIES / FIES Social & Pé-de-Meia Licenciaturas** | Lei nº 11.096/2005; Lei nº 10.260/2001; Edital MEC nº 3/2026; Portaria CAPES nº 6/2025 | **ProUni:** 100% até **1,5 SM** (**R$ 2.431,50**) e 50% até **3,0 SM** (**R$ 4.863,00**), ENEM `>= 450` e via professor sem renda. **FIES / FIES Social:** até **3,0 SM** regular (`>= 1 SM` total) ou até **100%** sem comprovação na CPSA no **FIES Social** (`<= 0,5 SM` = **R$ 810,50** + CadÚnico). **Pé-de-Meia Licenciaturas:** **R$ 1.050/mês** (**R$ 700** + **R$ 350** poupança) por até **48 meses** (ENEM `>= 650` presencial via Sisu/ProUni/FIES). |
+| **Programa Acredita (1º Passo & ProCred 360)** | Lei nº 14.995/2024; Lei nº 13.999/2020 art. 12-A | **1º Passo (CadÚnico):** 18–65 anos, microcrédito **R$ 500–R$ 21.000** com **100% FGO** e 50% para mulheres (16–17a qualificação). **ProCred 360 (MEI/ME `<= R$ 360 mil`):** limite de **30%** geral ou **50%** para empresas lideradas por mulheres/MEI mulher (teto **R$ 150 mil/CNPJ**), juros **SELIC + até 5% a.a.**, prazo **48m** e carência até **6m** (sujeito à análise bancária). |
+| **Move Brasil (Frota, Apps, Táxis & Entregadores)** | MP nº 1.359/2026; Resolução CMN nº 5.304/2026; Lei nº 15.503/2026 | **Apps & Taxistas (R$ 30 bi):** teto **R$ 150 mil / 72m / 12m** (`2026-01`) ou **R$ 200 mil / 84m / 6m** (`2026-10` Lei 15.503), `>= 100` corridas, **12,60% a.a.** geral × **11,50% a.a.** mulheres + até **10%** itens segurança, PEAC-FGI **80%**. **Entregadores 2 rodas:** 0 km <=165cc/7,5kW/bike 1kW sem CNH A, **48m**, **100% FGO**. **Caminhões/Ônibus BNDES (R$ 21,2 bi):** até **R$ 50 mi**, **120m**, carência **12m**, ref. **11,30% a.a.**, FGI. Resposta gov.br em até **10 dias úteis**. |
 | **Bolsa Família** | Lei nº 14.601/2023; Decreto nº 13.120/2026; Portaria MDS nº 1.191/2026 | Entrada até **R$ 218,00/capita**. Pré-out/2026 (`2026-01`): BRC **R$ 142**, piso **R$ 600**, BPI **R$ 150**, BVF **R$ 50**. Pós-out/2026 (`2026-10`): BRC **R$ 164**, piso **R$ 691**, BPI **R$ 173**, BVF **R$ 58**. |
 | **Regra de Proteção & Retorno Garantido** | Lei nº 14.601/2023; Portaria MDS nº 1.191/2026 | Coorte atual (`post_2025_07`): até **R$ 706,00/capita** por **18 meses** (50%). Legada (`pre_2025_07`): até **R$ 759,00** por **24 meses**. Retorno Garantido: **36 meses**. Inclui simulador de emprego formal. |
 | **BPC / LOAS & Auxílio-Inclusão** | Lei nº 8.742/1993; Lei nº 15.077/2024; Decreto nº 12.534/2025; Lei nº 14.176/2021 | **1 SM (R$ 1.621,00)**, 12x/ano. Auditoria em **trilha dupla** (INSS administrativa `<= 1/4 SM` com Bolsa Família vs. judicial excluindo Bolsa Família e deduzindo gastos médicos contínuos -> `potentially_eligible_judicial`). Auxílio-Inclusão: **1/2 SM (R$ 810,50/mês)** para BPC PcD em emprego formal `<= 2 SM`. |
@@ -49,6 +51,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 | **Regras de Transição do INSS** | EC nº 103/2019; Portaria Interministerial MPS/MF nº 13/2026 | Piso **R$ 1.621,00**, teto **R$ 8.475,55**. Avalia as 6 regras RGPS: Urbana, Pontos (`93F/103M` em 2026; `94F/104M` em 2027), Idade Progressiva (`59a6m/64a6m` em 2026; `60/65` em 2027), Pedágio 50%, Pedágio 100% e Rural (Segurado Especial), com estimativa de RMI. |
 | **Benefícios INSS (Incapacidade, Maternidade & Pensão por Morte)** | Lei nº 8.213/1991; EC nº 103/2019; STF ADI 2.110 / IN PRES/INSS nº 188/2025; Portaria ME nº 424/2020 | **Auxílio por Incapacidade:** 91% com trava na média dos 12 últimos salários e 15 dias pelo empregador na CLT (12m ou isenção por acidente). **Salário-Maternidade:** 120d / 180d Empresa Cidadã / 14d aborto; carência de **1 contribuição** para MEI/CI/facultativa pós-ADI 2.110. **Pensão por Morte:** cota de **50% + 10%/dep.** (100% se houver PcD grave) e durações do cônjuge por idade (`44a+` vitalícia). |
 | **PRONAF — Agricultura Familiar** | Lei nº 11.326/2006; MCR 10; Plano Safra 2026/2027 | CAF ativo, `<= 4` módulos fiscais, `>= 50%` renda rural, RBAF `<= R$ 500 mil`. Identifica **PRONAF B** (`<= R$ 60 mil`, 0,5% a.a.), **A/A-C**, **Custeio Alimentos** (2,0% a.a.), **Mais Alimentos** (1,5% a.a. máquinas pequenas), **PRONAF Jovem** (2,0% a.a.) e **PRONAF Mulher**. |
+| **PAA — Programa de Aquisição de Alimentos** | Lei nº 14.628/2023; Decreto nº 11.802/2023 (redação Dec. 12.089/2024 & 13.099/2026); Res. GGPAA nº 20/2025 | Todas as **5 modalidades** (CDS, Compra Direta, Formação de Estoques, PAA-Leite e Compra Institucional), dupla participação CDS (**R$ 30 mil**), teto emergencial (**R$ 30 mil / R$ 6 mi**), 1ª op. estoques (**R$ 500 mil**), compra institucional multiórgão, `+30%` orgânicos, **50% mulheres** e dispensa coletiva indígena/tradicional. |
 
 ---
 
@@ -94,6 +97,11 @@ uv run direitos-br pensao-morte --base 5000 --dependentes 1 --idade-conjuge 45 -
 uv run direitos-br prouni-fies --renda-familiar 1500 --membros 3 --media-enem 680 --cadunico --licenciatura --date 2026-10-15
 uv run direitos-br pe-de-meia-licenciaturas --media-enem 680 --ingresso sisu --duracao-meses 48 --date 2026-10-15
 
+# Simular PAA, Programa Acredita e Move Brasil
+uv run direitos-br paa --modalidade compra_doacao_simultanea --dupla-cds --organico --date 2026-10-15
+uv run direitos-br acredita --perfil microempresa --faturamento 360000 --mulher-lideranca --selic 14.75 --date 2026-10-15
+uv run direitos-br move-brasil --modalidade aplicativos_taxistas --perfil motorista_aplicativo --meses-atividade 6 --viagens 120 --valor-veiculo 180000 --mulher --date 2026-10-15
+
 # Avaliar outros perfis via arquivo JSON anônimo (ou stdin com --input -)
 uv run direitos-br checkup --input familia.json --date 2026-10-15 --json
 uv run direitos-br seguro-desemprego --input sd.json --date 2026-10-15 --json
@@ -108,7 +116,7 @@ uv run direitos-br pronaf --input pronaf.json --date 2026-10-15 --json
 
 O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio`.
 
-### Ferramentas Expostas (22 ferramentas somente leitura)
+### Ferramentas Expostas (25 ferramentas somente leitura)
 
 1. `checkup_direitos_familia` — check-up completo nos 11 programas sociais federais.
 2. `calcular_bolsa_familia` — cálculo detalhado (BRC, BCO, BPI, BVF, Regra de Proteção e Retorno Garantido).
@@ -132,6 +140,9 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 20. `simular_pensao_morte` — cálculo da Pensão por Morte INSS pelas cotas da EC nº 103/2019 (50% + 10%/dependente ou 100% para PcD grave), piso de 1 SM e tabela de duração do cônjuge (Portaria ME nº 424/2020).
 21. `avaliar_prouni_fies` — elegibilidade simultânea ao ProUni (100% até 1,5 SM / 50% até 3,0 SM / via professor) e FIES / FIES Social (CadÚnico <= 0,5 SM até 100% sem comprovação na CPSA).
 22. `simular_pe_de_meia_licenciaturas` — simulação do Pé-de-Meia Licenciaturas CAPES/MEC (ENEM >= 650 presencial via Sisu/ProUni/FIES, R$ 1.050/mês = R$ 700 bolsa + R$ 350 poupança até 48m).
+23. `simular_paa` — elegibilidade, tetos anuais, dupla participação CDS, emergência/Cozinhas Solidárias, `+30%` orgânico, dispensa coletiva indígena/tradicional e prioridades do PAA.
+24. `avaliar_programa_acredita` — avaliação simultânea do Acredita no Primeiro Passo (CadÚnico, 100% FGO) e ProCred 360 (MEI/ME, 30%/50% mulher até R$ 150 mil, SELIC + 5% a.a.) com ressalva bancária.
+25. `avaliar_move_brasil` — avaliação nas 3 modalidades do Move Brasil (Apps/Táxis, Entregadores 2 rodas e Caminhões/Ônibus BNDES) com tetos versionados por data, checklist e ressalva bancária.
 
 ### Recurso Exposto
 
@@ -191,6 +202,9 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
   - `POST /api/v1/inss-pensao-morte`
   - `POST /api/v1/prouni-fies`
   - `POST /api/v1/pe-de-meia-licenciaturas`
+  - `POST /api/v1/paa`
+  - `POST /api/v1/acredita`
+  - `POST /api/v1/move-brasil`
 - **Webhooks de Mensageria Zero-PII**:
   - `POST /webhooks/telegram` (valida `X-Telegram-Bot-Api-Secret-Token`)
   - `GET` / `POST /webhooks/whatsapp` (handshake `hub.verify_token` + assinatura HMAC-SHA256 `X-Hub-Signature-256`)

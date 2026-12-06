@@ -1,6 +1,7 @@
 import {
   AVISO_LEGAL,
   evaluateAbonoSalarial,
+  evaluateAcredita,
   evaluateBpcLoas,
   evaluateComparadorCltPj,
   evaluateDecimoTerceiro,
@@ -9,6 +10,8 @@ import {
   evaluateInssRetirement,
   evaluateMcmv,
   evaluateMei,
+  evaluateMoveBrasil,
+  evaluatePaa,
   evaluatePeDeMeiaLicenciaturas,
   evaluatePensaoMorte,
   evaluatePronaf,
@@ -858,8 +861,13 @@ function renderInssResults() {
   }
 }
 
-function renderPronafResults() {
-  const target = el("pronaf-results");
+function syncCampoGroupVisibility(mode) {
+  document.querySelectorAll("[data-campo-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.campoGroup !== mode;
+  });
+}
+
+function renderPronafOnlyResults(target) {
   try {
     const res = evaluatePronaf(
       paramsBundle,
@@ -905,6 +913,408 @@ function renderPronafResults() {
       ${res.proximos_passos.length ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
       <div class="program-legal">${esc(res.base_legal)}</div>
     `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+const PAA_MODALIDADE_LABELS = {
+  compra_doacao_simultanea: "Compra com Doação Simultânea (CDS)",
+  compra_direta: "Compra Direta da Agricultura Familiar (CDAF)",
+  formacao_estoques: "Apoio à Formação de Estoques",
+  paa_leite: "PAA-Leite",
+  compra_institucional: "Compra Institucional",
+};
+
+function renderPaaResults(target) {
+  try {
+    const res = evaluatePaa(
+      paramsBundle,
+      {
+        modalidade: el("paa-modalidade").value,
+        perfil_fornecedor: el("paa-perfil").value,
+        numero_orgaos_compradores: Number(el("paa-orgaos").value || 1),
+        valor_ja_vendido_ano: el("paa-vendido").value || "0.00",
+        possui_caf_ativo: el("paa-caf").checked,
+        possui_dap_ativa: el("paa-dap").checked,
+        agricultor_familiar_lei_11326: el("paa-lei11326").checked,
+        participacao_dupla_cds: el("paa-dupla-cds").checked,
+        situacao_emergencial_ou_especial: el("paa-emergencial").checked,
+        primeira_operacao_estoques: el("paa-primeira-estoques").checked,
+        producao_organica_ou_agroecologica: el("paa-organico").checked,
+        mulher_agricultora: el("paa-mulher").checked,
+        jovem_rural_18_29: el("paa-jovem").checked,
+        povo_indigena_ou_comunidade_tradicional: el("paa-indigena").checked,
+        assentado_reforma_agraria: el("paa-assentado").checked,
+        cadunico_ativo: el("paa-cadunico").checked,
+        fornecimento_cozinha_solidaria: el("paa-cozinha").checked,
+      },
+      getSelectedRefDate(),
+    );
+
+    const modLabel = PAA_MODALIDADE_LABELS[res.modalidade] || res.modalidade;
+    const perfilLabel =
+      res.perfil_fornecedor === "organizacao_fornecedora"
+        ? "Organização fornecedora (cooperativa/associação)"
+        : "Unidade familiar individual";
+    const motivosHtml = res.motivos.length
+      ? `<ul class="program-sublist">${res.motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`
+      : "";
+    const pendenciasHtml = res.pendencias.length
+      ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>`
+      : "";
+    const prioridadesHtml = res.prioridades_selecao.length
+      ? `<div class="rule-row">
+          <div class="program-head">
+            <span class="program-name">Critérios de Prioridade &amp; Bônus</span>
+            <span class="program-amount">${esc(res.prioridades_selecao.length)} critério(s)</span>
+          </div>
+          <ul class="program-sublist">${res.prioridades_selecao.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+        </div>`
+      : "";
+    const alertasHtml = res.alerts.length
+      ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+      : "";
+    const passosHtml = res.proximos_passos.length
+      ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li><strong>Próximo passo:</strong> ${esc(p)}</li>`).join("")}</ul>`
+      : "";
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Programa de Aquisição de Alimentos — PAA (${esc(res.parameter_version)})</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <span class="kpi-label">Teto base</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.limite_anual_base))}</span>
+        </div>
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Limite aplicável no ano</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.limite_anual_aplicavel))}</span>
+        </div>
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Saldo disponível no ano</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.saldo_disponivel_ano))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Acréscimo orgânico</span>
+          <span class="kpi-value">+${esc(res.acrescimo_organico_max_pct)}%</span>
+        </div>
+      </div>
+      <div class="rule-row ${res.elegivel ? "is-eligible" : "is-ineligible"}">
+        <div class="program-head">
+          <span class="program-name">${esc(modLabel)}</span>
+          <span class="program-amount">${res.excedeu_limite ? "Teto atingido no ano" : "Com saldo disponível"}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          Perfil: <strong>${esc(perfilLabel)}</strong> ·
+          Teto base: <strong>${esc(formatBrlStr(res.limite_anual_base))}</strong> ·
+          Teto aplicável: <strong>${esc(formatBrlStr(res.limite_anual_aplicavel))}</strong> ·
+          Saldo restante: <strong>${esc(formatBrlStr(res.saldo_disponivel_ano))}</strong>
+        </div>
+      </div>
+      ${motivosHtml}
+      ${pendenciasHtml}
+      ${prioridadesHtml}
+      ${alertasHtml}
+      ${passosHtml}
+      <div class="program-legal">${Array.isArray(res.legal_basis) ? res.legal_basis.map((b) => esc(b)).join(" · ") : esc(res.legal_basis)}</div>
+    `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+function renderPronafResults() {
+  const target = el("pronaf-results");
+  if (!target) return;
+  const modeEl = el("campo-mode");
+  const mode = modeEl ? modeEl.value || "pronaf" : "pronaf";
+  syncCampoGroupVisibility(mode);
+
+  if (mode === "paa") {
+    renderPaaResults(target);
+    return;
+  }
+  renderPronafOnlyResults(target);
+}
+
+const MOVE_COMPATIBLE_PROFILES = {
+  aplicativos_taxistas: ["motorista_aplicativo", "taxista", "cooperativa_taxi"],
+  entregadores_motoapps: ["entregador_aplicativo", "entregador_clt"],
+  caminhoes_onibus: ["caminhoneiro_autonomo", "cooperativado_carga", "empresa_transporte"],
+};
+
+const ACREDITA_LINHA_LABELS = {
+  ambas: "Primeiro Passo + ProCred 360",
+  primeiro_passo: "Acredita no Primeiro Passo",
+  procred_360: "ProCred 360",
+  pronampe_alternativo: "Pronampe (alternativo)",
+  nenhuma: "Sem enquadramento direto",
+};
+
+const MOVE_MODALIDADE_LABELS = {
+  aplicativos_taxistas: "Move Aplicativos & Taxistas",
+  entregadores_motoapps: "Entregadores & Motoapps (2 rodas)",
+  caminhoes_onibus: "Caminhões, Ônibus & Implementos (BNDES)",
+};
+
+const MOVE_PERFIL_LABELS = {
+  motorista_aplicativo: "Motorista de aplicativo",
+  taxista: "Taxista autônomo",
+  cooperativa_taxi: "Cooperativa de táxi",
+  entregador_aplicativo: "Entregador de aplicativo / motoapp",
+  entregador_clt: "Entregador / motofretista CLT",
+  caminhoneiro_autonomo: "Caminhoneiro autônomo",
+  cooperativado_carga: "Cooperativado(a) de carga",
+  empresa_transporte: "Empresa transportadora (PJ)",
+};
+
+function syncCreditoGroupVisibility(mode) {
+  document.querySelectorAll("[data-credito-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.creditoGroup !== mode;
+  });
+}
+
+function syncMovePerfilCompatibility() {
+  const modEl = el("move-modalidade");
+  const perfilEl = el("move-perfil");
+  if (!modEl || !perfilEl) return "motorista_aplicativo";
+
+  const compat =
+    MOVE_COMPATIBLE_PROFILES[modEl.value] || MOVE_COMPATIBLE_PROFILES.aplicativos_taxistas;
+  Array.from(perfilEl.options).forEach((opt) => {
+    opt.disabled = !compat.includes(opt.value);
+  });
+  if (!compat.includes(perfilEl.value)) {
+    perfilEl.value = compat[0];
+  }
+  return perfilEl.value;
+}
+
+function renderCreditoResults() {
+  const target = el("credito-results");
+  const modeEl = el("credito-mode");
+  if (!target || !modeEl) return;
+
+  const mode = modeEl.value || "acredita";
+  syncCreditoGroupVisibility(mode);
+
+  try {
+    if (mode === "acredita") {
+      const selicRaw = (el("acr-selic").value || "").trim();
+      const res = evaluateAcredita(
+        paramsBundle,
+        {
+          perfil_empreendedor: el("acr-perfil").value,
+          idade: Number(el("acr-idade").value || 0),
+          faturamento_bruto_anual_anterior: el("acr-faturamento").value || "0.00",
+          taxa_selic_referencia_aa_pct: selicRaw === "" ? null : selicRaw,
+          cadunico_ativo: el("acr-cadunico").checked,
+          cadunico_atualizado_24m: el("acr-cadunico-24m").checked,
+          beneficiario_bolsa_familia: el("acr-bolsa-familia").checked,
+          empresa_liderada_por_mulher: el("acr-mulher-lider").checked,
+          mulher_empreendedora: el("acr-mulher-emp").checked,
+          agricultor_familiar_ou_tradicional: el("acr-rural-trad").checked,
+          pessoa_com_deficiencia: el("acr-pcd").checked,
+          cnpj_regular_e_declaracao_entregue: el("acr-cnpj-reg").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const overallStatus =
+        res.primeiro_passo_status === "eligible" || res.procred360_status === "eligible"
+          ? "eligible"
+          : res.primeiro_passo_status !== "ineligible"
+            ? res.primeiro_passo_status
+            : res.procred360_status;
+
+      const ppRange =
+        res.primeiro_passo_valor_max !== "0.00"
+          ? `${formatBrlStr(res.primeiro_passo_valor_min)} – ${formatBrlStr(res.primeiro_passo_valor_max)}`
+          : res.primeiro_passo_status === "eligible_pending_documentation"
+            ? "Qualificação (16–17a)"
+            : "—";
+
+      const jurosProcred =
+        res.procred360_taxa_max_estimada_aa_pct !== null
+          ? `${res.procred360_taxa_max_estimada_aa_pct}% a.a.`
+          : res.procred360_taxa_juros_formula;
+
+      const prioridadesHtml = res.prioridades.length
+        ? `<div class="rule-row">
+            <div class="program-head">
+              <span class="program-name">Critérios de Prioridade Social</span>
+              <span class="program-amount">${esc(res.prioridades.length)} prioridade(s)</span>
+            </div>
+            <ul class="program-sublist">${res.prioridades.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+          </div>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const passosHtml = res.proximos_passos.length
+        ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li><strong>Próximo passo:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Programa Acredita (${esc(res.parameter_version)})</h2>
+          ${statusBadge(overallStatus)}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box">
+            <span class="kpi-label">Linha recomendada</span>
+            <span class="kpi-value" style="font-size:0.95rem">${esc(ACREDITA_LINHA_LABELS[res.linha_recomendada] || res.linha_recomendada)}</span>
+          </div>
+          <div class="kpi-box highlight">
+            <span class="kpi-label">1º Passo (FGO ${esc(res.primeiro_passo_garantia_fgo_max_pct)}%)</span>
+            <span class="kpi-value">${esc(ppRange)}</span>
+          </div>
+          <div class="kpi-box highlight">
+            <span class="kpi-label">ProCred 360 (${esc(res.procred360_percentual_faturamento_pct)}%)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.procred360_limite_credito_estimado))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Juros máx. ProCred</span>
+            <span class="kpi-value" style="font-size:0.95rem">${esc(jurosProcred)}</span>
+          </div>
+        </div>
+        <div class="rule-row ${res.primeiro_passo_status === "eligible" ? "is-eligible" : res.primeiro_passo_status === "ineligible" ? "is-ineligible" : ""}">
+          <div class="program-head">
+            <span class="program-name">Eixo 1 — Acredita no Primeiro Passo (CadÚnico)</span>
+            ${statusBadge(res.primeiro_passo_status)}
+          </div>
+          <ul class="program-sublist">${res.primeiro_passo_motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>
+        </div>
+        <div class="rule-row ${res.procred360_status === "eligible" ? "is-eligible" : res.procred360_status === "ineligible" ? "is-ineligible" : ""}">
+          <div class="program-head">
+            <span class="program-name">Eixo 2 — ProCred 360 (MEI / Microempresa)</span>
+            ${statusBadge(res.procred360_status)}
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);margin-bottom:6px">
+            Prazo máximo: <strong>${esc(res.procred360_prazo_max_meses)} meses</strong> ·
+            Carência máxima: <strong>${esc(res.procred360_carencia_max_meses)} meses</strong> ·
+            Taxa: <strong>${esc(res.procred360_taxa_juros_formula)}</strong>
+          </div>
+          <ul class="program-sublist">${res.procred360_motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>
+        </div>
+        ${prioridadesHtml}
+        <div class="rule-row">
+          <div class="program-head">
+            <span class="program-name">Aviso Obrigatório de Análise Bancária</span>
+          </div>
+          <p class="program-summary" style="margin:0">${esc(res.aviso_analise_bancaria)}</p>
+        </div>
+        ${alertasHtml}
+        ${passosHtml}
+        <div class="program-legal">${Array.isArray(res.legal_basis) ? res.legal_basis.map((b) => esc(b)).join(" · ") : esc(res.legal_basis)}</div>
+      `;
+    } else {
+      const validPerfil = syncMovePerfilCompatibility();
+      const res = evaluateMoveBrasil(
+        paramsBundle,
+        {
+          modalidade: el("move-modalidade").value,
+          perfil: validPerfil,
+          meses_atividade_mesma_plataforma_ou_empresa: Number(el("move-meses").value || 0),
+          corridas_ou_entregas_periodo: Number(el("move-viagens").value || 0),
+          valor_veiculo: el("move-valor").value || "0.00",
+          mulher_condutora: el("move-mulher").checked,
+          conta_gov_br_ativa: el("move-govbr").checked,
+          plataforma_credenciada_mdic: el("move-plataforma").checked,
+          rntrc_ou_licenca_regular: el("move-licenca").checked,
+          cnh_compativel: el("move-cnh").checked,
+          veiculo_novo: el("move-novo").checked,
+          veiculo_nacional_ou_lista_mdic: el("move-lista-mdic").checked,
+          propulsao_sustentavel_ou_elegivel: el("move-propulsao").checked,
+          bicicleta_eletrica_ate_1000w: el("move-bike").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const tetoTexto =
+        res.teto_financiamento_referencia !== null
+          ? formatBrlStr(res.teto_financiamento_referencia)
+          : "Lista oficial MDIC";
+      const taxaTexto =
+        res.taxa_juros_max_am_pct !== null
+          ? `${res.taxa_juros_max_aa_pct}% a.a. (${res.taxa_juros_max_am_pct}% a.m.)`
+          : `${res.taxa_juros_max_aa_pct}% a.a. (ref.)`;
+      const garantiaTexto =
+        res.garantia_cobertura_op_pct !== null
+          ? `${res.garantia_fundo_nome} (${res.garantia_cobertura_op_pct}%)`
+          : res.garantia_fundo_nome;
+
+      const motivosHtml = res.motivos_inelegibilidade.length
+        ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição:</strong> ${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const pendenciasHtml = res.pendencias.length
+        ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+      const checklistHtml = res.checklist_documentos.length
+        ? `<div class="rule-row">
+            <div class="program-head">
+              <span class="program-name">Checklist de Documentos &amp; Requisitos</span>
+              <span class="program-amount">gov.br: até ${esc(res.prazo_resposta_govbr_dias_uteis)} dias úteis</span>
+            </div>
+            <ul class="program-sublist">${res.checklist_documentos.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+          </div>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const passosHtml = res.proximos_passos.length
+        ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li><strong>Próximo passo:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>${esc(MOVE_MODALIDADE_LABELS[res.modalidade] || res.modalidade)} (${esc(res.parameter_version)})</h2>
+          ${statusBadge(res.status)}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Teto de referência</span>
+            <span class="kpi-value">${esc(tetoTexto)}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Prazo / Carência</span>
+            <span class="kpi-value" style="font-size:0.95rem">${esc(res.prazo_max_meses)}m (${esc(res.carencia_max_meses)}m carência)</span>
+          </div>
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Juros máximo</span>
+            <span class="kpi-value" style="font-size:0.95rem">${esc(taxaTexto)}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Garantia</span>
+            <span class="kpi-value" style="font-size:0.9rem">${esc(garantiaTexto)}</span>
+          </div>
+        </div>
+        <div class="rule-row ${res.elegivel_habilitacao ? "is-eligible" : "is-ineligible"}">
+          <div class="program-head">
+            <span class="program-name">Habilitação Move Brasil — ${esc(MOVE_PERFIL_LABELS[res.perfil] || res.perfil)}</span>
+            <span class="program-amount">${res.elegivel_habilitacao ? "Apto(a) à solicitação no gov.br" : "Verificar restrições/pendências"}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary)">
+            Resposta oficial de elegibilidade no gov.br: <strong>até ${esc(res.prazo_resposta_govbr_dias_uteis)} dias úteis</strong>.
+          </div>
+        </div>
+        ${motivosHtml}
+        ${pendenciasHtml}
+        ${checklistHtml}
+        <div class="rule-row">
+          <div class="program-head">
+            <span class="program-name">Aviso Obrigatório de Análise Bancária</span>
+          </div>
+          <p class="program-summary" style="margin:0">${esc(res.aviso_analise_bancaria)}</p>
+        </div>
+        ${alertasHtml}
+        ${passosHtml}
+        <div class="program-legal">${Array.isArray(res.legal_basis) ? res.legal_basis.map((b) => esc(b)).join(" · ") : esc(res.legal_basis)}</div>
+      `;
+    }
   } catch (err) {
     target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
   }
@@ -1685,6 +2095,7 @@ function recomputeAll() {
   renderInssResults();
   renderPronafResults();
   renderEducacaoResults();
+  renderCreditoResults();
 }
 
 const CALC_META = {
@@ -1747,16 +2158,23 @@ const CALC_META = {
   "tab-btn-mei": {
     panelId: "panel-mei",
     resultsId: "mei-results",
-    category: "Autônomo, MEI e Campo",
+    category: "Autônomo, MEI, Crédito e Campo",
     title: "MEI e Comparador CLT × PJ",
     hash: "mei",
   },
   "tab-btn-pronaf": {
     panelId: "panel-pronaf",
     resultsId: "pronaf-results",
-    category: "Autônomo, MEI e Campo",
-    title: "Agricultura Familiar (PRONAF)",
+    category: "Autônomo, MEI, Crédito e Campo",
+    title: "Agricultura Familiar (PRONAF & PAA)",
     hash: "pronaf",
+  },
+  "tab-btn-credito": {
+    panelId: "panel-credito",
+    resultsId: "credito-results",
+    category: "Autônomo, MEI, Crédito e Campo",
+    title: "Programa Acredita & Move Brasil",
+    hash: "credito",
   },
   "tab-btn-educacao": {
     panelId: "panel-educacao",
@@ -1795,6 +2213,15 @@ const TAB_HASH_ALIASES = {
   "salario-maternidade": "tab-btn-inss",
   "pensao-morte": "tab-btn-inss",
   pronaf: "tab-btn-pronaf",
+  paa: "tab-btn-pronaf",
+  credito: "tab-btn-credito",
+  acredita: "tab-btn-credito",
+  "primeiro-passo": "tab-btn-credito",
+  procred: "tab-btn-credito",
+  procred360: "tab-btn-credito",
+  move: "tab-btn-credito",
+  "move-brasil": "tab-btn-credito",
+  "move-aplicativos": "tab-btn-credito",
   educacao: "tab-btn-educacao",
   prouni: "tab-btn-educacao",
   fies: "tab-btn-educacao",
@@ -1815,6 +2242,7 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-abono": "abono",
   "tab-btn-inss": "inss",
   "tab-btn-pronaf": "pronaf",
+  "tab-btn-credito": "credito",
   "tab-btn-educacao": "educacao",
 };
 
@@ -1837,6 +2265,15 @@ const HASH_SUBMODE_MAP = {
   "prouni-fies": { selectId: "edu-mode", value: "prouni_fies" },
   licenciaturas: { selectId: "edu-mode", value: "pe_de_meia_lic" },
   "pe-de-meia-licenciaturas": { selectId: "edu-mode", value: "pe_de_meia_lic" },
+  pronaf: { selectId: "campo-mode", value: "pronaf" },
+  paa: { selectId: "campo-mode", value: "paa" },
+  acredita: { selectId: "credito-mode", value: "acredita" },
+  "primeiro-passo": { selectId: "credito-mode", value: "acredita" },
+  procred: { selectId: "credito-mode", value: "acredita" },
+  procred360: { selectId: "credito-mode", value: "acredita" },
+  move: { selectId: "credito-mode", value: "move_brasil" },
+  "move-brasil": { selectId: "credito-mode", value: "move_brasil" },
+  "move-aplicativos": { selectId: "credito-mode", value: "move_brasil" },
 };
 
 let activeCalcKey = null;
@@ -1927,6 +2364,9 @@ function activateTab(
     let canonical = TAB_CANONICAL_HASH[targetKey];
     if (submodeValue === "incapacidade") canonical = "incapacidade";
     if (submodeValue === "pe_de_meia_lic") canonical = "licenciaturas";
+    if (submodeValue === "paa") canonical = "paa";
+    if (submodeValue === "acredita") canonical = "acredita";
+    if (submodeValue === "move_brasil") canonical = "move-brasil";
     if (canonical && window.location.hash !== `#${canonical}`) {
       window.history.pushState(null, "", `#${canonical}`);
     }
@@ -2191,6 +2631,7 @@ const TAB_PRESETS = {
     "pen-acidente": false,
   },
   "pronaf-b": {
+    "campo-mode": "pronaf",
     "pr-rbaf": "45000.00",
     "pr-modulos": "1.5",
     "pr-perc-rural": "80.0",
@@ -2205,6 +2646,7 @@ const TAB_PRESETS = {
     "pr-indigena": false,
   },
   "pronaf-maquinas": {
+    "campo-mode": "pronaf",
     "pr-rbaf": "220000.00",
     "pr-modulos": "3.0",
     "pr-perc-rural": "75.0",
@@ -2269,6 +2711,110 @@ const TAB_PRESETS = {
     "pdm-lic-presencial": true,
     "pdm-lic-ies": true,
     "pdm-lic-treineiro": false,
+  },
+  "paa-cds-duplo": {
+    "campo-mode": "paa",
+    "paa-modalidade": "compra_doacao_simultanea",
+    "paa-perfil": "unidade_familiar",
+    "paa-orgaos": "1",
+    "paa-vendido": "0.00",
+    "paa-caf": true,
+    "paa-dap": false,
+    "paa-lei11326": true,
+    "paa-dupla-cds": true,
+    "paa-emergencial": false,
+    "paa-primeira-estoques": false,
+    "paa-organico": true,
+    "paa-mulher": true,
+    "paa-jovem": false,
+    "paa-indigena": false,
+    "paa-assentado": false,
+    "paa-cadunico": true,
+    "paa-cozinha": true,
+  },
+  "paa-institucional": {
+    "campo-mode": "paa",
+    "paa-modalidade": "compra_institucional",
+    "paa-perfil": "organizacao_fornecedora",
+    "paa-orgaos": "2",
+    "paa-vendido": "0.00",
+    "paa-caf": true,
+    "paa-dap": false,
+    "paa-lei11326": true,
+    "paa-dupla-cds": false,
+    "paa-emergencial": false,
+    "paa-primeira-estoques": false,
+    "paa-organico": false,
+    "paa-mulher": false,
+    "paa-jovem": false,
+    "paa-indigena": false,
+    "paa-assentado": false,
+    "paa-cadunico": false,
+    "paa-cozinha": false,
+  },
+  "acredita-primeiro-passo": {
+    "credito-mode": "acredita",
+    "acr-perfil": "informal_pf",
+    "acr-idade": "29",
+    "acr-faturamento": "0.00",
+    "acr-selic": "",
+    "acr-cadunico": true,
+    "acr-cadunico-24m": true,
+    "acr-bolsa-familia": true,
+    "acr-mulher-lider": false,
+    "acr-mulher-emp": true,
+    "acr-rural-trad": false,
+    "acr-pcd": false,
+    "acr-cnpj-reg": false,
+  },
+  "acredita-procred-mulher": {
+    "credito-mode": "acredita",
+    "acr-perfil": "microempresa",
+    "acr-idade": "38",
+    "acr-faturamento": "240000.00",
+    "acr-selic": "14.75",
+    "acr-cadunico": false,
+    "acr-cadunico-24m": false,
+    "acr-bolsa-familia": false,
+    "acr-mulher-lider": true,
+    "acr-mulher-emp": true,
+    "acr-rural-trad": false,
+    "acr-pcd": false,
+    "acr-cnpj-reg": true,
+  },
+  "move-app-mulher": {
+    "credito-mode": "move_brasil",
+    "move-modalidade": "aplicativos_taxistas",
+    "move-perfil": "motorista_aplicativo",
+    "move-meses": "6",
+    "move-viagens": "120",
+    "move-valor": "180000.00",
+    "move-mulher": true,
+    "move-govbr": true,
+    "move-plataforma": true,
+    "move-licenca": true,
+    "move-cnh": true,
+    "move-novo": true,
+    "move-lista-mdic": true,
+    "move-propulsao": true,
+    "move-bike": false,
+  },
+  "move-entregador-moto": {
+    "credito-mode": "move_brasil",
+    "move-modalidade": "entregadores_motoapps",
+    "move-perfil": "entregador_aplicativo",
+    "move-meses": "6",
+    "move-viagens": "120",
+    "move-valor": "18000.00",
+    "move-mulher": false,
+    "move-govbr": true,
+    "move-plataforma": true,
+    "move-licenca": true,
+    "move-cnh": true,
+    "move-novo": true,
+    "move-lista-mdic": true,
+    "move-propulsao": true,
+    "move-bike": false,
   },
 };
 

@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.vstiago/direitos-br",
   "title": "direitos-br",
-  "description": "Zero-PII Brazilian social, CLT/MEI/PJ, MCMV, INSS, PRONAF & ProUni/FIES MCP server (22 tools).",
-  "version": "0.10.0",
+  "description": "Zero-PII Brazilian benefits, CLT, INSS, MEI, ProUni/FIES, PAA, Acredita & Move Brasil (25 tools).",
+  "version": "0.11.0",
   "websiteUrl": "https://vstiago.github.io/direitos-br/",
   "repository": {
     "url": "https://github.com/vstiago/direitos-br",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "direitos-br",
-      "version": "0.10.0",
+      "version": "0.11.0",
       "runtimeHint": "uvx",
       "packageArguments": [
         {

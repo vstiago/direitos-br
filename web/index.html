@@ -37,7 +37,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.10.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.11.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -65,7 +65,8 @@
               "Minha Casa, Minha Vida (Faixas Urbanas 1–4 e Rurais 1–3)",
               "Salário Líquido CLT, Salário-Família, Rescisão, Férias, 13º e IRPF 2026 (Lei nº 15.270/2025)",
               "MEI 2026/2027 (DAS, Teto LC 238/2026, IRPF) e Comparador CLT × PJ (Simples Fator R)",
-              "Seguro-Desemprego, Abono Salarial PIS/PASEP, INSS (Transição e Benefícios) e PRONAF",
+              "Seguro-Desemprego, Abono Salarial PIS/PASEP, INSS (Transição e Benefícios), PRONAF e PAA (CAF)",
+              "Programa Acredita (Primeiro Passo e ProCred 360) e Move Brasil (Frota, App, Táxi e Entregadores)",
               "Educação Superior: ProUni (100%/50%), FIES / FIES Social e Pé-de-Meia Licenciaturas (CAPES)"
             ]
           },
@@ -115,7 +116,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.10.0 · Zero-PII</span>
+          <span class="brand-tag">v0.11.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -198,9 +199,10 @@
               <optgroup label="INSS e Previdência">
                 <option value="tab-btn-inss">INSS (Aposentadoria, Auxílios e Pensão)</option>
               </optgroup>
-              <optgroup label="Autônomo, MEI e Campo">
+              <optgroup label="Autônomo, MEI, Crédito e Campo">
                 <option value="tab-btn-mei">MEI e Comparador CLT × PJ</option>
-                <option value="tab-btn-pronaf">Agricultura Familiar (PRONAF)</option>
+                <option value="tab-btn-credito">Crédito Produtivo (Programa Acredita e Move Brasil)</option>
+                <option value="tab-btn-pronaf">Agricultura Familiar (PRONAF e PAA)</option>
               </optgroup>
               <optgroup label="Educação e Faculdade">
                 <option value="tab-btn-educacao">Educação Superior (ProUni, FIES e Licenciaturas)</option>
@@ -388,8 +390,8 @@
 
         <div class="hub-group">
           <div class="hub-group-head">
-            <h3>Autônomo, MEI e Campo</h3>
-            <p>Trabalho por conta própria e agricultura familiar</p>
+            <h3>Autônomo, MEI, Crédito e Campo</h3>
+            <p>Trabalho por conta própria, crédito produtivo, transporte e agricultura familiar</p>
           </div>
           <div class="hub-grid">
             <button
@@ -408,12 +410,59 @@
             <button
               type="button"
               class="hub-card"
+              data-open-calc="tab-btn-credito"
+              data-submode-select="credito-mode"
+              data-submode-value="acredita"
+              data-search-terms="acredita primeiro passo procred 360 microcredito cadunico mei fgo credito selic mulher empreendedora"
+            >
+              <span class="hub-card-title">Programa Acredita (Microcrédito e ProCred 360)</span>
+              <span class="hub-card-desc">
+                Veja se tem direito ao microcrédito de até R$ 21 mil (CadÚnico) ou ao ProCred 360
+                para MEI e microempresas.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-credito"
+              data-submode-select="credito-mode"
+              data-submode-value="move_brasil"
+              data-search-terms="move brasil aplicativos uber 99 taxista entregador motoapp bicicleta caminhao onibus bndes carro financiamento"
+            >
+              <span class="hub-card-title">Move Brasil (App, Taxista, Entregador e Caminhão)</span>
+              <span class="hub-card-desc">
+                Confira os requisitos, juros menores e lista de documentos para financiar carro,
+                moto, caminhão ou ônibus.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
               data-open-calc="tab-btn-pronaf"
+              data-submode-select="campo-mode"
+              data-submode-value="pronaf"
               data-search-terms="pronaf agricultura familiar rural campo caf credito financiamento jovem mulher"
             >
               <span class="hub-card-title">Agricultura Familiar (PRONAF)</span>
               <span class="hub-card-desc">
                 Verifique enquadramento com CAF e linhas de crédito rural com juros reduzidos.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-pronaf"
+              data-submode-select="campo-mode"
+              data-submode-value="paa"
+              data-search-terms="paa programa aquisicao alimentos venda governo conab caf organico cozinha solidaria leite compra institucional"
+            >
+              <span class="hub-card-title">PAA — Venda de Alimentos para o Governo (CAF)</span>
+              <span class="hub-card-desc">
+                Calcule o teto anual de venda (R$ 15 mil a R$ 30 mil por família) nas 5
+                modalidades do PAA.
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
@@ -908,68 +957,169 @@
         </div>
       </section>
 
-      <!-- TAB 6: PRONAF -->
-      <section id="panel-pronaf" class="tab-panel" aria-label="Agricultura Familiar (PRONAF)" hidden>
+      <!-- TAB 6: CAMPO (PRONAF & PAA) -->
+      <section id="panel-pronaf" class="tab-panel" aria-label="Agricultura Familiar (PRONAF e PAA)" hidden>
         <div class="split-grid">
           <div class="sheet">
             <div class="sheet-header">
-              <h2>Agricultura Familiar (PRONAF)</h2>
-              <div class="preset-row" aria-label="Exemplos PRONAF">
+              <h2>Agricultura Familiar (PRONAF &amp; PAA)</h2>
+              <div class="preset-row" aria-label="Exemplos Agricultura Familiar">
                 <button type="button" class="btn btn-sm" data-tab-preset="pronaf-b">PRONAF B (0,5%)</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="pronaf-maquinas">Mais Alimentos (1,5%)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="paa-cds-duplo">PAA CDS Duplo (R$ 30k)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="paa-institucional">PAA Institucional</button>
               </div>
             </div>
-            <div class="form-grid">
-              <div class="field">
-                <label for="pr-rbaf">Renda Bruta Anual Familiar (R$)</label>
-                <input id="pr-rbaf" type="text" inputmode="decimal" value="45000.00" />
-              </div>
-              <div class="field">
-                <label for="pr-modulos">Área (módulos fiscais, máx. 4)</label>
-                <input id="pr-modulos" type="text" inputmode="decimal" value="1.5" />
-              </div>
-              <div class="field">
-                <label for="pr-perc-rural">% da renda originada no imóvel</label>
-                <input id="pr-perc-rural" type="text" inputmode="decimal" value="80.0" />
-              </div>
-              <div class="field">
-                <label for="pr-empregados">Empregados permanentes</label>
-                <input id="pr-empregados" type="number" min="0" max="100" value="0" />
-              </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
               <div class="field full">
-                <label for="pr-idade">Idade do(a) proponente</label>
-                <input id="pr-idade" type="number" min="0" max="120" value="25" />
+                <label for="campo-mode">Calculadora Rural (Agricultura Familiar)</label>
+                <select id="campo-mode">
+                  <option value="pronaf" selected>PRONAF — Crédito Rural (Plano Safra)</option>
+                  <option value="paa">PAA — Venda de Alimentos para o Governo (CAF)</option>
+                </select>
               </div>
             </div>
-            <div class="checks-grid">
-              <label class="check-label">
-                <input id="pr-caf" type="checkbox" checked />
-                <span>Possui CAF ativo</span>
-              </label>
-              <label class="check-label">
-                <input id="pr-mao-familiar" type="checkbox" checked />
-                <span>Mão de obra predominantemente familiar</span>
-              </label>
-              <label class="check-label">
-                <input id="pr-alimentos" type="checkbox" checked />
-                <span>Alimentos da cesta básica / orgânicos</span>
-              </label>
-              <label class="check-label">
-                <input id="pr-maquinas" type="checkbox" />
-                <span>Máquinas/implementos de pequeno porte</span>
-              </label>
-              <label class="check-label">
-                <input id="pr-mulher" type="checkbox" />
-                <span>Proponente agricultora (PRONAF Mulher)</span>
-              </label>
-              <label class="check-label">
-                <input id="pr-reforma" type="checkbox" />
-                <span>Assentado(a) PNRA / crédito fundiário</span>
-              </label>
-              <label class="check-label">
-                <input id="pr-indigena" type="checkbox" />
-                <span>Produtor(a) indígena ou quilombola</span>
-              </label>
+
+            <div data-campo-group="pronaf">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="pr-rbaf">Renda Bruta Anual Familiar (R$)</label>
+                  <input id="pr-rbaf" type="text" inputmode="decimal" value="45000.00" />
+                </div>
+                <div class="field">
+                  <label for="pr-modulos">Área (módulos fiscais, máx. 4)</label>
+                  <input id="pr-modulos" type="text" inputmode="decimal" value="1.5" />
+                </div>
+                <div class="field">
+                  <label for="pr-perc-rural">% da renda originada no imóvel</label>
+                  <input id="pr-perc-rural" type="text" inputmode="decimal" value="80.0" />
+                </div>
+                <div class="field">
+                  <label for="pr-empregados">Empregados permanentes</label>
+                  <input id="pr-empregados" type="number" min="0" max="100" value="0" />
+                </div>
+                <div class="field full">
+                  <label for="pr-idade">Idade do(a) proponente</label>
+                  <input id="pr-idade" type="number" min="0" max="120" value="25" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="pr-caf" type="checkbox" checked />
+                  <span>Possui CAF ativo</span>
+                </label>
+                <label class="check-label">
+                  <input id="pr-mao-familiar" type="checkbox" checked />
+                  <span>Mão de obra predominantemente familiar</span>
+                </label>
+                <label class="check-label">
+                  <input id="pr-alimentos" type="checkbox" checked />
+                  <span>Alimentos da cesta básica / orgânicos</span>
+                </label>
+                <label class="check-label">
+                  <input id="pr-maquinas" type="checkbox" />
+                  <span>Máquinas/implementos de pequeno porte</span>
+                </label>
+                <label class="check-label">
+                  <input id="pr-mulher" type="checkbox" />
+                  <span>Proponente agricultora (PRONAF Mulher)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pr-reforma" type="checkbox" />
+                  <span>Assentado(a) PNRA / crédito fundiário</span>
+                </label>
+                <label class="check-label">
+                  <input id="pr-indigena" type="checkbox" />
+                  <span>Produtor(a) indígena ou quilombola</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-campo-group="paa" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="paa-modalidade">Modalidade do PAA</label>
+                  <select id="paa-modalidade">
+                    <option value="compra_doacao_simultanea" selected>
+                      Compra com Doação Simultânea (CDS)
+                    </option>
+                    <option value="compra_direta">Compra Direta (CDAF)</option>
+                    <option value="formacao_estoques">Apoio à Formação de Estoques</option>
+                    <option value="paa_leite">PAA-Leite (Adesão estadual)</option>
+                    <option value="compra_institucional">Compra Institucional</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="paa-perfil">Perfil fornecedor</label>
+                  <select id="paa-perfil">
+                    <option value="unidade_familiar" selected>Unidade familiar / produtor individual</option>
+                    <option value="organizacao_fornecedora">Cooperativa / Organização fornecedora</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="paa-orgaos">Nº órgãos compradores (Institucional)</label>
+                  <input id="paa-orgaos" type="number" min="1" max="50" value="1" />
+                </div>
+                <div class="field">
+                  <label for="paa-vendido">Valor já vendido no ano (R$)</label>
+                  <input id="paa-vendido" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="paa-caf" type="checkbox" checked />
+                  <span>Possui CAF ativo</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-dap" type="checkbox" />
+                  <span>DAP ativa (alternativa ao CAF)</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-lei11326" type="checkbox" checked />
+                  <span>Agricultor(a) familiar / urbano (Lei 11.326)</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-dupla-cds" type="checkbox" />
+                  <span>CDS dupla (individual + cooperativa: R$ 30k)</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-emergencial" type="checkbox" />
+                  <span>Situação especial / emergencial GGPAA</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-primeira-estoques" type="checkbox" />
+                  <span>1ª operação em Formação de Estoques (R$ 500k)</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-organico" type="checkbox" />
+                  <span>Produção orgânica/agroecológica (+30%)</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-mulher" type="checkbox" />
+                  <span>Agricultora mulher (reserva 50%)</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-jovem" type="checkbox" />
+                  <span>Juventude rural (18 a 29 anos)</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-indigena" type="checkbox" />
+                  <span>Povo indígena / quilombola / tradicional</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-assentado" type="checkbox" />
+                  <span>Assentado(a) da reforma agrária</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-cadunico" type="checkbox" />
+                  <span>Inscrito(a) no CadÚnico</span>
+                </label>
+                <label class="check-label">
+                  <input id="paa-cozinha" type="checkbox" />
+                  <span>Fornecimento a Cozinhas Solidárias</span>
+                </label>
+              </div>
             </div>
           </div>
 
@@ -1521,6 +1671,206 @@
           <div class="sheet" aria-live="polite" id="educacao-results"></div>
         </div>
       </section>
+
+      <!-- TAB 12: CREDITO PRODUTIVO E MOBILIDADE (Programa Acredita & Move Brasil) -->
+      <section
+        id="panel-credito"
+        class="tab-panel"
+        aria-label="Crédito Produtivo e Mobilidade (Programa Acredita e Move Brasil)"
+        hidden
+      >
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Crédito Produtivo e Mobilidade</h2>
+            </div>
+
+            <div class="preset-row">
+              <button type="button" class="btn btn-sm" data-tab-preset="acredita-primeiro-passo">
+                Acredita 1º Passo (CadÚnico)
+              </button>
+              <button type="button" class="btn btn-sm" data-tab-preset="acredita-procred-mulher">
+                ProCred 360 Mulher (50%)
+              </button>
+              <button type="button" class="btn btn-sm" data-tab-preset="move-app-mulher">
+                Move App (Mulher)
+              </button>
+              <button type="button" class="btn btn-sm" data-tab-preset="move-entregador-moto">
+                Move Entregador (Moto/Bike)
+              </button>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="credito-mode">Calculadora de Crédito</label>
+                <select id="credito-mode">
+                  <option value="acredita" selected>
+                    Programa Acredita (Primeiro Passo e ProCred 360)
+                  </option>
+                  <option value="move_brasil">
+                    Move Brasil (App, Taxista, Entregador e Caminhão)
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div data-credito-group="acredita">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="acr-perfil">Enquadramento atual</label>
+                  <select id="acr-perfil">
+                    <option value="informal_pf">Informal / Pessoa Física (sem CNPJ)</option>
+                    <option value="mei" selected>MEI (até R$ 81 mil/ano)</option>
+                    <option value="microempresa">Microempresa (ME — até R$ 360 mil/ano)</option>
+                    <option value="epp_ou_maior">EPP / Média ou Grande (acima de R$ 360 mil)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="acr-idade">Idade do(a) empreendedor(a)</label>
+                  <input id="acr-idade" type="number" min="0" max="120" value="32" />
+                  <small>1º Passo crédito: 18 a 65 anos</small>
+                </div>
+                <div class="field">
+                  <label for="acr-faturamento">Faturamento bruto anual anterior (R$)</label>
+                  <input id="acr-faturamento" type="text" inputmode="decimal" value="60000.00" />
+                  <small>Usado para limite 30%/50% do ProCred 360</small>
+                </div>
+                <div class="field">
+                  <label for="acr-selic">SELIC de referência % a.a. (opcional)</label>
+                  <input
+                    id="acr-selic"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="Ex.: 14.75"
+                  />
+                  <small>ProCred 360: SELIC + até 5,00% a.a.</small>
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="acr-cadunico" type="checkbox" />
+                  <span>Inscrito(a) no Cadastro Único (CadÚnico)</span>
+                </label>
+                <label class="check-label">
+                  <input id="acr-cadunico-24m" type="checkbox" checked />
+                  <span>CadÚnico atualizado há menos de 24 meses</span>
+                </label>
+                <label class="check-label">
+                  <input id="acr-bolsa-familia" type="checkbox" />
+                  <span>Beneficiário(a) do Bolsa Família</span>
+                </label>
+                <label class="check-label">
+                  <input id="acr-mulher-lider" type="checkbox" />
+                  <span>Empresa liderada por mulher (&gt; 50% ou dirigente)</span>
+                </label>
+                <label class="check-label">
+                  <input id="acr-mulher-emp" type="checkbox" />
+                  <span>Mulher empreendedora / titular MEI</span>
+                </label>
+                <label class="check-label">
+                  <input id="acr-rural-trad" type="checkbox" />
+                  <span>Agricultor(a) familiar ou comunidade tradicional</span>
+                </label>
+                <label class="check-label">
+                  <input id="acr-pcd" type="checkbox" />
+                  <span>Pessoa com Deficiência (PcD)</span>
+                </label>
+                <label class="check-label">
+                  <input id="acr-cnpj-reg" type="checkbox" checked />
+                  <span>CNPJ regular e declaração fiscal (DASN/ECF) entregue</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-credito-group="move_brasil" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="move-modalidade">Modalidade Move Brasil</label>
+                  <select id="move-modalidade">
+                    <option value="aplicativos_taxistas" selected>
+                      Move Aplicativos &amp; Taxistas
+                    </option>
+                    <option value="entregadores_motoapps">
+                      Entregadores &amp; Motoapps (2 rodas)
+                    </option>
+                    <option value="caminhoes_onibus">
+                      Caminhões, Ônibus &amp; Implementos (BNDES)
+                    </option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="move-perfil">Categoria profissional</label>
+                  <select id="move-perfil">
+                    <option value="motorista_aplicativo" selected>Motorista de aplicativo</option>
+                    <option value="taxista">Taxista autônomo</option>
+                    <option value="cooperativa_taxi">Cooperativa de táxi</option>
+                    <option value="entregador_aplicativo">Entregador de aplicativo / motoapp</option>
+                    <option value="entregador_clt">Entregador / motofretista CLT</option>
+                    <option value="caminhoneiro_autonomo">Caminhoneiro autônomo</option>
+                    <option value="cooperativado_carga">Cooperativado(a) de carga</option>
+                    <option value="empresa_transporte">Empresa transportadora (PJ)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="move-meses">Meses na mesma plataforma / empresa</label>
+                  <input id="move-meses" type="number" min="0" max="600" value="12" />
+                  <small>12m (MP 1.359) ou 6m (Lei 15.503/2026)</small>
+                </div>
+                <div class="field">
+                  <label for="move-viagens">Corridas ou entregas no período</label>
+                  <input id="move-viagens" type="number" min="0" max="100000" value="150" />
+                  <small>Mínimo de 100 na mesma plataforma</small>
+                </div>
+                <div class="field full">
+                  <label for="move-valor">Valor de referência do veículo (R$)</label>
+                  <input id="move-valor" type="text" inputmode="decimal" value="100000.00" />
+                  <small>Carros 0 km: teto R$ 150 mil (até set/26) ou R$ 200 mil (Lei 15.503)</small>
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="move-mulher" type="checkbox" />
+                  <span>Condutora mulher (juros 11,5% a.a. / 0,91% a.m.)</span>
+                </label>
+                <label class="check-label">
+                  <input id="move-govbr" type="checkbox" checked />
+                  <span>Conta gov.br ativa para pedido digital</span>
+                </label>
+                <label class="check-label">
+                  <input id="move-plataforma" type="checkbox" checked />
+                  <span>Plataforma integrada/credenciada ao MDIC</span>
+                </label>
+                <label class="check-label">
+                  <input id="move-licenca" type="checkbox" checked />
+                  <span>RNTRC ativo (carga) ou licença táxi regular</span>
+                </label>
+                <label class="check-label">
+                  <input id="move-cnh" type="checkbox" checked />
+                  <span>CNH compatível (EAR app/táxi, A moto ou C/D/E)</span>
+                </label>
+                <label class="check-label">
+                  <input id="move-novo" type="checkbox" checked />
+                  <span>Veículo zero-quilômetro (desmarque se seminovo)</span>
+                </label>
+                <label class="check-label">
+                  <input id="move-lista-mdic" type="checkbox" checked />
+                  <span>Consta na lista oficial MDIC / CFI BNDES</span>
+                </label>
+                <label class="check-label">
+                  <input id="move-propulsao" type="checkbox" checked />
+                  <span>Propulsão elegível (elétrico/híbrido/flex/moto &lt;=165cc)</span>
+                </label>
+                <label class="check-label">
+                  <input id="move-bike" type="checkbox" />
+                  <span>Bicicleta elétrica &lt;= 1.000W (dispensa CNH A)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="credito-results"></div>
+        </div>
+      </section>
     </main>
 
     <section class="dev-section">
@@ -1585,6 +1935,6 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </footer>
 
-    <script type="module" src="./app.js?v=0.10.0"></script>
+    <script type="module" src="./app.js?v=0.11.0"></script>
   </body>
 </html>

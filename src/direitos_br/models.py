@@ -1535,3 +1535,326 @@ class PeDeMeiaLicenciaturasResult(BaseModel):
     proximos_passos: list[str] = Field(default_factory=list)
     legal_basis: list[str] = Field(default_factory=list)
     audit_trail: list[str] = Field(default_factory=list)
+
+
+class PaaInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para simulação do PAA (Decreto nº 11.802/2023)."""
+
+    modalidade: Literal[
+        "compra_doacao_simultanea",
+        "compra_direta",
+        "formacao_estoques",
+        "paa_leite",
+        "compra_institucional",
+    ] = Field(
+        default="compra_doacao_simultanea",
+        description="Modalidade de execução do Programa de Aquisição de Alimentos (PAA).",
+    )
+    perfil_fornecedor: Literal["unidade_familiar", "organizacao_fornecedora"] = Field(
+        default="unidade_familiar",
+        description="Atuação como unidade familiar individual ou organização/cooperativa.",
+    )
+    possui_caf_ativo: bool = Field(
+        default=True,
+        description="Possui CAF (Cadastro Nacional da Agricultura Familiar) ativo.",
+    )
+    possui_dap_ativa: bool = Field(
+        default=False,
+        description="Possui DAP (Declaração de Aptidão ao PRONAF) ainda vigente.",
+    )
+    agricultor_familiar_lei_11326: bool = Field(
+        default=True,
+        description="Enquadramento nos requisitos da Lei nº 11.326/2006 (ou urbano/periurbano).",
+    )
+    participacao_dupla_cds: bool = Field(
+        default=False,
+        description="Participa na CDS individualmente e também via organização (art. 6º § 4º).",
+    )
+    situacao_emergencial_ou_especial: bool = Field(
+        default=False,
+        description="Enquadramento com resolução GGPAA para situação especial/emergencial.",
+    )
+    primeira_operacao_estoques: bool = Field(
+        default=False,
+        description="Primeira operação da organização em Formação de Estoques (teto R$ 500 mil).",
+    )
+    numero_orgaos_compradores: int = Field(
+        default=1,
+        ge=1,
+        le=50,
+        description="Quantidade de órgãos compradores distintos na Compra Institucional.",
+    )
+    valor_ja_vendido_ano: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor já comercializado no ano-calendário na modalidade selecionada (R$).",
+    )
+    producao_organica_ou_agroecologica: bool = Field(
+        default=False,
+        description="Produção orgânica ou agroecológica certificada (acréscimo de até 30%).",
+    )
+    mulher_agricultora: bool = Field(
+        default=False,
+        description="Proponente agricultora ou participação majoritária de mulheres.",
+    )
+    jovem_rural_18_29: bool = Field(
+        default=False,
+        description="Juventude rural (18 a 29 anos).",
+    )
+    povo_indigena_ou_comunidade_tradicional: bool = Field(
+        default=False,
+        description="Povo indígena, quilombola ou comunidade tradicional.",
+    )
+    assentado_reforma_agraria: bool = Field(
+        default=False,
+        description="Beneficiário(a) assentado(a) da reforma agrária.",
+    )
+    cadunico_ativo: bool = Field(
+        default=False,
+        description="Família inscrita no Cadastro Único (CadÚnico).",
+    )
+    fornecimento_cozinha_solidaria: bool = Field(
+        default=False,
+        description="Fornecimento destinado a Cozinhas Solidárias / segurança alimentar.",
+    )
+    reference_date: date | None = Field(
+        default=None,
+        description="Data de referência normativa opcional (ISO YYYY-MM-DD).",
+    )
+
+
+class PaaResult(BaseModel):
+    """Resultado determinístico do Programa de Aquisição de Alimentos (PAA)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    status: EligibilityStatus
+    elegivel: bool
+    modalidade: str
+    perfil_fornecedor: str
+    limite_anual_base: Decimal
+    limite_anual_aplicavel: Decimal
+    saldo_disponivel_ano: Decimal
+    excedeu_limite: bool
+    acrescimo_organico_max_pct: Decimal
+    prioridades_selecao: list[str] = Field(default_factory=list)
+    motivos: list[str] = Field(default_factory=list)
+    pendencias: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+    legal_basis: str
+
+
+class AcreditaInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para roteamento no Programa Acredita (Lei 14.995/2024)."""
+
+    perfil_empreendedor: Literal["informal_pf", "mei", "microempresa", "epp_ou_maior"] = Field(
+        default="mei",
+        description="Enquadramento jurídico atual do empreendimento ou pessoa física.",
+    )
+    idade: int = Field(
+        default=32,
+        ge=0,
+        le=120,
+        description="Idade em anos completos do(a) proponente.",
+    )
+    cadunico_ativo: bool = Field(
+        default=False,
+        description="Inscrição ativa no Cadastro Único (CadÚnico).",
+    )
+    cadunico_atualizado_24m: bool = Field(
+        default=True,
+        description="Cadastro Único atualizado há menos de 24 meses.",
+    )
+    beneficiario_bolsa_familia: bool = Field(
+        default=False,
+        description="Família beneficiária do Programa Bolsa Família.",
+    )
+    faturamento_bruto_anual_anterior: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Receita/faturamento bruto anual registrado no exercício anterior (R$).",
+    )
+    empresa_liderada_por_mulher: bool = Field(
+        default=False,
+        description="Empresa com mulheres dirigentes ou sócias majoritárias (> 50% do capital).",
+    )
+    mulher_empreendedora: bool = Field(
+        default=False,
+        description="Titular mulher (MEI ou empreendedora individual).",
+    )
+    agricultor_familiar_ou_tradicional: bool = Field(
+        default=False,
+        description="Agricultor(a) familiar, pescador(a) artesanal ou povo tradicional.",
+    )
+    pessoa_com_deficiencia: bool = Field(
+        default=False,
+        description="Empreendedor(a) com deficiência (PcD).",
+    )
+    cnpj_regular_e_declaracao_entregue: bool = Field(
+        default=True,
+        description="CNPJ ativo e declaração fiscal (DASN-SIMEI ou ECF/DEFIS) entregue.",
+    )
+    taxa_selic_referencia_aa_pct: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        le=Decimal("50.00"),
+        description="Taxa SELIC anual de referência opcional (% a.a.) para estimar teto de juros.",
+    )
+    reference_date: date | None = Field(
+        default=None,
+        description="Data de referência normativa opcional (ISO YYYY-MM-DD).",
+    )
+
+
+class AcreditaResult(BaseModel):
+    """Resultado determinístico para Acredita no Primeiro Passo e ProCred 360."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    primeiro_passo_status: EligibilityStatus
+    primeiro_passo_valor_min: Decimal
+    primeiro_passo_valor_max: Decimal
+    primeiro_passo_garantia_fgo_max_pct: Decimal
+    primeiro_passo_motivos: list[str] = Field(default_factory=list)
+    procred360_status: EligibilityStatus
+    procred360_percentual_faturamento_pct: Decimal
+    procred360_limite_credito_estimado: Decimal
+    procred360_taxa_juros_formula: str
+    procred360_taxa_max_estimada_aa_pct: Decimal | None
+    procred360_prazo_max_meses: int
+    procred360_carencia_max_meses: int
+    procred360_motivos: list[str] = Field(default_factory=list)
+    linha_recomendada: Literal[
+        "ambas",
+        "primeiro_passo",
+        "procred_360",
+        "pronampe_alternativo",
+        "nenhuma",
+    ]
+    prioridades: list[str] = Field(default_factory=list)
+    aviso_analise_bancaria: str
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+    legal_basis: str
+
+
+class MoveBrasilInput(StrictZeroPIIModel):
+    """Entrada estritamente anônima para checklist e elegibilidade no Move Brasil."""
+
+    modalidade: Literal[
+        "caminhoes_onibus",
+        "aplicativos_taxistas",
+        "entregadores_motoapps",
+    ] = Field(
+        default="aplicativos_taxistas",
+        description="Eixo do Move Brasil: Caminhões/Ônibus, Aplicativos/Táxi ou Entregadores.",
+    )
+    perfil: Literal[
+        "caminhoneiro_autonomo",
+        "cooperativado_carga",
+        "empresa_transporte",
+        "motorista_aplicativo",
+        "taxista",
+        "cooperativa_taxi",
+        "entregador_aplicativo",
+        "entregador_clt",
+    ] = Field(
+        default="motorista_aplicativo",
+        description="Perfil profissional do(a) solicitante.",
+    )
+    mulher_condutora: bool = Field(
+        default=False,
+        description="Condutora mulher (juros reduzidos e até 10% em itens de segurança).",
+    )
+    conta_gov_br_ativa: bool = Field(
+        default=True,
+        description="Possui conta gov.br ativa para solicitação digital de elegibilidade.",
+    )
+    meses_atividade_mesma_plataforma_ou_empresa: int = Field(
+        default=12,
+        ge=0,
+        le=600,
+        description="Meses de cadastro ativo na mesma plataforma ou emprego CLT.",
+    )
+    corridas_ou_entregas_periodo: int = Field(
+        default=150,
+        ge=0,
+        le=100000,
+        description="Quantidade de corridas ou entregas concluídas na mesma plataforma.",
+    )
+    plataforma_credenciada_mdic: bool = Field(
+        default=True,
+        description="Plataforma integrada/credenciada ao MDIC para envio automático de dados.",
+    )
+    rntrc_ou_licenca_regular: bool = Field(
+        default=True,
+        description="RNTRC regular (carga), licença táxi ativa ou regularidade cadastral.",
+    )
+    cnh_compativel: bool = Field(
+        default=True,
+        description="CNH compatível (C/D/E carga; B+EAR app/táxi; A moto; dispensada bike).",
+    )
+    veiculo_novo: bool = Field(
+        default=True,
+        description="Veículo zero-quilômetro (ou seminovo elegível para autônomo/app).",
+    )
+    veiculo_nacional_ou_lista_mdic: bool = Field(
+        default=True,
+        description="Modelo habilitado pelo BNDES/MDIC e em conformidade com conteúdo local.",
+    )
+    propulsao_sustentavel_ou_elegivel: bool = Field(
+        default=True,
+        description="Atende propulsão elegível (elétrico/híbrido/flex/etanol/moto <=165cc).",
+    )
+    valor_veiculo: Decimal = Field(
+        default=Decimal("100000.00"),
+        ge=Decimal("0.00"),
+        description="Valor de referência do veículo na nota fiscal/proposta (R$).",
+    )
+    bicicleta_eletrica_ate_1000w: bool = Field(
+        default=False,
+        description="Veículo de duas rodas é bicicleta/autopropelido elétrico até 1.000W.",
+    )
+    reference_date: date | None = Field(
+        default=None,
+        description="Data de referência normativa opcional (ISO YYYY-MM-DD).",
+    )
+
+
+class MoveBrasilResult(BaseModel):
+    """Resultado determinístico de elegibilidade e checklist do Programa Move Brasil."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    modalidade: str
+    perfil: str
+    status: EligibilityStatus
+    elegivel_habilitacao: bool
+    teto_financiamento_referencia: Decimal | None
+    prazo_max_meses: int
+    carencia_max_meses: int
+    taxa_juros_max_aa_pct: Decimal
+    taxa_juros_max_am_pct: Decimal | None
+    garantia_fundo_nome: str
+    garantia_cobertura_op_pct: Decimal | None
+    prazo_resposta_govbr_dias_uteis: int
+    checklist_documentos: list[str] = Field(default_factory=list)
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    pendencias: list[str] = Field(default_factory=list)
+    aviso_analise_bancaria: str
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+    legal_basis: str

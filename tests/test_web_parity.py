@@ -15,6 +15,7 @@ import pytest
 from direitos_br.cli import _demo_cases
 from direitos_br.engine import (
     run_abono_salarial,
+    run_acredita,
     run_checkup,
     run_comparador_clt_pj,
     run_decimo_terceiro,
@@ -23,6 +24,8 @@ from direitos_br.engine import (
     run_inss_retirement,
     run_mcmv,
     run_mei,
+    run_move_brasil,
+    run_paa,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
@@ -34,6 +37,7 @@ from direitos_br.engine import (
 )
 from direitos_br.models import (
     AbonoSalarialInput,
+    AcreditaInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
@@ -42,6 +46,8 @@ from direitos_br.models import (
     InssProfile,
     McmvInput,
     MeiInput,
+    MoveBrasilInput,
+    PaaInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PersonProfile,
@@ -121,6 +127,15 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "  }\n"
         "  if (t.kind === 'pe_de_meia_licenciaturas') {\n"
         "    return eng.evaluatePeDeMeiaLicenciaturas(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'paa') {\n"
+        "    return eng.evaluatePaa(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'acredita') {\n"
+        "    return eng.evaluateAcredita(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'move_brasil') {\n"
+        "    return eng.evaluateMoveBrasil(bundle, t.input, t.date);\n"
         "  }\n"
         "  if (t.kind === 'pii_check') {\n"
         "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
@@ -1000,3 +1015,146 @@ def test_web_js_matches_python_pe_de_meia_licenciaturas(ref_date_str: str) -> No
     for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
         py_out = run_pe_de_meia_licenciaturas(inp, reference_date=ref_date).model_dump(mode="json")
         assert js_out == py_out, f"Divergência Pé-de-Meia Lic caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_paa(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        PaaInput(
+            modalidade="compra_doacao_simultanea",
+            perfil_fornecedor="unidade_familiar",
+            participacao_dupla_cds=True,
+            producao_organica_ou_agroecologica=True,
+            mulher_agricultora=True,
+            fornecimento_cozinha_solidaria=True,
+            valor_ja_vendido_ano=Decimal("4500.00"),
+        ),
+        PaaInput(
+            modalidade="formacao_estoques",
+            perfil_fornecedor="organizacao_fornecedora",
+            primeira_operacao_estoques=True,
+            valor_ja_vendido_ano=Decimal("120000.00"),
+        ),
+        PaaInput(
+            modalidade="compra_institucional",
+            perfil_fornecedor="organizacao_fornecedora",
+            numero_orgaos_compradores=3,
+            possui_caf_ativo=False,
+            possui_dap_ativa=False,
+            povo_indigena_ou_comunidade_tradicional=True,
+        ),
+        PaaInput(
+            modalidade="paa_leite",
+            perfil_fornecedor="unidade_familiar",
+            possui_caf_ativo=False,
+            possui_dap_ativa=False,
+        ),
+        PaaInput(
+            modalidade="compra_direta",
+            agricultor_familiar_lei_11326=False,
+        ),
+    ]
+    tasks = [
+        {"kind": "paa", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_paa(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência PAA caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_acredita(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        AcreditaInput(
+            perfil_empreendedor="informal_pf",
+            idade=29,
+            cadunico_ativo=True,
+            cadunico_atualizado_24m=True,
+            beneficiario_bolsa_familia=True,
+            mulher_empreendedora=True,
+        ),
+        AcreditaInput(
+            perfil_empreendedor="microempresa",
+            idade=40,
+            faturamento_bruto_anual_anterior=Decimal("360000.00"),
+            taxa_selic_referencia_aa_pct=Decimal("14.75"),
+            empresa_liderada_por_mulher=True,
+        ),
+        AcreditaInput(
+            perfil_empreendedor="mei",
+            idade=31,
+            faturamento_bruto_anual_anterior=Decimal("50000.00"),
+            cadunico_ativo=True,
+            cadunico_atualizado_24m=True,
+            mulher_empreendedora=True,
+        ),
+        AcreditaInput(
+            perfil_empreendedor="informal_pf",
+            idade=17,
+            cadunico_ativo=True,
+            cadunico_atualizado_24m=True,
+        ),
+        AcreditaInput(
+            perfil_empreendedor="epp_ou_maior",
+            idade=45,
+            faturamento_bruto_anual_anterior=Decimal("600000.00"),
+        ),
+    ]
+    tasks = [
+        {"kind": "acredita", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_acredita(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Acredita caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_move_brasil(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        MoveBrasilInput(
+            modalidade="aplicativos_taxistas",
+            perfil="motorista_aplicativo",
+            meses_atividade_mesma_plataforma_ou_empresa=6,
+            corridas_ou_entregas_periodo=120,
+            valor_veiculo=Decimal("180000.00"),
+            mulher_condutora=True,
+        ),
+        MoveBrasilInput(
+            modalidade="aplicativos_taxistas",
+            perfil="taxista",
+            valor_veiculo=Decimal("130000.00"),
+            mulher_condutora=False,
+        ),
+        MoveBrasilInput(
+            modalidade="entregadores_motoapps",
+            perfil="entregador_aplicativo",
+            meses_atividade_mesma_plataforma_ou_empresa=6,
+            corridas_ou_entregas_periodo=100,
+            cnh_compativel=False,
+            bicicleta_eletrica_ate_1000w=True,
+        ),
+        MoveBrasilInput(
+            modalidade="caminhoes_onibus",
+            perfil="caminhoneiro_autonomo",
+            valor_veiculo=Decimal("850000.00"),
+        ),
+        MoveBrasilInput(
+            modalidade="caminhoes_onibus",
+            perfil="taxista",
+        ),
+    ]
+    tasks = [
+        {"kind": "move_brasil", "date": ref_date_str, "input": item.model_dump(mode="json")}
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_move_brasil(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Move Brasil caso {idx} em {ref_date_str}"

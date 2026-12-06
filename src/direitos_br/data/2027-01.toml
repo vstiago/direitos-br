@@ -17,6 +17,9 @@ legal_sources = [
   "TODO(2027-mps-rfb): Lei nº 15.270/2025 (isenção/redução IRRF até R$ 5.000 / R$ 7.350 mantida; faixas INSS 2027 aguardam Portaria MPS/MF)",
   "LC nº 123/2006 e LC nº 238/2026 (MEI 2027 com teto provisório R$ 110 mil e até 2 empregados; Simples Nacional Anexos III/V)",
   "TODO(2027-mec): Lei nº 11.096/2005, Lei nº 10.260/2001 e Portaria CAPES nº 6/2025 (tetos ProUni/FIES atualizados pelo SM provisório R$ 1.744,00; editais MEC/CAPES 2027 aguardam publicação)",
+  "Lei nº 14.628/2023, Decreto nº 11.802/2023 (redação Dec. 12.089/2024 e 13.099/2026) e Resolução GGPAA nº 20/2025 (PAA)",
+  "Lei nº 14.995/2024 e Lei nº 13.999/2020, art. 12-A (Programa Acredita no Primeiro Passo e ProCred 360)",
+  "Lei nº 15.503/2026 e Resolução CMN nº 5.304/2026 (Move Brasil permanente)",
 ]
 
 [salario_minimo]
@@ -357,3 +360,71 @@ pe_de_meia_lic_prazo_ingresso_docencia_anos = 5
 legal_basis_prouni = "Lei nº 11.096/2005; Lei nº 14.350/2022 (aguarda Edital SESu/MEC 2027)"
 legal_basis_fies = "Lei nº 10.260/2001; Resolução CG-Fies nº 58/2024 (aguarda Edital SESu/MEC 2027)"
 legal_basis_pe_de_meia_lic = "Portaria CAPES nº 6/2025 (aguarda Edital CAPES 2027)"
+
+[paa]
+limite_familia_cds = "15000.00"
+limite_familia_compra_direta = "15000.00"
+limite_familia_formacao_estoques = "15000.00"
+limite_familia_paa_leite = "30000.00"
+limite_familia_compra_institucional = "30000.00"
+limite_familia_emergencial_cds_cd = "30000.00"
+limite_org_cds = "1500000.00"
+limite_org_compra_direta = "1500000.00"
+limite_org_formacao_estoques = "1500000.00"
+limite_org_formacao_estoques_primeira_op = "500000.00"
+limite_org_compra_institucional = "6000000.00"
+limite_org_emergencial_cds_cd = "6000000.00"
+percentual_minimo_mulheres_pct = "50.00"
+percentual_minimo_compra_institucional_federal_pct = "30.00"
+acrescimo_max_organicos_pct = "30.00"
+legal_basis = "Lei nº 14.628/2023; Decreto nº 11.802/2023 (redação Dec. 12.089/2024 e 13.099/2026); Resolução GGPAA nº 20/2025"
+
+[acredita]
+primeiro_passo_idade_min = 16
+primeiro_passo_idade_max = 65
+primeiro_passo_idade_min_credito = 18
+primeiro_passo_valor_min = "500.00"
+primeiro_passo_valor_max = "21000.00"
+primeiro_passo_garantia_fgo_max_pct = "100.00"
+primeiro_passo_cota_mulheres_min_pct = "50.00"
+procred360_faturamento_max_anual = "360000.00"
+procred360_percentual_geral_pct = "30.00"
+procred360_percentual_mulher_pct = "50.00"
+procred360_teto_por_cnpj = "150000.00"
+procred360_spread_max_aa_pct = "5.00"
+procred360_prazo_max_meses = 48
+procred360_carencia_max_meses = 6
+procred360_garantia_fgo_op_max_pct = "100.00"
+procred360_garantia_fgo_carteira_max_pct = "60.00"
+legal_basis = "Lei nº 14.995/2024 (Programa Acredita no Primeiro Passo e ProCred 360 — art. 12-A da Lei nº 13.999/2020)"
+
+[move_brasil]
+prazo_resposta_elegibilidade_dias_uteis = 10
+caminhoes_orcamento_total_bi = "21.20"
+caminhoes_reserva_autonomos_bi = "2.00"
+caminhoes_teto_beneficiario = "50000000.00"
+caminhoes_prazo_max_meses_autonomo = 120
+caminhoes_carencia_max_meses_autonomo = 12
+caminhoes_taxa_ref_aa_pct = "11.30"
+aplicativos_orcamento_total_bi = "30.00"
+aplicativos_min_meses_atividade = 6
+aplicativos_min_corridas = 100
+aplicativos_teto_veiculo = "200000.00"
+aplicativos_prazo_max_meses = 84
+aplicativos_carencia_max_meses = 6
+aplicativos_taxa_max_aa_geral_pct = "12.60"
+aplicativos_taxa_max_aa_mulher_pct = "11.50"
+aplicativos_taxa_max_am_geral_pct = "0.99"
+aplicativos_taxa_max_am_mulher_pct = "0.91"
+aplicativos_itens_seguranca_max_pct = "10.00"
+aplicativos_garantia_fgi_op_pct = "80.00"
+entregadores_min_meses_atividade = 6
+entregadores_min_entregas = 100
+entregadores_min_meses_clt = 6
+entregadores_moto_flex_max_cc = 165
+entregadores_moto_eletrica_max_w = 7500
+entregadores_bike_eletrica_max_w = 1000
+entregadores_prazo_max_meses = 48
+entregadores_carencia_max_meses = 2
+entregadores_garantia_fgo_op_pct = "100.00"
+legal_basis = "Lei nº 15.503/2026 (Move Brasil permanente); Resolução CMN nº 5.304/2026; BNDES Renovação de Frota 2026"

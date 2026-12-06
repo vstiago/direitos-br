@@ -40,6 +40,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "simular_pensao_morte",
                 "avaliar_prouni_fies",
                 "simular_pe_de_meia_licenciaturas",
+                "simular_paa",
+                "avaliar_programa_acredita",
+                "avaliar_move_brasil",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -71,7 +74,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 22
+            assert len(tools_res.tools) == 25
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -436,6 +439,58 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             assert isinstance(pdm_lic_block, TextContent)
             assert json.loads(pdm_lic_block.text)["total_acumulado_curso"] == "50400.00"
 
+            paa_res = await client.call_tool(
+                "simular_paa",
+                {
+                    "perfil": {
+                        "modalidade": "compra_doacao_simultanea",
+                        "participacao_dupla_cds": True,
+                        "producao_organica_ou_agroecologica": True,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert paa_res.is_error is False
+            paa_block = paa_res.content[0]
+            assert isinstance(paa_block, TextContent)
+            assert json.loads(paa_block.text)["limite_anual_aplicavel"] == "30000.00"
+
+            acr_res = await client.call_tool(
+                "avaliar_programa_acredita",
+                {
+                    "perfil": {
+                        "perfil_empreendedor": "microempresa",
+                        "faturamento_bruto_anual_anterior": "360000.00",
+                        "empresa_liderada_por_mulher": True,
+                        "taxa_selic_referencia_aa_pct": "14.75",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert acr_res.is_error is False
+            acr_block = acr_res.content[0]
+            assert isinstance(acr_block, TextContent)
+            assert json.loads(acr_block.text)["procred360_limite_credito_estimado"] == "150000.00"
+
+            move_res = await client.call_tool(
+                "avaliar_move_brasil",
+                {
+                    "perfil": {
+                        "modalidade": "aplicativos_taxistas",
+                        "perfil": "motorista_aplicativo",
+                        "meses_atividade_mesma_plataforma_ou_empresa": 6,
+                        "corridas_ou_entregas_periodo": 120,
+                        "valor_veiculo": "180000.00",
+                        "mulher_condutora": True,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert move_res.is_error is False
+            move_block = move_res.content[0]
+            assert isinstance(move_block, TextContent)
+            assert json.loads(move_block.text)["teto_financiamento_referencia"] == "200000.00"
+
             # 9) Rejeição estrita de PII via MCP stdio
             pii_res = await client.call_tool(
                 "calcular_bolsa_familia",
@@ -556,5 +611,23 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 {"perfil": {"media_enem": "680.00", "email": "x@y.com"}},
             )
             assert pii_pdm_lic.is_error is True
+
+            pii_paa = await client.call_tool(
+                "simular_paa",
+                {"perfil": {"modalidade": "compra_direta", "cpf": "12345678900"}},
+            )
+            assert pii_paa.is_error is True
+
+            pii_acredita = await client.call_tool(
+                "avaliar_programa_acredita",
+                {"perfil": {"perfil_empreendedor": "mei", "cnpj": "12345678000199"}},
+            )
+            assert pii_acredita.is_error is True
+
+            pii_move = await client.call_tool(
+                "avaliar_move_brasil",
+                {"perfil": {"modalidade": "aplicativos_taxistas", "cnh": "12345678900"}},
+            )
+            assert pii_move.is_error is True
 
     anyio.run(_run)
