@@ -16,6 +16,8 @@ from direitos_br.models import (
     BolsaFamiliaResult,
     BpcAndInclusaoResult,
     CheckupReport,
+    CnhSocialInput,
+    CnhSocialResult,
     ComparadorCltPjInput,
     ComparadorCltPjResult,
     DecimoTerceiroInput,
@@ -29,6 +31,8 @@ from direitos_br.models import (
     IncapacidadeTemporariaResult,
     InssProfile,
     InssSimulationResult,
+    IsencaoVeiculoPcdInput,
+    IsencaoVeiculoPcdResult,
     JobTransitionSimulationResult,
     McmvInput,
     McmvResult,
@@ -38,6 +42,8 @@ from direitos_br.models import (
     MoveBrasilResult,
     PaaInput,
     PaaResult,
+    PasseLivrePcdInput,
+    PasseLivrePcdResult,
     PeDeMeiaLicenciaturasInput,
     PeDeMeiaLicenciaturasResult,
     PensaoMorteInput,
@@ -54,6 +60,8 @@ from direitos_br.models import (
     SalarioLiquidoResult,
     SalarioMaternidadeInput,
     SalarioMaternidadeResult,
+    SeguroDefesoInput,
+    SeguroDefesoResult,
     SeguroDesempregoInput,
     SeguroDesempregoResult,
 )
@@ -177,6 +185,10 @@ def build_openapi_schema(
         MoveBrasilInput,
         ReformaCasaBrasilInput,
         FgtsSaqueAniversarioInput,
+        PasseLivrePcdInput,
+        IsencaoVeiculoPcdInput,
+        CnhSocialInput,
+        SeguroDefesoInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
@@ -207,6 +219,10 @@ def build_openapi_schema(
         MoveBrasilResult,
         ReformaCasaBrasilResult,
         FgtsSaqueAniversarioResult,
+        PasseLivrePcdResult,
+        IsencaoVeiculoPcdResult,
+        CnhSocialResult,
+        SeguroDefesoResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -524,6 +540,50 @@ def build_openapi_schema(
             request_model="FgtsSaqueAniversarioInput",
             response_model="FgtsSaqueAniversarioResult",
         ),
+        "/api/v1/passe-livre-pcd": _post_operation(
+            operation_id="postPasseLivrePcd",
+            summary="Passe Livre Interestadual Digital PcD (Lei nº 8.899/1994)",
+            description=(
+                "Avalia elegibilidade ao Passe Livre Digital interestadual (até 1 SM per capita, "
+                "CadÚnico ou API de renda INSS, acompanhantes e prazos das Portarias 2026)."
+            ),
+            tag="Direitos PcD",
+            request_model="PasseLivrePcdInput",
+            response_model="PasseLivrePcdResult",
+        ),
+        "/api/v1/isencao-veiculo-pcd": _post_operation(
+            operation_id="postIsencaoVeiculoPcd",
+            summary="Isenção de Veículo PcD (IPI / LC nº 214/2025 + IOF)",
+            description=(
+                "Simula isenção federal de IPI (2026) ou CBS/IBS/IS (2027, LC nº 214/2025) e "
+                "IOF (até 127 cv), separando claramente a referência estadual de ICMS/IPVA."
+            ),
+            tag="Direitos PcD",
+            request_model="IsencaoVeiculoPcdInput",
+            response_model="IsencaoVeiculoPcdResult",
+        ),
+        "/api/v1/cnh-social": _post_operation(
+            operation_id="postCnhSocial",
+            summary="CNH Social - Critério Federal (Lei nº 15.153/2025)",
+            description=(
+                "Avalia o piso federal da CNH Social (CadÚnico e exame toxicológico CTB art. "
+                "148-A § 10), com ressalva explícita de abertura de edital no Detran da UF."
+            ),
+            tag="Programas Regionais",
+            request_model="CnhSocialInput",
+            response_model="CnhSocialResult",
+        ),
+        "/api/v1/seguro-defeso": _post_operation(
+            operation_id="postSeguroDefeso",
+            summary="Seguro-Defeso do Pescador Artesanal (MTE - Lei nº 15.399/2026)",
+            description=(
+                "Avalia critérios federais do Seguro-Defeso (1 SM, teto 5 parcelas, gestão MTE, "
+                "CadÚnico sem teto de renda), alertando para o calendário regional de defeso."
+            ),
+            tag="Programas Regionais",
+            request_model="SeguroDefesoInput",
+            response_model="SeguroDefesoResult",
+        ),
     }
 
     return {
@@ -534,10 +594,12 @@ def build_openapi_schema(
             "summary": "API determinística e estritamente zero-PII para direitos brasileiros.",
             "description": (
                 "Motor determinístico em Decimal exato para benefícios sociais federais, "
-                "educação superior (ProUni/FIES/Pé-de-Meia Licenciaturas), habitação "
-                "(MCMV e Reforma Casa Brasil), CLT (incl. FGTS Saque-Aniversário), MEI 2026/2027, "
-                "comparador CLT x PJ, previdência INSS, PRONAF, PAA, Programa Acredita e Move "
-                "Brasil. Enforça `additionalProperties: false` sem PII."
+                "direitos PcD (Passe Livre Digital e isenção veicular IPI/LC 214 + IOF), "
+                "programas com execução regional (CNH Social e Seguro-Defeso), educação "
+                "superior (ProUni/FIES/Pé-de-Meia Licenciaturas), habitação (MCMV e Reforma "
+                "Casa Brasil), CLT (incl. FGTS Saque-Aniversário), MEI 2026/2027, comparador "
+                "CLT x PJ, previdência INSS, PRONAF, PAA, Programa Acredita e Move Brasil. "
+                "Enforça `additionalProperties: false` sem PII."
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
             "contact": {"name": "direitos-br", "url": "https://github.com/vstiago/direitos-br"},

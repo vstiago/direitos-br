@@ -2083,3 +2083,382 @@ class FgtsSaqueAniversarioResult(BaseModel):
     proximos_passos: list[str] = Field(default_factory=list)
     audit_trail: list[str] = Field(default_factory=list)
     legal_basis: str
+
+
+class PasseLivrePcdInput(StrictZeroPIIModel):
+    """Entrada anônima para avaliação do Passe Livre Interestadual Digital PcD."""
+
+    reference_date: date | None = Field(
+        default=None,
+        description="Data de referência YYYY-MM-DD (usa data atual se omitida).",
+    )
+    possui_deficiencia_pcd: bool = Field(
+        default=True,
+        description="Solicitante possui deficiência conforme critério legal (PcD).",
+    )
+    registro_referencia_pcd: bool = Field(
+        default=True,
+        description=(
+            "Possui Registro de Referência da Pessoa com Deficiência ou avaliação/"
+            "laudo médico CFM reconhecido no ecossistema gov.br."
+        ),
+    )
+    cadunico_ativo: bool = Field(
+        default=True,
+        description="Família possui inscrição ativa e atualizada no CadÚnico.",
+    )
+    consta_api_renda_inss_ate_1sm: bool = Field(
+        default=False,
+        description="Renda comprovável automaticamente via API INSS/Gov.br de até 1 SM.",
+    )
+    renda_familiar_bruta_mensal: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Renda familiar bruta mensal total (R$).",
+    )
+    membros_familia: int = Field(
+        default=1,
+        ge=1,
+        le=30,
+        description="Quantidade de integrantes da família.",
+    )
+    modal_viagem: Literal["rodoviario", "ferroviario", "aquaviario"] = Field(
+        default="rodoviario",
+        description="Modal interestadual pretendido (rodoviario, ferroviario ou aquaviario).",
+    )
+    precisa_acompanhante: bool = Field(
+        default=False,
+        description="Beneficiário necessita viajar com acompanhante.",
+    )
+    atestado_acompanhante_medico_cfm: bool = Field(
+        default=False,
+        description=(
+            "Possui atestado de necessidade de acompanhante assinado por médico CFM "
+            "via login gov.br."
+        ),
+    )
+    acompanhantes_cadastrados: int = Field(
+        default=0,
+        ge=0,
+        le=10,
+        description="Quantidade de acompanhantes que pretende pré-cadastrar (limite legal: 5).",
+    )
+    ja_possui_passe_livre_ativo: bool = Field(
+        default=False,
+        description="Indica se já possui credencial digital ativa do Passe Livre.",
+    )
+
+
+class PasseLivrePcdResult(BaseModel):
+    """Resultado determinístico da avaliação do Passe Livre Interestadual Digital PcD."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    status: EligibilityStatus
+    elegivel_beneficio: bool
+    renda_familiar_bruta_mensal: Decimal
+    membros_familia: int
+    renda_per_capita_estimada: Decimal
+    limite_renda_per_capita: Decimal
+    comprovacao_renda_via_cadunico_ou_inss: bool
+    modal_viagem: Literal["rodoviario", "ferroviario", "aquaviario"]
+    vagas_gratuitas_min_por_veiculo: int
+    antecedencia_minima_reserva_horas: int
+    acompanhante_direito_habilitado: bool
+    max_acompanhantes_cadastrados: int
+    max_acompanhantes_por_viagem: int
+    prazo_analise_dias: int
+    portal_solicitacao: str
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    pendencias: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+    legal_basis: str
+
+
+class IsencaoVeiculoPcdInput(StrictZeroPIIModel):
+    """Entrada anônima para simulação de isenção tributária em veículo PcD."""
+
+    reference_date: date | None = Field(
+        default=None,
+        description="Data de referência YYYY-MM-DD (usa data atual se omitida).",
+    )
+    tipo_deficiencia: Literal[
+        "fisica",
+        "visual_total",
+        "visual_monocular",
+        "auditiva",
+        "intelectual_mental",
+        "tea",
+    ] = Field(
+        default="fisica",
+        description="Natureza da deficiência para enquadramento federal e alertas de ICMS/IOF.",
+    )
+    grau_leve_ou_tea_nivel_1: bool = Field(
+        default=False,
+        description="Deficiência de grau leve ou TEA nível 1 de suporte (ADIs STF 7.779/7.790).",
+    )
+    tipo_condutor: Literal["condutor", "nao_condutor"] = Field(
+        default="condutor",
+        description="Aquisição para pessoa com deficiência condutora ou não condutora.",
+    )
+    possui_laudo_medico_pcd: bool = Field(
+        default=True,
+        description="Possui laudo/avaliação médica PcD nos padrões exigidos para o SISEN/RFB.",
+    )
+    preco_publico_veiculo: Decimal = Field(
+        gt=Decimal("0.00"),
+        description="Preço público sugerido do veículo com tributos (R$).",
+    )
+    custo_adaptacao_veicular: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Custo de adaptações/equipamentos para acessibilidade (descontado do teto).",
+    )
+    fabricacao_nacional: bool = Field(
+        default=True,
+        description="Veículo de fabricação nacional (ou Mercosul equiparado conforme legislação).",
+    )
+    numero_portas: int = Field(
+        default=4,
+        ge=2,
+        le=6,
+        description="Número de portas do automóvel (mínimo legal federal: 4 portas).",
+    )
+    financiamento_bancario: bool = Field(
+        default=False,
+        description="Compra envolve operação de financiamento sujeita a IOF.",
+    )
+    potencia_cv: int = Field(
+        default=110,
+        ge=1,
+        le=1000,
+        description="Potência do motor em cavalos-vapor (limite legal de IOF: 127 cv).",
+    )
+    ja_utilizou_isencao_iof: bool = Field(
+        default=False,
+        description="Já utilizou a isenção de IOF anteriormente (limite legal: 1 vez na vida).",
+    )
+    meses_desde_ultima_aquisicao_com_isencao: int | None = Field(
+        default=None,
+        ge=0,
+        le=600,
+        description="Meses desde a última compra com isenção federal (regra: 36 meses).",
+    )
+    teve_perda_total_ou_furto_veiculo_anterior: bool = Field(
+        default=False,
+        description="Houve perda total ou furto/roubo do veículo anterior antes de 3 anos.",
+    )
+
+
+class IsencaoVeiculoPcdResult(BaseModel):
+    """Resultado determinístico da isenção tributária na compra de veículo PcD."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    regime_federal: str
+    status: EligibilityStatus
+    elegivel_tributo_federal: bool
+    tributo_federal_principal: str
+    preco_publico_veiculo: Decimal
+    custo_adaptacao_veicular: Decimal
+    preco_veiculo_considerado: Decimal
+    teto_preco_veiculo: Decimal
+    limite_parcela_beneficio_federal: Decimal
+    parcela_base_beneficio_federal_isenta: Decimal
+    parcela_excedente_tributada_cbs_ibs: Decimal
+    elegivel_isencao_imposto_seletivo: bool
+    elegivel_isencao_iof: bool
+    validade_carta_autorizacao_dias: int
+    intervalo_aquisicao_anos: int
+    icms_referencia_enquadramento: str
+    icms_ref_teto_isencao_total: Decimal
+    icms_ref_teto_isencao_parcial: Decimal
+    icms_convenio_vigente_ate: str
+    aviso_estadual_icms_ipva: str
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    pendencias: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+    legal_basis: str
+
+
+class CnhSocialInput(StrictZeroPIIModel):
+    """Entrada anônima para avaliação federal preliminar da CNH Social."""
+
+    reference_date: date | None = Field(
+        default=None,
+        description="Data de referência YYYY-MM-DD (usa data atual se omitida).",
+    )
+    idade: int = Field(ge=0, le=120, description="Idade da pessoa candidata em anos.")
+    sabe_ler_e_escrever: bool = Field(
+        default=True,
+        description="Atende ao requisito do CTB art. 140 de saber ler e escrever.",
+    )
+    cadunico_ativo: bool = Field(
+        default=True,
+        description="Possui inscrição ativa e atualizada no CadÚnico.",
+    )
+    renda_familiar_bruta_mensal: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Renda familiar bruta mensal total (R$).",
+    )
+    membros_familia: int = Field(
+        default=1,
+        ge=1,
+        le=30,
+        description="Número de moradores no grupo familiar.",
+    )
+    modalidade_pretendida: Literal[
+        "primeira_habilitacao_a_b",
+        "adicao_ou_mudanca_categoria",
+    ] = Field(
+        default="primeira_habilitacao_a_b",
+        description="Finalidade pretendida na CNH Social.",
+    )
+    possui_cpf_regular: bool = Field(
+        default=True,
+        description="CPF regularizado (booleano, sem informar número).",
+    )
+    apto_exame_toxicologico: bool = Field(
+        default=True,
+        description=(
+            "Aptidão no exame toxicológico exigido para 1ª CNH A ou B (CTB art. 148-A §10)."
+        ),
+    )
+    edital_detran_uf_aberto: bool = Field(
+        default=False,
+        description="Edital estadual do Detran/UF encontra-se aberto e confirmado pela pessoa.",
+    )
+
+
+class CnhSocialResult(BaseModel):
+    """Resultado determinístico da avaliação federal preliminar da CNH Social."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    status: EligibilityStatus
+    elegivel_criterio_federal_base: bool
+    depende_edital_detran_uf: bool
+    edital_detran_uf_aberto: bool
+    renda_familiar_bruta_mensal: Decimal
+    membros_familia: int
+    renda_per_capita_estimada: Decimal
+    limite_per_capita_cadunico: Decimal
+    limite_familiar_total_cadunico: Decimal
+    exame_toxicologico_obrigatorio: bool
+    fonte_custeio_federal: str
+    aviso_execucao_estadual: str
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    pendencias: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+    legal_basis: str
+
+
+class SeguroDefesoInput(StrictZeroPIIModel):
+    """Entrada anônima para avaliação do Seguro-Defeso ao pescador artesanal."""
+
+    reference_date: date | None = Field(
+        default=None,
+        description="Data de referência YYYY-MM-DD (usa data atual se omitida).",
+    )
+    pescador_artesanal_exclusivo: bool = Field(
+        default=True,
+        description="Exerce pesca artesanal de forma exclusiva e ininterrupta, sem vínculo CLT.",
+    )
+    rgp_ativo_homologado_meses: int = Field(
+        default=12,
+        ge=0,
+        le=600,
+        description="Meses com Registro Geral da Atividade Pesqueira (RGP) ativo e homologado.",
+    )
+    meses_comprovacao_venda_ou_gps_12m: int = Field(
+        default=6,
+        ge=0,
+        le=12,
+        description="Meses com comprovante de venda/GPS nos últimos 12 meses.",
+    )
+    cadunico_ativo: bool = Field(
+        default=True,
+        description="Inscrição ativa no CadÚnico (exigida pela Lei nº 15.399/2026 sem teto renda).",
+    )
+    biometria_regular: bool = Field(
+        default=True,
+        description="Biometria regularizada exigida para concessão do benefício.",
+    )
+    reap_regular: bool = Field(
+        default=True,
+        description="Relatório de Exercício da Atividade Pesqueira (REAP) regularizado.",
+    )
+    municipio_coberto_pelo_defeso: bool = Field(
+        default=True,
+        description="Município abrangido pela portaria de defeso da espécie/bacia.",
+    )
+    calendario_defeso_uf_confirmado: bool = Field(
+        default=False,
+        description="Período exato de defeso/piracema da bacia/UF confirmado em portaria vigente.",
+    )
+    recebe_outro_beneficio_continuado: bool = Field(
+        default=False,
+        description="Recebe outro benefício previdenciário ou assistencial continuado.",
+    )
+    beneficio_cumulavel_pensao_ou_acidente: bool = Field(
+        default=False,
+        description="Benefício recebido é pensão por morte ou auxílio-acidente (cumuláveis).",
+    )
+    possui_outra_fonte_renda: bool = Field(
+        default=False,
+        description="Possui outra fonte de renda diversa da atividade pesqueira artesanal.",
+    )
+    meses_duracao_defeso_estimada: int = Field(
+        default=4,
+        ge=1,
+        le=12,
+        description="Duração estimada do defeso em meses (pagamento anual limitado a 5 parcelas).",
+    )
+    dias_relativos_ao_inicio_defeso: int | None = Field(
+        default=0,
+        ge=-180,
+        le=365,
+        description="Dias em relação ao início do defeso (-30 a +90 dias; negativo=antes).",
+    )
+
+
+class SeguroDefesoResult(BaseModel):
+    """Resultado determinístico da avaliação do Seguro-Defeso (MTE)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    status: EligibilityStatus
+    elegivel_criterio_federal_base: bool
+    calendario_defeso_uf_confirmado: bool
+    valor_parcela_mensal: Decimal
+    parcelas_estimadas: int
+    max_parcelas_anuais: int
+    valor_total_estimado: Decimal
+    dentro_janela_requerimento: bool
+    orgao_gestor: str
+    aviso_calendario_regional: str
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    pendencias: list[str] = Field(default_factory=list)
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+    legal_basis: str

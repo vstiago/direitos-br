@@ -44,16 +44,19 @@ from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
     run_checkup,
+    run_cnh_social,
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
     run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
     run_inss_retirement,
+    run_isencao_veiculo_pcd,
     run_mcmv,
     run_mei,
     run_move_brasil,
     run_paa,
+    run_passe_livre_pcd,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
@@ -62,12 +65,14 @@ from direitos_br.engine import (
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
+    run_seguro_defeso,
     run_seguro_desemprego,
 )
 from direitos_br.mcp_server import mcp
 from direitos_br.models import (
     AbonoSalarialInput,
     AcreditaInput,
+    CnhSocialInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
@@ -75,10 +80,12 @@ from direitos_br.models import (
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     InssProfile,
+    IsencaoVeiculoPcdInput,
     McmvInput,
     MeiInput,
     MoveBrasilInput,
     PaaInput,
+    PasseLivrePcdInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PronafProfile,
@@ -87,6 +94,7 @@ from direitos_br.models import (
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
+    SeguroDefesoInput,
     SeguroDesempregoInput,
     StrictZeroPIIModel,
 )
@@ -694,6 +702,70 @@ async def _fgts_saque_aniversario_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _passe_livre_pcd_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, PasseLivrePcdInput)
+        result = run_passe_livre_pcd(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _isencao_veiculo_pcd_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, IsencaoVeiculoPcdInput)
+        result = run_isencao_veiculo_pcd(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _cnh_social_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, CnhSocialInput)
+        result = run_cnh_social(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _seguro_defeso_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, SeguroDefesoInput)
+        result = run_seguro_defeso(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _root_discovery_endpoint(_request: Request) -> Response:
     return JSONResponse(
         {
@@ -731,6 +803,10 @@ async def _root_discovery_endpoint(_request: Request) -> Response:
                 "paa": "/api/v1/paa",
                 "acredita": "/api/v1/acredita",
                 "move_brasil": "/api/v1/move-brasil",
+                "passe_livre_pcd": "/api/v1/passe-livre-pcd",
+                "isencao_veiculo_pcd": "/api/v1/isencao-veiculo-pcd",
+                "cnh_social": "/api/v1/cnh-social",
+                "seguro_defeso": "/api/v1/seguro-defeso",
                 "telegram_webhook": "/webhooks/telegram",
                 "whatsapp_webhook": "/webhooks/whatsapp",
             },
@@ -956,6 +1032,26 @@ def create_http_app(
         Route(
             "/api/v1/fgts-saque-aniversario",
             endpoint=_fgts_saque_aniversario_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/passe-livre-pcd",
+            endpoint=_passe_livre_pcd_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/isencao-veiculo-pcd",
+            endpoint=_isencao_veiculo_pcd_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/cnh-social",
+            endpoint=_cnh_social_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/seguro-defeso",
+            endpoint=_seguro_defeso_endpoint,
             methods=["POST"],
         ),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),

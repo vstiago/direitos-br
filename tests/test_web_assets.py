@@ -159,12 +159,13 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
 def test_wave2_hub_cards_presets_and_hashes() -> None:
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
 
     hub_cards = re.findall(r'class="hub-card"', html)
-    assert len(hub_cards) >= 18, f"Esperado >= 18 cards no hub, encontrado {len(hub_cards)}"
+    assert len(hub_cards) >= 22, f"Esperado >= 22 cards no hub, encontrado {len(hub_cards)}"
 
     presets = re.findall(r'data-tab-preset="([^"]+)"', html)
-    assert len(presets) >= 36, f"Esperado >= 36 presets na UI, encontrado {len(presets)}"
+    assert len(presets) >= 44, f"Esperado >= 44 presets na UI, encontrado {len(presets)}"
     for preset in presets:
         assert f'"{preset}"' in app_js, f"Preset ausente de TAB_PRESETS: {preset}"
 
@@ -176,8 +177,17 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "reforma-casa-brasil",
         "fgts-saque-aniversario",
         "moradia-mode",
-        "v0.12.0",
+        "tab-btn-pcd",
+        "tab-btn-regionais",
+        "panel-pcd",
+        "panel-regionais",
+        "passe-livre-pcd",
+        "veiculo-pcd",
+        "cnh-social",
+        "seguro-defeso",
+        "v0.13.0",
     ):
         assert token in html or token in app_js
 
+    assert "direitos-br-v0.13.0" in sw_js
     assert "telegram" not in html.lower()

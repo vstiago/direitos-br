@@ -8,6 +8,18 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-05
+
+### Adicionado
+
+- **Direitos PcD (#21, `v0.13.0`):**
+  - **Passe Livre Interestadual Digital PcD:** regras completas pela `Lei nº 8.899/1994`, `Decreto nº 3.691/2000`, `Portarias Interministeriais nº 2 e nº 3/2026` (DOU 04/03/2026) e `Resolução CCGD/MGI nº 21/2024` (Registro de Referência PcD), com teto per capita de `1 SM` (`R$ 1.621,00` em 2026; `R$ 1.744,00` provisório em 2027), comprovação via CadÚnico ou API INSS, mínimo de `2` vagas gratuitas por veículo (`rodoviario`/`ferroviario`/`aquaviario`), reserva com `3h` de antecedência, até `5` acompanhantes cadastráveis (`1` por viagem com atestado CFM via gov.br) e prazo de `15` dias em `passelivre.antt.gov.br`.
+  - **Isenção de Veículo PcD (IPI / LC nº 214/2025 + IOF × ICMS/IPVA UF):** transição normativa versionada entre `2026-01`/`2026-10` (`ipi_lei_8989`, IPI zero até `R$ 200.000,00`) e `2027-01` (`reforma_tributaria_lc214`: `LC nº 214/2025` arts. 149–155 e 420 com redação `LC nº 227/2026` — veículo nacional >= 4 portas até `R$ 200.000,00`, alíquota zero de CBS/IBS até `R$ 100.000,00` e Imposto Seletivo zero até `R$ 200.000,00`), abatimento de adaptações do teto, `STF ADIs nº 7.779/7.790` (grau leve e TEA nível 1), dispensa de adaptação/restrição (`LC nº 227/2026`/STJ), carência de `3` anos (exceção por perda total/furto), validade de `180` dias, isenção de IOF (`Lei nº 8.383/1991` art. 72 IV, deficiência física, `<= 127 cv`, `1` vez na vida) e separação explícita da legislação estadual de ICMS (`Convênios ICMS nº 38/2012, 147/2023 e 133/2026` até `31/12/2027`, referência R$ 70k/R$ 120k, alerta `auditiva`/`visual_monocular`) e IPVA.
+- **Programas Federais com Execução Estadual/Regional (#22, `v0.13.0`):**
+  - **CNH Social:** piso federal pela `Lei nº 15.153/2025` e `CTB` (arts. 140, `148-A § 10` exame toxicológico na 1ª CNH A/B e `320` custeio com multas): `>= 18` anos, alfabetização, CadÚnico (`<= 0,5 SM` per capita ou `<= 3 SM` totais) e trava anti-sobrepromessa (`eligible_pending_documentation` sempre que `edital_detran_uf_aberto=False`).
+  - **Seguro-Defeso:** regras pela `Lei nº 10.779/2003`, `Lei nº 15.265/2025` (art. 37 — gestão operacional pelo MTE via Carteira de Trabalho Digital / Emprega Brasil) e `Lei nº 15.399/2026` (conversão MP nº 1.323/2025 — `1 SM/mês`, teto de `5` parcelas anuais, CadÚnico obrigatório **sem teto de renda**, biometria e REAP), RGP `>= 12m`, comprovação de venda/GPS `>= 6/12m`, janela `-30d` a `+90d`, cumulatividade restrita a pensão por morte/auxílio-acidente e alerta regional obrigatório de calendário UF/bacia (`eligible_pending_documentation` quando não confirmado).
+- **Paridade completa (`v0.13.0`):** novos subcomandos CLI (`passe-livre-pcd`, `isencao-veiculo-pcd`, `cnh-social`, `seguro-defeso`), servidor MCP com **31** ferramentas `read_only`, OpenAPI 3.1 + REST com **31** rotas (`/api/v1/passe-livre-pcd`, `/api/v1/isencao-veiculo-pcd`, `/api/v1/cnh-social`, `/api/v1/seguro-defeso`), aritmética `BigInt` idêntica em `web/engine.js`, **22** cards no hub Web (**50** presets interativos com `#panel-pcd` e `#panel-regionais`), `sw.js` `direitos-br-v0.13.0` e **213** testes unitários/paridade/HTTP/MCP/UI.
+
 ## [0.12.0] - 2026-12-05
 
 ### Adicionado

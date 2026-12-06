@@ -15,7 +15,7 @@
 - `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00) and Minha Casa, Minha Vida via Portaria MCID nº 333/2026.
 - `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold.
 
-## MCP Server (27 Read-Only Zero-PII Tools)
+## MCP Server (31 Read-Only Zero-PII Tools)
 
 Install & run locally over `stdio` (zero runtime cost):
 
@@ -52,6 +52,10 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 25. `avaliar_move_brasil` — Move Brasil (MP nº 1.359/2026, Resolução CMN nº 5.304/2026, Lei nº 15.503/2026) fleet-renewal & mobility credit tracks (Trucks/Buses BNDES, App Drivers & Taxis, Delivery Riders/2-wheel) with date-versioned caps/terms, checklists, and bank-approval disclaimer.
 26. `simular_reforma_casa_brasil` — Reforma Casa Brasil (Portaria MCID nº 499/2026 & Res. CMN nº 5.301/2026 vs. launch tiers): 0.99%/mo up to R$ 50k/72m, Price/SAC installments, 25% income cap, `idade + prazo <= 80`, 90%/10% 55d release, FGHab, and no-FGTS-payoff rule.
 27. `simular_saque_aniversario_fgts` — FGTS Saque-Aniversário vs. Saque-Rescisão (Lei nº 8.036/1990 7 brackets, 3-month birthday window, 40% / CLT 484-A dismissal impact, 25th-month return effective date, Res. CCFGTS nº 1.130/2025 limits, and MP nº 1.331/2025 note).
+28. `simular_passe_livre_pcd` — Passe Livre Interestadual Digital PcD (Lei nº 8.899/1994, Portarias Interministeriais nº 2 e nº 3/2026): <= 1 SM per capita via CadÚnico or INSS income API, 2 free seats/vehicle, 3h booking window, up to 5 registered companions (1/trip via CFM gov.br), 15-day review.
+29. `simular_isencao_veiculo_pcd` — PcD Vehicle Tax Exemption: date-versioned switch between 2026 IPI (`<= R$ 200k`, Lei 8.989) and 2027 LC nº 214/2025 (`<= R$ 200k` cap, CBS/IBS zero capped at R$ 100k, IS zero up to R$ 200k), STF ADIs 7779/7790, IOF (`<= 127 cv`, once/life), and explicit UF separation for ICMS/IPVA.
+30. `avaliar_cnh_social` — CNH Social federal baseline (Lei nº 15.153/2025, CTB arts. 140, 148-A § 10 toxicological test, 320 traffic fines) with explicit `eligible_pending_documentation` gate when state Detran edict is not open.
+31. `avaliar_seguro_defeso` — Seguro-Defeso for exclusive artisanal fishers (Lei nº 10.779/2003, Lei nº 15.265/2025 MTE portal, Lei nº 15.399/2026): 1 SM/mo up to 5 installments/yr, RGP >= 12m, sales/GPS >= 6/12m, CadÚnico without income cap, biometria/REAP, and explicit regional piracema calendar caveat.
 
 Resource:
 
@@ -95,4 +99,8 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/paa`
 - `POST /api/v1/acredita`
 - `POST /api/v1/move-brasil`
+- `POST /api/v1/passe-livre-pcd`
+- `POST /api/v1/isencao-veiculo-pcd`
+- `POST /api/v1/cnh-social`
+- `POST /api/v1/seguro-defeso`
 - `POST /webhooks/telegram` & `GET|POST /webhooks/whatsapp` — Optional zero-PII messaging bots

@@ -3,16 +3,19 @@ import {
   evaluateAbonoSalarial,
   evaluateAcredita,
   evaluateBpcLoas,
+  evaluateCnhSocial,
   evaluateComparadorCltPj,
   evaluateDecimoTerceiro,
   evaluateFerias,
   evaluateFgtsSaqueAniversario,
   evaluateIncapacidadeTemporaria,
   evaluateInssRetirement,
+  evaluateIsencaoVeiculoPcd,
   evaluateMcmv,
   evaluateMei,
   evaluateMoveBrasil,
   evaluatePaa,
+  evaluatePasseLivrePcd,
   evaluatePeDeMeiaLicenciaturas,
   evaluatePensaoMorte,
   evaluatePronaf,
@@ -21,6 +24,7 @@ import {
   evaluateRescisaoClt,
   evaluateSalarioLiquido,
   evaluateSalarioMaternidade,
+  evaluateSeguroDefeso,
   evaluateSeguroDesemprego,
   formatBrlStr,
   loadParams,
@@ -2286,6 +2290,349 @@ function renderEducacaoResults() {
   }
 }
 
+function syncPcdGroupVisibility(mode) {
+  document.querySelectorAll("[data-pcd-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.pcdGroup !== mode;
+  });
+}
+
+function renderPcdResults() {
+  const target = el("pcd-results");
+  if (!target) return;
+  const mode = el("pcd-mode") ? el("pcd-mode").value : "passe_livre";
+  syncPcdGroupVisibility(mode);
+
+  try {
+    if (mode === "passe_livre") {
+      const res = evaluatePasseLivrePcd(
+        paramsBundle,
+        {
+          possui_deficiencia_pcd: el("pcd-pl-possui").checked,
+          registro_referencia_pcd: el("pcd-pl-registro").checked,
+          cadunico_ativo: el("pcd-pl-cadunico").checked,
+          consta_api_renda_inss_ate_1sm: el("pcd-pl-api-inss").checked,
+          renda_familiar_bruta_mensal: el("pcd-pl-renda").value || "0.00",
+          membros_familia: Number(el("pcd-pl-membros").value || 1),
+          modal_viagem: el("pcd-pl-modal").value || "rodoviario",
+          precisa_acompanhante: el("pcd-pl-acompanhante").checked,
+          atestado_acompanhante_medico_cfm: el("pcd-pl-atestado-cfm").checked,
+          acompanhantes_cadastrados: Number(el("pcd-pl-qtd-acomp").value || 0),
+          ja_possui_passe_livre_ativo: el("pcd-pl-ja-possui").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const motivosHtml = res.motivos_inelegibilidade.length
+        ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição:</strong> ${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const pendenciasHtml = res.pendencias.length
+        ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const passosHtml = res.proximos_passos.length
+        ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li><strong>Próximo passo:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Passe Livre Interestadual Digital (PcD)</h2>
+          ${statusBadge(res.status)}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Renda per capita</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.renda_per_capita_estimada))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Limite legal (1 SM)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.limite_renda_per_capita))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Vagas / Reserva</span>
+            <span class="kpi-value">${res.vagas_gratuitas_min_por_veiculo} mín · ${res.antecedencia_minima_reserva_horas}h antes</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Análise digital</span>
+            <span class="kpi-value">Até ${res.prazo_analise_dias} dias</span>
+          </div>
+        </div>
+        <div class="rule-row">
+          <div class="program-head">
+            <span class="program-name">Comprovação automática &amp; Acompanhante</span>
+            <span class="program-amount">${res.acompanhante_direito_habilitado ? "Acompanhante habilitado (CFM)" : "Uso individual"}</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            CadÚnico/API INSS: <strong>${res.comprovacao_renda_via_cadunico_ou_inss ? "Sim" : "Pendente"}</strong> ·
+            Modal: <strong>${esc(res.modal_viagem)}</strong> ·
+            Cadastro de acompanhantes: até <strong>${res.max_acompanhantes_cadastrados}</strong> (máx. <strong>${res.max_acompanhantes_por_viagem}</strong> por trecho) ·
+            Portal: <strong>${esc(res.portal_solicitacao)}</strong>
+          </div>
+        </div>
+        ${motivosHtml}
+        ${pendenciasHtml}
+        ${alertasHtml}
+        ${passosHtml}
+        <div class="program-legal">${esc(res.legal_basis)}</div>
+      `;
+    } else {
+      const mesesUltimaRaw = el("pcd-veh-meses-ultima").value.trim();
+      const res = evaluateIsencaoVeiculoPcd(
+        paramsBundle,
+        {
+          tipo_deficiencia: el("pcd-veh-deficiencia").value || "fisica",
+          grau_leve_ou_tea_nivel_1: el("pcd-veh-grau-leve").checked,
+          tipo_condutor: el("pcd-veh-condutor").value || "condutor",
+          possui_laudo_medico_pcd: el("pcd-veh-laudo").checked,
+          preco_publico_veiculo: el("pcd-veh-preco").value || "0.00",
+          custo_adaptacao_veicular: el("pcd-veh-adaptacao").value || "0.00",
+          fabricacao_nacional: el("pcd-veh-nacional").checked,
+          numero_portas: Number(el("pcd-veh-portas").value || 4),
+          financiamento_bancario: el("pcd-veh-financ").checked,
+          potencia_cv: Number(el("pcd-veh-cv").value || 110),
+          ja_utilizou_isencao_iof: el("pcd-veh-iof-usado").checked,
+          meses_desde_ultima_aquisicao_com_isencao:
+            mesesUltimaRaw === "" ? null : Number(mesesUltimaRaw),
+          teve_perda_total_ou_furto_veiculo_anterior: el("pcd-veh-perda-total").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const icmsRefLabels = {
+        isencao_total_ate_70k: "Referência nacional: isenção total ICMS (até R$ 70 mil)",
+        isencao_parcial_ate_70k: "Referência nacional: isenção parcial até R$ 70 mil (veículo até R$ 120 mil)",
+        fora_do_teto_nacional: "Acima do teto de referência do Convênio ICMS (R$ 120 mil)",
+      };
+      const motivosHtml = res.motivos_inelegibilidade.length
+        ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição federal:</strong> ${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const pendenciasHtml = res.pendencias.length
+        ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const passosHtml = res.proximos_passos.length
+        ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li><strong>Próximo passo:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Isenção de Veículo PcD (Federal × UF)</h2>
+          ${statusBadge(res.status)}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Parcela federal isenta</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.parcela_base_beneficio_federal_isenta))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Preço considerado</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.preco_veiculo_considerado))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Excedente CBS/IBS (2027)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.parcela_excedente_tributada_cbs_ibs))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">IOF Financiamento</span>
+            <span class="kpi-value">${res.elegivel_isencao_iof ? "Isento (<= 127 cv)" : "Não aplicável"}</span>
+          </div>
+        </div>
+        <div class="rule-row">
+          <div class="program-head">
+            <span class="program-name">Tributo Federal Uniforme (${esc(res.regime_federal)})</span>
+            <span class="program-amount">${res.elegivel_tributo_federal ? "Enquadrado" : "Inelegível"}</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            <strong>Regime:</strong> ${esc(res.tributo_federal_principal)} ·
+            <strong>Imposto Seletivo (LC 214):</strong> ${res.elegivel_isencao_imposto_seletivo ? "Zerado até R$ 200 mil" : "Regime IPI até 31/12/2026 ou inelegível"} ·
+            <strong>Carta SISEN:</strong> validade ${res.validade_carta_autorizacao_dias} dias ·
+            <strong>Carência:</strong> ${res.intervalo_aquisicao_anos} anos
+          </div>
+        </div>
+        <div class="rule-row" style="border-left:4px solid var(--blue)">
+          <div class="program-head">
+            <span class="program-name">Separação Estadual / Distrital (ICMS e IPVA dependem da UF)</span>
+            <span class="program-amount">${esc(icmsRefLabels[res.icms_referencia_enquadramento] || res.icms_referencia_enquadramento)}</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            ${esc(res.aviso_estadual_icms_ipva)}
+          </div>
+        </div>
+        ${motivosHtml}
+        ${pendenciasHtml}
+        ${alertasHtml}
+        ${passosHtml}
+        <div class="program-legal">${esc(res.legal_basis)}</div>
+      `;
+    }
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
+function syncRegionaisGroupVisibility(mode) {
+  document.querySelectorAll("[data-regionais-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.regionaisGroup !== mode;
+  });
+}
+
+function renderRegionaisResults() {
+  const target = el("regionais-results");
+  if (!target) return;
+  const mode = el("regionais-mode") ? el("regionais-mode").value : "cnh_social";
+  syncRegionaisGroupVisibility(mode);
+
+  try {
+    if (mode === "cnh_social") {
+      const res = evaluateCnhSocial(
+        paramsBundle,
+        {
+          idade: Number(el("cnh-idade").value || 0),
+          renda_familiar_bruta_mensal: el("cnh-renda").value || "0.00",
+          membros_familia: Number(el("cnh-membros").value || 1),
+          modalidade_pretendida: el("cnh-modalidade").value || "primeira_habilitacao_a_b",
+          sabe_ler_e_escrever: el("cnh-alfabetizado").checked,
+          cadunico_ativo: el("cnh-cadunico").checked,
+          possui_cpf_regular: el("cnh-cpf-regular").checked,
+          apto_exame_toxicologico: el("cnh-toxicologico").checked,
+          edital_detran_uf_aberto: el("cnh-edital-uf").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const motivosHtml = res.motivos_inelegibilidade.length
+        ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição federal:</strong> ${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const pendenciasHtml = res.pendencias.length
+        ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const passosHtml = res.proximos_passos.length
+        ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li><strong>Próximo passo:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>CNH Social (Critério Federal × Edital Detran UF)</h2>
+          ${statusBadge(res.status)}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Piso federal CadÚnico</span>
+            <span class="kpi-value">${res.elegivel_criterio_federal_base ? "Atendido" : "Não atendido"}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Renda per capita</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.renda_per_capita_estimada))} (teto ${esc(formatBrlStr(res.limite_per_capita_cadunico))})</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Teto familiar (3 SM)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.limite_familiar_total_cadunico))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Exame toxicológico</span>
+            <span class="kpi-value">${res.exame_toxicologico_obrigatorio ? "Obrigatório (1ª A/B)" : "Não exigido nesta opção"}</span>
+          </div>
+        </div>
+        <div class="rule-row" style="border-left:4px solid var(--blue)">
+          <div class="program-head">
+            <span class="program-name">Execução Estadual (Detran da UF)</span>
+            <span class="program-amount">${res.edital_detran_uf_aberto ? "Edital UF confirmado" : "Aguardando confirmação de edital UF"}</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            ${esc(res.aviso_execucao_estadual)}
+          </div>
+        </div>
+        ${motivosHtml}
+        ${pendenciasHtml}
+        ${alertasHtml}
+        ${passosHtml}
+        <div class="program-legal">${esc(res.legal_basis)}</div>
+      `;
+    } else {
+      const diasRelRaw = el("defeso-dias-rel").value.trim();
+      const res = evaluateSeguroDefeso(
+        paramsBundle,
+        {
+          pescador_artesanal_exclusivo: el("defeso-exclusivo").checked,
+          rgp_ativo_homologado_meses: Number(el("defeso-rgp-meses").value || 0),
+          meses_comprovacao_venda_ou_gps_12m: Number(el("defeso-vendas-meses").value || 0),
+          meses_duracao_defeso_estimada: Number(el("defeso-duracao").value || 4),
+          dias_relativos_ao_inicio_defeso: diasRelRaw === "" ? null : Number(diasRelRaw),
+          cadunico_ativo: el("defeso-cadunico").checked,
+          biometria_regular: el("defeso-biometria").checked,
+          reap_regular: el("defeso-reap").checked,
+          municipio_coberto_pelo_defeso: el("defeso-municipio").checked,
+          calendario_defeso_uf_confirmado: el("defeso-calendario-uf").checked,
+          recebe_outro_beneficio_continuado: el("defeso-outro-ben").checked,
+          beneficio_cumulavel_pensao_ou_acidente: el("defeso-ben-cumulavel").checked,
+          possui_outra_fonte_renda: el("defeso-outra-renda").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const motivosHtml = res.motivos_inelegibilidade.length
+        ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Restrição federal:</strong> ${esc(m)}</li>`).join("")}</ul>`
+        : "";
+      const pendenciasHtml = res.pendencias.length
+        ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const passosHtml = res.proximos_passos.length
+        ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li><strong>Próximo passo:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>Seguro-Defeso (Pescador Artesanal · MTE)</h2>
+          ${statusBadge(res.status)}
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Total estimado</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_total_estimado))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Valor da parcela (1 SM)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_parcela_mensal))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Parcelas no período</span>
+            <span class="kpi-value">${res.parcelas_estimadas} / ${res.max_parcelas_anuais} máx.</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Janela do pedido</span>
+            <span class="kpi-value">${res.dentro_janela_requerimento ? "Dentro (-30d a +90d)" : "Fora da janela"}</span>
+          </div>
+        </div>
+        <div class="rule-row" style="border-left:4px solid var(--blue)">
+          <div class="program-head">
+            <span class="program-name">Calendário Regional (Defeso / Piracema) · ${esc(res.orgao_gestor)}</span>
+            <span class="program-amount">${res.calendario_defeso_uf_confirmado ? "Portaria UF confirmada" : "Portaria UF/bacia não confirmada"}</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            ${esc(res.aviso_calendario_regional)}
+          </div>
+        </div>
+        ${motivosHtml}
+        ${pendenciasHtml}
+        ${alertasHtml}
+        ${passosHtml}
+        <div class="program-legal">${esc(res.legal_basis)}</div>
+      `;
+    }
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
 function recomputeAll() {
   if (!paramsBundle) return;
   renderParamBanner();
@@ -2301,6 +2648,8 @@ function recomputeAll() {
   renderPronafResults();
   renderEducacaoResults();
   renderCreditoResults();
+  renderPcdResults();
+  renderRegionaisResults();
 }
 
 const CALC_META = {
@@ -2388,6 +2737,20 @@ const CALC_META = {
     title: "Educação Superior (ProUni, FIES e Licenciaturas)",
     hash: "educacao",
   },
+  "tab-btn-pcd": {
+    panelId: "panel-pcd",
+    resultsId: "pcd-results",
+    category: "Direitos PcD e Programas Regionais",
+    title: "Direitos PcD (Passe Livre Digital e Veículo PcD)",
+    hash: "pcd",
+  },
+  "tab-btn-regionais": {
+    panelId: "panel-regionais",
+    resultsId: "regionais-results",
+    category: "Direitos PcD e Programas Regionais",
+    title: "Programas Regionais (CNH Social e Seguro-Defeso)",
+    hash: "regionais",
+  },
 };
 
 const TAB_HASH_ALIASES = {
@@ -2439,6 +2802,16 @@ const TAB_HASH_ALIASES = {
   "prouni-fies": "tab-btn-educacao",
   licenciaturas: "tab-btn-educacao",
   "pe-de-meia-licenciaturas": "tab-btn-educacao",
+  pcd: "tab-btn-pcd",
+  "passe-livre": "tab-btn-pcd",
+  "passe-livre-pcd": "tab-btn-pcd",
+  "veiculo-pcd": "tab-btn-pcd",
+  "isencao-veiculo-pcd": "tab-btn-pcd",
+  "ipi-pcd": "tab-btn-pcd",
+  regionais: "tab-btn-regionais",
+  "cnh-social": "tab-btn-regionais",
+  "seguro-defeso": "tab-btn-regionais",
+  defeso: "tab-btn-regionais",
 };
 
 const TAB_CANONICAL_HASH = {
@@ -2454,6 +2827,8 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-pronaf": "pronaf",
   "tab-btn-credito": "credito",
   "tab-btn-educacao": "educacao",
+  "tab-btn-pcd": "pcd",
+  "tab-btn-regionais": "regionais",
 };
 
 const HASH_SUBMODE_MAP = {
@@ -2490,6 +2865,16 @@ const HASH_SUBMODE_MAP = {
   move: { selectId: "credito-mode", value: "move_brasil" },
   "move-brasil": { selectId: "credito-mode", value: "move_brasil" },
   "move-aplicativos": { selectId: "credito-mode", value: "move_brasil" },
+  pcd: { selectId: "pcd-mode", value: "passe_livre" },
+  "passe-livre": { selectId: "pcd-mode", value: "passe_livre" },
+  "passe-livre-pcd": { selectId: "pcd-mode", value: "passe_livre" },
+  "veiculo-pcd": { selectId: "pcd-mode", value: "veiculo_pcd" },
+  "isencao-veiculo-pcd": { selectId: "pcd-mode", value: "veiculo_pcd" },
+  "ipi-pcd": { selectId: "pcd-mode", value: "veiculo_pcd" },
+  regionais: { selectId: "regionais-mode", value: "cnh_social" },
+  "cnh-social": { selectId: "regionais-mode", value: "cnh_social" },
+  "seguro-defeso": { selectId: "regionais-mode", value: "seguro_defeso" },
+  defeso: { selectId: "regionais-mode", value: "seguro_defeso" },
 };
 
 let activeCalcKey = null;
@@ -2585,6 +2970,10 @@ function activateTab(
     if (submodeValue === "paa") canonical = "paa";
     if (submodeValue === "acredita") canonical = "acredita";
     if (submodeValue === "move_brasil") canonical = "move-brasil";
+    if (submodeValue === "passe_livre") canonical = "passe-livre-pcd";
+    if (submodeValue === "veiculo_pcd") canonical = "veiculo-pcd";
+    if (submodeValue === "cnh_social") canonical = "cnh-social";
+    if (submodeValue === "seguro_defeso") canonical = "seguro-defeso";
     if (canonical && window.location.hash !== `#${canonical}`) {
       window.history.pushState(null, "", `#${canonical}`);
     }
@@ -3096,6 +3485,122 @@ const TAB_PRESETS = {
     "move-lista-mdic": true,
     "move-propulsao": true,
     "move-bike": false,
+  },
+  "pcd-passe-elegivel": {
+    "pcd-mode": "passe_livre",
+    "pcd-pl-renda": "1400.00",
+    "pcd-pl-membros": "2",
+    "pcd-pl-modal": "rodoviario",
+    "pcd-pl-qtd-acomp": "1",
+    "pcd-pl-possui": true,
+    "pcd-pl-registro": true,
+    "pcd-pl-cadunico": true,
+    "pcd-pl-api-inss": false,
+    "pcd-pl-acompanhante": false,
+    "pcd-pl-atestado-cfm": false,
+    "pcd-pl-ja-possui": false,
+  },
+  "pcd-passe-acompanhante": {
+    "pcd-mode": "passe_livre",
+    "pcd-pl-renda": "1621.00",
+    "pcd-pl-membros": "1",
+    "pcd-pl-modal": "ferroviario",
+    "pcd-pl-qtd-acomp": "2",
+    "pcd-pl-possui": true,
+    "pcd-pl-registro": true,
+    "pcd-pl-cadunico": false,
+    "pcd-pl-api-inss": true,
+    "pcd-pl-acompanhante": true,
+    "pcd-pl-atestado-cfm": true,
+    "pcd-pl-ja-possui": false,
+  },
+  "pcd-veiculo-ipi-2026": {
+    "pcd-mode": "veiculo_pcd",
+    "pcd-veh-deficiencia": "fisica",
+    "pcd-veh-condutor": "condutor",
+    "pcd-veh-preco": "140000.00",
+    "pcd-veh-adaptacao": "0.00",
+    "pcd-veh-portas": "4",
+    "pcd-veh-cv": "116",
+    "pcd-veh-meses-ultima": "",
+    "pcd-veh-grau-leve": false,
+    "pcd-veh-laudo": true,
+    "pcd-veh-nacional": true,
+    "pcd-veh-financ": true,
+    "pcd-veh-iof-usado": false,
+    "pcd-veh-perda-total": false,
+  },
+  "pcd-veiculo-lc214-2027": {
+    "pcd-mode": "veiculo_pcd",
+    "pcd-veh-deficiencia": "tea",
+    "pcd-veh-condutor": "nao_condutor",
+    "pcd-veh-preco": "210000.00",
+    "pcd-veh-adaptacao": "15000.00",
+    "pcd-veh-portas": "4",
+    "pcd-veh-cv": "130",
+    "pcd-veh-meses-ultima": "40",
+    "pcd-veh-grau-leve": true,
+    "pcd-veh-laudo": true,
+    "pcd-veh-nacional": true,
+    "pcd-veh-financ": true,
+    "pcd-veh-iof-usado": false,
+    "pcd-veh-perda-total": false,
+  },
+  "cnh-social-edital-pendente": {
+    "regionais-mode": "cnh_social",
+    "cnh-idade": "21",
+    "cnh-renda": "1500.00",
+    "cnh-membros": "3",
+    "cnh-modalidade": "primeira_habilitacao_a_b",
+    "cnh-alfabetizado": true,
+    "cnh-cadunico": true,
+    "cnh-cpf-regular": true,
+    "cnh-toxicologico": true,
+    "cnh-edital-uf": false,
+  },
+  "cnh-social-edital-aberto": {
+    "regionais-mode": "cnh_social",
+    "cnh-idade": "26",
+    "cnh-renda": "2400.00",
+    "cnh-membros": "4",
+    "cnh-modalidade": "adicao_ou_mudanca_categoria",
+    "cnh-alfabetizado": true,
+    "cnh-cadunico": true,
+    "cnh-cpf-regular": true,
+    "cnh-toxicologico": true,
+    "cnh-edital-uf": true,
+  },
+  "defeso-elegivel-mte": {
+    "regionais-mode": "seguro_defeso",
+    "defeso-rgp-meses": "24",
+    "defeso-vendas-meses": "8",
+    "defeso-duracao": "4",
+    "defeso-dias-rel": "10",
+    "defeso-exclusivo": true,
+    "defeso-cadunico": true,
+    "defeso-biometria": true,
+    "defeso-reap": true,
+    "defeso-municipio": true,
+    "defeso-calendario-uf": true,
+    "defeso-outro-ben": false,
+    "defeso-ben-cumulavel": false,
+    "defeso-outra-renda": false,
+  },
+  "defeso-sem-calendario-uf": {
+    "regionais-mode": "seguro_defeso",
+    "defeso-rgp-meses": "18",
+    "defeso-vendas-meses": "6",
+    "defeso-duracao": "6",
+    "defeso-dias-rel": "-15",
+    "defeso-exclusivo": true,
+    "defeso-cadunico": true,
+    "defeso-biometria": true,
+    "defeso-reap": true,
+    "defeso-municipio": true,
+    "defeso-calendario-uf": false,
+    "defeso-outro-ben": false,
+    "defeso-ben-cumulavel": false,
+    "defeso-outra-renda": false,
   },
 };
 

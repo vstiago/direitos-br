@@ -17,16 +17,19 @@ from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
     run_checkup,
+    run_cnh_social,
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
     run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
     run_inss_retirement,
+    run_isencao_veiculo_pcd,
     run_mcmv,
     run_mei,
     run_move_brasil,
     run_paa,
+    run_passe_livre_pcd,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
@@ -35,11 +38,13 @@ from direitos_br.engine import (
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
+    run_seguro_defeso,
     run_seguro_desemprego,
 )
 from direitos_br.models import (
     AbonoSalarialInput,
     AcreditaInput,
+    CnhSocialInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
@@ -47,10 +52,12 @@ from direitos_br.models import (
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     InssProfile,
+    IsencaoVeiculoPcdInput,
     McmvInput,
     MeiInput,
     MoveBrasilInput,
     PaaInput,
+    PasseLivrePcdInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PersonProfile,
@@ -60,6 +67,7 @@ from direitos_br.models import (
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
+    SeguroDefesoInput,
     SeguroDesempregoInput,
 )
 from direitos_br.params import load_params
@@ -146,6 +154,18 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "  }\n"
         "  if (t.kind === 'fgts_saque_aniversario') {\n"
         "    return eng.evaluateFgtsSaqueAniversario(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'passe_livre_pcd') {\n"
+        "    return eng.evaluatePasseLivrePcd(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'isencao_veiculo_pcd') {\n"
+        "    return eng.evaluateIsencaoVeiculoPcd(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'cnh_social') {\n"
+        "    return eng.evaluateCnhSocial(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'seguro_defeso') {\n"
+        "    return eng.evaluateSeguroDefeso(bundle, t.input, t.date);\n"
         "  }\n"
         "  if (t.kind === 'pii_check') {\n"
         "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
@@ -1270,3 +1290,167 @@ def test_web_js_matches_python_fgts_saque_aniversario(ref_date_str: str) -> None
     for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
         py_out = run_fgts_saque_aniversario(inp, reference_date=ref_date).model_dump(mode="json")
         assert js_out == py_out, f"Divergência FGTS Saque-Aniversário caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_passe_livre_pcd(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        PasseLivrePcdInput(
+            renda_familiar_bruta_mensal=Decimal("1621.00"),
+            membros_familia=1,
+            cadunico_ativo=True,
+        ),
+        PasseLivrePcdInput(
+            renda_familiar_bruta_mensal=Decimal("1744.00"),
+            membros_familia=1,
+            cadunico_ativo=False,
+            consta_api_renda_inss_ate_1sm=True,
+            precisa_acompanhante=True,
+            atestado_acompanhante_medico_cfm=False,
+            acompanhantes_cadastrados=6,
+        ),
+        PasseLivrePcdInput(
+            ja_possui_passe_livre_ativo=True,
+            modal_viagem="aquaviario",
+            precisa_acompanhante=True,
+            atestado_acompanhante_medico_cfm=True,
+        ),
+        PasseLivrePcdInput(possui_deficiencia_pcd=False),
+    ]
+    tasks = [
+        {
+            "kind": "passe_livre_pcd",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_passe_livre_pcd(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Passe Livre PcD caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_isencao_veiculo_pcd(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        IsencaoVeiculoPcdInput(
+            tipo_deficiencia="fisica",
+            preco_publico_veiculo=Decimal("140000.00"),
+            financiamento_bancario=True,
+            potencia_cv=116,
+        ),
+        IsencaoVeiculoPcdInput(
+            tipo_deficiencia="tea",
+            grau_leve_ou_tea_nivel_1=True,
+            preco_publico_veiculo=Decimal("215000.00"),
+            custo_adaptacao_veicular=Decimal("20000.00"),
+            financiamento_bancario=True,
+        ),
+        IsencaoVeiculoPcdInput(
+            tipo_deficiencia="visual_monocular",
+            preco_publico_veiculo=Decimal("69000.00"),
+            meses_desde_ultima_aquisicao_com_isencao=24,
+            teve_perda_total_ou_furto_veiculo_anterior=True,
+            possui_laudo_medico_pcd=False,
+        ),
+        IsencaoVeiculoPcdInput(
+            tipo_deficiencia="auditiva",
+            preco_publico_veiculo=Decimal("95000.00"),
+            numero_portas=2,
+            fabricacao_nacional=False,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "isencao_veiculo_pcd",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_isencao_veiculo_pcd(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Veículo PcD caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_cnh_social(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        CnhSocialInput(
+            idade=21,
+            renda_familiar_bruta_mensal=Decimal("1600.00"),
+            membros_familia=3,
+            edital_detran_uf_aberto=False,
+        ),
+        CnhSocialInput(
+            idade=26,
+            renda_familiar_bruta_mensal=Decimal("4863.00"),
+            membros_familia=2,
+            modalidade_pretendida="adicao_ou_mudanca_categoria",
+            edital_detran_uf_aberto=True,
+        ),
+        CnhSocialInput(
+            idade=22,
+            renda_familiar_bruta_mensal=Decimal("800.00"),
+            membros_familia=2,
+            apto_exame_toxicologico=False,
+        ),
+        CnhSocialInput(
+            idade=17,
+            cadunico_ativo=False,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "cnh_social",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_cnh_social(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência CNH Social caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_seguro_defeso(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        SeguroDefesoInput(
+            meses_duracao_defeso_estimada=6,
+            calendario_defeso_uf_confirmado=False,
+        ),
+        SeguroDefesoInput(
+            meses_duracao_defeso_estimada=6,
+            calendario_defeso_uf_confirmado=True,
+            recebe_outro_beneficio_continuado=True,
+            beneficio_cumulavel_pensao_ou_acidente=True,
+        ),
+        SeguroDefesoInput(
+            cadunico_ativo=False,
+            dias_relativos_ao_inicio_defeso=None,
+        ),
+        SeguroDefesoInput(
+            rgp_ativo_homologado_meses=10,
+            dias_relativos_ao_inicio_defeso=95,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "seguro_defeso",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_seguro_defeso(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Seguro-Defeso caso {idx} em {ref_date_str}"

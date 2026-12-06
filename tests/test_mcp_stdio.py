@@ -45,6 +45,10 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "avaliar_move_brasil",
                 "simular_reforma_casa_brasil",
                 "simular_saque_aniversario_fgts",
+                "simular_passe_livre_pcd",
+                "simular_isencao_veiculo_pcd",
+                "avaliar_cnh_social",
+                "avaliar_seguro_defeso",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -76,7 +80,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 27
+            assert len(tools_res.tools) == 31
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -531,6 +535,75 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             assert fgts_payload["valor_saque_aniversario_anual"] == "2650.00"
             assert fgts_payload["data_efetivacao_retorno_rescisao"] == "2028-11-01"
 
+            pl_res = await client.call_tool(
+                "simular_passe_livre_pcd",
+                {
+                    "perfil": {
+                        "renda_familiar_bruta_mensal": "1621.00",
+                        "membros_familia": 1,
+                        "cadunico_ativo": True,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert pl_res.is_error is False
+            pl_block = pl_res.content[0]
+            assert isinstance(pl_block, TextContent)
+            assert json.loads(pl_block.text)["status"] == "eligible"
+
+            veh_res = await client.call_tool(
+                "simular_isencao_veiculo_pcd",
+                {
+                    "perfil": {
+                        "preco_publico_veiculo": "140000.00",
+                        "tipo_deficiencia": "fisica",
+                        "financiamento_bancario": True,
+                        "potencia_cv": 116,
+                    },
+                    "data_referencia": "2027-01-15",
+                },
+            )
+            assert veh_res.is_error is False
+            veh_block = veh_res.content[0]
+            assert isinstance(veh_block, TextContent)
+            veh_payload = json.loads(veh_block.text)
+            assert veh_payload["regime_federal"] == "reforma_tributaria_lc214"
+            assert veh_payload["parcela_base_beneficio_federal_isenta"] == "100000.00"
+
+            cnh_res = await client.call_tool(
+                "avaliar_cnh_social",
+                {
+                    "perfil": {
+                        "idade": 22,
+                        "renda_familiar_bruta_mensal": "1200.00",
+                        "membros_familia": 3,
+                        "edital_detran_uf_aberto": False,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert cnh_res.is_error is False
+            cnh_block = cnh_res.content[0]
+            assert isinstance(cnh_block, TextContent)
+            assert json.loads(cnh_block.text)["status"] == "eligible_pending_documentation"
+
+            defeso_res = await client.call_tool(
+                "avaliar_seguro_defeso",
+                {
+                    "perfil": {
+                        "rgp_ativo_homologado_meses": 24,
+                        "meses_comprovacao_venda_ou_gps_12m": 8,
+                        "meses_duracao_defeso_estimada": 6,
+                        "calendario_defeso_uf_confirmado": True,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert defeso_res.is_error is False
+            defeso_block = defeso_res.content[0]
+            assert isinstance(defeso_block, TextContent)
+            assert json.loads(defeso_block.text)["valor_total_estimado"] == "8105.00"
+
             # 9) Rejeição estrita de PII via MCP stdio
             pii_res = await client.call_tool(
                 "calcular_bolsa_familia",
@@ -669,5 +742,29 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 {"perfil": {"modalidade": "aplicativos_taxistas", "cnh": "12345678900"}},
             )
             assert pii_move.is_error is True
+
+            pii_pl = await client.call_tool(
+                "simular_passe_livre_pcd",
+                {"perfil": {"cpf": "12345678900"}},
+            )
+            assert pii_pl.is_error is True
+
+            pii_veh = await client.call_tool(
+                "simular_isencao_veiculo_pcd",
+                {"perfil": {"preco_publico_veiculo": "140000.00", "cpf": "12345678900"}},
+            )
+            assert pii_veh.is_error is True
+
+            pii_cnh = await client.call_tool(
+                "avaliar_cnh_social",
+                {"perfil": {"idade": 22, "nome": "Carlos"}},
+            )
+            assert pii_cnh.is_error is True
+
+            pii_defeso = await client.call_tool(
+                "avaliar_seguro_defeso",
+                {"perfil": {"nis": "12345678901"}},
+            )
+            assert pii_defeso.is_error is True
 
     anyio.run(_run)

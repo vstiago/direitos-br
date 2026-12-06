@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.vstiago/direitos-br",
   "title": "direitos-br",
-  "description": "Zero-PII Brazilian benefits, CLT, FGTS, INSS, MEI, Reforma Casa, ProUni, PAA & Move Brasil (27).",
-  "version": "0.12.0",
+  "description": "Zero-PII Brazilian rights engine: social benefits, CLT, INSS, MEI, PcD, CNH & Defeso (31).",
+  "version": "0.13.0",
   "websiteUrl": "https://vstiago.github.io/direitos-br/",
   "repository": {
     "url": "https://github.com/vstiago/direitos-br",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "direitos-br",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "runtimeHint": "uvx",
       "packageArguments": [
         {

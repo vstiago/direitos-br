@@ -587,6 +587,79 @@ class FgtsSaqueAniversarioParams(BaseModel):
     legal_basis: str
 
 
+class PasseLivrePcdParams(BaseModel):
+    """Parâmetros do Passe Livre Interestadual Digital PcD (Lei nº 8.899/1994)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    renda_per_capita_max_sm: Decimal
+    vagas_gratuitas_min_por_veiculo: int
+    antecedencia_minima_reserva_horas: int
+    max_acompanhantes_cadastrados: int
+    max_acompanhantes_por_viagem: int
+    prazo_analise_dias: int
+    portal_url: str
+    legal_basis: str
+
+
+class IsencaoVeiculoPcdParams(BaseModel):
+    """Parâmetros da isenção tributária na compra de veículo PcD."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    regime_federal: str
+    teto_preco_veiculo: Decimal
+    limite_parcela_beneficio_federal: Decimal
+    teto_imposto_seletivo: Decimal
+    intervalo_aquisicao_anos: int
+    validade_carta_autorizacao_dias: int
+    min_portas_veiculo: int
+    exige_fabricacao_nacional: bool
+    exige_adaptacao_veicular: bool
+    inclui_deficiencia_leve_e_tea_nivel_1: bool
+    iof_potencia_max_cv: int
+    iof_limite_uso_vida: int
+    icms_ref_teto_isencao_total: Decimal
+    icms_ref_teto_isencao_parcial: Decimal
+    icms_convenio_vigente_ate: str
+    legal_basis: str
+
+
+class CnhSocialParams(BaseModel):
+    """Parâmetros federais da CNH Social (Lei nº 15.153/2025 e CTB)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    idade_minima_anos: int
+    renda_per_capita_max_sm: Decimal
+    renda_familiar_total_max_sm: Decimal
+    exige_alfabetizacao: bool
+    exige_cadunico_ativo: bool
+    exige_toxicologico_primeira_cnh_ab: bool
+    fonte_custeio: str
+    execucao_estadual_depende_edital_detran: bool
+    legal_basis: str
+
+
+class SeguroDefesoParams(BaseModel):
+    """Parâmetros federais do Seguro-Defeso ao pescador artesanal."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    valor_parcela_sm: Decimal
+    max_parcelas_anuais: int
+    meses_minimos_rgp_homologado: int
+    meses_comprovacao_venda_ou_gps_min: int
+    janela_apuracao_meses: int
+    prazo_pedido_dias_antes_inicio: int
+    prazo_pedido_dias_apos_inicio: int
+    exige_cadunico_ativo_sem_teto_renda: bool
+    exige_biometria: bool
+    exige_reap: bool
+    orgao_gestor: str
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -617,6 +690,10 @@ class StatutoryParams(BaseModel):
     move_brasil: MoveBrasilParams
     reforma_casa_brasil: ReformaCasaBrasilParams
     fgts_saque_aniversario: FgtsSaqueAniversarioParams
+    passe_livre_pcd: PasseLivrePcdParams
+    isencao_veiculo_pcd: IsencaoVeiculoPcdParams
+    cnh_social: CnhSocialParams
+    seguro_defeso: SeguroDefesoParams
 
 
 class ParameterVersionSummary(BaseModel):

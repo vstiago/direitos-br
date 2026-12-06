@@ -6,7 +6,7 @@ import asyncio
 import json
 import sys
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import click
@@ -18,16 +18,19 @@ from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
     run_checkup,
+    run_cnh_social,
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
     run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
     run_inss_retirement,
+    run_isencao_veiculo_pcd,
     run_mcmv,
     run_mei,
     run_move_brasil,
     run_paa,
+    run_passe_livre_pcd,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
@@ -36,6 +39,7 @@ from direitos_br.engine import (
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
+    run_seguro_defeso,
     run_seguro_desemprego,
 )
 from direitos_br.http_app import run_http
@@ -44,6 +48,7 @@ from direitos_br.models import (
     AbonoSalarialInput,
     AcreditaInput,
     CheckupReport,
+    CnhSocialInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
@@ -51,10 +56,12 @@ from direitos_br.models import (
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     InssProfile,
+    IsencaoVeiculoPcdInput,
     McmvInput,
     MeiInput,
     MoveBrasilInput,
     PaaInput,
+    PasseLivrePcdInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PersonProfile,
@@ -64,6 +71,7 @@ from direitos_br.models import (
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
+    SeguroDefesoInput,
     SeguroDesempregoInput,
 )
 from direitos_br.params import list_parameter_versions, load_params
@@ -1893,6 +1901,302 @@ def fgts_saque_aniversario_cmd(
             f"{format_brl(res.total_no_saque_aniversario)} | Retorno 25º mês: "
             f"{res.data_efetivacao_retorno_rescisao.isoformat()}"
         )
+
+
+@main.command("passe-livre-pcd")
+@click.option(
+    "--input",
+    "input_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="JSON de entrada zero-PII (PasseLivrePcdInput).",
+)
+@click.option("--renda-familiar", "renda_str", default="1400.00", show_default=True)
+@click.option("--membros", default=2, type=int, show_default=True)
+@click.option(
+    "--modal",
+    "modal_viagem",
+    type=click.Choice(["rodoviario", "ferroviario", "aquaviario"]),
+    default="rodoviario",
+    show_default=True,
+)
+@click.option("--cadunico/--sem-cadunico", default=True, show_default=True)
+@click.option("--api-inss-1sm/--sem-api-inss", default=False, show_default=True)
+@click.option("--registro-pcd/--sem-registro-pcd", default=True, show_default=True)
+@click.option("--acompanhante/--sem-acompanhante", default=False, show_default=True)
+@click.option("--atestado-cfm/--sem-atestado-cfm", default=False, show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def passe_livre_pcd_cmd(
+    input_path: str | None,
+    renda_str: str,
+    membros: int,
+    modal_viagem: str,
+    cadunico: bool,
+    api_inss_1sm: bool,
+    registro_pcd: bool,
+    acompanhante: bool,
+    atestado_cfm: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia Passe Livre Interestadual Digital PcD (Lei nº 8.899/1994 e Portarias 2026)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        raw = Path(input_path).read_text(encoding="utf-8")
+        try:
+            profile = PasseLivrePcdInput.model_validate_json(raw)
+        except ValidationError as exc:
+            raise click.ClickException(f"JSON inválido: {exc}") from exc
+    else:
+        try:
+            profile = PasseLivrePcdInput.model_validate(
+                {
+                    "renda_familiar_bruta_mensal": Decimal(renda_str),
+                    "membros_familia": membros,
+                    "modal_viagem": modal_viagem,
+                    "cadunico_ativo": cadunico,
+                    "consta_api_renda_inss_ate_1sm": api_inss_1sm,
+                    "registro_referencia_pcd": registro_pcd,
+                    "precisa_acompanhante": acompanhante,
+                    "atestado_acompanhante_medico_cfm": atestado_cfm,
+                }
+            )
+        except (InvalidOperation, ValidationError) as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_passe_livre_pcd(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Passe Livre Digital PcD ({res.parameter_version}{tag}) | Status: "
+            f"{res.status.value} | Per capita: {format_brl(res.renda_per_capita_estimada)} / "
+            f"Limite: {format_brl(res.limite_renda_per_capita)}"
+        )
+        click.echo(
+            f"  Modal: {res.modal_viagem} | Análise: até {res.prazo_analise_dias} dias | "
+            f"Portal: {res.portal_solicitacao}"
+        )
+
+
+@main.command("isencao-veiculo-pcd")
+@click.option(
+    "--input",
+    "input_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="JSON de entrada zero-PII (IsencaoVeiculoPcdInput).",
+)
+@click.option("--preco", "preco_str", default="140000.00", show_default=True)
+@click.option("--adaptacao", "adaptacao_str", default="0.00", show_default=True)
+@click.option(
+    "--deficiencia",
+    "tipo_deficiencia",
+    type=click.Choice(
+        ["fisica", "visual_total", "visual_monocular", "auditiva", "intelectual_mental", "tea"]
+    ),
+    default="fisica",
+    show_default=True,
+)
+@click.option("--grau-leve-tea1/--sem-grau-leve", default=False, show_default=True)
+@click.option("--financiamento/--a-vista", default=False, show_default=True)
+@click.option("--potencia-cv", default=110, type=int, show_default=True)
+@click.option("--portas", default=4, type=int, show_default=True)
+@click.option("--nacional/--importado", default=True, show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def isencao_veiculo_pcd_cmd(
+    input_path: str | None,
+    preco_str: str,
+    adaptacao_str: str,
+    tipo_deficiencia: str,
+    grau_leve_tea1: bool,
+    financiamento: bool,
+    potencia_cv: int,
+    portas: int,
+    nacional: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Simula isenção federal de veículo PcD (IPI / LC nº 214/2025 + IOF) e alerta ICMS UF."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        raw = Path(input_path).read_text(encoding="utf-8")
+        try:
+            profile = IsencaoVeiculoPcdInput.model_validate_json(raw)
+        except ValidationError as exc:
+            raise click.ClickException(f"JSON inválido: {exc}") from exc
+    else:
+        try:
+            profile = IsencaoVeiculoPcdInput.model_validate(
+                {
+                    "preco_publico_veiculo": Decimal(preco_str),
+                    "custo_adaptacao_veicular": Decimal(adaptacao_str),
+                    "tipo_deficiencia": tipo_deficiencia,
+                    "grau_leve_ou_tea_nivel_1": grau_leve_tea1,
+                    "financiamento_bancario": financiamento,
+                    "potencia_cv": potencia_cv,
+                    "numero_portas": portas,
+                    "fabricacao_nacional": nacional,
+                }
+            )
+        except (InvalidOperation, ValidationError) as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_isencao_veiculo_pcd(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Isenção Veículo PcD ({res.parameter_version}{tag} - {res.regime_federal}) | "
+            f"Status: {res.status.value} | Tributo: {res.tributo_federal_principal}"
+        )
+        click.echo(
+            f"  Base federal isenta: {format_brl(res.parcela_base_beneficio_federal_isenta)} | "
+            f"IOF: {'sim' if res.elegivel_isencao_iof else 'não'} | "
+            f"Ref. ICMS: {res.icms_referencia_enquadramento}"
+        )
+
+
+@main.command("cnh-social")
+@click.option(
+    "--input",
+    "input_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="JSON de entrada zero-PII (CnhSocialInput).",
+)
+@click.option("--idade", default=22, type=int, show_default=True)
+@click.option("--renda-familiar", "renda_str", default="1200.00", show_default=True)
+@click.option("--membros", default=3, type=int, show_default=True)
+@click.option("--cadunico/--sem-cadunico", default=True, show_default=True)
+@click.option("--toxicologico-ok/--toxicologico-inapto", default=True, show_default=True)
+@click.option("--edital-uf-aberto/--sem-edital-uf", default=False, show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def cnh_social_cmd(
+    input_path: str | None,
+    idade: int,
+    renda_str: str,
+    membros: int,
+    cadunico: bool,
+    toxicologico_ok: bool,
+    edital_uf_aberto: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia piso federal da CNH Social (Lei nº 15.153/2025) com ressalva de edital Detran."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        raw = Path(input_path).read_text(encoding="utf-8")
+        try:
+            profile = CnhSocialInput.model_validate_json(raw)
+        except ValidationError as exc:
+            raise click.ClickException(f"JSON inválido: {exc}") from exc
+    else:
+        try:
+            profile = CnhSocialInput.model_validate(
+                {
+                    "idade": idade,
+                    "renda_familiar_bruta_mensal": Decimal(renda_str),
+                    "membros_familia": membros,
+                    "cadunico_ativo": cadunico,
+                    "apto_exame_toxicologico": toxicologico_ok,
+                    "edital_detran_uf_aberto": edital_uf_aberto,
+                }
+            )
+        except (InvalidOperation, ValidationError) as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_cnh_social(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"CNH Social ({res.parameter_version}{tag}) | Status: {res.status.value} | "
+            f"Piso federal: {'atendido' if res.elegivel_criterio_federal_base else 'não atendido'}"
+        )
+        click.echo(f"  [UF] {res.aviso_execucao_estadual}")
+
+
+@main.command("seguro-defeso")
+@click.option(
+    "--input",
+    "input_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="JSON de entrada zero-PII (SeguroDefesoInput).",
+)
+@click.option("--rgp-meses", default=18, type=int, show_default=True)
+@click.option("--meses-vendas", default=8, type=int, show_default=True)
+@click.option("--duracao-meses", default=4, type=int, show_default=True)
+@click.option("--cadunico/--sem-cadunico", default=True, show_default=True)
+@click.option("--calendario-uf-confirmado/--sem-calendario-uf", default=False, show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def seguro_defeso_cmd(
+    input_path: str | None,
+    rgp_meses: int,
+    meses_vendas: int,
+    duracao_meses: int,
+    cadunico: bool,
+    calendario_uf_confirmado: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia Seguro-Defeso ao pescador artesanal (Lei 10.779/2003, 15.265/2025 e 15.399/2026)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        raw = Path(input_path).read_text(encoding="utf-8")
+        try:
+            profile = SeguroDefesoInput.model_validate_json(raw)
+        except ValidationError as exc:
+            raise click.ClickException(f"JSON inválido: {exc}") from exc
+    else:
+        try:
+            profile = SeguroDefesoInput.model_validate(
+                {
+                    "rgp_ativo_homologado_meses": rgp_meses,
+                    "meses_comprovacao_venda_ou_gps_12m": meses_vendas,
+                    "meses_duracao_defeso_estimada": duracao_meses,
+                    "cadunico_ativo": cadunico,
+                    "calendario_defeso_uf_confirmado": calendario_uf_confirmado,
+                }
+            )
+        except (InvalidOperation, ValidationError) as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_seguro_defeso(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"Seguro-Defeso ({res.parameter_version}{tag}) | Status: {res.status.value} | "
+            f"Parcela: {format_brl(res.valor_parcela_mensal)} x {res.parcelas_estimadas} = "
+            f"{format_brl(res.valor_total_estimado)}"
+        )
+        click.echo(f"  [REGIONAL] {res.aviso_calendario_regional}")
 
 
 @main.command()

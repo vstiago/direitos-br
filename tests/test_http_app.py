@@ -93,6 +93,10 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         assert data["endpoints"]["inss_incapacidade"] == "/api/v1/inss-incapacidade"
         assert data["endpoints"]["inss_maternidade"] == "/api/v1/inss-maternidade"
         assert data["endpoints"]["inss_pensao_morte"] == "/api/v1/inss-pensao-morte"
+        assert data["endpoints"]["passe_livre_pcd"] == "/api/v1/passe-livre-pcd"
+        assert data["endpoints"]["isencao_veiculo_pcd"] == "/api/v1/isencao-veiculo-pcd"
+        assert data["endpoints"]["cnh_social"] == "/api/v1/cnh-social"
+        assert data["endpoints"]["seguro_defeso"] == "/api/v1/seguro-defeso"
         assert data["endpoints"]["telegram_webhook"] == "/webhooks/telegram"
         assert data["endpoints"]["whatsapp_webhook"] == "/webhooks/whatsapp"
 
@@ -401,6 +405,55 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_fgts.json()["valor_saque_aniversario_anual"] == "2650.00"
         assert r_fgts.json()["data_efetivacao_retorno_rescisao"] == "2028-11-01"
 
+        r_pl = client.post(
+            "/api/v1/passe-livre-pcd?data_referencia=2026-10-15",
+            json={
+                "renda_familiar_bruta_mensal": "1621.00",
+                "membros_familia": 1,
+                "cadunico_ativo": True,
+            },
+        )
+        assert r_pl.status_code == 200
+        assert r_pl.json()["status"] == "eligible"
+
+        r_veh = client.post(
+            "/api/v1/isencao-veiculo-pcd?data_referencia=2027-01-15",
+            json={
+                "preco_publico_veiculo": "140000.00",
+                "tipo_deficiencia": "fisica",
+                "financiamento_bancario": True,
+                "potencia_cv": 116,
+            },
+        )
+        assert r_veh.status_code == 200
+        assert r_veh.json()["regime_federal"] == "reforma_tributaria_lc214"
+        assert r_veh.json()["parcela_base_beneficio_federal_isenta"] == "100000.00"
+
+        r_cnh = client.post(
+            "/api/v1/cnh-social?data_referencia=2026-10-15",
+            json={
+                "idade": 22,
+                "renda_familiar_bruta_mensal": "1200.00",
+                "membros_familia": 3,
+                "edital_detran_uf_aberto": False,
+            },
+        )
+        assert r_cnh.status_code == 200
+        assert r_cnh.json()["status"] == "eligible_pending_documentation"
+
+        r_defeso = client.post(
+            "/api/v1/seguro-defeso?data_referencia=2026-10-15",
+            json={
+                "rgp_ativo_homologado_meses": 24,
+                "meses_comprovacao_venda_ou_gps_12m": 8,
+                "meses_duracao_defeso_estimada": 6,
+                "calendario_defeso_uf_confirmado": True,
+            },
+        )
+        assert r_defeso.status_code == 200
+        assert r_defeso.json()["parcelas_estimadas"] == 5
+        assert r_defeso.json()["valor_total_estimado"] == "8105.00"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -488,6 +541,25 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         assert r_move_pii.status_code == 422
         assert secret_cpf not in r_move_pii.text
 
+        r_pl_pii = client.post("/api/v1/passe-livre-pcd", json={"cpf": secret_cpf})
+        assert r_pl_pii.status_code == 422
+        assert secret_cpf not in r_pl_pii.text
+
+        r_veh_pii = client.post(
+            "/api/v1/isencao-veiculo-pcd",
+            json={"preco_publico_veiculo": "140000.00", "cpf": secret_cpf},
+        )
+        assert r_veh_pii.status_code == 422
+        assert secret_cpf not in r_veh_pii.text
+
+        r_cnh_pii = client.post("/api/v1/cnh-social", json={"idade": 22, "cpf": secret_cpf})
+        assert r_cnh_pii.status_code == 422
+        assert secret_cpf not in r_cnh_pii.text
+
+        r_defeso_pii = client.post("/api/v1/seguro-defeso", json={"nis": secret_cpf})
+        assert r_defeso_pii.status_code == 422
+        assert secret_cpf not in r_defeso_pii.text
+
         r_bad_json = client.post(
             "/api/v1/checkup",
             content=b"{invalid json",
@@ -538,13 +610,17 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 27
+        assert len(tool_names) == 31
         assert "checkup_direitos_familia" in tool_names
         assert "simular_paa" in tool_names
         assert "avaliar_programa_acredita" in tool_names
         assert "avaliar_move_brasil" in tool_names
         assert "simular_reforma_casa_brasil" in tool_names
         assert "simular_saque_aniversario_fgts" in tool_names
+        assert "simular_passe_livre_pcd" in tool_names
+        assert "simular_isencao_veiculo_pcd" in tool_names
+        assert "avaliar_cnh_social" in tool_names
+        assert "avaliar_seguro_defeso" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
         assert "simular_rescisao_clt" in tool_names
@@ -647,8 +723,12 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/paa",
             "/api/v1/acredita",
             "/api/v1/move-brasil",
+            "/api/v1/passe-livre-pcd",
+            "/api/v1/isencao-veiculo-pcd",
+            "/api/v1/cnh-social",
+            "/api/v1/seguro-defeso",
         }
-        assert len(spec["paths"]) == 27
+        assert len(spec["paths"]) == 31
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -667,6 +747,10 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["MoveBrasilInput"]["additionalProperties"] is False
         assert schemas["ReformaCasaBrasilInput"]["additionalProperties"] is False
         assert schemas["FgtsSaqueAniversarioInput"]["additionalProperties"] is False
+        assert schemas["PasseLivrePcdInput"]["additionalProperties"] is False
+        assert schemas["IsencaoVeiculoPcdInput"]["additionalProperties"] is False
+        assert schemas["CnhSocialInput"]["additionalProperties"] is False
+        assert schemas["SeguroDefesoInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

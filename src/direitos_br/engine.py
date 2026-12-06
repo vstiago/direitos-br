@@ -11,6 +11,8 @@ from direitos_br.models import (
     AcreditaInput,
     AcreditaResult,
     CheckupReport,
+    CnhSocialInput,
+    CnhSocialResult,
     ComparadorCltPjInput,
     ComparadorCltPjResult,
     DecimoTerceiroInput,
@@ -26,6 +28,8 @@ from direitos_br.models import (
     IncapacidadeTemporariaResult,
     InssProfile,
     InssSimulationResult,
+    IsencaoVeiculoPcdInput,
+    IsencaoVeiculoPcdResult,
     McmvInput,
     McmvResult,
     MeiInput,
@@ -34,6 +38,8 @@ from direitos_br.models import (
     MoveBrasilResult,
     PaaInput,
     PaaResult,
+    PasseLivrePcdInput,
+    PasseLivrePcdResult,
     PeDeMeiaLicenciaturasInput,
     PeDeMeiaLicenciaturasResult,
     PensaoMorteInput,
@@ -51,6 +57,8 @@ from direitos_br.models import (
     SalarioLiquidoResult,
     SalarioMaternidadeInput,
     SalarioMaternidadeResult,
+    SeguroDefesoInput,
+    SeguroDefesoResult,
     SeguroDesempregoInput,
     SeguroDesempregoResult,
     TarifasEGasResult,
@@ -74,6 +82,10 @@ from direitos_br.rules.direitos_extras import (
     evaluate_id_jovem,
     evaluate_isencao_concursos_enem,
 )
+from direitos_br.rules.direitos_pcd import (
+    evaluate_isencao_veiculo_pcd,
+    evaluate_passe_livre_pcd,
+)
 from direitos_br.rules.educacao_superior import (
     evaluate_pe_de_meia_licenciaturas,
     evaluate_prouni_fies,
@@ -96,6 +108,7 @@ from direitos_br.rules.mei_clt_pj import evaluate_comparador_clt_pj, evaluate_me
 from direitos_br.rules.move_brasil import evaluate_move_brasil
 from direitos_br.rules.paa import evaluate_paa
 from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
+from direitos_br.rules.programas_regionais import evaluate_cnh_social, evaluate_seguro_defeso
 from direitos_br.rules.pronaf import evaluate_pronaf
 from direitos_br.rules.reforma_casa_brasil import evaluate_reforma_casa_brasil
 from direitos_br.rules.rescisao_clt import evaluate_rescisao_clt
@@ -345,6 +358,58 @@ def run_fgts_saque_aniversario(
         else (inp.reference_date if inp.reference_date is not None else date.today())
     )
     return evaluate_fgts_saque_aniversario(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_passe_livre_pcd(
+    inp: PasseLivrePcdInput,
+    reference_date: date | None = None,
+) -> PasseLivrePcdResult:
+    """Executa avaliação determinística do Passe Livre Interestadual Digital PcD."""
+    ref_date = (
+        reference_date
+        if reference_date is not None
+        else (inp.reference_date if inp.reference_date is not None else date.today())
+    )
+    return evaluate_passe_livre_pcd(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_isencao_veiculo_pcd(
+    inp: IsencaoVeiculoPcdInput,
+    reference_date: date | None = None,
+) -> IsencaoVeiculoPcdResult:
+    """Executa simulação federal de isenção tributária PcD (IPI / LC 214 + IOF) e alerta UF."""
+    ref_date = (
+        reference_date
+        if reference_date is not None
+        else (inp.reference_date if inp.reference_date is not None else date.today())
+    )
+    return evaluate_isencao_veiculo_pcd(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_cnh_social(
+    inp: CnhSocialInput,
+    reference_date: date | None = None,
+) -> CnhSocialResult:
+    """Executa avaliação federal preliminar da CNH Social (Lei nº 15.153/2025)."""
+    ref_date = (
+        reference_date
+        if reference_date is not None
+        else (inp.reference_date if inp.reference_date is not None else date.today())
+    )
+    return evaluate_cnh_social(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_seguro_defeso(
+    inp: SeguroDefesoInput,
+    reference_date: date | None = None,
+) -> SeguroDefesoResult:
+    """Executa avaliação federal do Seguro-Defeso ao pescador artesanal (MTE)."""
+    ref_date = (
+        reference_date
+        if reference_date is not None
+        else (inp.reference_date if inp.reference_date is not None else date.today())
+    )
+    return evaluate_seguro_defeso(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

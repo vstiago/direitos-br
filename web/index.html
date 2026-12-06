@@ -37,7 +37,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.12.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.13.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -67,7 +67,9 @@
               "MEI 2026/2027 (DAS, Teto LC 238/2026, IRPF) e Comparador CLT × PJ (Simples Fator R)",
               "Seguro-Desemprego, Abono Salarial PIS/PASEP, INSS (Transição e Benefícios), PRONAF e PAA (CAF)",
               "Programa Acredita (Primeiro Passo e ProCred 360) e Move Brasil (Frota, App, Táxi e Entregadores)",
-              "Educação Superior: ProUni (100%/50%), FIES / FIES Social e Pé-de-Meia Licenciaturas (CAPES)"
+              "Educação Superior: ProUni (100%/50%), FIES / FIES Social e Pé-de-Meia Licenciaturas (CAPES)",
+              "Direitos PcD: Passe Livre Interestadual Digital (Portarias 2026) e Isenção de Veículo PcD (IPI / LC nº 214/2025 + IOF)",
+              "Programas com Execução Regional: CNH Social (Lei nº 15.153/2025) e Seguro-Defeso (MTE / Lei nº 15.399/2026)"
             ]
           },
           {
@@ -116,7 +118,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.12.0 · Zero-PII</span>
+          <span class="brand-tag">v0.13.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -207,6 +209,10 @@
               </optgroup>
               <optgroup label="Educação e Faculdade">
                 <option value="tab-btn-educacao">Educação Superior (ProUni, FIES e Licenciaturas)</option>
+              </optgroup>
+              <optgroup label="Direitos PcD e Programas Regionais">
+                <option value="tab-btn-pcd">Direitos PcD (Passe Livre Digital e Veículo PcD)</option>
+                <option value="tab-btn-regionais">Programas Regionais (CNH Social e Seguro-Defeso)</option>
               </optgroup>
             </select>
           </label>
@@ -533,6 +539,75 @@
               <span class="hub-card-desc">
                 Simule o incentivo de R$ 1.050/mês (bolsa + poupança docente) para cursos
                 presenciais de licenciatura.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-group">
+          <div class="hub-group-head">
+            <h3>Direitos PcD e Programas Regionais</h3>
+            <p>Passe livre interestadual, isenção veicular federal, CNH Social e Seguro-Defeso</p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-pcd"
+              data-submode-select="pcd-mode"
+              data-submode-value="passe_livre"
+              data-search-terms="pcd deficiencia passe livre interestadual onibus trem barco antt cadunico inss acompanhante"
+            >
+              <span class="hub-card-title">Passe Livre Interestadual Digital PcD</span>
+              <span class="hub-card-desc">
+                Veja se tem direito à gratuidade interestadual (até 1 SM per capita), regras de
+                acompanhante e prazo digital de 15 dias.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-pcd"
+              data-submode-select="pcd-mode"
+              data-submode-value="veiculo_pcd"
+              data-search-terms="pcd carro veiculo isencao ipi iof cbs ibs imposto seletivo lc 214 2027 tea icms ipva sisen"
+            >
+              <span class="hub-card-title">Isenção de Veículo PcD (IPI / LC 214 + IOF)</span>
+              <span class="hub-card-desc">
+                Simule a isenção federal (IPI 2026 ou CBS/IBS/IS 2027 + IOF) com separação clara
+                das regras estaduais de ICMS e IPVA.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-regionais"
+              data-submode-select="regionais-mode"
+              data-submode-value="cnh_social"
+              data-search-terms="cnh social carteira motorista gratuita habilitacao lei 15153 detran cadunico toxicologico"
+            >
+              <span class="hub-card-title">CNH Social (Critério Federal + Detran UF)</span>
+              <span class="hub-card-desc">
+                Confira o piso nacional de baixa renda e exame toxicológico (Lei 15.153/2025) e o
+                aviso de edital estadual no Detran.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-regionais"
+              data-submode-select="regionais-mode"
+              data-submode-value="seguro_defeso"
+              data-search-terms="seguro defeso pescador artesanal piracema rgp mte carteira trabalho digital cadunico 5 parcelas"
+            >
+              <span class="hub-card-title">Seguro-Defeso (Pescador Artesanal · MTE)</span>
+              <span class="hub-card-desc">
+                Avalie RGP, CadÚnico sem teto de renda, teto de 5 parcelas de 1 SM e janela de
+                pedido conforme o defeso local.
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
@@ -2057,6 +2132,293 @@
           <div class="sheet" aria-live="polite" id="credito-results"></div>
         </div>
       </section>
+
+      <!-- TAB 13: DIREITOS PCD -->
+      <section id="panel-pcd" class="tab-panel" aria-label="Direitos PcD" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Direitos PcD (Passe Livre Digital &amp; Veículo PcD)</h2>
+              <div class="preset-row" aria-label="Exemplos Direitos PcD">
+                <button type="button" class="btn btn-sm" data-tab-preset="pcd-passe-elegivel">Passe Livre Elegível</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="pcd-passe-acompanhante">Passe + Acompanhante</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="pcd-veiculo-ipi-2026">Veículo IPI 2026</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="pcd-veiculo-lc214-2027">Veículo LC 214 (2027)</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="pcd-mode">Calculadora PcD</label>
+                <select id="pcd-mode">
+                  <option value="passe_livre" selected>Passe Livre Interestadual Digital (Portarias 2026)</option>
+                  <option value="veiculo_pcd">Isenção de Veículo PcD (IPI / LC nº 214/2025 + IOF × ICMS UF)</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-pcd-group="passe_livre">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="pcd-pl-renda">Renda familiar bruta mensal (R$)</label>
+                  <input id="pcd-pl-renda" type="text" inputmode="decimal" value="1400.00" />
+                </div>
+                <div class="field">
+                  <label for="pcd-pl-membros">Pessoas na família</label>
+                  <input id="pcd-pl-membros" type="number" min="1" max="30" value="2" />
+                </div>
+                <div class="field">
+                  <label for="pcd-pl-modal">Modal interestadual</label>
+                  <select id="pcd-pl-modal">
+                    <option value="rodoviario" selected>Rodoviário (ônibus)</option>
+                    <option value="ferroviario">Ferroviário (trem)</option>
+                    <option value="aquaviario">Aquaviário (barco/navio)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pcd-pl-qtd-acomp">Acompanhantes a pré-cadastrar (máx. 5)</label>
+                  <input id="pcd-pl-qtd-acomp" type="number" min="0" max="10" value="0" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="pcd-pl-possui" type="checkbox" checked />
+                  <span>Pessoa com deficiência (critério Lei nº 8.899/1994)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-pl-registro" type="checkbox" checked />
+                  <span>Registro de Referência PcD ou laudo/avaliação gov.br</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-pl-cadunico" type="checkbox" checked />
+                  <span>CadÚnico ativo e atualizado</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-pl-api-inss" type="checkbox" />
+                  <span>Renda comprovável automaticamente via API do INSS (até 1 SM)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-pl-acompanhante" type="checkbox" />
+                  <span>Necessita viajar com acompanhante</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-pl-atestado-cfm" type="checkbox" />
+                  <span>Atestado de acompanhante assinado por médico CFM (login gov.br)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-pl-ja-possui" type="checkbox" />
+                  <span>Já possui credencial digital ativa do Passe Livre</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-pcd-group="veiculo_pcd" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="pcd-veh-deficiencia">Natureza da deficiência</label>
+                  <select id="pcd-veh-deficiencia">
+                    <option value="fisica" selected>Física</option>
+                    <option value="tea">Transtorno do Espectro Autista (TEA)</option>
+                    <option value="intelectual_mental">Intelectual / Mental</option>
+                    <option value="visual_total">Visual total</option>
+                    <option value="visual_monocular">Visão monocular (varia no ICMS UF)</option>
+                    <option value="auditiva">Auditiva (varia no ICMS UF)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pcd-veh-condutor">Perfil de condução</label>
+                  <select id="pcd-veh-condutor">
+                    <option value="condutor" selected>PcD condutor(a)</option>
+                    <option value="nao_condutor">PcD não condutor(a)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="pcd-veh-preco">Preço público do veículo com tributos (R$)</label>
+                  <input id="pcd-veh-preco" type="text" inputmode="decimal" value="140000.00" />
+                </div>
+                <div class="field">
+                  <label for="pcd-veh-adaptacao">Custo de adaptação veicular (descontado do teto, R$)</label>
+                  <input id="pcd-veh-adaptacao" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="pcd-veh-portas">Número de portas (mín. federal: 4)</label>
+                  <input id="pcd-veh-portas" type="number" min="2" max="6" value="4" />
+                </div>
+                <div class="field">
+                  <label for="pcd-veh-cv">Potência do motor (cv — IOF até 127 cv)</label>
+                  <input id="pcd-veh-cv" type="number" min="1" max="1000" value="110" />
+                </div>
+                <div class="field full">
+                  <label for="pcd-veh-meses-ultima">Meses desde a última compra com isenção (vazio se 1ª compra)</label>
+                  <input id="pcd-veh-meses-ultima" type="number" min="0" max="600" value="" placeholder="Deixe vazio se nunca utilizou" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="pcd-veh-grau-leve" type="checkbox" />
+                  <span>Deficiência leve ou TEA nível 1 (STF ADIs nº 7.779/7.790)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-veh-laudo" type="checkbox" checked />
+                  <span>Laudo médico PcD pronto para protocolo no SISEN/RFB</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-veh-nacional" type="checkbox" checked />
+                  <span>Veículo de fabricação nacional (ou Mercosul equiparada)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-veh-financ" type="checkbox" />
+                  <span>Compra por financiamento bancário (avaliar IOF)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-veh-iof-usado" type="checkbox" />
+                  <span>Já utilizou a isenção de IOF anteriormente (1 vez na vida)</span>
+                </label>
+                <label class="check-label">
+                  <input id="pcd-veh-perda-total" type="checkbox" />
+                  <span>Teve perda total ou furto/roubo do veículo anterior</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="pcd-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 14: PROGRAMAS REGIONAIS -->
+      <section id="panel-regionais" class="tab-panel" aria-label="Programas Regionais" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Programas Federais com Execução Estadual/Regional</h2>
+              <div class="preset-row" aria-label="Exemplos Programas Regionais">
+                <button type="button" class="btn btn-sm" data-tab-preset="cnh-social-edital-pendente">CNH Social (Sem Edital)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cnh-social-edital-aberto">CNH Social (Com Edital)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="defeso-elegivel-mte">Defeso Elegível (MTE)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="defeso-sem-calendario-uf">Defeso Sem Portaria UF</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="regionais-mode">Programa com Execução Regional</label>
+                <select id="regionais-mode">
+                  <option value="cnh_social" selected>CNH Social — Critério Federal (Lei nº 15.153/2025)</option>
+                  <option value="seguro_defeso">Seguro-Defeso — Pescador Artesanal (MTE / Lei nº 15.399/2026)</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-regionais-group="cnh_social">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="cnh-idade">Idade da pessoa candidata (anos)</label>
+                  <input id="cnh-idade" type="number" min="0" max="120" value="21" />
+                </div>
+                <div class="field">
+                  <label for="cnh-renda">Renda familiar bruta mensal (R$)</label>
+                  <input id="cnh-renda" type="text" inputmode="decimal" value="1500.00" />
+                </div>
+                <div class="field">
+                  <label for="cnh-membros">Pessoas na família</label>
+                  <input id="cnh-membros" type="number" min="1" max="30" value="3" />
+                </div>
+                <div class="field">
+                  <label for="cnh-modalidade">Finalidade na CNH Social</label>
+                  <select id="cnh-modalidade">
+                    <option value="primeira_habilitacao_a_b" selected>1ª habilitação (categorias A ou B)</option>
+                    <option value="adicao_ou_mudanca_categoria">Adição ou mudança de categoria</option>
+                  </select>
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="cnh-alfabetizado" type="checkbox" checked />
+                  <span>Sabe ler e escrever (requisito CTB art. 140)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cnh-cadunico" type="checkbox" checked />
+                  <span>CadÚnico ativo e atualizado</span>
+                </label>
+                <label class="check-label">
+                  <input id="cnh-cpf-regular" type="checkbox" checked />
+                  <span>Situação cadastral regular do CPF</span>
+                </label>
+                <label class="check-label">
+                  <input id="cnh-toxicologico" type="checkbox" checked />
+                  <span>Apto no exame toxicológico (exigido na 1ª CNH A/B)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cnh-edital-uf" type="checkbox" />
+                  <span>Edital estadual do Detran/UF confirmado como aberto agora</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-regionais-group="seguro_defeso" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="defeso-rgp-meses">Meses com RGP ativo e homologado (mín. 12)</label>
+                  <input id="defeso-rgp-meses" type="number" min="0" max="600" value="18" />
+                </div>
+                <div class="field">
+                  <label for="defeso-vendas-meses">Meses com venda/GPS nos últimos 12m (mín. 6)</label>
+                  <input id="defeso-vendas-meses" type="number" min="0" max="12" value="8" />
+                </div>
+                <div class="field">
+                  <label for="defeso-duracao">Duração estimada do defeso (meses · teto 5)</label>
+                  <input id="defeso-duracao" type="number" min="1" max="12" value="4" />
+                </div>
+                <div class="field">
+                  <label for="defeso-dias-rel">Dias em relação ao início (-30 a +90)</label>
+                  <input id="defeso-dias-rel" type="number" min="-180" max="365" value="10" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="defeso-exclusivo" type="checkbox" checked />
+                  <span>Pescador artesanal exclusivo (sem vínculo CLT)</span>
+                </label>
+                <label class="check-label">
+                  <input id="defeso-cadunico" type="checkbox" checked />
+                  <span>CadÚnico ativo (exigido pela Lei nº 15.399/2026 sem teto de renda)</span>
+                </label>
+                <label class="check-label">
+                  <input id="defeso-biometria" type="checkbox" checked />
+                  <span>Biometria regularizada</span>
+                </label>
+                <label class="check-label">
+                  <input id="defeso-reap" type="checkbox" checked />
+                  <span>REAP entregue e regular</span>
+                </label>
+                <label class="check-label">
+                  <input id="defeso-municipio" type="checkbox" checked />
+                  <span>Município abrangido pela portaria de defeso</span>
+                </label>
+                <label class="check-label">
+                  <input id="defeso-calendario-uf" type="checkbox" />
+                  <span>Portaria regional de defeso/piracema da UF/bacia confirmada</span>
+                </label>
+                <label class="check-label">
+                  <input id="defeso-outro-ben" type="checkbox" />
+                  <span>Recebe outro benefício previdenciário/assistencial continuado</span>
+                </label>
+                <label class="check-label">
+                  <input id="defeso-ben-cumulavel" type="checkbox" />
+                  <span>Benefício recebido é pensão por morte ou auxílio-acidente (cumulável)</span>
+                </label>
+                <label class="check-label">
+                  <input id="defeso-outra-renda" type="checkbox" />
+                  <span>Possui outra fonte de renda diversa da pesca artesanal</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="regionais-results"></div>
+        </div>
+      </section>
     </main>
 
     <section class="dev-section">
@@ -2121,6 +2483,6 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </footer>
 
-    <script type="module" src="./app.js?v=0.12.0"></script>
+    <script type="module" src="./app.js?v=0.13.0"></script>
   </body>
 </html>

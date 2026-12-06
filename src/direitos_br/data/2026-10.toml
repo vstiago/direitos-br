@@ -27,6 +27,10 @@ legal_sources = [
   "Lei nº 15.503/2026, Resolução CMN nº 5.304/2026 e BNDES Renovação de Frota (Move Brasil permanente: 6 meses / R$ 200 mil / 84m)",
   "Lei nº 14.620/2023 (art. 4º, VI), Resolução CMN nº 5.301/2026 e Portaria MCID nº 499/2026 (Reforma Casa Brasil ampliado: até R$ 13.000, R$ 10 mil–R$ 50 mil, 0,99% a.m., 36–72m)",
   "Lei nº 8.036/1990 (arts. 20-A a 20-D e Anexo, redação Lei nº 13.932/2019) e Resolução CCFGTS nº 1.130/2025 (FGTS Saque-Aniversário vs. Saque-Rescisão)",
+  "Lei nº 8.899/1994, Decreto nº 3.691/2000, Portarias Interministeriais nº 2 e nº 3/2026 e Resolução CCGD/MGI nº 21/2024 (Passe Livre Interestadual Digital PcD)",
+  "Lei nº 8.989/1995, Lei nº 8.383/1991 (art. 72, IV), LC nº 227/2026, STF ADIs nº 7.779/7.790 e Convênios ICMS nº 38/2012, 147/2023 e 133/2026 (Isenção de Veículo PcD)",
+  "Lei nº 15.153/2025 e CTB arts. 140, 148-A (§ 10) e 320 (CNH Social)",
+  "Lei nº 10.779/2003, Lei nº 15.265/2025 (art. 37) e Lei nº 15.399/2026 (Seguro-Defeso do Pescador Artesanal)",
 ]
 
 [salario_minimo]
@@ -488,3 +492,56 @@ parcela_adicional = "1900.00"
 [[fgts_saque_aniversario.faixas]]
 aliquota_pct = "5.00"
 parcela_adicional = "2900.00"
+
+[passe_livre_pcd]
+renda_per_capita_max_sm = "1.00"
+vagas_gratuitas_min_por_veiculo = 2
+antecedencia_minima_reserva_horas = 3
+max_acompanhantes_cadastrados = 5
+max_acompanhantes_por_viagem = 1
+prazo_analise_dias = 15
+portal_url = "https://passelivre.antt.gov.br"
+legal_basis = "Lei nº 8.899/1994, Decreto nº 3.691/2000, Portarias Interministeriais nº 2 e nº 3/2026 e Resolução CCGD/MGI nº 21/2024"
+
+[isencao_veiculo_pcd]
+regime_federal = "ipi_lei_8989"
+teto_preco_veiculo = "200000.00"
+limite_parcela_beneficio_federal = "200000.00"
+teto_imposto_seletivo = "200000.00"
+intervalo_aquisicao_anos = 3
+validade_carta_autorizacao_dias = 180
+min_portas_veiculo = 4
+exige_fabricacao_nacional = true
+exige_adaptacao_veicular = false
+inclui_deficiencia_leve_e_tea_nivel_1 = true
+iof_potencia_max_cv = 127
+iof_limite_uso_vida = 1
+icms_ref_teto_isencao_total = "70000.00"
+icms_ref_teto_isencao_parcial = "120000.00"
+icms_convenio_vigente_ate = "2027-12-31"
+legal_basis = "Lei nº 8.989/1995, Lei nº 8.383/1991 (art. 72, IV), LC nº 227/2026, STF ADIs nº 7.779/7.790 e Convênios ICMS nº 38/2012, 147/2023 e 133/2026"
+
+[cnh_social]
+idade_minima_anos = 18
+renda_per_capita_max_sm = "0.50"
+renda_familiar_total_max_sm = "3.00"
+exige_alfabetizacao = true
+exige_cadunico_ativo = true
+exige_toxicologico_primeira_cnh_ab = true
+fonte_custeio = "multas de trânsito (CTB art. 320, caput e § 4º)"
+execucao_estadual_depende_edital_detran = true
+legal_basis = "Lei nº 15.153/2025 e CTB arts. 140, 148-A (§ 10) e 320"
+
+[seguro_defeso]
+valor_parcela_sm = "1.00"
+max_parcelas_anuais = 5
+meses_minimos_rgp_homologado = 12
+meses_comprovacao_venda_ou_gps_min = 6
+janela_apuracao_meses = 12
+prazo_pedido_dias_antes_inicio = 30
+prazo_pedido_dias_apos_inicio = 90
+exige_cadunico_ativo_sem_teto_renda = true
+exige_biometria = true
+exige_reap = true
+orgao_gestor = "MTE (Carteira de Trabalho Digital / Emprega Brasil)"
+legal_basis = "Lei nº 10.779/2003, Lei nº 15.265/2025 (art. 37) e Lei nº 15.399/2026"

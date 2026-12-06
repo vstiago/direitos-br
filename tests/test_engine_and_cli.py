@@ -448,3 +448,83 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     fgts_json = json.loads(res_fgts.output)
     assert fgts_json["valor_saque_aniversario_anual"] == "2650.00"
     assert fgts_json["data_efetivacao_retorno_rescisao"] == "2028-11-01"
+
+    res_pl = runner.invoke(
+        main,
+        [
+            "passe-livre-pcd",
+            "--renda-familiar",
+            "1621.00",
+            "--membros",
+            "1",
+            "--modal",
+            "ferroviario",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_pl.exit_code == 0
+    pl_json = json.loads(res_pl.output)
+    assert pl_json["status"] == "eligible"
+    assert pl_json["limite_renda_per_capita"] == "1621.00"
+
+    res_veh = runner.invoke(
+        main,
+        [
+            "isencao-veiculo-pcd",
+            "--preco",
+            "140000.00",
+            "--financiamento",
+            "--potencia-cv",
+            "116",
+            "--date",
+            "2027-01-15",
+            "--json",
+        ],
+    )
+    assert res_veh.exit_code == 0
+    veh_json = json.loads(res_veh.output)
+    assert veh_json["regime_federal"] == "reforma_tributaria_lc214"
+    assert veh_json["parcela_base_beneficio_federal_isenta"] == "100000.00"
+    assert veh_json["parcela_excedente_tributada_cbs_ibs"] == "40000.00"
+
+    res_cnh = runner.invoke(
+        main,
+        [
+            "cnh-social",
+            "--idade",
+            "22",
+            "--renda-familiar",
+            "1200.00",
+            "--membros",
+            "3",
+            "--sem-edital-uf",
+            "--date",
+            "2026-10-15",
+        ],
+    )
+    assert res_cnh.exit_code == 0
+    assert "Detran" in res_cnh.output
+
+    res_defeso = runner.invoke(
+        main,
+        [
+            "seguro-defeso",
+            "--rgp-meses",
+            "24",
+            "--meses-vendas",
+            "8",
+            "--duracao-meses",
+            "6",
+            "--calendario-uf-confirmado",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_defeso.exit_code == 0
+    defeso_json = json.loads(res_defeso.output)
+    assert defeso_json["status"] == "eligible"
+    assert defeso_json["parcelas_estimadas"] == 5
+    assert defeso_json["valor_total_estimado"] == "8105.00"

@@ -17,6 +17,7 @@ from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
     run_checkup,
+    run_cnh_social,
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_educacao_e_extras,
@@ -24,10 +25,12 @@ from direitos_br.engine import (
     run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
     run_inss_retirement,
+    run_isencao_veiculo_pcd,
     run_mcmv,
     run_mei,
     run_move_brasil,
     run_paa,
+    run_passe_livre_pcd,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
     run_pronaf,
@@ -36,12 +39,14 @@ from direitos_br.engine import (
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
+    run_seguro_defeso,
     run_seguro_desemprego,
     run_tarifas_e_gas,
 )
 from direitos_br.models import (
     AbonoSalarialInput,
     AcreditaInput,
+    CnhSocialInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
@@ -49,10 +54,12 @@ from direitos_br.models import (
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     InssProfile,
+    IsencaoVeiculoPcdInput,
     McmvInput,
     MeiInput,
     MoveBrasilInput,
     PaaInput,
+    PasseLivrePcdInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PronafProfile,
@@ -61,6 +68,7 @@ from direitos_br.models import (
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
+    SeguroDefesoInput,
     SeguroDesempregoInput,
 )
 from direitos_br.params import list_parameter_versions, load_params
@@ -84,10 +92,11 @@ mcp = MCPServer(
     title="Direitos Sociais Brasil (2026/2027)",
     description=(
         "Motor determinístico, offline e zero-PII de elegibilidade para direitos sociais, "
-        "trabalhistas, previdenciários, educacionais, habitacionais e crédito no Brasil "
+        "trabalhistas, previdenciários, educacionais, habitacionais, PcD e crédito no Brasil "
         "(Bolsa Família, BPC/LOAS, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia "
         "Popular, MCMV, Reforma Casa Brasil, Seguro-Desemprego, FGTS Saque-Aniversário, "
-        "Abono, INSS, CLT, MEI, ProUni/FIES, PAA, Programa Acredita e Move Brasil)."
+        "Abono, INSS, CLT, MEI, ProUni/FIES, PAA, Programa Acredita, Move Brasil, Passe Livre "
+        "PcD, Veículo PcD, CNH Social e Seguro-Defeso)."
     ),
     instructions=(
         "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
@@ -95,7 +104,7 @@ mcp = MCPServer(
         "rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
         "2026-10 ou o scaffold provisório 2027-01."
     ),
-    version="0.12.0",
+    version="0.13.0",
 )
 
 
@@ -574,6 +583,74 @@ def simular_saque_aniversario_fgts(
     try:
         ref_date = _parse_reference_date(data_referencia)
         result = run_fgts_saque_aniversario(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Passe Livre Interestadual Digital PcD",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_passe_livre_pcd(
+    perfil: PasseLivrePcdInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Avalia Passe Livre Digital PcD (1 SM per capita, CadÚnico/INSS API e acompanhantes)."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_passe_livre_pcd(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Isenção Tributária de Veículo PcD",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_isencao_veiculo_pcd(
+    perfil: IsencaoVeiculoPcdInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula isenção federal PcD (IPI / LC 214 + IOF) e alerta ICMS/IPVA estadual."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_isencao_veiculo_pcd(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Avaliar CNH Social (Lei nº 15.153/2025)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def avaliar_cnh_social(
+    perfil: CnhSocialInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Avalia piso federal da CNH Social (CadÚnico + toxicológico) com ressalva de edital Detran."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_cnh_social(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Avaliar Seguro-Defeso ao Pescador Artesanal",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def avaliar_seguro_defeso(
+    perfil: SeguroDefesoInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Avalia Seguro-Defeso (1 SM, teto 5 parcelas, gestão MTE) com alerta de defeso regional."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_seguro_defeso(perfil, reference_date=ref_date)
         return result.model_dump(mode="json")
     except (ValueError, ValidationError) as exc:
         raise ToolError(str(exc)) from exc

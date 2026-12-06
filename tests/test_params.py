@@ -90,3 +90,31 @@ def test_reforma_casa_brasil_and_fgts_params_versioning() -> None:
     assert out.fgts_saque_aniversario.carencia_retorno_mes_efetivacao == 25
     assert out.fgts_saque_aniversario.antecipacao_max_parcelas == 5
     assert out.fgts_saque_aniversario.antecipacao_max_parcelas_pos_transicao == 3
+
+
+def test_wave4_pcd_cnh_social_and_seguro_defeso_params_versioning() -> None:
+    jan = load_params(date(2026, 1, 15))
+    out = load_params(date(2026, 10, 15))
+    prov = load_params(date(2027, 1, 15))
+
+    assert out.passe_livre_pcd.renda_per_capita_max_sm == Decimal("1.00")
+    assert out.passe_livre_pcd.max_acompanhantes_cadastrados == 5
+    assert out.passe_livre_pcd.prazo_analise_dias == 15
+
+    assert jan.isencao_veiculo_pcd.regime_federal == "ipi_lei_8989"
+    assert out.isencao_veiculo_pcd.regime_federal == "ipi_lei_8989"
+    assert out.isencao_veiculo_pcd.limite_parcela_beneficio_federal == Decimal("200000.00")
+    assert out.isencao_veiculo_pcd.exige_adaptacao_veicular is False
+    assert out.isencao_veiculo_pcd.inclui_deficiencia_leve_e_tea_nivel_1 is True
+
+    assert prov.isencao_veiculo_pcd.regime_federal == "reforma_tributaria_lc214"
+    assert prov.isencao_veiculo_pcd.limite_parcela_beneficio_federal == Decimal("100000.00")
+    assert prov.isencao_veiculo_pcd.teto_imposto_seletivo == Decimal("200000.00")
+
+    assert out.cnh_social.idade_minima_anos == 18
+    assert out.cnh_social.exige_toxicologico_primeira_cnh_ab is True
+    assert out.cnh_social.execucao_estadual_depende_edital_detran is True
+
+    assert out.seguro_defeso.valor_parcela_sm == Decimal("1.00")
+    assert out.seguro_defeso.max_parcelas_anuais == 5
+    assert "MTE" in out.seguro_defeso.orgao_gestor
