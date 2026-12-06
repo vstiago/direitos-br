@@ -1,28 +1,28 @@
 # direitos-br
 
-> Deterministic, offline, zero-PII Brazilian federal social benefits, labor, pension, housing, payroll/IRRF 2026, and family-farming rule engine, CLI, REST API, and MCP server (Official Python SDK v2).
+> Deterministic, offline, zero-PII Brazilian federal social benefits, labor, pension, housing, payroll/IRRF 2026, family-farming, consumer-rights, and SUS/public-health rule engine, CLI, REST API, and MCP server (Official Python SDK v2).
 
 ## Overview
 
 - **Live Web App (100% browser-side, zero PII):** https://vstiago.github.io/direitos-br/
 - **Source Code & Documentation:** https://github.com/vstiago/direitos-br
 - **License:** MIT
-- **Architecture:** Exact `Decimal` / BigInt cent-for-cent arithmetic backed by date-versioned TOML parameter tables (`2026-01`, `2026-10`, and provisional `2027-01`). Inputs enforce `extra="forbid"` and explicitly reject personal identifiable information (`cpf`, `nis`, `pis`, `pasep`, `nit`, `nome`, `endereco`, `telefone`, `email`, `rg`, `cep`).
+- **Architecture:** Exact `Decimal` / BigInt cent-for-cent arithmetic backed by date-versioned TOML parameter tables (`2026-01`, `2026-10`, and provisional `2027-01`). Inputs enforce `extra="forbid"` and explicitly reject personal identifiable information (`cpf`, `cns`, `cartao_sus`, `numero_cns`, `nis`, `pis`, `pasep`, `nit`, `nome`, `endereco`, `telefone`, `email`, `rg`, `cep`, `prontuario`, `numero_lme`, `numero_receita`, `cid`, `cid10`, `cid11`).
 
 ## Normative Parameter Versions
 
-- `2026-01` (`effective_from = 2026-01-01`): Minimum wage R$ 1.621,00 (Decreto nº 12.797/2025), pre-October 2026 Bolsa Família (piso R$ 600,00), Portaria Interministerial MPS/MF nº 13/2026 (INSS ceiling R$ 8.475,55), Lei nº 15.270/2025 (IRRF exemption/reduction up to R$ 5.000 / R$ 7.350), and initial 2026 MCMV caps.
-- `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00) and Minha Casa, Minha Vida via Portaria MCID nº 333/2026.
-- `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold.
+- `2026-01` (`effective_from = 2026-01-01`): Minimum wage R$ 1.621,00 (Decreto nº 12.797/2025), pre-October 2026 Bolsa Família (piso R$ 600,00), Portaria Interministerial MPS/MF nº 13/2026 (INSS ceiling R$ 8.475,55), Lei nº 15.270/2025 (IRRF exemption/reduction up to R$ 5.000 / R$ 7.350), Anexo LXXVII / Portaria GM/MS nº 6.613/2025 (Farmácia Popular 41 free items), and initial 2026 MCMV caps.
+- `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00), Minha Casa, Minha Vida via Portaria MCID nº 333/2026, ANAC Res. nº 813/819-2026 (from 26/10/2026), and Farmácia Popular Anexo LXXVII-A (Portaria GM/MS nº 12.091/2026).
+- `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold across social, consumer, and SUS tables.
 
-## MCP Server (36 Read-Only Zero-PII Tools with Domain Scoping)
+## MCP Server (39 Read-Only Zero-PII Tools with Domain Scoping)
 
-Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`):
+Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`, `saude`):
 
 ```bash
 uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp
 uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --list-domains
-uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --domains consumidor
+uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --domains saude
 ```
 
 Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
@@ -63,11 +63,15 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 34. `avaliar_energia_aneel` — Electricity Consumer Rights (ANEEL REN 1.000/2021 + PRODIST 24h/48h): electrical appliance damage (PID 1d/10d/15d/20d), outage bill compensation, improper cutoff (4h free), and delayed reconnection.
 35. `avaliar_telecom_anatel` — Telecom Rights (ANATEL Novo RGC Res. 765/2023): 3y billing dispute (30d reply halting unpaid charges), immediate/2d cancellation, proportional loyalty penalty (12m max PF), outage discount, and improper cutoff (15d notice).
 36. `avaliar_plano_saude_ans` — Private Health Plans (ANS RN 566/2022 max wait `0/3/7/10/14/21` business days, RN 623/2024 `0/5/10/7` business days reply, Lei 14.454/2022, and STF ADI 7.265 5 cumulative extra-Rol criteria + prior request).
+37. `avaliar_farmacia_popular` — Farmácia Popular (41 100%-free items across 12 clinical indications including dapagliflozin, 180d/365d Rx validity, third-party power-of-attorney rules, 60+/PcD diapers up to 40/10d) & Dignidade Menstrual (10–49y, <= R$ 218 or public school <= 0.5 SM, 180d Meu SUS Digital auth / 40 pads per 56d, <16 guardian exemption).
+38. `avaliar_rename_sus` — RENAME / SUS Medicine Component Routing: routes prescriptions across CBAF (UBS/REMUME + Farmácia Popular overlap), CESAF (MS endemic programs), CEAF (Grupos 1A/1B/2/3 with 90d LME entry & 6m validity per Portaria 13/2020), Oncology CACON/UNACON (30d/60d laws), Hospital (AIH), and Non-Incorporated (CONITEC 180+90d / STF Themes 6 & 500).
+39. `avaliar_falta_medicamento_sus` — SUS Drug Shortage & Defensoria Routing: Ouvidoria SUS Disque 136 (30+30d), CPC art. 300 urgent injunction, STF Súmula Vinculante 60 (Theme 1.234 Federal/DPU >= 210 SM/yr vs. State/DPE < 210 SM with 65%/80% onco Union reimbursement or 0% <= 7 SM), Small Claims (<= 60 SM), SV 61 (Theme 6 6 cumulative criteria), and Theme 500 (unregistered drugs).
 
 Resources:
 
 - `direitos://parametros/vigente` — Active social/labor statutory table and embedded version index (JSON).
 - `direitos://consumidor/parametros/vigente` — Active consumer rights regulatory table (`2026-01`, `2026-10`, `2027-01`) and version index (JSON).
+- `direitos://saude/parametros/vigente` — Active public health (SUS / Farmácia Popular / RENAME / STF) regulatory table (`2026-01`, `2026-10`, `2027-01`) and version index (JSON).
 
 ## HTTP / REST API & Streamable HTTP MCP (Self-Hosted)
 
@@ -81,6 +85,7 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /mcp/social` — Scoped MCP endpoint for social assistance, housing, education, rural, credit & PcD (`18` tools)
 - `POST /mcp/trabalho` — Scoped MCP endpoint for CLT, FGTS, IRPF, MEI & INSS (`13` tools)
 - `POST /mcp/consumidor` — Scoped MCP endpoint for consumer & regulated rights: CDC, ANAC, ANEEL, ANATEL & ANS (`5` tools)
+- `POST /mcp/saude` — Scoped MCP endpoint for public health / SUS rights: Farmácia Popular, RENAME & Falta no SUS (`3` tools)
 - `GET /health` — Service health & version metadata (`mcp_domains`, `mcp_scoped_endpoints`)
 - `GET /openapi.json` — OpenAPI 3.1 schema (Strict Zero-PII Pydantic models)
 - `GET /docs` — Interactive API explorer (Zero-CDN HTML)
@@ -120,4 +125,8 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/consumidor/aneel`
 - `POST /api/v1/consumidor/anatel`
 - `POST /api/v1/consumidor/ans`
+- `GET /api/v1/saude/params?data_referencia=YYYY-MM-DD`
+- `POST /api/v1/saude/farmacia-popular`
+- `POST /api/v1/saude/rename`
+- `POST /api/v1/saude/falta-sus`
 - `POST /webhooks/telegram` & `GET|POST /webhooks/whatsapp` — Optional zero-PII messaging bots

@@ -55,6 +55,16 @@ from direitos_br.domains.consumidor import (
     run_ans_plano_saude,
     run_cdc,
 )
+from direitos_br.domains.saude import (
+    FaltaSusInput,
+    FarmaciaPopularInput,
+    RenameInput,
+    list_saude_parameter_versions,
+    load_saude_params,
+    run_falta_sus,
+    run_farmacia_popular,
+    run_rename_componente,
+)
 from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
@@ -878,6 +888,70 @@ async def _consumidor_ans_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _saude_params_endpoint(request: Request) -> Response:
+    try:
+        ref_date = _parse_query_date(request)
+        active = load_saude_params(ref_date)
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+    return JSONResponse(
+        {
+            "vigente": active.model_dump(mode="json"),
+            "versoes_disponiveis": [
+                v.model_dump(mode="json") for v in list_saude_parameter_versions()
+            ],
+        }
+    )
+
+
+async def _saude_farmacia_popular_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, FarmaciaPopularInput)
+        result = run_farmacia_popular(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _saude_rename_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, RenameInput)
+        result = run_rename_componente(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _saude_falta_sus_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, FaltaSusInput)
+        result = run_falta_sus(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, Any]:
     return {
         "service": "direitos-br",
@@ -926,6 +1000,10 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
             "consumidor_aneel": "/api/v1/consumidor/aneel",
             "consumidor_anatel": "/api/v1/consumidor/anatel",
             "consumidor_ans": "/api/v1/consumidor/ans",
+            "saude_params": "/api/v1/saude/params",
+            "saude_farmacia_popular": "/api/v1/saude/farmacia-popular",
+            "saude_rename": "/api/v1/saude/rename",
+            "saude_falta_sus": "/api/v1/saude/falta-sus",
             "telegram_webhook": "/webhooks/telegram",
             "whatsapp_webhook": "/webhooks/whatsapp",
         },
@@ -1227,6 +1305,26 @@ def create_http_app(
         Route(
             "/api/v1/consumidor/ans",
             endpoint=_consumidor_ans_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/saude/params",
+            endpoint=_saude_params_endpoint,
+            methods=["GET"],
+        ),
+        Route(
+            "/api/v1/saude/farmacia-popular",
+            endpoint=_saude_farmacia_popular_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/saude/rename",
+            endpoint=_saude_rename_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/saude/falta-sus",
+            endpoint=_saude_falta_sus_endpoint,
             methods=["POST"],
         ),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),

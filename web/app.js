@@ -39,6 +39,12 @@ import {
   evaluateAnsPlanoSaude,
   evaluateCdc,
 } from "./engines/consumidor.js";
+import {
+  AVISO_LEGAL_SAUDE,
+  evaluateFaltaSus,
+  evaluateFarmaciaPopularSaude,
+  evaluateRenameComponente,
+} from "./engines/saude.js";
 
 const STATUS_LABELS = {
   eligible: "Elegível",
@@ -51,6 +57,10 @@ const STATUS_LABELS = {
   pendente_prazo_fornecedor: "Dentro do prazo / carência",
   elegivel_com_ressalvas: "Elegível com ressalvas",
   prazo_expirado_ou_nao_aplicavel: "Prazo expirado / não aplicável",
+  requer_documentacao: "Requer documentação / protocolo",
+  fora_do_elenco_ou_criterio: "Fora do elenco / critério",
+  orientacao_preventiva: "Orientação preventiva",
+  via_judicial_excepcional: "Via judicial excepcional (STF)",
 };
 
 const DEMO_CASES = {
@@ -134,6 +144,7 @@ const DEMO_CASES = {
 
 let paramsBundle = null;
 let consumidorBundle = null;
+let saudeBundle = null;
 let membersState = [];
 
 function el(id) {
@@ -2664,6 +2675,7 @@ function recomputeAll() {
   renderPcdResults();
   renderRegionaisResults();
   renderConsumidorResults();
+  renderSaudeResults();
 }
 
 function syncConsumidorGroupVisibility(mode) {
@@ -2963,6 +2975,246 @@ function renderConsumidorResults() {
   }
 }
 
+function syncSaudeGroupVisibility(mode) {
+  document.querySelectorAll("[data-saude-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.saudeGroup !== mode;
+  });
+}
+
+function renderSaudeResultCard(target, title, kpisHtml, res, extraHtml = "") {
+  const prazosHtml = res.prazos_legais.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais / Validades</span></div><ul class="program-sublist">${res.prazos_legais.map((p) => `<li><strong>${esc(p.descricao)}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
+    : "";
+  const criterios = res.criterios_atendidos || res.fundamentos_principais || [];
+  const criteriosHtml = criterios.length
+    ? `<ul class="program-sublist">${criterios.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`
+    : "";
+  const docs = res.documentos_necessarios || res.documentos_dossie_defensoria || [];
+  const docsHtml = docs.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Documentação Orientativa</span></div><ul class="program-sublist">${docs.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>`
+    : "";
+  const pendenciasHtml = res.pendencias.length
+    ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>`
+    : "";
+  const passosHtml = res.passos_praticos.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Roteiro prático no SUS</span></div><ul class="program-sublist">${res.passos_praticos.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(s.acao)}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
+    : "";
+  const citacoesHtml = res.citacoes
+    .map((c) => `${c.norma} (${c.dispositivo})`)
+    .join(" · ");
+
+  target.innerHTML = `
+    <div class="sheet-header">
+      <h2>${esc(title)}</h2>
+      ${statusBadge(res.status)}
+    </div>
+    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
+    <div class="kpi-strip">${kpisHtml}</div>
+    ${extraHtml}
+    ${criteriosHtml}
+    ${pendenciasHtml}
+    ${prazosHtml}
+    ${docsHtml}
+    ${passosHtml}
+    <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
+    <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
+      ${esc(res.aviso_legal || AVISO_LEGAL_SAUDE)}
+    </p>
+  `;
+}
+
+function renderSaudeResults() {
+  const target = el("saude-results");
+  if (!target || !saudeBundle || !paramsBundle) return;
+  const mode = el("saude-mode") ? el("saude-mode").value : "farmacia_popular";
+  syncSaudeGroupVisibility(mode);
+
+  try {
+    const refDate = getSelectedRefDate();
+    if (mode === "farmacia_popular") {
+      const res = evaluateFarmaciaPopularSaude(
+        saudeBundle,
+        paramsBundle,
+        {
+          tipo_solicitacao: el("saude-fp-tipo").value,
+          indicacao_clinica: el("saude-fp-indicacao").value,
+          idade: Number(el("saude-fp-idade").value || 0),
+          cpf_regular: el("saude-fp-cpf").checked,
+          possui_receita_valida: el("saude-fp-receita").checked,
+          origem_receita: el("saude-fp-origem").value,
+          dias_desde_emissao_receita: Number(el("saude-fp-dias-receita").value || 0),
+          pcd_com_laudo: el("saude-fp-pcd").checked,
+          retirada_por_terceiro: el("saude-fp-terceiro").checked,
+          possui_procuracao_ou_responsavel_legal: el("saude-fp-procuracao").checked,
+          pessoa_que_menstrua: el("saude-fp-menstrua").checked,
+          cadunico_ativo: el("saude-fp-cadunico").checked,
+          renda_familiar_total: el("saude-fp-renda-total").value || "0.00",
+          numero_membros_familia: Number(el("saude-fp-membros").value || 1),
+          estudante_rede_publica: el("saude-fp-estudante").checked,
+          situacao_rua: el("saude-fp-rua").checked,
+          possui_autorizacao_meu_sus: el("saude-fp-autorizacao").checked,
+          dias_desde_emissao_autorizacao: Number(el("saude-fp-dias-aut").value || 0),
+        },
+        refDate,
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Gratuidade PFPB</span>
+          <span class="kpi-value">${res.gratuidade_percentual}%</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Validade doc.</span>
+          <span class="kpi-value">${res.validade_documento_dias} dias</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Doc. no prazo?</span>
+          <span class="kpi-value">${res.documento_dentro_validade ? "Sim" : "Não / Pendente"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Elenco gratuito</span>
+          <span class="kpi-value">${res.total_itens_gratuitos_programa} itens</span>
+        </div>
+      `;
+      const extraHtml = `
+        <div class="rule-row">
+          <div class="program-head"><span class="program-name">Exemplos &amp; Quantidade Orientativa</span></div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            <strong>Itens da indicação:</strong> ${esc(res.exemplos_elenco_indicacao)}<br/>
+            <strong>Dispensação:</strong> ${esc(res.quantidade_orientativa)}
+          </div>
+        </div>
+      `;
+      renderSaudeResultCard(
+        target,
+        "Farmácia Popular (41 itens) & Dignidade Menstrual",
+        kpisHtml,
+        res,
+        extraHtml,
+      );
+    } else if (mode === "rename") {
+      const res = evaluateRenameComponente(
+        saudeBundle,
+        {
+          componente_suspeito: el("saude-ren-comp").value,
+          perfil_doenca: el("saude-ren-perfil").value,
+          grupo_ceaf: el("saude-ren-grupo").value,
+          consta_na_rename: el("saude-ren-consta").checked,
+          possui_registro_anvisa: el("saude-ren-anvisa").checked,
+          consta_farmacia_popular: el("saude-ren-pfpb").checked,
+          possui_prescricao_dcb: el("saude-ren-dcb").checked,
+          possui_lme_preenchido: el("saude-ren-lme").checked,
+          dias_desde_emissao_lme: Number(el("saude-ren-dias-lme").value || 0),
+          possui_exames_pcdt: el("saude-ren-exames").checked,
+          possui_termo_esclarecimento_tcle: el("saude-ren-tcle").checked,
+          receita_origem_particular: el("saude-ren-particular").checked,
+        },
+        refDate,
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Componente SUS</span>
+          <span class="kpi-value">${esc(res.componente_roteado.toUpperCase())}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Exige LME / PCDT</span>
+          <span class="kpi-value">${res.exige_lme_pcdt ? "Sim" : "Não"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Vigência CEAF</span>
+          <span class="kpi-value">${res.vigencia_autorizacao_meses ? `${res.vigencia_autorizacao_meses} meses` : "N/A"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Farmácia Popular?</span>
+          <span class="kpi-value">${res.alternativa_farmacia_popular ? "Sim (alternativa)" : "Não"}</span>
+        </div>
+      `;
+      const extraHtml = `
+        <div class="rule-row">
+          <div class="program-head"><span class="program-name">${esc(res.nome_componente)}</span></div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            <strong>Financiamento:</strong> ${esc(res.ente_financiador)}<br/>
+            <strong>Dispensação:</strong> ${esc(res.ente_dispensador)}<br/>
+            <strong>Onde retirar:</strong> ${esc(res.local_retirada)}
+          </div>
+        </div>
+      `;
+      renderSaudeResultCard(target, "RENAME — Roteamento de Medicamentos no SUS", kpisHtml, res, extraHtml);
+    } else {
+      const res = evaluateFaltaSus(
+        saudeBundle,
+        paramsBundle,
+        {
+          situacao_medicamento: el("saude-fal-sit").value,
+          componente_incorporado: el("saude-fal-comp").value,
+          custo_anual_estimado_pmvg: el("saude-fal-custo").value || "0.00",
+          medicamento_oncologico: el("saude-fal-onco").checked,
+          urgencia_risco_vida_ou_agravamento: el("saude-fal-urgencia").checked,
+          possui_negativa_ou_protocolo_administrativo: el("saude-fal-negativa").checked,
+          ja_registrou_ouvidoria_136: el("saude-fal-ouv136").checked,
+          dias_sem_fornecimento: Number(el("saude-fal-dias").value || 0),
+          renda_familiar_mensal: el("saude-fal-renda").value || "0.00",
+          ilegalidade_ou_mora_conitec: el("saude-fal-conitec").checked,
+          sem_substituto_no_sus: el("saude-fal-sem-subst").checked,
+          evidencia_cientifica_alto_nivel: el("saude-fal-evidencia").checked,
+          laudo_imprescindibilidade_clinica: el("saude-fal-laudo").checked,
+          incapacidade_financeira_paciente: el("saude-fal-incap-fin").checked,
+          mora_anvisa_ou_doenca_rara_sem_substituto: el("saude-fal-anvisa-mora").checked,
+          registro_agencia_estrangeira_renomada: el("saude-fal-ag-estrang").checked,
+        },
+        refDate,
+      );
+      const comp = res.competencia_judicial;
+      const justLabel =
+        comp.justica_competente === "justica_federal" ? "Justiça Federal (DPU)" : "Justiça Estadual (DPE)";
+      const tema6Txt =
+        res.requisitos_tema6_total > 0
+          ? `${res.requisitos_tema6_cumpridos}/${res.requisitos_tema6_total} requisitos`
+          : "N/A (incorporado/T500)";
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Justiça / Defensoria</span>
+          <span class="kpi-value">${esc(justLabel)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Custo anual PMVG</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.custo_anual_estimado))} (${esc(res.custo_anual_em_salarios_minimos)} SM)</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Juizado Especial</span>
+          <span class="kpi-value">${comp.juizado_especial_cabivel ? "Cabível (<= 60 SM)" : "Vara comum (> 60 SM)"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">STF Tema 6 (SV 61)</span>
+          <span class="kpi-value">${esc(tema6Txt)}</span>
+        </div>
+      `;
+      const extraHtml = `
+        <div class="rule-row" style="border-left:4px solid var(--blue)">
+          <div class="program-head">
+            <span class="program-name">Competência Judicial &amp; STF Temas 6 / 500 / 1.234 (SVs 60 e 61)</span>
+            <span class="program-amount">Ressarcimento União: ${comp.percentual_ressarcimento_uniao}%</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            ${esc(comp.orientacao_competencia)}<br/>
+            <strong>Polo passivo principal:</strong> ${esc(comp.ente_polo_passivo_principal)} ·
+            <strong>Teto Juizado (60 SM):</strong> ${esc(formatBrlStr(comp.limite_60_sm_brl))} ·
+            <strong>Patamar Federal (210 SM):</strong> ${esc(formatBrlStr(comp.limite_210_sm_brl))}
+          </div>
+        </div>
+      `;
+      renderSaudeResultCard(
+        target,
+        "Falta de Medicamento no SUS, Ouvidoria 136 & Defensoria",
+        kpisHtml,
+        res,
+        extraHtml,
+      );
+    }
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
 const CALC_META = {
   "tab-btn-familia": {
     panelId: "panel-familia",
@@ -3069,6 +3321,13 @@ const CALC_META = {
     title: "Direitos do Consumidor (CDC, ANAC, ANEEL, ANATEL e ANS)",
     hash: "consumidor",
   },
+  "tab-btn-saude": {
+    panelId: "panel-saude",
+    resultsId: "saude-results",
+    category: "Saúde e SUS",
+    title: "Saúde & SUS (Farmácia Popular, RENAME e Falta no SUS)",
+    hash: "saude",
+  },
 };
 
 const TAB_HASH_ALIASES = {
@@ -3140,6 +3399,11 @@ const TAB_HASH_ALIASES = {
   telecom: "tab-btn-consumidor",
   ans: "tab-btn-consumidor",
   "plano-saude": "tab-btn-consumidor",
+  saude: "tab-btn-saude",
+  "farmacia-popular": "tab-btn-saude",
+  "dignidade-menstrual": "tab-btn-saude",
+  rename: "tab-btn-saude",
+  "falta-sus": "tab-btn-saude",
 };
 
 const TAB_CANONICAL_HASH = {
@@ -3158,6 +3422,7 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-pcd": "pcd",
   "tab-btn-regionais": "regionais",
   "tab-btn-consumidor": "consumidor",
+  "tab-btn-saude": "saude",
 };
 
 const HASH_SUBMODE_MAP = {
@@ -3214,6 +3479,11 @@ const HASH_SUBMODE_MAP = {
   telecom: { selectId: "cons-mode", value: "anatel" },
   ans: { selectId: "cons-mode", value: "ans" },
   "plano-saude": { selectId: "cons-mode", value: "ans" },
+  saude: { selectId: "saude-mode", value: "farmacia_popular" },
+  "farmacia-popular": { selectId: "saude-mode", value: "farmacia_popular" },
+  "dignidade-menstrual": { selectId: "saude-mode", value: "farmacia_popular" },
+  rename: { selectId: "saude-mode", value: "rename" },
+  "falta-sus": { selectId: "saude-mode", value: "falta_sus" },
 };
 
 let activeCalcKey = null;
@@ -4056,6 +4326,137 @@ const TAB_PRESETS = {
     "cons-ans-carencia": true,
     "cons-ans-segmentacao": true,
   },
+  "saude-fp-hipertensao": {
+    "saude-mode": "farmacia_popular",
+    "saude-fp-tipo": "medicamento_continuo",
+    "saude-fp-indicacao": "hipertensao",
+    "saude-fp-idade": "58",
+    "saude-fp-origem": "sus",
+    "saude-fp-dias-receita": "20",
+    "saude-fp-renda-total": "0.00",
+    "saude-fp-membros": "1",
+    "saude-fp-dias-aut": "0",
+    "saude-fp-cpf": true,
+    "saude-fp-receita": true,
+    "saude-fp-pcd": false,
+    "saude-fp-terceiro": false,
+    "saude-fp-procuracao": false,
+    "saude-fp-menstrua": false,
+    "saude-fp-cadunico": false,
+    "saude-fp-estudante": false,
+    "saude-fp-rua": false,
+    "saude-fp-autorizacao": false,
+  },
+  "saude-fp-fralda": {
+    "saude-mode": "farmacia_popular",
+    "saude-fp-tipo": "fralda_geriatrica",
+    "saude-fp-indicacao": "incontinencia_fraldas",
+    "saude-fp-idade": "72",
+    "saude-fp-origem": "particular",
+    "saude-fp-dias-receita": "30",
+    "saude-fp-renda-total": "0.00",
+    "saude-fp-membros": "1",
+    "saude-fp-dias-aut": "0",
+    "saude-fp-cpf": true,
+    "saude-fp-receita": true,
+    "saude-fp-pcd": false,
+    "saude-fp-terceiro": true,
+    "saude-fp-procuracao": true,
+    "saude-fp-menstrua": false,
+    "saude-fp-cadunico": false,
+    "saude-fp-estudante": false,
+    "saude-fp-rua": false,
+    "saude-fp-autorizacao": false,
+  },
+  "saude-fp-dignidade": {
+    "saude-mode": "farmacia_popular",
+    "saude-fp-tipo": "dignidade_menstrual",
+    "saude-fp-indicacao": "dignidade_menstrual",
+    "saude-fp-idade": "17",
+    "saude-fp-origem": "sem_receita",
+    "saude-fp-dias-receita": "0",
+    "saude-fp-renda-total": "1400.00",
+    "saude-fp-membros": "3",
+    "saude-fp-dias-aut": "10",
+    "saude-fp-cpf": true,
+    "saude-fp-receita": false,
+    "saude-fp-pcd": false,
+    "saude-fp-terceiro": false,
+    "saude-fp-procuracao": false,
+    "saude-fp-menstrua": true,
+    "saude-fp-cadunico": true,
+    "saude-fp-estudante": true,
+    "saude-fp-rua": false,
+    "saude-fp-autorizacao": true,
+  },
+  "saude-rename-cbaf": {
+    "saude-mode": "rename",
+    "saude-ren-comp": "nao_sei",
+    "saude-ren-perfil": "atencao_primaria_comum",
+    "saude-ren-grupo": "nao_informado",
+    "saude-ren-dias-lme": "0",
+    "saude-ren-consta": true,
+    "saude-ren-anvisa": true,
+    "saude-ren-pfpb": true,
+    "saude-ren-dcb": true,
+    "saude-ren-lme": false,
+    "saude-ren-exames": false,
+    "saude-ren-tcle": false,
+    "saude-ren-particular": false,
+  },
+  "saude-rename-ceaf": {
+    "saude-mode": "rename",
+    "saude-ren-comp": "ceaf_especializado",
+    "saude-ren-perfil": "doenca_rara_cronica_alto_custo",
+    "saude-ren-grupo": "grupo_1a",
+    "saude-ren-dias-lme": "15",
+    "saude-ren-consta": true,
+    "saude-ren-anvisa": true,
+    "saude-ren-pfpb": false,
+    "saude-ren-dcb": true,
+    "saude-ren-lme": true,
+    "saude-ren-exames": true,
+    "saude-ren-tcle": true,
+    "saude-ren-particular": false,
+  },
+  "saude-falta-incorporado": {
+    "saude-mode": "falta_sus",
+    "saude-fal-sit": "incorporado_em_falta",
+    "saude-fal-comp": "cbaf_municipal",
+    "saude-fal-custo": "2400.00",
+    "saude-fal-dias": "18",
+    "saude-fal-renda": "1621.00",
+    "saude-fal-onco": false,
+    "saude-fal-urgencia": true,
+    "saude-fal-negativa": true,
+    "saude-fal-ouv136": true,
+    "saude-fal-conitec": false,
+    "saude-fal-sem-subst": false,
+    "saude-fal-evidencia": false,
+    "saude-fal-laudo": true,
+    "saude-fal-incap-fin": true,
+    "saude-fal-anvisa-mora": false,
+    "saude-fal-ag-estrang": false,
+  },
+  "saude-falta-tema6": {
+    "saude-mode": "falta_sus",
+    "saude-fal-sit": "nao_incorporado_com_anvisa",
+    "saude-fal-comp": "nao_aplica",
+    "saude-fal-custo": "420000.00",
+    "saude-fal-dias": "30",
+    "saude-fal-renda": "1800.00",
+    "saude-fal-onco": false,
+    "saude-fal-urgencia": true,
+    "saude-fal-negativa": true,
+    "saude-fal-ouv136": false,
+    "saude-fal-conitec": true,
+    "saude-fal-sem-subst": true,
+    "saude-fal-evidencia": true,
+    "saude-fal-laudo": true,
+    "saude-fal-incap-fin": true,
+    "saude-fal-anvisa-mora": false,
+    "saude-fal-ag-estrang": false,
+  },
 };
 
 function applyTabPreset(presetId) {
@@ -4397,9 +4798,10 @@ async function init() {
     showHub({ updateHash: false, scrollTop: false });
   }
 
-  const [respSocial, respConsumidor] = await Promise.all([
+  const [respSocial, respConsumidor, respSaude] = await Promise.all([
     fetch("./data/params.json"),
     fetch("./data/consumidor.json"),
+    fetch("./data/saude.json"),
   ]);
   if (!respSocial.ok) {
     throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${respSocial.status}).`);
@@ -4407,12 +4809,17 @@ async function init() {
   if (!respConsumidor.ok) {
     throw new Error(`Falha ao carregar parâmetros de consumidor (HTTP ${respConsumidor.status}).`);
   }
-  const [socialData, consumidorData] = await Promise.all([
+  if (!respSaude.ok) {
+    throw new Error(`Falha ao carregar parâmetros de saúde SUS (HTTP ${respSaude.status}).`);
+  }
+  const [socialData, consumidorData, saudeData] = await Promise.all([
     respSocial.json(),
     respConsumidor.json(),
+    respSaude.json(),
   ]);
   paramsBundle = socialData;
   consumidorBundle = consumidorData;
+  saudeBundle = saudeData;
   loadDemoCase("caso1");
 }
 
@@ -4421,6 +4828,10 @@ init().catch((err) => {
   const consErrEl = el("consumidor-results");
   if (consErrEl) {
     consErrEl.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+  const saudeErrEl = el("saude-results");
+  if (saudeErrEl) {
+    saudeErrEl.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
   }
 });
 

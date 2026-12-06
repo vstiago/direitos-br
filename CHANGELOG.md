@@ -8,6 +8,19 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-06
+
+### Adicionado
+
+- **Domínio `saude` Core — Regras Puras & TOML Versionado (`Farmácia Popular`, `RENAME` e `Falta no SUS`, #28, `v0.16.0`):**
+  - Tabelas normativas versionadas em `src/direitos_br/domains/saude/data/` (`2026-01.toml` sob Anexo LXXVII + Portaria GM/MS nº 6.613/2025, `2026-10.toml` com `Anexo LXXVII-A` / `Portaria GM/MS nº 12.091/2026`, e `2027-01.toml` provisório alinhado aos tetos de 7/60/210 SM e 1/2 SM).
+  - **Farmácia Popular & Dignidade Menstrual:** avaliação de elegibilidade aos **41 itens 100% gratuitos** em **12 indicações** (incluindo dapagliflozina 10 mg para DM2 + DCV), validades distintas (`180` dias receita geral/fralda, `365` dias anticoncepcionais), retirada por terceiro (exigência de procuração/guarda/curatela), fraldas geriátricas (`60+` ou PcD com laudo, até `40` unidades a cada `10` dias) e Dignidade Menstrual (`10–49` anos, CadÚnico `<= R$ 218` ou estudante rede pública `<= 1/2 SM`, isenção em situação de rua, autorização Meu SUS Digital `180` dias / `40` absorventes em `56` dias e dispensa de responsável legal `< 16` anos); delegação unificada a partir de `rules/direitos_extras.py::evaluate_farmacia_popular`.
+  - **RENAME (`CBAF` / `CESAF` / `CEAF` / `Oncologia` / `Hospitalar` / `Não Incorporado`):** roteamento determinístico entre Componente Básico (UBS/REMUME + alternativa PFPB), Estratégico (programas endêmicos MS), Especializado/Alto Custo (Grupos `1A`, `1B`, `2`, `3`, LME `90` dias para entrada e vigência `6` meses conforme Portaria GM/MS nº 13/2020, PCDT/exames/TCLE e aceitação de prescrição/LME particular), Oncologia CACON/UNACON (Leis `13.896/2019` 30d e `12.732/2012` 60d), Hospitalar (AIH) e fora da RENAME/CONITEC (`180 + 90` dias).
+  - **Falta de Medicamento no SUS, Ouvidoria 136, Defensoria & STF (`Temas 6, 500 e 1.234` / `SVs 60 e 61`):** dossiê acionável e prazos (Disque 136 em `30 + 30` dias e tutela de urgência CPC art. 300), enquadramento automático de competência (**Justiça Federal/DPU** >= `210 SM`/ano ou sem registro Anvisa/Tema 500/CEAF 1A/CESAF vs. **Justiça Estadual/DPE** < `210 SM`/ano com ressarcimento interfederativo da União de `65%` geral / `80%` oncológico entre `7` e `210 SM` / `0%` <= `7 SM`), verificação de Juizado Especial (`<= 60 SM`), **6 requisitos cumulativos** da Súmula Vinculante nº 61 (STF Tema 6) e exceção estrita do Tema 500/STF.
+  - Guardrails **Zero-PII** ampliados (`prontuario`, `numero_cns`, `numero_lme`, `numero_receita`, `cid`, `cid10`, `cid11`) sincronizados entre Pydantic e Web Engine.
+- **Paridade Full-Stack do Domínio `saude` Core (#29, `v0.16.0`):**
+  - Subgrupo CLI `direitos-br saude` (`params`, `farmacia-popular`, `rename`, `falta-sus`), **3** novas ferramentas MCP (`avaliar_farmacia_popular`, `avaliar_rename_sus`, `avaliar_falta_medicamento_sus`, totalizando **39** ferramentas em **4** domínios) + recurso `direitos://saude/parametros/vigente` e endpoint `POST /mcp/saude`, **4** novas rotas REST + OpenAPI 3.1 (`/api/v1/saude/*`, **41** rotas), módulo offline `BigInt` (`web/engines/saude.js` + `web/data/saude.json`), grupo de **3** cards + `#panel-saude` (**7** presets, totalizando **30** cards e **62+** presets no Hub Web), Service Worker `direitos-br-v0.16.0`, paridade Python × Node.js (`tests/test_saude_parity.py`) e validação headless Firefox.
+
 ## [0.15.0] - 2026-12-06
 
 ### Adicionado

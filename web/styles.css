@@ -846,7 +846,8 @@ select {
   color: var(--civic-green);
 }
 
-.status-already_receiving {
+.status-already_receiving,
+.status-orientacao_preventiva {
   background: var(--civic-blue-soft);
   color: var(--civic-blue);
 }
@@ -855,13 +856,16 @@ select {
 .status-eligible_pending_documentation,
 .status-potentially_eligible_judicial,
 .status-pendente_prazo_fornecedor,
-.status-elegivel_com_ressalvas {
+.status-elegivel_com_ressalvas,
+.status-requer_documentacao,
+.status-via_judicial_excepcional {
   background: var(--civic-amber-soft);
   color: var(--civic-amber);
 }
 
 .status-ineligible,
-.status-prazo_expirado_ou_nao_aplicavel {
+.status-prazo_expirado_ou_nao_aplicavel,
+.status-fora_do_elenco_ou_criterio {
   background: var(--bg-subtle);
   color: var(--ink-secondary);
 }

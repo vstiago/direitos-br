@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from direitos_br.domains.saude.rules.farmacia_popular import (
+    evaluate_farmacia_popular_household,
+)
 from direitos_br.models import EligibilityStatus, HouseholdProfile, ProgramResult
 from direitos_br.params import StatutoryParams
 from direitos_br.rules.common import (
@@ -19,95 +22,7 @@ def evaluate_farmacia_popular(
     params: StatutoryParams,
 ) -> ProgramResult:
     """Avalia Farmácia Popular (41 itens gratuitos, fraldas geriátricas e Dignidade Menstrual)."""
-    ext = params.extras
-    total_membros = len(profile.membros)
-    renda_total = household_cadunico_income(profile, params)
-    renda_pc = per_capita_display(renda_total, total_membros)
-    cad_atualizado = cadunico_is_current(profile, max_months=24)
-
-    membros_cpf_regular = [idx for idx, m in enumerate(profile.membros) if m.cpf_regular]
-    fraldas_indices = [
-        idx
-        for idx, m in enumerate(profile.membros)
-        if m.cpf_regular and (m.idade >= ext.farmacia_popular_fralda_idade_min or m.pcd)
-    ]
-
-    dignidade_indices: list[int] = []
-    ate_218 = within_per_capita_limit(
-        renda_total, total_membros, ext.dignidade_menstrual_limite_per_capita_geral
-    )
-    ate_meio_sm = within_per_capita_limit(
-        renda_total, total_membros, ext.dignidade_menstrual_limite_per_capita_estudante
-    )
-    for idx, m in enumerate(profile.membros):
-        if (
-            m.cpf_regular
-            and m.pessoa_que_menstrua
-            and ext.dignidade_menstrual_idade_min <= m.idade <= ext.dignidade_menstrual_idade_max
-            and (
-                profile.situacao_rua
-                or (profile.cadunico_inscrito and ate_218)
-                or (profile.cadunico_inscrito and m.estudante_ensino_medio_publico and ate_meio_sm)
-            )
-        ):
-            dignidade_indices.append(idx)
-
-    pendencias: list[str] = []
-    if len(membros_cpf_regular) < total_membros:
-        pendencias.append("Há membro(s) com CPF irregular na Receita Federal.")
-
-    if not membros_cpf_regular:
-        return ProgramResult(
-            programa_id="farmacia_popular",
-            nome="Farmácia Popular & Dignidade Menstrual",
-            status=EligibilityStatus.INELIGIBLE,
-            base_legal=ext.legal_basis_farmacia_popular,
-            resumo="Retirada na Farmácia Popular exige CPF em situação regular.",
-            detalhes={},
-            pendencias=pendencias,
-            proximos_passos=["Regularizar CPF na Receita Federal."],
-        )
-
-    partes: list[str] = [
-        f"Acesso universal aos {ext.farmacia_popular_itens_gratuitos} medicamentos/insumos "
-        "gratuitos com CPF e receita médica (SUS ou particular)"
-    ]
-    if fraldas_indices:
-        partes.append(
-            f"fraldas geriátricas gratuitas para {len(fraldas_indices)} membro(s) "
-            "(60+ ou PcD com laudo/receita)"
-        )
-    if dignidade_indices:
-        partes.append(
-            f"absorventes gratuitos pelo Programa Dignidade Menstrual para "
-            f"{len(dignidade_indices)} pessoa(s)"
-        )
-
-    status = EligibilityStatus.ELIGIBLE
-    if dignidade_indices and not cad_atualizado and not profile.situacao_rua:
-        pendencias.append(
-            "Dignidade Menstrual requer CadÚnico atualizado para emissão de autorização no "
-            "Meu SUS Digital."
-        )
-
-    return ProgramResult(
-        programa_id="farmacia_popular",
-        nome="Farmácia Popular & Dignidade Menstrual",
-        status=status,
-        base_legal=ext.legal_basis_farmacia_popular,
-        resumo="; ".join(partes) + ".",
-        detalhes={
-            "itens_gratuitos": ext.farmacia_popular_itens_gratuitos,
-            "membros_fraldas_indices": fraldas_indices,
-            "membros_dignidade_menstrual_indices": dignidade_indices,
-            "renda_per_capita": str(renda_pc),
-        },
-        pendencias=pendencias,
-        proximos_passos=[
-            "Apresentar documento com foto, CPF e receita válida em farmácia credenciada; "
-            "para Dignidade Menstrual, emitir autorização no Meu SUS Digital ou UBS."
-        ],
-    )
+    return evaluate_farmacia_popular_household(profile, params)
 
 
 def evaluate_id_jovem(

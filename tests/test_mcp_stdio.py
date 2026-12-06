@@ -54,6 +54,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "avaliar_energia_aneel",
                 "avaliar_telecom_anatel",
                 "avaliar_plano_saude_ans",
+                "avaliar_farmacia_popular",
+                "avaliar_rename_sus",
+                "avaliar_falta_medicamento_sus",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -64,6 +67,7 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             uris = {str(res.uri) for res in resources_res.resources}
             assert "direitos://parametros/vigente" in uris
             assert "direitos://consumidor/parametros/vigente" in uris
+            assert "direitos://saude/parametros/vigente" in uris
 
             read_res = await client.read_resource("direitos://parametros/vigente")
             assert read_res.contents
@@ -85,6 +89,16 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert cons_parsed["vigente"]["meta"]["version"] == "2026-10"
             assert len(cons_parsed["versoes_disponiveis"]) == 3
 
+            saude_res = await client.read_resource("direitos://saude/parametros/vigente")
+            assert saude_res.contents
+            saude_content = (
+                saude_res.content[0] if hasattr(saude_res, "content") else saude_res.contents[0]
+            )
+            assert isinstance(saude_content, TextResourceContents)
+            saude_parsed = json.loads(saude_content.text)
+            assert saude_parsed["vigente"]["meta"]["version"] == "2026-10"
+            assert len(saude_parsed["versoes_disponiveis"]) == 3
+
     anyio.run(_run)
 
 
@@ -96,7 +110,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 36
+            assert len(tools_res.tools) == 39
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -840,5 +854,63 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 {"perfil": {"tipo_ocorrencia": "atraso", "localizador_pnr": "ABC123"}},
             )
             assert pii_anac.is_error is True
+
+            saude_fp_res = await client.call_tool(
+                "avaliar_farmacia_popular",
+                {
+                    "perfil": {
+                        "tipo_solicitacao": "medicamento_continuo",
+                        "indicacao_clinica": "hipertensao",
+                        "idade": 58,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert saude_fp_res.is_error is False
+            fp_block = saude_fp_res.content[0]
+            assert isinstance(fp_block, TextContent)
+            assert json.loads(fp_block.text)["gratuidade_percentual"] == 100
+
+            saude_ren_res = await client.call_tool(
+                "avaliar_rename_sus",
+                {
+                    "perfil": {
+                        "componente_suspeito": "ceaf_especializado",
+                        "grupo_ceaf": "grupo_1a",
+                        "possui_lme_preenchido": True,
+                        "dias_desde_emissao_lme": 10,
+                        "possui_exames_pcdt": True,
+                        "possui_termo_esclarecimento_tcle": True,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert saude_ren_res.is_error is False
+            ren_block = saude_ren_res.content[0]
+            assert isinstance(ren_block, TextContent)
+            assert json.loads(ren_block.text)["componente_roteado"] == "ceaf_1a"
+
+            saude_falta_res = await client.call_tool(
+                "avaliar_falta_medicamento_sus",
+                {
+                    "perfil": {
+                        "situacao_medicamento": "nao_incorporado_com_anvisa",
+                        "componente_incorporado": "nao_aplica",
+                        "custo_anual_estimado_pmvg": "420000.00",
+                        "possui_negativa_ou_protocolo_administrativo": True,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert saude_falta_res.is_error is False
+            falta_block = saude_falta_res.content[0]
+            assert isinstance(falta_block, TextContent)
+            assert json.loads(falta_block.text)["requisitos_tema6_cumpridos"] == 1
+
+            pii_saude = await client.call_tool(
+                "avaliar_farmacia_popular",
+                {"perfil": {"tipo_solicitacao": "medicamento_continuo", "prontuario": "PRONT-9"}},
+            )
+            assert pii_saude.is_error is True
 
     anyio.run(_run)

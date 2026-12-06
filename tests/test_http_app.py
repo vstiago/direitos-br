@@ -60,6 +60,11 @@ def test_health_static_web_and_params_endpoints() -> None:
         versions = web_params.json()["versions"]
         assert [v["meta"]["version"] for v in versions] == ["2026-01", "2026-10", "2027-01"]
 
+        saude_web_params = client.get("/data/saude.json")
+        assert saude_web_params.status_code == 200
+        saude_versions = saude_web_params.json()["versions"]
+        assert [v["meta"]["version"] for v in saude_versions] == ["2026-01", "2026-10", "2027-01"]
+
         params_res = client.get("/api/v1/params?data_referencia=2026-10-15")
         assert params_res.status_code == 200
         assert params_res.headers["cache-control"] == "no-store"
@@ -97,6 +102,10 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         assert data["endpoints"]["isencao_veiculo_pcd"] == "/api/v1/isencao-veiculo-pcd"
         assert data["endpoints"]["cnh_social"] == "/api/v1/cnh-social"
         assert data["endpoints"]["seguro_defeso"] == "/api/v1/seguro-defeso"
+        assert data["endpoints"]["saude_params"] == "/api/v1/saude/params"
+        assert data["endpoints"]["saude_farmacia_popular"] == "/api/v1/saude/farmacia-popular"
+        assert data["endpoints"]["saude_rename"] == "/api/v1/saude/rename"
+        assert data["endpoints"]["saude_falta_sus"] == "/api/v1/saude/falta-sus"
         assert data["endpoints"]["telegram_webhook"] == "/webhooks/telegram"
         assert data["endpoints"]["whatsapp_webhook"] == "/webhooks/whatsapp"
 
@@ -522,6 +531,58 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_ans.status_code == 200
         assert r_ans.json()["criterios_adi7265_atendidos"] == 5
 
+        r_s_params = client.get("/api/v1/saude/params?data_referencia=2026-10-15")
+        assert r_s_params.status_code == 200
+        assert r_s_params.json()["vigente"]["meta"]["version"] == "2026-10"
+        assert (
+            r_s_params.json()["vigente"]["farmacia_popular"]["versao_regulamento"]
+            == "anexo_lxxvii_a_portaria_12091_2026"
+        )
+
+        r_fp = client.post(
+            "/api/v1/saude/farmacia-popular?data_referencia=2026-10-15",
+            json={
+                "tipo_solicitacao": "medicamento_continuo",
+                "indicacao_clinica": "hipertensao",
+                "idade": 58,
+            },
+        )
+        assert r_fp.status_code == 200
+        assert r_fp.json()["status"] == "direito_configurado"
+        assert r_fp.json()["gratuidade_percentual"] == 100
+
+        r_ren = client.post(
+            "/api/v1/saude/rename?data_referencia=2026-10-15",
+            json={
+                "componente_suspeito": "ceaf_especializado",
+                "grupo_ceaf": "grupo_1a",
+                "possui_lme_preenchido": True,
+                "dias_desde_emissao_lme": 15,
+                "possui_exames_pcdt": True,
+                "possui_termo_esclarecimento_tcle": True,
+            },
+        )
+        assert r_ren.status_code == 200
+        assert r_ren.json()["componente_roteado"] == "ceaf_1a"
+
+        r_falta = client.post(
+            "/api/v1/saude/falta-sus?data_referencia=2026-10-15",
+            json={
+                "situacao_medicamento": "nao_incorporado_com_anvisa",
+                "componente_incorporado": "nao_aplica",
+                "custo_anual_estimado_pmvg": "420000.00",
+                "possui_negativa_ou_protocolo_administrativo": True,
+                "ilegalidade_ou_mora_conitec": True,
+                "sem_substituto_no_sus": True,
+                "evidencia_cientifica_alto_nivel": True,
+                "laudo_imprescindibilidade_clinica": True,
+                "incapacidade_financeira_paciente": True,
+            },
+        )
+        assert r_falta.status_code == 200
+        assert r_falta.json()["requisitos_tema6_cumpridos"] == 6
+        assert r_falta.json()["competencia_judicial"]["justica_competente"] == "justica_federal"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -551,6 +612,20 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         )
         assert r_ans_pii.status_code == 422
         assert "CARTEIRA-888" not in r_ans_pii.text
+
+        r_fp_pii = client.post(
+            "/api/v1/saude/farmacia-popular",
+            json={"tipo_solicitacao": "medicamento_continuo", "numero_cns": "700012345678901"},
+        )
+        assert r_fp_pii.status_code == 422
+        assert "700012345678901" not in r_fp_pii.text
+
+        r_falta_pii = client.post(
+            "/api/v1/saude/falta-sus",
+            json={"situacao_medicamento": "incorporado_em_falta", "prontuario": "PRONT-777"},
+        )
+        assert r_falta_pii.status_code == 422
+        assert "PRONT-777" not in r_falta_pii.text
 
         r_mcmv_pii = client.post(
             "/api/v1/mcmv",
@@ -692,7 +767,7 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 36
+        assert len(tool_names) == 39
         assert "checkup_direitos_familia" in tool_names
         assert "simular_paa" in tool_names
         assert "avaliar_programa_acredita" in tool_names
@@ -708,6 +783,9 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert "avaliar_energia_aneel" in tool_names
         assert "avaliar_telecom_anatel" in tool_names
         assert "avaliar_plano_saude_ans" in tool_names
+        assert "avaliar_farmacia_popular" in tool_names
+        assert "avaliar_rename_sus" in tool_names
+        assert "avaliar_falta_medicamento_sus" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
         assert "simular_rescisao_clt" in tool_names
@@ -820,8 +898,12 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/consumidor/aneel",
             "/api/v1/consumidor/anatel",
             "/api/v1/consumidor/ans",
+            "/api/v1/saude/params",
+            "/api/v1/saude/farmacia-popular",
+            "/api/v1/saude/rename",
+            "/api/v1/saude/falta-sus",
         }
-        assert len(spec["paths"]) == 37
+        assert len(spec["paths"]) == 41
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -849,6 +931,9 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["AneelEnergiaInput"]["additionalProperties"] is False
         assert schemas["AnatelTelecomInput"]["additionalProperties"] is False
         assert schemas["AnsPlanoSaudeInput"]["additionalProperties"] is False
+        assert schemas["FarmaciaPopularInput"]["additionalProperties"] is False
+        assert schemas["RenameInput"]["additionalProperties"] is False
+        assert schemas["FaltaSusInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

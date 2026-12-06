@@ -22,6 +22,15 @@ from direitos_br.domains.consumidor.models import (
     CdcResult,
 )
 from direitos_br.domains.consumidor.params import ConsumidorParams
+from direitos_br.domains.saude.models import (
+    FaltaSusInput,
+    FaltaSusResult,
+    FarmaciaPopularInput,
+    FarmaciaPopularResult,
+    RenameInput,
+    RenameResult,
+)
+from direitos_br.domains.saude.params import SaudeParams
 from direitos_br.models import (
     AbonoSalarialInput,
     AbonoSalarialResult,
@@ -103,6 +112,13 @@ class ConsumidorParamsResponse(BaseModel):
     """Tabelas normativas vigentes do domínio consumidor."""
 
     vigente: ConsumidorParams
+    versoes_disponiveis: list[ParameterVersionSummary]
+
+
+class SaudeParamsResponse(BaseModel):
+    """Tabelas normativas vigentes do domínio saúde."""
+
+    vigente: SaudeParams
     versoes_disponiveis: list[ParameterVersionSummary]
 
 
@@ -215,11 +231,15 @@ def build_openapi_schema(
         AneelEnergiaInput,
         AnatelTelecomInput,
         AnsPlanoSaudeInput,
+        FarmaciaPopularInput,
+        RenameInput,
+        FaltaSusInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
         ParamsResponse,
         ConsumidorParamsResponse,
+        SaudeParamsResponse,
         ErrorResponse,
         CheckupReport,
         BolsaFamiliaResult,
@@ -255,6 +275,9 @@ def build_openapi_schema(
         AneelEnergiaResult,
         AnatelTelecomResult,
         AnsPlanoSaudeResult,
+        FarmaciaPopularResult,
+        RenameResult,
+        FaltaSusResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -690,6 +713,58 @@ def build_openapi_schema(
             request_model="AnsPlanoSaudeInput",
             response_model="AnsPlanoSaudeResult",
         ),
+        "/api/v1/saude/params": {
+            "get": {
+                "operationId": "getSaudeParams",
+                "summary": "Parâmetros normativos vigentes do domínio saúde",
+                "tags": ["Saúde & SUS"],
+                "parameters": [_REF_DATE_PARAM],
+                "responses": {
+                    "200": {
+                        "description": "Tabela normativa selecionada e versões saúde/SUS.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/SaudeParamsResponse"}
+                            }
+                        },
+                    },
+                    "400": _ERROR_RESPONSES["400"],
+                },
+            }
+        },
+        "/api/v1/saude/farmacia-popular": _post_operation(
+            operation_id="postSaudeFarmaciaPopular",
+            summary="Farmácia Popular (41 itens gratuitos, fraldas e Dignidade Menstrual)",
+            description=(
+                "Avalia gratuidade de medicamentos, dapagliflozina DM2+DCV, fraldas geriátricas "
+                "(60+/PcD) e absorventes pelo Dignidade Menstrual (validades e limites exatos)."
+            ),
+            tag="Saúde & SUS",
+            request_model="FarmaciaPopularInput",
+            response_model="FarmaciaPopularResult",
+        ),
+        "/api/v1/saude/rename": _post_operation(
+            operation_id="postSaudeRename",
+            summary="RENAME / SUS: roteamento CBAF, CESAF, CEAF (1A/1B/2/3), CACON e CONITEC",
+            description=(
+                "Identifica onde retirar medicamento no SUS, verifica validade de 90 dias e "
+                "vigência de 6 meses do LME/PCDT e orienta alternativa no Farmácia Popular."
+            ),
+            tag="Saúde & SUS",
+            request_model="RenameInput",
+            response_model="RenameResult",
+        ),
+        "/api/v1/saude/falta-sus": _post_operation(
+            operation_id="postSaudeFaltaSus",
+            summary="Falta de medicamento no SUS: Ouvidoria 136, Defensoria e STF (SVs 60/61)",
+            description=(
+                "Avalia protocolo por desabastecimento/negativa no SUS, competência Estadual vs. "
+                "Federal (>= 210 SM / Tema 1.234), 6 requisitos do Tema 6/STF e Juizados (60 SM)."
+            ),
+            tag="Saúde & SUS",
+            request_model="FaltaSusInput",
+            response_model="FaltaSusResult",
+        ),
     }
 
     return {
@@ -704,8 +779,9 @@ def build_openapi_schema(
                 "programas com execução regional (CNH Social e Seguro-Defeso), educação "
                 "superior (ProUni/FIES/Pé-de-Meia Licenciaturas), habitação (MCMV e Reforma "
                 "Casa Brasil), CLT (incl. FGTS Saque-Aniversário), MEI 2026/2027, comparador "
-                "CLT x PJ, previdência INSS, PRONAF, PAA, Programa Acredita, Move Brasil e "
-                "Direitos do Consumidor (CDC, ANAC, ANEEL, ANATEL, ANS). "
+                "CLT x PJ, previdência INSS, PRONAF, PAA, Programa Acredita, Move Brasil, "
+                "Direitos do Consumidor (CDC, ANAC, ANEEL, ANATEL, ANS) e Saúde & SUS "
+                "(Farmácia Popular, RENAME CBAF/CESAF/CEAF e Falta no SUS). "
                 "Enforça `additionalProperties: false` sem PII."
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},

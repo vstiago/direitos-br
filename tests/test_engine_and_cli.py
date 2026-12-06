@@ -644,3 +644,95 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     assert res_ans_txt.exit_code == 0
     assert "ANS" in res_ans_txt.output
     assert "Juizado Especial" in res_ans_txt.output
+
+    res_saude_params = runner.invoke(main, ["saude", "params", "--date", "2026-10-15", "--json"])
+    assert res_saude_params.exit_code == 0
+    saude_params_json = json.loads(res_saude_params.output)
+    assert saude_params_json["vigente"]["meta"]["version"] == "2026-10"
+    assert saude_params_json["vigente"]["farmacia_popular"]["total_itens_gratuitos"] == 41
+    assert len(saude_params_json["versoes_disponiveis"]) == 3
+
+    res_saude_fp = runner.invoke(
+        main,
+        [
+            "saude",
+            "farmacia-popular",
+            "--tipo",
+            "dignidade_menstrual",
+            "--indicacao",
+            "dignidade_menstrual",
+            "--idade",
+            "17",
+            "--sem-receita",
+            "--menstrua",
+            "--cadunico",
+            "--renda-total",
+            "1400.00",
+            "--membros",
+            "3",
+            "--estudante-publica",
+            "--com-autorizacao",
+            "--dias-autorizacao",
+            "10",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_saude_fp.exit_code == 0
+    fp_json = json.loads(res_saude_fp.output)
+    assert fp_json["status"] == "direito_configurado"
+    assert fp_json["elegivel"] is True
+    assert fp_json["gratuidade_percentual"] == 100
+
+    res_saude_ren = runner.invoke(
+        main,
+        [
+            "saude",
+            "rename",
+            "--componente",
+            "ceaf_especializado",
+            "--perfil",
+            "doenca_rara_cronica_alto_custo",
+            "--grupo-ceaf",
+            "grupo_1a",
+            "--lme",
+            "--dias-lme",
+            "15",
+            "--exames-pcdt",
+            "--tcle",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_saude_ren.exit_code == 0
+    ren_json = json.loads(res_saude_ren.output)
+    assert ren_json["componente_roteado"] == "ceaf_1a"
+    assert ren_json["vigencia_autorizacao_meses"] == 6
+
+    res_saude_falta_txt = runner.invoke(
+        main,
+        [
+            "saude",
+            "falta-sus",
+            "--situacao",
+            "nao_incorporado_com_anvisa",
+            "--componente",
+            "nao_aplica",
+            "--custo-anual",
+            "420000.00",
+            "--negativa",
+            "--conitec-mora",
+            "--sem-substituto",
+            "--evidencia",
+            "--laudo",
+            "--incapacidade-financeira",
+            "--date",
+            "2026-10-15",
+        ],
+    )
+    assert res_saude_falta_txt.exit_code == 0
+    assert "STF" in res_saude_falta_txt.output
+    assert "DPU" in res_saude_falta_txt.output
+    assert "136" in res_saude_falta_txt.output

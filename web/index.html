@@ -37,7 +37,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.15.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.16.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -70,7 +70,8 @@
               "Educação Superior: ProUni (100%/50%), FIES / FIES Social e Pé-de-Meia Licenciaturas (CAPES)",
               "Direitos PcD: Passe Livre Interestadual Digital (Portarias 2026) e Isenção de Veículo PcD (IPI / LC nº 214/2025 + IOF)",
               "Programas com Execução Regional: CNH Social (Lei nº 15.153/2025) e Seguro-Defeso (MTE / Lei nº 15.399/2026)",
-              "Direitos do Consumidor e Regulados: CDC, Passageiro Aéreo (ANAC), Energia (ANEEL), Telecom (Novo RGC ANATEL), Saúde (ANS) e JEC"
+              "Direitos do Consumidor e Regulados: CDC, Passageiro Aéreo (ANAC), Energia (ANEEL), Telecom (Novo RGC ANATEL), Saúde (ANS) e JEC",
+              "Saúde & SUS: Farmácia Popular (41 itens gratuitos + Dignidade Menstrual), RENAME (CBAF/CESAF/CEAF) e Falta no SUS (Ouvidoria 136, Defensoria e STF Temas 6/1.234)"
             ]
           },
           {
@@ -119,7 +120,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.15.0 · Zero-PII</span>
+          <span class="brand-tag">v0.16.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -144,11 +145,11 @@
       <div class="container">
         <div class="hero-layout">
           <div class="hero-copy">
-            <h1>Descubra seus direitos sociais, trabalhistas, do INSS e do consumidor</h1>
+            <h1>Descubra seus direitos sociais, trabalhistas, do INSS, do consumidor e no SUS</h1>
             <p class="hero-subtitle">
               Simule grátis Bolsa Família, BPC, Salário, Rescisão, FGTS, Férias, Minha Casa Minha
-              Vida, MEI, INSS, crédito rural e Direitos do Consumidor (CDC, voo, luz, internet e
-              plano de saúde) — sem cadastro e sem pedir CPF, NIS ou nome.
+              Vida, MEI, INSS, crédito rural, Direitos do Consumidor (CDC, voo, luz, internet,
+              plano) e Saúde/SUS (Farmácia Popular e RENAME) — sem cadastro e sem pedir CPF ou nome.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade">
@@ -218,6 +219,9 @@
               </optgroup>
               <optgroup label="Direitos do Consumidor">
                 <option value="tab-btn-consumidor">Consumidor (CDC, ANAC, ANEEL, ANATEL e ANS)</option>
+              </optgroup>
+              <optgroup label="Saúde e SUS">
+                <option value="tab-btn-saude">Saúde &amp; SUS (Farmácia Popular, RENAME e Falta no SUS)</option>
               </optgroup>
             </select>
           </label>
@@ -700,6 +704,60 @@
               <span class="hub-card-desc">
                 Compare prazos máximos em dias úteis (0 a 21d), negativa no Rol, 5 requisitos do STF
                 (ADI 7.265) e reembolso em até 30 dias.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-group">
+          <div class="hub-group-head">
+            <h3>Saúde e Medicamentos no SUS</h3>
+            <p>Farmácia Popular (41 itens gratuitos), RENAME (CBAF/CEAF) e protocolo por falta</p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-saude"
+              data-submode-select="saude-mode"
+              data-submode-value="farmacia_popular"
+              data-search-terms="saude farmacia popular 41 itens gratuitos remedio hipertensao diabetes asma dapagliflozina fralda geriatrica dignidade menstrual absorvente meu sus digital"
+            >
+              <span class="hub-card-title">Farmácia Popular (41 itens) &amp; Dignidade Menstrual</span>
+              <span class="hub-card-desc">
+                Confira gratuidade de medicamentos, dapagliflozina DM2+DCV, fraldas geriátricas
+                (60+/PcD) e absorventes gratuitos (10–49 anos).
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-saude"
+              data-submode-select="saude-mode"
+              data-submode-value="rename"
+              data-search-terms="saude rename remedio sus cbaf cesaf ceaf alto custo grupo 1a 1b 2 3 lme pcdt cacon oncologia ubs farmacia estadual"
+            >
+              <span class="hub-card-title">RENAME — Onde Retirar Remédio no SUS (CBAF / CESAF / CEAF)</span>
+              <span class="hub-card-desc">
+                Descubra se o medicamento sai na UBS, serviço estratégico ou Farmácia de Alto Custo
+                (LME 90 dias / vigência 6 meses).
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-saude"
+              data-submode-select="saude-mode"
+              data-submode-value="falta_sus"
+              data-search-terms="saude falta remedio medicamento sus desabastecimento ouvidoria 136 defensoria dpe dpu juizado stf tema 6 tema 1234 sumula vinculante 60 61 210 salarios"
+            >
+              <span class="hub-card-title">Falta de Medicamento no SUS, Ouvidoria 136 e Defensoria</span>
+              <span class="hub-card-desc">
+                Veja o roteiro por falta ou negativa no SUS (OuvSUS 136, DPE/DPU, Juizados 60 SM e
+                critérios do STF Temas 6 e 1.234).
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
@@ -2923,6 +2981,303 @@
           <div class="sheet" aria-live="polite" id="consumidor-results"></div>
         </div>
       </section>
+
+      <!-- TAB 16: SAÚDE & SUS -->
+      <section id="panel-saude" class="tab-panel" aria-label="Saúde e Medicamentos no SUS" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Saúde &amp; Medicamentos no SUS</h2>
+              <div class="preset-row" aria-label="Exemplos Saúde">
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-fp-hipertensao">PFPB Hipertensão/41</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-fp-fralda">Fralda Geriátrica</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-fp-dignidade">Dignidade Menstrual</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-rename-cbaf">RENAME UBS + PFPB</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-rename-ceaf">CEAF Alto Custo / LME</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-falta-incorporado">Falta SUS / Ouvidoria 136</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-falta-tema6">Fora RENAME (STF Tema 6)</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="saude-mode">Serviço / Análise no SUS</label>
+                <select id="saude-mode">
+                  <option value="farmacia_popular" selected>Farmácia Popular (41 itens) &amp; Dignidade Menstrual</option>
+                  <option value="rename">RENAME — Onde Retirar Remédio no SUS (CBAF / CESAF / CEAF)</option>
+                  <option value="falta_sus">Falta de Medicamento no SUS, Ouvidoria 136 e Defensoria</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-saude-group="farmacia_popular">
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="saude-fp-tipo">Tipo de item no PFPB</label>
+                  <select id="saude-fp-tipo">
+                    <option value="medicamento_continuo" selected>Medicamento contínuo (41 itens 100% gratuitos)</option>
+                    <option value="anticoncepcional">Anticoncepcional (receita válida por 365 dias)</option>
+                    <option value="diabetes_dcv_dapagliflozina">Dapagliflozina 10 mg (DM2 + doença cardiovascular)</option>
+                    <option value="fralda_geriatrica">Fralda geriátrica (60+ ou PcD com laudo/receita)</option>
+                    <option value="dignidade_menstrual">Absorventes (Programa Dignidade Menstrual)</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label for="saude-fp-indicacao">Indicação clínica (12 contempladas)</label>
+                  <select id="saude-fp-indicacao">
+                    <option value="hipertensao" selected>Hipertensão (losartana, enalapril, anlodipino…)</option>
+                    <option value="diabetes">Diabetes (metformina, glibenclamida, insulinas)</option>
+                    <option value="asma">Asma (salbutamol, beclometasona, ipratrópio)</option>
+                    <option value="osteoporose">Osteoporose (alendronato de sódio 70 mg)</option>
+                    <option value="dislipidemia">Colesterol alto / Dislipidemia (sinvastatina)</option>
+                    <option value="rinite">Rinite (budesonida nasal)</option>
+                    <option value="parkinson">Doença de Parkinson (carbidopa/benserazida + levodopa)</option>
+                    <option value="glaucoma">Glaucoma (maleato de timolol)</option>
+                    <option value="diabetes_dcv">Diabetes tipo 2 + doença cardiovascular (dapagliflozina)</option>
+                    <option value="anticoncepcao">Anticoncepção (medroxiprogesterona, etinilestradiol…)</option>
+                    <option value="incontinencia_fraldas">Incontinência / Fralda geriátrica</option>
+                    <option value="dignidade_menstrual">Dignidade Menstrual (absorventes)</option>
+                    <option value="outra_fora_elenco">Outra doença / fora das 12 indicações</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="saude-fp-idade">Idade do paciente (anos)</label>
+                  <input id="saude-fp-idade" type="number" min="0" max="130" value="58" />
+                </div>
+                <div class="field">
+                  <label for="saude-fp-origem">Origem da receita médica</label>
+                  <select id="saude-fp-origem">
+                    <option value="sus" selected>Rede pública (SUS)</option>
+                    <option value="particular">Médico particular / plano</option>
+                    <option value="sem_receita">Sem receita</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="saude-fp-dias-receita">Dias desde a emissão da receita</label>
+                  <input id="saude-fp-dias-receita" type="number" min="0" max="1000" value="20" />
+                </div>
+                <div class="field">
+                  <label for="saude-fp-renda-total">Renda mensal familiar total (R$)</label>
+                  <input id="saude-fp-renda-total" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="saude-fp-membros">Número de pessoas na casa</label>
+                  <input id="saude-fp-membros" type="number" min="1" max="30" value="1" />
+                </div>
+                <div class="field">
+                  <label for="saude-fp-dias-aut">Dias desde autorização Dignidade Menstrual</label>
+                  <input id="saude-fp-dias-aut" type="number" min="0" max="1000" value="0" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="saude-fp-cpf" type="checkbox" checked />
+                  <span>CPF regular na Receita Federal</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fp-receita" type="checkbox" checked />
+                  <span>Receita legível e sem rasuras</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fp-pcd" type="checkbox" />
+                  <span>Pessoa com Deficiência (PcD) com laudo para fraldas</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fp-terceiro" type="checkbox" />
+                  <span>Retirada por terceiro / representante</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fp-procuracao" type="checkbox" />
+                  <span>Terceiro com procuração ou guarda/curatela</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fp-menstrua" type="checkbox" />
+                  <span>Pessoa que menstrua (Dignidade Menstrual)</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fp-cadunico" type="checkbox" />
+                  <span>CadÚnico ativo e atualizado</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fp-estudante" type="checkbox" />
+                  <span>Estudante da rede pública</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fp-rua" type="checkbox" />
+                  <span>Pessoa em situação de rua</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fp-autorizacao" type="checkbox" />
+                  <span>Possui Autorização Meu SUS Digital / UBS</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-saude-group="rename" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="saude-ren-comp">Componente ou tipo de dispensação suspeito</label>
+                  <select id="saude-ren-comp">
+                    <option value="nao_sei" selected>Não sei (rotear pelo perfil da doença)</option>
+                    <option value="cbaf_basico">CBAF — Componente Básico (UBS / REMUME)</option>
+                    <option value="cesaf_estrategico">CESAF — Componente Estratégico (endêmicas / programas MS)</option>
+                    <option value="ceaf_especializado">CEAF — Componente Especializado (Alto Custo / PCDT)</option>
+                    <option value="oncologia_cacon_unacon">Oncologia (CACON / UNACON / APAC)</option>
+                    <option value="hospitalar">Uso hospitalar / internação SUS (AIH)</option>
+                    <option value="nao_incorporado">Medicamento não incorporado / fora do PCDT</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label for="saude-ren-perfil">Linha de cuidado / doença</label>
+                  <select id="saude-ren-perfil">
+                    <option value="atencao_primaria_comum" selected>Atenção básica comum (pressão, diabetes, infecções)</option>
+                    <option value="doenca_endemica_programa">Doença endêmica / programa MS (TB, HIV, hepatites, hanseníase)</option>
+                    <option value="doenca_rara_cronica_alto_custo">Doença rara ou crônica complexa (LME / PCDT)</option>
+                    <option value="cancer_oncologia">Câncer / tratamento oncológico</option>
+                    <option value="internacao_hospitalar">Internação ou hospital-dia</option>
+                    <option value="fora_pcdt_ou_sem_incorporacao">Fora do PCDT ou sem incorporação na RENAME</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="saude-ren-grupo">Subgrupo do CEAF (se aplicável)</label>
+                  <select id="saude-ren-grupo">
+                    <option value="nao_informado" selected>Não informado</option>
+                    <option value="grupo_1a">Grupo 1A (Compra centralizada MS)</option>
+                    <option value="grupo_1b">Grupo 1B (Repasse MS / compra Estadual)</option>
+                    <option value="grupo_2">Grupo 2 (Compra e custeio Estadual/DF)</option>
+                    <option value="grupo_3">Grupo 3 (Atenção Básica Municipal)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="saude-ren-dias-lme">Dias desde preenchimento do LME</label>
+                  <input id="saude-ren-dias-lme" type="number" min="0" max="730" value="0" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="saude-ren-consta" type="checkbox" checked />
+                  <span>Medicamento consta na RENAME / SUS</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-ren-anvisa" type="checkbox" checked />
+                  <span>Registro sanitário válido na Anvisa</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-ren-pfpb" type="checkbox" />
+                  <span>Também integra a lista gratuita da Farmácia Popular</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-ren-dcb" type="checkbox" checked />
+                  <span>Receita pelo princípio ativo (DCB/DCI)</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-ren-lme" type="checkbox" />
+                  <span>LME preenchido pelo médico</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-ren-exames" type="checkbox" />
+                  <span>Exames exigidos pelo PCDT anexados</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-ren-tcle" type="checkbox" />
+                  <span>Termo de Esclarecimento (TCLE) assinado</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-ren-particular" type="checkbox" />
+                  <span>Prescrição emitida por médico particular / plano</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-saude-group="falta_sus" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="saude-fal-sit">Situação do medicamento</label>
+                  <select id="saude-fal-sit">
+                    <option value="incorporado_em_falta" selected>Incorporado na RENAME em falta de estoque</option>
+                    <option value="incorporado_atraso_ceaf">Incorporado no CEAF (atraso ou suspensão)</option>
+                    <option value="nao_incorporado_com_anvisa">Não incorporado (com registro Anvisa — STF Tema 6)</option>
+                    <option value="sem_registro_anvisa">Sem registro na Anvisa (STF Tema 500)</option>
+                    <option value="oncologico_incorporado_ou_fora">Medicamento oncológico (incorporado ou fora do SUS)</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label for="saude-fal-comp">Ente / componente pactuado (quando incorporado)</label>
+                  <select id="saude-fal-comp">
+                    <option value="cbaf_municipal" selected>CBAF Municipal (UBS / Farmácia Básica)</option>
+                    <option value="cesaf_estrategico">CESAF Estratégico (União / MS)</option>
+                    <option value="ceaf_1a_uniao">CEAF Grupo 1A (União + Estado)</option>
+                    <option value="ceaf_1b_estado">CEAF Grupo 1B (Estado / DF)</option>
+                    <option value="ceaf_2_estado">CEAF Grupo 2 (Estado / DF)</option>
+                    <option value="oncologia_sus">Oncologia SUS (CACON / UNACON)</option>
+                    <option value="nao_aplica">Não se aplica (medicamento não incorporado)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="saude-fal-custo">Custo anual estimado pelo PMVG (R$)</label>
+                  <input id="saude-fal-custo" type="text" inputmode="decimal" value="2400.00" />
+                </div>
+                <div class="field">
+                  <label for="saude-fal-dias">Dias sem fornecimento / em atraso</label>
+                  <input id="saude-fal-dias" type="number" min="0" max="3650" value="15" />
+                </div>
+                <div class="field full">
+                  <label for="saude-fal-renda">Renda mensal familiar declarada (R$)</label>
+                  <input id="saude-fal-renda" type="text" inputmode="decimal" value="1621.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="saude-fal-onco" type="checkbox" />
+                  <span>Medicamento oncológico</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-urgencia" type="checkbox" />
+                  <span>Urgência clínica / risco de agravamento</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-negativa" type="checkbox" />
+                  <span>Possui negativa por escrito / protocolo administrativo</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-ouv136" type="checkbox" />
+                  <span>Já registrou Ouvidoria SUS 136 / Fala.BR</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-conitec" type="checkbox" />
+                  <span>Tema 6: ilegalidade CONITEC, ausência ou mora (&gt;270d)</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-sem-subst" type="checkbox" />
+                  <span>Tema 6/500: sem substituto na RENAME</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-evidencia" type="checkbox" />
+                  <span>Tema 6: evidência científica de alto nível (ECR/meta-análise)</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-laudo" type="checkbox" />
+                  <span>Tema 6/500: laudo médico de imprescindibilidade</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-incap-fin" type="checkbox" />
+                  <span>Tema 6/500: incapacidade financeira para custeio</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-anvisa-mora" type="checkbox" />
+                  <span>Tema 500: mora da Anvisa ou doença rara s/ substituto</span>
+                </label>
+                <label class="check-label">
+                  <input id="saude-fal-ag-estrang" type="checkbox" />
+                  <span>Tema 500: registro em agência estrangeira (FDA/EMA)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="saude-results"></div>
+        </div>
+      </section>
     </main>
 
     <section class="dev-section">
@@ -2987,6 +3342,6 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </footer>
 
-    <script type="module" src="./app.js?v=0.15.0"></script>
+    <script type="module" src="./app.js?v=0.16.0"></script>
   </body>
 </html>
