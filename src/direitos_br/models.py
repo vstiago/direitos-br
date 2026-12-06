@@ -9,62 +9,12 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-FORBIDDEN_PII_KEYS: frozenset[str] = frozenset(
-    {
-        "cpf",
-        "nis",
-        "nome",
-        "nome_completo",
-        "name",
-        "full_name",
-        "primeiro_nome",
-        "sobrenome",
-        "endereco",
-        "address",
-        "logradouro",
-        "rg",
-        "telefone",
-        "celular",
-        "phone",
-        "email",
-        "cep",
-        "data_nascimento",
-        "birth_date",
-        "cns",
-        "pis",
-        "pasep",
-        "nit",
-        "titulo_eleitor",
-        "ctps",
-        "mae",
-        "nome_mae",
-        "pai",
-        "nome_pai",
-    }
+from direitos_br.core.zero_pii import (
+    FORBIDDEN_PII_KEYS as FORBIDDEN_PII_KEYS,
 )
-
-
-class StrictZeroPIIModel(BaseModel):
-    """Base estrita que proíbe campos extras e rejeita explicitamente chaves de PII."""
-
-    model_config = ConfigDict(
-        extra="forbid",
-        str_strip_whitespace=True,
-        validate_default=True,
-    )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _reject_pii_keys(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            for raw_key in data:
-                normalized = str(raw_key).strip().lower()
-                if normalized in FORBIDDEN_PII_KEYS:
-                    raise ValueError(
-                        f"Campo de dado pessoal (PII) rejeitado pela política zero-PII: "
-                        f"'{raw_key}'. Nunca informe CPF, NIS, nome ou endereço."
-                    )
-        return data
+from direitos_br.core.zero_pii import (
+    StrictZeroPIIModel as StrictZeroPIIModel,
+)
 
 
 class PersonProfile(StrictZeroPIIModel):

@@ -185,9 +185,9 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "veiculo-pcd",
         "cnh-social",
         "seguro-defeso",
-        "v0.13.0",
+        "v0.14.0",
     ):
         assert token in html or token in app_js
 
-    assert "direitos-br-v0.13.0" in sw_js
+    assert "direitos-br-v0.14.0" in sw_js
     assert "telegram" not in html.lower()

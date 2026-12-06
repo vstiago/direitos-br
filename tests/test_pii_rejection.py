@@ -58,3 +58,23 @@ def test_extra_forbid_rejects_arbitrary_unknown_fields() -> None:
                 "observacao_livre": "texto arbitrario",
             }
         )
+
+
+@pytest.mark.parametrize(
+    "pii_key,pii_value",
+    [
+        ("cartao_sus", "700000000000000"),
+        ("numero_carteirinha", "000123456789"),
+        ("codigo_reserva", "XYZ123"),
+        ("localizador", "ABC987"),
+        ("pnr", "PNR456"),
+        ("unidade_consumidora", "1234567890"),
+        ("numero_protocolo", "2026000112233"),
+        ("placa", "ABC1D23"),
+        ("chassi", "9BWZZZ377VT004251"),
+    ],
+)
+def test_extended_consumer_and_health_pii_keys_rejected(pii_key: str, pii_value: str) -> None:
+    payload: dict[str, object] = {"idade": 35, pii_key: pii_value}
+    with pytest.raises(ValidationError, match="zero-PII"):
+        PersonProfile.model_validate(payload)

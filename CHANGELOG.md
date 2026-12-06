@@ -8,6 +8,17 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-05
+
+### Adicionado
+
+- **Arquitetura Modular por Domínios (`core/` + `domains/social/`, #23, `v0.14.0`):**
+  - Extraídas as primitivas compartilhadas em `src/direitos_br/core/` (`zero_pii.py`, `money.py`, `citations.py`, `params_loader.py` e `registry.py`), incluindo os novos modelos estruturados `LegalCitation`, `StatutoryDeadline`, `ActionStep` e lista `FORBIDDEN_PII_KEYS` estendida para identificadores de consumidor, saúde e transporte (`cartao_sus`, `numero_carteirinha`, `codigo_reserva`, `localizador`, `pnr`, `unidade_consumidora`, `numero_protocolo`, `placa`, `chassi`, `renavam`, `numero_cnh`, `crm`, `numero_processo`, `passaporte`).
+  - Organizadas as `31` ferramentas existentes em `src/direitos_br/domains/social/` (`social`: `18` tools + `trabalho`: `13` tools) com 100% de retrocompatibilidade para imports (`direitos_br.*`), CLI, API REST e suíte de testes existente.
+- **Filtragem por Domínios no Servidor MCP (#24, `v0.14.0`):**
+  - Refatorado `mcp_server.py` para expor `create_mcp_server(domains=None)` (com padrão `all` quando omitido), `resolve_domains`, flag `--domains` e `--list-domains` em `direitos-br-mcp` e `--domains` em `direitos-br serve`, além da variável de ambiente `DIREITOS_BR_DOMAINS`.
+  - Adicionados endpoints Streamable HTTP escopados por domínio (`/mcp`, `/mcp/social` e `/mcp/trabalho`) em `http_app.py` com gerenciamento unificado de ciclo de vida via `AsyncExitStack`, além de `mcp_domains` e `mcp_scoped_endpoints` em `/health` e `/`.
+
 ## [0.13.0] - 2026-12-05
 
 ### Adicionado

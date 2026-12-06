@@ -15,12 +15,14 @@
 - `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00) and Minha Casa, Minha Vida via Portaria MCID nº 333/2026.
 - `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold.
 
-## MCP Server (31 Read-Only Zero-PII Tools)
+## MCP Server (31 Read-Only Zero-PII Tools with Domain Scoping)
 
-Install & run locally over `stdio` (zero runtime cost):
+Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models:
 
 ```bash
 uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp
+uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --list-domains
+uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --domains social
 ```
 
 Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
@@ -69,8 +71,10 @@ Run the ASGI server locally or via Docker (`Dockerfile` included, deploys cleanl
 uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 ```
 
-- `POST /mcp` — Stateless Streamable HTTP MCP endpoint
-- `GET /health` — Service health & version metadata
+- `POST /mcp` — Stateless Streamable HTTP MCP endpoint (all active domains; default `all`)
+- `POST /mcp/social` — Scoped MCP endpoint for social assistance, housing, education, rural, credit & PcD (`18` tools)
+- `POST /mcp/trabalho` — Scoped MCP endpoint for CLT, FGTS, IRPF, MEI & INSS (`13` tools)
+- `GET /health` — Service health & version metadata (`mcp_domains`, `mcp_scoped_endpoints`)
 - `GET /openapi.json` — OpenAPI 3.1 schema (Strict Zero-PII Pydantic models)
 - `GET /docs` — Interactive API explorer (Zero-CDN HTML)
 - `GET /api/v1/params?data_referencia=YYYY-MM-DD` — Statutory tables JSON

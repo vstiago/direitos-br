@@ -1,0 +1,21 @@
+"""Registro central dos domínios determinísticos expostos pelo direitos-br."""
+
+from __future__ import annotations
+
+from direitos_br.core.registry import DomainRegistry
+from direitos_br.domains.social import SOCIAL_DOMAIN_SPEC, TRABALHO_DOMAIN_SPEC
+
+DOMAIN_REGISTRY = DomainRegistry()
+DOMAIN_REGISTRY.register(SOCIAL_DOMAIN_SPEC)
+DOMAIN_REGISTRY.register(TRABALHO_DOMAIN_SPEC)
+
+
+def get_domain_registry() -> DomainRegistry:
+    """Retorna o registro global de domínios habilitados."""
+    return DOMAIN_REGISTRY
+
+
+__all__ = [
+    "DOMAIN_REGISTRY",
+    "get_domain_registry",
+]

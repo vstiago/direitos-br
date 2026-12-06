@@ -2,25 +2,19 @@
 
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
+from direitos_br.core.money import (
+    CENTAVOS as CENTAVOS,
+)
+from direitos_br.core.money import (
+    format_brl as format_brl,
+)
+from direitos_br.core.money import (
+    quantize_brl as quantize_brl,
+)
 from direitos_br.models import HouseholdProfile, PersonProfile
 from direitos_br.params import StatutoryParams
-
-CENTAVOS = Decimal("0.01")
-
-
-def quantize_brl(value: Decimal) -> Decimal:
-    """Arredonda um valor monetário em reais para 2 casas decimais (ROUND_HALF_UP)."""
-    return value.quantize(CENTAVOS, rounding=ROUND_HALF_UP)
-
-
-def format_brl(value: Decimal) -> str:
-    """Formata um Decimal no padrão monetário brasileiro (ex.: R$ 1.621,00)."""
-    quantized = quantize_brl(value)
-    en_formatted = f"{quantized:,.2f}"
-    pt_formatted = en_formatted.replace(",", "_").replace(".", ",").replace("_", ".")
-    return f"R$ {pt_formatted}"
 
 
 def member_cadunico_income(member: PersonProfile, params: StatutoryParams) -> Decimal:

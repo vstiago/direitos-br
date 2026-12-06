@@ -1,0 +1,48 @@
+"""Wrapper de domínio `social` e `trabalho` preservando 100% de retrocompatibilidade."""
+
+from __future__ import annotations
+
+from direitos_br.core.registry import DomainSpec
+from direitos_br.domains.social.mcp_tools import (
+    READ_ONLY_ANNOTATIONS,
+    SOCIAL_TOOL_NAMES,
+    TRABALHO_TOOL_NAMES,
+    register_shared_params_resource,
+    register_social_tools,
+    register_trabalho_tools,
+)
+
+SOCIAL_DOMAIN_SPEC = DomainSpec(
+    name="social",
+    title="Assistência Social, Moradia, Educação, Campo, Crédito & PcD",
+    description=(
+        "Bolsa Família, BPC/LOAS, tarifas sociais, Gás do Povo, Pé-de-Meia, Farmácia Popular, "
+        "MCMV, Reforma Casa Brasil, ProUni/FIES, PRONAF, PAA, Acredita, Move Brasil, PcD, "
+        "CNH Social e Seguro-Defeso."
+    ),
+    tool_names=SOCIAL_TOOL_NAMES,
+    register_mcp=register_social_tools,
+)
+
+TRABALHO_DOMAIN_SPEC = DomainSpec(
+    name="trabalho",
+    title="Trabalho CLT, FGTS, IRPF, MEI & Previdência INSS",
+    description=(
+        "Seguro-Desemprego, Abono Salarial PIS/PASEP, INSS (aposentadoria, incapacidade, "
+        "maternidade e pensão), Salário Líquido/IRRF 2026, Rescisão CLT, Férias, 13º, MEI, "
+        "Comparador CLT vs PJ e FGTS Saque-Aniversário."
+    ),
+    tool_names=TRABALHO_TOOL_NAMES,
+    register_mcp=register_trabalho_tools,
+)
+
+__all__ = [
+    "READ_ONLY_ANNOTATIONS",
+    "SOCIAL_DOMAIN_SPEC",
+    "SOCIAL_TOOL_NAMES",
+    "TRABALHO_DOMAIN_SPEC",
+    "TRABALHO_TOOL_NAMES",
+    "register_shared_params_resource",
+    "register_social_tools",
+    "register_trabalho_tools",
+]

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+from direitos_br.core.citations import AVISO_LEGAL as AVISO_LEGAL
 from direitos_br.models import (
     AbonoSalarialInput,
     AbonoSalarialResult,
@@ -116,13 +117,6 @@ from direitos_br.rules.seguro_desemprego import evaluate_seguro_desemprego
 from direitos_br.rules.tarifas_sociais import (
     evaluate_tarifa_social_agua,
     evaluate_tarifa_social_energia,
-)
-
-AVISO_LEGAL = (
-    "Resultado informativo baseado exclusivamente nos parâmetros legais federais vigentes e "
-    "nos dados anônimos declarados. Não substitui a análise oficial do CRAS, INSS, MTE, MEC, "
-    "instituições financeiras, distribuidoras ou Defensoria Pública, nem constitui parecer "
-    "jurídico."
 )
 
 

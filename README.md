@@ -168,6 +168,24 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 
 - `direitos://parametros/vigente` (`application/json`) — parâmetros legais vigentes e índice das versões embarcadas (`2026-01`, `2026-10`, `2027-01`).
 
+### Filtragem por Domínio (Evitar Tool Bloat em Modelos Locais / Pequenos)
+
+Por padrão (`--domains` omitido), o servidor MCP expõe **todos** os domínios registrados (`all`, `31` ferramentas). Para reduzir a janela de contexto em LLMs locais/menores, filtre explicitamente por domínio via CLI (`--domains`) ou variável `DIREITOS_BR_DOMAINS`:
+
+```bash
+# Listar domínios disponíveis e contagem de ferramentas
+uv run direitos-br-mcp --list-domains
+
+# Expor apenas Assistência Social, Moradia, Educação, Campo, Crédito & PcD (18 tools)
+uv run direitos-br-mcp --domains social
+
+# Expor apenas Trabalho CLT, FGTS, IRPF, MEI & Previdência INSS (13 tools)
+uv run direitos-br-mcp --domains trabalho
+
+# Ou via CLI principal (stdio ou http) / variável de ambiente
+DIREITOS_BR_DOMAINS=social,trabalho uv run direitos-br serve --transport http
+```
+
 ### Configuração em Clientes MCP (Claude Desktop / Cursor / Windsurf)
 
 ```json
@@ -180,6 +198,8 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
   }
 }
 ```
+
+> Dica: adicione `"--domains", "social"` ou `"--domains", "trabalho"` em `"args"` se quiser carregar apenas um domínio no cliente MCP.
 
 ---
 
@@ -196,7 +216,7 @@ A pasta [`web/`](web/) publica uma calculadora estática em Vanilla HTML/CSS/ES 
 
 Para disponibilizar o servidor na internet com HTTPS automático e escala a zero (até 2 milhões de requisições/mês gratuitos no Cloud Run):
 
-- **Endpoint MCP remoto (Streamable HTTP, stateless)**: `POST /mcp`
+- **Endpoint MCP remoto (Streamable HTTP, stateless)**: `POST /mcp` (todos os domínios ativos; padrão `all`) e endpoints escopados por domínio `POST /mcp/social` e `POST /mcp/trabalho`
 - **Endpoints REST zero-PII**:
   - `GET /health`
   - `GET /openapi.json` (OpenAPI 3.1 auto-gerado dos modelos Pydantic v2)

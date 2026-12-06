@@ -1,0 +1,322 @@
+"""Testes de arquitetura modular core/, registro de domínios e filtragem MCP."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from datetime import date
+from typing import Any
+
+import anyio
+import pytest
+from click.testing import CliRunner
+from mcp import Client, StdioServerParameters
+from mcp.types import TextContent
+from pydantic import ValidationError
+from starlette.testclient import TestClient
+
+from direitos_br.cli import main
+from direitos_br.core import (
+    ActionStep,
+    LegalCitation,
+    StatutoryDeadline,
+    parse_domains_spec,
+)
+from direitos_br.domains import DOMAIN_REGISTRY
+from direitos_br.domains.social import SOCIAL_TOOL_NAMES, TRABALHO_TOOL_NAMES
+from direitos_br.http_app import create_http_app
+from direitos_br.mcp_server import create_mcp_server, resolve_domains
+
+
+def _mcp_headers(protocol_version: str | None = None) -> dict[str, str]:
+    headers = {
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+    }
+    if protocol_version is not None:
+        headers["MCP-Protocol-Version"] = protocol_version
+    return headers
+
+
+def _extract_jsonrpc_body(resp_text: str) -> dict[str, Any]:
+    stripped = resp_text.strip()
+    if stripped.startswith("{"):
+        parsed: dict[str, Any] = json.loads(stripped)
+        return parsed
+    for line in stripped.splitlines():
+        if line.startswith("data:"):
+            payload = line.removeprefix("data:").strip()
+            if payload:
+                parsed_sse: dict[str, Any] = json.loads(payload)
+                return parsed_sse
+    raise AssertionError(f"Resposta MCP inesperada: {resp_text!r}")
+
+
+def _http_mcp_initialize(client: TestClient, path: str) -> str:
+    init_res = client.post(
+        path,
+        headers=_mcp_headers(),
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": {"name": "pytest-domains", "version": "1.0.0"},
+            },
+        },
+    )
+    assert init_res.status_code == 200
+    payload = _extract_jsonrpc_body(init_res.text)
+    return str(payload["result"]["protocolVersion"])
+
+
+def _http_mcp_list_tools(client: TestClient, path: str) -> set[str]:
+    negotiated = _http_mcp_initialize(client, path)
+    list_res = client.post(
+        path,
+        headers=_mcp_headers(negotiated),
+        json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+    )
+    assert list_res.status_code == 200
+    payload = _extract_jsonrpc_body(list_res.text)
+    return {str(tool["name"]) for tool in payload["result"]["tools"]}
+
+
+def test_parse_and_resolve_domains(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DIREITOS_BR_DOMAINS", raising=False)
+
+    assert DOMAIN_REGISTRY.names() == ("social", "trabalho")
+    assert parse_domains_spec(None, available=("social", "trabalho")) == ("social", "trabalho")
+    assert parse_domains_spec("all", available=("social", "trabalho")) == ("social", "trabalho")
+    assert parse_domains_spec("*", available=("social", "trabalho")) == ("social", "trabalho")
+    assert parse_domains_spec("   ", available=("social", "trabalho")) == ("social", "trabalho")
+    assert parse_domains_spec("social", available=("social", "trabalho")) == ("social",)
+    assert parse_domains_spec("TRABALHO, social, trabalho", available=("social", "trabalho")) == (
+        "social",
+        "trabalho",
+    )
+
+    assert resolve_domains() == ("social", "trabalho")
+
+    monkeypatch.setenv("DIREITOS_BR_DOMAINS", "trabalho")
+    assert resolve_domains() == ("trabalho",)
+    assert resolve_domains(domains="social") == ("social",)
+
+    with pytest.raises(ValueError, match="Domínio\\(s\\) inválido\\(s\\)"):
+        resolve_domains(domains="inexistente")
+
+
+def test_domain_tool_partition_is_disjoint_and_complete() -> None:
+    social_set = set(SOCIAL_TOOL_NAMES)
+    trabalho_set = set(TRABALHO_TOOL_NAMES)
+    assert len(SOCIAL_TOOL_NAMES) == 18
+    assert len(TRABALHO_TOOL_NAMES) == 13
+    assert social_set.isdisjoint(trabalho_set)
+    assert len(social_set | trabalho_set) == 31
+
+
+def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DIREITOS_BR_DOMAINS", raising=False)
+
+    async def _run() -> None:
+        all_srv = create_mcp_server()
+        async with Client(all_srv) as client_all:
+            tools_all = await client_all.list_tools()
+            assert len(tools_all.tools) == 31
+
+        social_srv = create_mcp_server(domains=["social"])
+        async with Client(social_srv) as client_social:
+            tools_social = await client_social.list_tools()
+            assert {t.name for t in tools_social.tools} == set(SOCIAL_TOOL_NAMES)
+            resources_social = await client_social.list_resources()
+            assert "direitos://parametros/vigente" in {
+                str(res.uri) for res in resources_social.resources
+            }
+            call_bf = await client_social.call_tool(
+                "calcular_bolsa_familia",
+                {
+                    "perfil": {
+                        "membros": [
+                            {"idade": 31, "renda_mensal": "400.00"},
+                            {"idade": 17},
+                            {"idade": 4},
+                            {"idade": 0, "idade_meses": 4},
+                        ]
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert call_bf.is_error is False
+            bf_block = call_bf.content[0]
+            assert isinstance(bf_block, TextContent)
+            assert json.loads(bf_block.text)["valor_mensal"] == "1153.00"
+
+        trabalho_srv = create_mcp_server(domains=["trabalho"])
+        async with Client(trabalho_srv) as client_trabalho:
+            tools_trabalho = await client_trabalho.list_tools()
+            assert {t.name for t in tools_trabalho.tools} == set(TRABALHO_TOOL_NAMES)
+            resources_trabalho = await client_trabalho.list_resources()
+            assert "direitos://parametros/vigente" in {
+                str(res.uri) for res in resources_trabalho.resources
+            }
+            call_sd = await client_trabalho.call_tool(
+                "calcular_seguro_desemprego",
+                {
+                    "perfil": {
+                        "media_ultimos_3_salarios": "3703.99",
+                        "meses_trabalhados_janela": 24,
+                        "numero_solicitacao": 1,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert call_sd.is_error is False
+            sd_block = call_sd.content[0]
+            assert isinstance(sd_block, TextContent)
+            assert json.loads(sd_block.text)["valor_parcela"] == "2518.65"
+
+    anyio.run(_run)
+
+
+def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
+    list_proc = subprocess.run(
+        [sys.executable, "-m", "direitos_br.mcp_server", "--list-domains"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert list_proc.returncode == 0
+    assert "social (18 tools)" in list_proc.stdout
+    assert "trabalho (13 tools)" in list_proc.stdout
+
+    bad_proc = subprocess.run(
+        [sys.executable, "-m", "direitos_br.mcp_server", "--domains", "invalido"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_proc.returncode == 2
+
+    cli_result = CliRunner().invoke(main, ["serve", "--domains", "invalido"])
+    assert cli_result.exit_code == 2
+
+    async def _run_subprocesses() -> None:
+        social_params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "direitos_br.mcp_server", "--domains", "social"],
+        )
+        async with Client(social_params) as client_social:
+            tools_social = await client_social.list_tools()
+            assert {t.name for t in tools_social.tools} == set(SOCIAL_TOOL_NAMES)
+
+        trabalho_params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "direitos_br.mcp_server", "--domains", "trabalho"],
+        )
+        async with Client(trabalho_params) as client_trabalho:
+            tools_trabalho = await client_trabalho.list_tools()
+            assert {t.name for t in tools_trabalho.tools} == set(TRABALHO_TOOL_NAMES)
+
+    anyio.run(_run_subprocesses)
+
+
+def test_http_app_scoped_mcp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DIREITOS_BR_DOMAINS", raising=False)
+
+    app_all = create_http_app(serve_web=False)
+    with TestClient(app_all) as client:
+        health = client.get("/health").json()
+        assert health["mcp_domains"] == ["social", "trabalho"]
+        assert health["mcp_scoped_endpoints"] == {
+            "social": "/mcp/social",
+            "trabalho": "/mcp/trabalho",
+        }
+
+        root = client.get("/").json()
+        assert root["mcp_domains"] == ["social", "trabalho"]
+        assert root["mcp_scoped_endpoints"] == {
+            "social": "/mcp/social",
+            "trabalho": "/mcp/trabalho",
+        }
+
+        assert len(_http_mcp_list_tools(client, "/mcp")) == 31
+        assert _http_mcp_list_tools(client, "/mcp/social") == set(SOCIAL_TOOL_NAMES)
+        assert _http_mcp_list_tools(client, "/mcp/trabalho") == set(TRABALHO_TOOL_NAMES)
+
+        negotiated = _http_mcp_initialize(client, "/mcp/trabalho")
+        call_res = client.post(
+            "/mcp/trabalho",
+            headers=_mcp_headers(negotiated),
+            json={
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "calcular_seguro_desemprego",
+                    "arguments": {
+                        "perfil": {
+                            "media_ultimos_3_salarios": "3703.99",
+                            "meses_trabalhados_janela": 24,
+                            "numero_solicitacao": 1,
+                        },
+                        "data_referencia": "2026-10-15",
+                    },
+                },
+            },
+        )
+        assert call_res.status_code == 200
+        call_payload = _extract_jsonrpc_body(call_res.text)
+        assert call_payload["result"].get("isError", False) is False
+        sd_data = json.loads(call_payload["result"]["content"][0]["text"])
+        assert sd_data["valor_parcela"] == "2518.65"
+
+    app_social = create_http_app(serve_web=False, domains=["social"])
+    with TestClient(app_social) as client_social:
+        health_social = client_social.get("/health").json()
+        assert health_social["mcp_domains"] == ["social"]
+        assert health_social["mcp_scoped_endpoints"] == {"social": "/mcp/social"}
+        assert _http_mcp_list_tools(client_social, "/mcp") == set(SOCIAL_TOOL_NAMES)
+        assert _http_mcp_list_tools(client_social, "/mcp/social") == set(SOCIAL_TOOL_NAMES)
+
+
+def test_core_citations_and_deadlines_validation() -> None:
+    citation = LegalCitation(
+        norma="Lei nº 8.078/1990 (CDC)",
+        dispositivo="Art. 49, caput",
+        url_oficial="https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm",
+        resumo="Direito de arrependimento em 7 dias fora do estabelecimento.",
+    )
+    deadline = StatutoryDeadline(
+        descricao="Prazo de arrependimento em compra fora do estabelecimento",
+        prazo_quantidade=7,
+        unidade="dias_corridos",
+        data_limite=date(2026, 12, 12),
+        base_legal="CDC art. 49",
+    )
+    step = ActionStep(
+        ordem=1,
+        canal="Consumidor.gov.br",
+        acao="Protocolar pedido formal de cancelamento e estorno integral.",
+        documentos_sugeridos=["Comprovante de compra", "Número de pedido"],
+        url_oficial="https://www.consumidor.gov.br/",
+    )
+
+    assert citation.dispositivo == "Art. 49, caput"
+    assert deadline.data_limite == date(2026, 12, 12)
+    assert step.ordem == 1
+
+    with pytest.raises(ValidationError):
+        LegalCitation(norma="CDC", dispositivo="Art. 1º", extra_field="nao_permitido")  # type: ignore[call-arg]
+    with pytest.raises(ValidationError):
+        StatutoryDeadline(
+            descricao="Prazo",
+            prazo_quantidade=1,
+            unidade="dias_corridos",
+            base_legal="CDC",
+            unknown="x",  # type: ignore[call-arg]
+        )
+    with pytest.raises(ValidationError):
+        ActionStep(ordem=1, canal="Procon", acao="Abrir reclamação", extra="x")  # type: ignore[call-arg]

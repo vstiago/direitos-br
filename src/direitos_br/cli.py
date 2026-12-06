@@ -43,7 +43,7 @@ from direitos_br.engine import (
     run_seguro_desemprego,
 )
 from direitos_br.http_app import run_http
-from direitos_br.mcp_server import run_stdio
+from direitos_br.mcp_server import resolve_domains, run_stdio
 from direitos_br.models import (
     AbonoSalarialInput,
     AcreditaInput,
@@ -2280,12 +2280,23 @@ def params(reference_date_str: str | None, list_all: bool, as_json: bool) -> Non
     show_default=True,
     help="Porta HTTP quando --transport=http (ou variável PORT).",
 )
-def serve(transport: str, host: str, port: int) -> None:
+@click.option(
+    "--domains",
+    default=None,
+    envvar="DIREITOS_BR_DOMAINS",
+    help="Domínios MCP a expor (ex.: 'social,trabalho' ou 'all'). Padrão: all.",
+)
+def serve(transport: str, host: str, port: int, domains: str | None) -> None:
     """Inicia o servidor MCP via stdio ou servidor HTTP (Cloud Run + MCP + REST)."""
+    try:
+        selected = resolve_domains(domains)
+    except ValueError as exc:
+        raise click.BadParameter(str(exc), param_hint="'--domains'") from exc
+
     if transport.lower() == "http":
-        run_http(host=host, port=port)
+        run_http(host=host, port=port, domains=selected)
     else:
-        run_stdio()
+        run_stdio(domains=selected)
 
 
 @main.group()

@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
-import tomllib
 from datetime import date
 from decimal import Decimal
 from functools import lru_cache
-from importlib.resources import files
 
 from pydantic import BaseModel, ConfigDict
+
+from direitos_br.core.params_loader import (
+    ParameterVersionSummary as ParameterVersionSummary,
+)
+from direitos_br.core.params_loader import (
+    load_toml_versions,
+    select_params_for_date,
+    summarize_versions,
+)
 
 
 class ParamsMeta(BaseModel):
@@ -696,54 +703,24 @@ class StatutoryParams(BaseModel):
     seguro_defeso: SeguroDefesoParams
 
 
-class ParameterVersionSummary(BaseModel):
-    """Resumo de uma versão de parâmetros disponível no pacote."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    version: str
-    effective_from: date
-    provisional: bool = False
-    description: str
-
-
 @lru_cache(maxsize=1)
 def _load_all_versions() -> tuple[StatutoryParams, ...]:
-    data_dir = files("direitos_br.data")
-    loaded: list[StatutoryParams] = []
-    for entry in data_dir.iterdir():
-        if entry.name.endswith(".toml"):
-            raw_bytes = entry.read_bytes()
-            parsed = tomllib.loads(raw_bytes.decode("utf-8"))
-            loaded.append(StatutoryParams.model_validate(parsed))
-    loaded.sort(key=lambda item: item.meta.effective_from)
-    if not loaded:
-        raise RuntimeError("Nenhuma tabela de parâmetros (.toml) encontrada em direitos_br.data.")
-    return tuple(loaded)
+    return load_toml_versions(
+        "direitos_br.data",
+        StatutoryParams,
+        get_effective_from=lambda item: item.meta.effective_from,
+    )
 
 
 def list_parameter_versions() -> list[ParameterVersionSummary]:
     """Lista todas as versões de parâmetros ordenadas cronologicamente."""
-    return [
-        ParameterVersionSummary(
-            version=item.meta.version,
-            effective_from=item.meta.effective_from,
-            provisional=item.meta.provisional,
-            description=item.meta.description,
-        )
-        for item in _load_all_versions()
-    ]
+    return summarize_versions(_load_all_versions(), get_meta=lambda item: item.meta)
 
 
 def load_params(reference_date: date | None = None) -> StatutoryParams:
     """Carrega a tabela de parâmetros vigente na data de referência informada."""
-    ref_date = reference_date if reference_date is not None else date.today()
-    versions = _load_all_versions()
-    applicable = [item for item in versions if item.meta.effective_from <= ref_date]
-    if not applicable:
-        earliest = versions[0].meta.effective_from.isoformat()
-        raise ValueError(
-            f"Data de referência {ref_date.isoformat()} é anterior à primeira tabela "
-            f"vigente disponível ({earliest})."
-        )
-    return applicable[-1]
+    return select_params_for_date(
+        _load_all_versions(),
+        reference_date=reference_date,
+        get_effective_from=lambda item: item.meta.effective_from,
+    )

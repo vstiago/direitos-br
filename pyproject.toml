@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "direitos-br"
-version = "0.13.0"
+version = "0.14.0"
 description = "Motor determinístico, zero-PII e servidor MCP (SDK v2) para direitos sociais, trabalhistas, previdenciários e rurais do Brasil"
 readme = "README.md"
 license = "MIT"
@@ -52,7 +52,7 @@ dev = [
 
 [project.scripts]
 direitos-br = "direitos_br.cli:main"
-direitos-br-mcp = "direitos_br.mcp_server:run_stdio"
+direitos-br-mcp = "direitos_br.mcp_server:run_stdio_cli"
 direitos-br-http = "direitos_br.http_app:run_http_cli"
 
 [project.urls]

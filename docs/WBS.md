@@ -2,14 +2,15 @@
 
 Estrutura Analítica do Projeto e backlog oficial rastreado no GitHub (`vstiago/direitos-br`).
 
-## 1. Baseline Atual (`v0.11.0`)
+## 1. Baseline Atual (`v0.14.0`)
 
-- **Motor Determinístico (`Python 3.12` + `Decimal`):** `StrictZeroPIIModel` (`extra="forbid"`), tabelas normativas versionadas (`2026-01.toml`, `2026-10.toml` e *scaffold* provisório `2027-01.toml`).
-- **Cobertura atual (`25` ferramentas MCP `read_only` / `12` calculadoras no Hub Web com `16` cards em 5 grupos):**
+- **Arquitetura Modular por Domínios (`core/` + `domains/`):** Núcleo compartilhado `core/` (`StrictZeroPIIModel` com chaves estendidas para consumidor/saúde/transporte, `Decimal` exato, `LegalCitation` / `StatutoryDeadline` / `ActionStep`, `params_loader.py` e `DomainRegistry`) com 100% de retrocompatibilidade para os módulos existentes via `domains/social/` (`social` + `trabalho`).
+- **Motor Determinístico (`Python 3.12` + `Decimal`):** tabelas normativas versionadas (`2026-01.toml`, `2026-10.toml` e *scaffold* provisório `2027-01.toml`).
+- **Cobertura atual (`31` ferramentas MCP `read_only` com filtragem `--domains` / `/mcp/{domain}` / `22` cards em grupos no Hub Web / `50` presets):**
   - 11 programas sociais familiares (`Bolsa Família + Regra de Proteção + Retorno Garantido`, `BPC/LOAS + Auxílio-Inclusão`, `Luz do Povo / TSEE`, `Tarifa Social de Água`, `Gás do Povo`, `Pé-de-Meia`, `Farmácia Popular`, `Dignidade Menstrual`, `ID Jovem`, `Carteira do Idoso`, `Isenção ENEM/Concursos`).
-  - `Minha Casa, Minha Vida (MCMV) 2026`, `Seguro-Desemprego`, `Abono Salarial PIS/PASEP`, `INSS (Aposentadoria, Incapacidade Temporária, Maternidade e Pensão por Morte)`, `PRONAF Rural`, `PAA (Agricultura Familiar / CAF)`, `Salário Líquido CLT, Salário-Família & IRPF 2026 (Lei nº 15.270/2025)`, `Rescisão CLT / Férias / 13º`, `MEI 2026`, `Comparador CLT × PJ (Simples Nacional)`, `Programa Acredita (1º Passo & ProCred 360)`, `Move Brasil (Frota, Apps, Táxis & Entregadores)`, `ProUni / FIES / FIES Social` e `Pé-de-Meia Licenciaturas (CAPES)`.
+  - `Minha Casa, Minha Vida (MCMV) 2026`, `Reforma Casa Brasil (MCID / Caixa)`, `Seguro-Desemprego`, `Abono Salarial PIS/PASEP`, `INSS (Aposentadoria, Incapacidade Temporária, Maternidade e Pensão por Morte)`, `PRONAF Rural`, `PAA (Agricultura Familiar / CAF)`, `Salário Líquido CLT, Salário-Família & IRPF 2026 (Lei nº 15.270/2025)`, `Rescisão CLT / Férias / 13º / FGTS Saque-Aniversário`, `MEI 2026`, `Comparador CLT × PJ (Simples Nacional)`, `Programa Acredita (1º Passo & ProCred 360)`, `Move Brasil (Frota, Apps, Táxis & Entregadores)`, `ProUni / FIES / FIES Social`, `Pé-de-Meia Licenciaturas (CAPES)`, `Direitos PcD (Passe Livre Digital & Veículo IPI/LC 214/2025 + IOF)`, `CNH Social (Lei nº 15.153/2025)` e `Seguro-Defeso (Lei nº 15.399/2026)`.
 - **Interfaces em produção:**
-  - CLI (`direitos-br`), MCP SDK v2 `stdio` (`direitos-br-mcp`, `25` ferramentas + 1 resource), ASGI HTTP/REST + Streamable HTTP `/mcp` + OpenAPI 3.1 (`/openapi.json`, `/docs`), Bot Telegram Zero-PII (`ChatEngine`), PWA Offline-First no [GitHub Pages](https://vstiago.github.io/direitos-br/) com Hub de 5 grupos em linguagem simples, busca instantânea, controle de fonte (`A−/A/A+`) e aritmética exata em `BigInt`, guia para agentes (`web/llms.txt`) e `163+` testes automatizados (incluindo paridade Node × Python).
+  - CLI (`direitos-br`), MCP SDK v2 `stdio` (`direitos-br-mcp --domains`, padrão `all`), ASGI HTTP/REST + Streamable HTTP (`/mcp`, `/mcp/social`, `/mcp/trabalho`) + OpenAPI 3.1 (`31` rotas em `/openapi.json`, `/docs`), Bot Zero-PII (`ChatEngine`), PWA Offline-First no [GitHub Pages](https://vstiago.github.io/direitos-br/) com aritmética exata em `BigInt`, guia para agentes (`web/llms.txt`) e `220+` testes automatizados (incluindo paridade Node × Python e escopo MCP por domínio).
 
 ---
 
@@ -17,7 +18,7 @@ Estrutura Analítica do Projeto e backlog oficial rastreado no GitHub (`vstiago/
 
 ```mermaid
 flowchart TD
-  BASE["v0.5.0 -> v0.11.0 Baseline (25 MCP Tools, 5-Group Card Hub, PWA, Zero-PII)"]
+  BASE["v0.5.0 -> v0.13.0 Baseline (31 MCP Tools, 22-Card Hub, PWA, Zero-PII)"]
   WP1["WP1 — v0.5.1: Parity, OpenAPI & Cloud Run (#1, #2, #3)"]
   WP2["WP2 — v0.6.0: Offline PWA & SEO (#4, #5)"]
   WP3["WP3 — v0.6.0: PyPI OIDC & MCP Registry (#6 -> #7)"]
@@ -29,6 +30,10 @@ flowchart TD
   WP9["WP9 — v0.11.0: Crédito Produtivo & Campo — PAA, Acredita & Move Brasil (#16, #17, #18)"]
   WP10["WP10 — v0.12.0: Moradia & FGTS — Reforma Casa Brasil & Saque-Aniversário (#19, #20)"]
   WP11["WP11 — v0.13.0: Direitos PcD & Execução Estadual (#21, #22)"]
+  WP12["WP12 — v0.14.0: Core Modular & MCP Domain Scoping (#23, #24)"]
+  WP13["WP13 — v0.15.0: Domínio Consumidor — CDC, ANAC, ANEEL, ANATEL & ANS (#25, #26 -> #27)"]
+  WP14["WP14 — v0.16.0: Domínio Saúde Core — Farmácia Popular, RENAME & SUS (#28 -> #29)"]
+  WP15["WP15 — v0.17.0: Saúde Dados — ETL Mensal ANVISA/CNES & Sync SQLite (#30 -> #31)"]
 
   BASE --> WP1
   BASE --> WP2
@@ -41,6 +46,10 @@ flowchart TD
   WP8 --> WP9
   WP8 --> WP10
   WP8 --> WP11
+  WP11 --> WP12
+  WP12 --> WP13
+  WP12 --> WP14
+  WP14 --> WP15
 ```
 
 ---
@@ -59,10 +68,14 @@ flowchart TD
 | **`v0.11.0`** | Crédito Produtivo, Campo & Mobilidade: PAA (CAF), Programa Acredita (Primeiro Passo / ProCred 360) e Move Brasil | `#16` ✅, `#17` ✅, `#18` ✅ | [Milestone #8](https://github.com/vstiago/direitos-br/milestone/8) |
 | **`v0.12.0`** | Moradia & Patrimônio Trabalhista: Reforma Casa Brasil (MCID/Fundo Social) e Saque-Aniversário FGTS vs. Rescisão | `#19` ✅, `#20` ✅ | [Milestone #9](https://github.com/vstiago/direitos-br/milestone/9) |
 | **`v0.13.0`** | Direitos PcD (Passe Livre Digital & IPI / LC nº 214/2025) e Programas com Execução Estadual (CNH Social & Seguro-Defeso) | `#21` ✅, `#22` ✅ | [Milestone #10](https://github.com/vstiago/direitos-br/milestone/10) |
+| **`v0.14.0`** | Arquitetura Modular por Domínios (`core/` + `domains/social/`) e MCP Domain Scoping (`--domains`, `/mcp/{domain}`, padrão `all`) | `#23` ✅, `#24` ✅ | [Milestone #11](https://github.com/vstiago/direitos-br/milestone/11) |
+| **`v0.15.0`** | Domínio Consumidor: regras determinísticas (CDC, ANAC Res. 400, ANEEL REN 1.000, ANATEL RGC, ANS RN 566) e paridade full-stack | `#25`, `#26`, `#27` | [Milestone #12](https://github.com/vstiago/direitos-br/milestone/12) |
+| **`v0.16.0`** | Domínio Saúde Core: Farmácia Popular (41 itens + Dignidade Menstrual), RENAME (CBAF/CESAF/CEAF) e falta no SUS / Defensoria | `#28`, `#29` | [Milestone #13](https://github.com/vstiago/direitos-br/milestone/13) |
+| **`v0.17.0`** | Dados Opcionais de Saúde: ETL mensal isolado ANVISA/CNES -> SQLite e extra `direitos-br[saude-dados]` (`platformdirs` + `rapidfuzz`) | `#30`, `#31` | [Milestone #14](https://github.com/vstiago/direitos-br/milestone/14) |
 
 ---
 
-## 4. Estrutura Analítica (WBS 1.1 – 10.2)
+## 4. Estrutura Analítica (WBS 1.1 – 14.2)
 
 | WBS ID | Pacote / Tarefa | Milestone | Prioridade | Área | Issue | Dependências | Entregáveis Principais |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -88,6 +101,15 @@ flowchart TD
 | **9.2** | **Saque-Aniversário FGTS vs. Saque-Rescisão** (Tabela 7 faixas & carência) | `v0.12.0` ✅ | Alta | `area:rules`, `area:web`, `area:api-mcp` | [#20](https://github.com/vstiago/direitos-br/issues/20) ✅ | Companheiro à `Rescisão CLT` | Tabela oficial 7 faixas (Lei nº 8.036/1990), janela trimestral, comparativo na demissão (`40%` / acordo `80%`), retorno no 25º mês, trava por antecipação e transição CCFGTS nº 1.130/2025 (`v0.12.0`). |
 | **10.1** | **Direitos PcD:** Passe Livre Interestadual Digital & Isenção de IPI / LC nº 214/2025 | `v0.13.0` ✅ | Média | `area:rules`, `area:web`, `area:api-mcp`, `accessibility` | [#21](https://github.com/vstiago/direitos-br/issues/21) ✅ | — | Passe Livre Digital (Portarias 2026, `<= 1 SM`, CadÚnico/INSS API, 5 acompanhantes); Veículo PcD (IPI 2026 vs. LC 214/2025 CBS/IBS R$ 100k + IS R$ 200k, STF ADIs 7779/7790, IOF 127 cv) + separação UF ICMS/IPVA (`v0.13.0`). |
 | **10.2** | Programas Federais com Execução Estadual/Regional: **CNH Social** & **Seguro-Defeso** | `v0.13.0` ✅ | Média | `area:rules`, `area:web`, `area:api-mcp` | [#22](https://github.com/vstiago/direitos-br/issues/22) ✅ | — | CNH Social (`Lei nº 15.153/2025`, CadÚnico + toxicológico CTB 148-A §10 + ressalva Detran UF); Seguro-Defeso (`Lei nº 15.265/2025` MTE, `Lei nº 15.399/2026` 5 parcelas, CadÚnico s/ teto + alerta piracema) (`v0.13.0`). |
+| **11.1** | Pacote `core/` compartilhado e wrapper `domains/social/` retrocompatível | `v0.14.0` ✅ | Alta | `area:rules`, `area:api-mcp` | [#23](https://github.com/vstiago/direitos-br/issues/23) ✅ | — | `core/` (`zero_pii`, `money`, `citations`, `params_loader`, `registry`) + `domains/social/` preservando 100% de retrocompatibilidade para imports, CLI, REST, MCP e testes existentes (`v0.14.0`). |
+| **11.2** | MCP Domain Scoping (`--domains`, `DIREITOS_BR_DOMAINS`, padrão `all` e `/mcp/{domain}`) | `v0.14.0` ✅ | Alta | `area:api-mcp` | [#24](https://github.com/vstiago/direitos-br/issues/24) ✅ | `#23` | `create_mcp_server(domains=...)`, flags `--domains` e `--list-domains` em `direitos-br-mcp` e `direitos-br serve`, partição `social` (18) + `trabalho` (13) e endpoints `/mcp/{domain}` com `AsyncExitStack` (`v0.14.0`). |
+| **12.1** | Domínio `consumidor`: Regras + TOML para **CDC** e **ANAC Res. 400** | `v0.15.0` | Alta | `area:rules` | [#25](https://github.com/vstiago/direitos-br/issues/25) | `#23` | Verificação primária, TOML e avaliadores puros com `LegalCitation`, `StatutoryDeadline` e checklists Consumidor.gov.br/Procon/JEC para CDC (arts. 18, 20, 26, 42, 49) e ANAC Res. 400/2016. |
+| **12.2** | Domínio `consumidor`: Regras para **ANEEL REN 1.000**, **ANATEL RGC** e **ANS RN 566** | `v0.15.0` | Alta | `area:rules` | [#26](https://github.com/vstiago/direitos-br/issues/26) | `#23` | Avaliadores determinísticos para ANEEL (DIC/FIC/DMIC/PID), ANATEL (Res. 632/2014 + Res. 765/2023) e ANS (RN 566/2022 + Lei 14.454/2022 / STF ADI 7.265). |
+| **12.3** | Paridade Full-Stack do Domínio **`consumidor`** (CLI, MCP, REST & Web `BigInt`) | `v0.15.0` | Alta | `area:web`, `area:api-mcp` | [#27](https://github.com/vstiago/direitos-br/issues/27) | `#24`, `#25`, `#26` | Subgrupo CLI, 5 ferramentas MCP + `/mcp/consumidor`, 5 rotas REST `/api/v1/consumidor/*`, `web/engines/consumidor.js`, `web/data/consumidor.json`, cards no Hub Web, paridade Python×Node e E2E Firefox. |
+| **13.1** | Domínio `saude` Core: **Farmácia Popular** (41 itens), **RENAME** e **Falta no SUS** | `v0.16.0` | Alta | `area:rules` | [#28](https://github.com/vstiago/direitos-br/issues/28) | `#23` | Regras puras em `domains/saude/` (Farmácia Popular unificada com `direitos_extras.py`, roteamento CBAF/CESAF/CEAF e protocolo Ouvidoria SUS 136 / Defensoria / STF Temas 6 e 1234). |
+| **13.2** | Paridade Full-Stack do Domínio **`saude`** Core (CLI, MCP, REST & Web `BigInt`) | `v0.16.0` | Alta | `area:web`, `area:api-mcp` | [#29](https://github.com/vstiago/direitos-br/issues/29) | `#24`, `#28` | Subgrupo CLI, 3 ferramentas MCP + `/mcp/saude`, 3 rotas REST `/api/v1/saude/*`, `web/engines/saude.js`, `web/data/saude.json`, cards no Hub Web, paridade e E2E Firefox. |
+| **14.1** | Pipeline ETL isolado `etl/saude/` (**ANVISA + CNES -> SQLite**) e workflow mensal | `v0.17.0` | Média | `area:data`, `area:release` | [#30](https://github.com/vstiago/direitos-br/issues/30) | `#28` | ETL fora de `src/` (nunca na wheel PyPI nem no CI core) + `.github/workflows/etl-saude-monthly.yml` publicando `saude.sqlite.gz` + `manifest.json` (SHA-256) em releases `data-saude-YYYY-MM`. |
+| **14.2** | Extra opcional `direitos-br[saude-dados]` (`platformdirs` + `rapidfuzz`) e consultas offline | `v0.17.0` | Média | `area:data`, `area:api-mcp` | [#31](https://github.com/vstiago/direitos-br/issues/31) | `#29`, `#30` | `direitos-br data sync saude`, consultas offline Zero-PII (UF/IBGE ou lat/lon grosso) apenas em CLI/MCP/HTTP self-hosted e testes sintéticos no CI core. |
 
 ---
 

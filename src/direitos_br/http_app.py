@@ -6,14 +6,15 @@ import hmac
 import json
 import logging
 import os
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Sequence
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 
 import uvicorn
+from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field, ValidationError
 from starlette.applications import Starlette
@@ -68,7 +69,7 @@ from direitos_br.engine import (
     run_seguro_defeso,
     run_seguro_desemprego,
 )
-from direitos_br.mcp_server import mcp
+from direitos_br.mcp_server import create_mcp_server, resolve_domains
 from direitos_br.models import (
     AbonoSalarialInput,
     AcreditaInput,
@@ -267,16 +268,16 @@ def _build_transport_security(allowed_hosts: list[str] | None) -> TransportSecur
     return TransportSecuritySettings(enable_dns_rebinding_protection=False)
 
 
-async def _health_endpoint(_request: Request) -> Response:
-    return JSONResponse(
-        {
-            "status": "ok",
-            "service": "direitos-br",
-            "version": __version__,
-            "zero_pii": True,
-            "mcp_endpoint": "/mcp",
-        }
-    )
+def _build_health_payload(active_domains: tuple[str, ...]) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": "direitos-br",
+        "version": __version__,
+        "zero_pii": True,
+        "mcp_endpoint": "/mcp",
+        "mcp_domains": list(active_domains),
+        "mcp_scoped_endpoints": {dom: f"/mcp/{dom}" for dom in active_domains},
+    }
 
 
 async def _params_endpoint(request: Request) -> Response:
@@ -766,52 +767,52 @@ async def _seguro_defeso_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
-async def _root_discovery_endpoint(_request: Request) -> Response:
-    return JSONResponse(
-        {
-            "service": "direitos-br",
-            "version": __version__,
-            "zero_pii": True,
-            "endpoints": {
-                "health": "/health",
-                "openapi": "/openapi.json",
-                "docs": "/docs",
-                "mcp_streamable_http": "/mcp",
-                "params": "/api/v1/params",
-                "checkup": "/api/v1/checkup",
-                "bolsa_familia": "/api/v1/bolsa-familia",
-                "bpc_loas": "/api/v1/bpc-loas",
-                "simular_emprego_bf": "/api/v1/simular-emprego-bf",
-                "seguro_desemprego": "/api/v1/seguro-desemprego",
-                "abono_salarial": "/api/v1/abono-salarial",
-                "inss_aposentadoria": "/api/v1/inss-aposentadoria",
-                "inss_incapacidade": "/api/v1/inss-incapacidade",
-                "inss_maternidade": "/api/v1/inss-maternidade",
-                "inss_pensao_morte": "/api/v1/inss-pensao-morte",
-                "pronaf": "/api/v1/pronaf",
-                "mcmv": "/api/v1/mcmv",
-                "reforma_casa_brasil": "/api/v1/reforma-casa-brasil",
-                "salario_liquido": "/api/v1/salario-liquido",
-                "rescisao_clt": "/api/v1/rescisao-clt",
-                "fgts_saque_aniversario": "/api/v1/fgts-saque-aniversario",
-                "ferias": "/api/v1/ferias",
-                "decimo_terceiro": "/api/v1/decimo-terceiro",
-                "mei": "/api/v1/mei",
-                "clt_vs_pj": "/api/v1/clt-vs-pj",
-                "prouni_fies": "/api/v1/prouni-fies",
-                "pe_de_meia_licenciaturas": "/api/v1/pe-de-meia-licenciaturas",
-                "paa": "/api/v1/paa",
-                "acredita": "/api/v1/acredita",
-                "move_brasil": "/api/v1/move-brasil",
-                "passe_livre_pcd": "/api/v1/passe-livre-pcd",
-                "isencao_veiculo_pcd": "/api/v1/isencao-veiculo-pcd",
-                "cnh_social": "/api/v1/cnh-social",
-                "seguro_defeso": "/api/v1/seguro-defeso",
-                "telegram_webhook": "/webhooks/telegram",
-                "whatsapp_webhook": "/webhooks/whatsapp",
-            },
-        }
-    )
+def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, Any]:
+    return {
+        "service": "direitos-br",
+        "version": __version__,
+        "zero_pii": True,
+        "mcp_domains": list(active_domains),
+        "mcp_scoped_endpoints": {dom: f"/mcp/{dom}" for dom in active_domains},
+        "endpoints": {
+            "health": "/health",
+            "openapi": "/openapi.json",
+            "docs": "/docs",
+            "mcp_streamable_http": "/mcp",
+            "params": "/api/v1/params",
+            "checkup": "/api/v1/checkup",
+            "bolsa_familia": "/api/v1/bolsa-familia",
+            "bpc_loas": "/api/v1/bpc-loas",
+            "simular_emprego_bf": "/api/v1/simular-emprego-bf",
+            "seguro_desemprego": "/api/v1/seguro-desemprego",
+            "abono_salarial": "/api/v1/abono-salarial",
+            "inss_aposentadoria": "/api/v1/inss-aposentadoria",
+            "inss_incapacidade": "/api/v1/inss-incapacidade",
+            "inss_maternidade": "/api/v1/inss-maternidade",
+            "inss_pensao_morte": "/api/v1/inss-pensao-morte",
+            "pronaf": "/api/v1/pronaf",
+            "mcmv": "/api/v1/mcmv",
+            "reforma_casa_brasil": "/api/v1/reforma-casa-brasil",
+            "salario_liquido": "/api/v1/salario-liquido",
+            "rescisao_clt": "/api/v1/rescisao-clt",
+            "fgts_saque_aniversario": "/api/v1/fgts-saque-aniversario",
+            "ferias": "/api/v1/ferias",
+            "decimo_terceiro": "/api/v1/decimo-terceiro",
+            "mei": "/api/v1/mei",
+            "clt_vs_pj": "/api/v1/clt-vs-pj",
+            "prouni_fies": "/api/v1/prouni-fies",
+            "pe_de_meia_licenciaturas": "/api/v1/pe-de-meia-licenciaturas",
+            "paa": "/api/v1/paa",
+            "acredita": "/api/v1/acredita",
+            "move_brasil": "/api/v1/move-brasil",
+            "passe_livre_pcd": "/api/v1/passe-livre-pcd",
+            "isencao_veiculo_pcd": "/api/v1/isencao-veiculo-pcd",
+            "cnh_social": "/api/v1/cnh-social",
+            "seguro_defeso": "/api/v1/seguro-defeso",
+            "telegram_webhook": "/webhooks/telegram",
+            "whatsapp_webhook": "/webhooks/whatsapp",
+        },
+    }
 
 
 def create_http_app(
@@ -819,6 +820,7 @@ def create_http_app(
     serve_web: bool = True,
     web_dir: Path | str | None = None,
     allowed_hosts: list[str] | None = None,
+    domains: Sequence[str] | str | None = None,
     bot_engine: ChatEngine | None = None,
     telegram_client: TelegramBotClient | None = None,
     whatsapp_client: WhatsAppCloudClient | None = None,
@@ -826,9 +828,16 @@ def create_http_app(
     """Constrói a aplicação ASGI Starlette com MCP Streamable HTTP, API REST, Web UI e Bots."""
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+    active_domains = resolve_domains(domains)
     active_bot_engine = bot_engine if bot_engine is not None else ChatEngine()
     openapi_doc = build_openapi_schema(__version__, job_transition_model=JobTransitionRequest)
     docs_html = render_docs_html(__version__)
+
+    async def _health_endpoint(_request: Request) -> Response:
+        return JSONResponse(_build_health_payload(active_domains))
+
+    async def _root_discovery_endpoint(_request: Request) -> Response:
+        return JSONResponse(_build_root_discovery_payload(active_domains))
 
     async def _openapi_endpoint(_request: Request) -> Response:
         return JSONResponse(openapi_doc)
@@ -958,18 +967,37 @@ def create_http_app(
         return JSONResponse({"ok": True, "processed": len(events)})
 
     transport_security = _build_transport_security(allowed_hosts)
-    mcp_starlette = mcp.streamable_http_app(
+    root_mcp = create_mcp_server(domains=active_domains)
+    root_mcp_app = root_mcp.streamable_http_app(
         streamable_http_path="/mcp",
         stateless_http=True,
         json_response=True,
         transport_security=transport_security,
         host="0.0.0.0",
     )
-    session_manager = mcp.session_manager
+    scoped_mcps: dict[str, MCPServer] = {
+        dom: create_mcp_server(domains=[dom]) for dom in active_domains
+    }
+    scoped_apps = [
+        srv.streamable_http_app(
+            streamable_http_path=f"/mcp/{dom}",
+            stateless_http=True,
+            json_response=True,
+            transport_security=transport_security,
+            host="0.0.0.0",
+        )
+        for dom, srv in scoped_mcps.items()
+    ]
+    session_managers = [
+        root_mcp.session_manager,
+        *(srv.session_manager for srv in scoped_mcps.values()),
+    ]
 
     @asynccontextmanager
     async def lifespan(_app: Starlette) -> AsyncIterator[None]:
-        async with session_manager.run():
+        async with AsyncExitStack() as stack:
+            for manager in session_managers:
+                await stack.enter_async_context(manager.run())
             yield
 
     routes: list[BaseRoute] = [
@@ -1058,7 +1086,9 @@ def create_http_app(
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_get, methods=["GET"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_post, methods=["POST"]),
     ]
-    routes.extend(mcp_starlette.routes)
+    routes.extend(root_mcp_app.routes)
+    for scoped_app in scoped_apps:
+        routes.extend(scoped_app.routes)
 
     resolved_web_dir = _resolve_web_dir(web_dir) if serve_web else None
     if resolved_web_dir is not None:
@@ -1091,13 +1121,17 @@ def create_http_app(
     )
 
 
-def run_http(host: str = "0.0.0.0", port: int = 8080) -> None:
+def run_http(
+    host: str = "0.0.0.0",
+    port: int = 8080,
+    domains: Sequence[str] | str | None = None,
+) -> None:
     """Inicia o servidor Uvicorn (zero access log para não registrar payloads ou URLs)."""
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     uvicorn.run(
-        create_http_app(),
+        create_http_app(domains=domains),
         host=host,
         port=port,
         proxy_headers=True,
@@ -1107,11 +1141,12 @@ def run_http(host: str = "0.0.0.0", port: int = 8080) -> None:
 
 
 def run_http_cli() -> None:
-    """Ponto de entrada CLI `direitos-br-http` lendo `HOST` e `PORT` do ambiente."""
+    """Ponto de entrada CLI `direitos-br-http` lendo `HOST`, `PORT` e `DIREITOS_BR_DOMAINS`."""
     host = os.environ.get("HOST", "0.0.0.0")
     raw_port = os.environ.get("PORT", "8080")
     port = int(raw_port)
-    run_http(host=host, port=port)
+    domains_env = os.environ.get("DIREITOS_BR_DOMAINS")
+    run_http(host=host, port=port, domains=domains_env)
 
 
 app = create_http_app()

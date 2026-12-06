@@ -1,0 +1,88 @@
+"""Política estrutural zero-PII compartilhada entre todos os domínios."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, model_validator
+
+FORBIDDEN_PII_KEYS: frozenset[str] = frozenset(
+    {
+        "cpf",
+        "nis",
+        "nome",
+        "nome_completo",
+        "name",
+        "full_name",
+        "primeiro_nome",
+        "sobrenome",
+        "endereco",
+        "address",
+        "logradouro",
+        "rg",
+        "telefone",
+        "celular",
+        "phone",
+        "email",
+        "cep",
+        "data_nascimento",
+        "birth_date",
+        "cns",
+        "pis",
+        "pasep",
+        "nit",
+        "titulo_eleitor",
+        "ctps",
+        "mae",
+        "nome_mae",
+        "pai",
+        "nome_pai",
+        "cartao_sus",
+        "numero_carteirinha",
+        "carteirinha",
+        "codigo_reserva",
+        "localizador",
+        "pnr",
+        "numero_bilhete",
+        "unidade_consumidora",
+        "codigo_cliente",
+        "numero_contrato",
+        "numero_protocolo",
+        "placa",
+        "chassi",
+        "renavam",
+        "numero_cnh",
+        "crm",
+        "numero_processo",
+        "passaporte",
+    }
+)
+
+
+class StrictZeroPIIModel(BaseModel):
+    """Base estrita que proíbe campos extras e rejeita explicitamente chaves de PII."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        validate_default=True,
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_pii_keys(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            for raw_key in data:
+                normalized = str(raw_key).strip().lower()
+                if normalized in FORBIDDEN_PII_KEYS:
+                    raise ValueError(
+                        f"Campo de dado pessoal (PII) rejeitado pela política zero-PII: "
+                        f"'{raw_key}'. Nunca informe CPF, NIS, nome ou endereço."
+                    )
+        return data
+
+
+__all__ = [
+    "FORBIDDEN_PII_KEYS",
+    "StrictZeroPIIModel",
+]

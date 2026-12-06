@@ -1,5 +1,11 @@
 """Motor determinístico, zero-PII e servidor MCP para benefícios sociais federais do Brasil."""
 
+from direitos_br.core import (
+    ActionStep,
+    LegalCitation,
+    StatutoryDeadline,
+    StrictZeroPIIModel,
+)
 from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
@@ -92,6 +98,7 @@ __all__ = [
     "AbonoSalarialResult",
     "AcreditaInput",
     "AcreditaResult",
+    "ActionStep",
     "CheckupReport",
     "CnhSocialInput",
     "CnhSocialResult",
@@ -111,6 +118,7 @@ __all__ = [
     "InssSimulationResult",
     "IsencaoVeiculoPcdInput",
     "IsencaoVeiculoPcdResult",
+    "LegalCitation",
     "McmvInput",
     "McmvResult",
     "MeiInput",
@@ -143,7 +151,9 @@ __all__ = [
     "SeguroDefesoResult",
     "SeguroDesempregoInput",
     "SeguroDesempregoResult",
+    "StatutoryDeadline",
     "StatutoryParams",
+    "StrictZeroPIIModel",
     "list_parameter_versions",
     "load_params",
     "run_abono_salarial",
@@ -174,4 +184,4 @@ __all__ = [
     "run_seguro_desemprego",
 ]
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"
