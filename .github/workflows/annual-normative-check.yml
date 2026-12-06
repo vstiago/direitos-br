@@ -1,0 +1,125 @@
+name: Annual Normative Audit (TOML & Statutory Schedule)
+
+on:
+  schedule:
+    - cron: "0 9 2 1 *"
+    - cron: "0 9 1 10 *"
+  workflow_dispatch:
+    inputs:
+      target_year:
+        description: "Ano-alvo da auditoria (vazio = ano atual em Jan / próximo ano em Out+)"
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: "Executa auditoria sem abrir nem comentar Issues no GitHub"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit-normative-tables:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Verify web params and version sync
+        run: |
+          uv run python scripts/export_web_params.py --check
+          uv run python scripts/check_versions.py
+
+      - name: Run normative schedule audit
+        id: audit
+        run: |
+          INPUT_YEAR="${{ inputs.target_year }}"
+          if [ -n "${INPUT_YEAR}" ]; then
+            YEAR="${INPUT_YEAR}"
+          else
+            YEAR="$(python3 -c 'from datetime import UTC, datetime; now = datetime.now(UTC); print(now.year + (1 if now.month >= 10 else 0))')"
+          fi
+          NEXT_YEAR=$((YEAR + 1))
+          echo "target_year=${YEAR}" >> "${GITHUB_OUTPUT}"
+          echo "next_year=${NEXT_YEAR}" >> "${GITHUB_OUTPUT}"
+
+          uv run python scripts/check_normative_schedule.py \
+            --year "${YEAR}" \
+            --require-next-year-scaffold \
+            --markdown-out audit.md \
+            --json > audit.json
+
+          NEEDS_ACTION="$(python3 -c 'import json; print("true" if json.load(open("audit.json"))["needs_action"] else "false")')"
+          echo "needs_action=${NEEDS_ACTION}" >> "${GITHUB_OUTPUT}"
+          cat audit.md
+
+      - name: Create or update tracking issue when normative action is needed
+        if: ${{ steps.audit.outputs.needs_action == 'true' && inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_YEAR: ${{ steps.audit.outputs.target_year }}
+          NEXT_YEAR: ${{ steps.audit.outputs.next_year }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from datetime import UTC, datetime, timedelta
+
+          target_year = os.environ["TARGET_YEAR"]
+          next_year = os.environ["NEXT_YEAR"]
+          marker = f"{target_year}-01"
+
+          issues_raw = subprocess.check_output(
+              ["gh", "issue", "list", "--state", "open", "--limit", "50", "--json", "number,title"],
+              text=True,
+          )
+          issues = json.loads(issues_raw)
+          existing = next((it for it in issues if marker in str(it.get("title", ""))), None)
+
+          if existing is not None:
+              num = str(existing["number"])
+              last_raw = subprocess.check_output(
+                  ["gh", "issue", "view", num, "--json", "comments", "--jq", ".comments[-1].createdAt // \"\""],
+                  text=True,
+              ).strip()
+              if last_raw:
+                  last_dt = datetime.fromisoformat(last_raw.replace("Z", "+00:00"))
+                  if datetime.now(UTC) - last_dt < timedelta(days=7):
+                      print(f"Skipping duplicate comment on issue #{num} (commented < 7d ago).")
+                      raise SystemExit(0)
+              subprocess.run(
+                  ["gh", "issue", "comment", num, "--body-file", "audit.md"],
+                  check=True,
+              )
+              print(f"Updated tracking issue #{num}.")
+          else:
+              title = f"[Normativa {marker}] Consolidar tabelas anuais {marker}.toml e preparar {next_year}-01.toml"
+              subprocess.run(
+                  [
+                      "gh",
+                      "issue",
+                      "create",
+                      "--title",
+                      title,
+                      "--body-file",
+                      "audit.md",
+                      "--label",
+                      "documentation,area:rules",
+                  ],
+                  check=True,
+              )
+              print(f"Created tracking issue: {title}")
+          PY

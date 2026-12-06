@@ -14,8 +14,7 @@ O workflow [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) c
    - **Repository name:** `direitos-br`
    - **Workflow name:** `publish.yml`
    - **Environment name:** `pypi`
-2. No repositório GitHub (`Settings -> Environments`), garanta a existência do ambiente `pypi`.
-3. Em `Settings -> Secrets and variables -> Actions -> Variables`, crie a variável `ENABLE_PYPI_PUBLISH` com valor `true` (ou dispare manualmente **Publish Package & GitHub Release -> workflow_dispatch** marcando `publish_pypi = true`).
+2. No repositório GitHub (`Settings -> Environments`), o ambiente `pypi` e a variável `ENABLE_PYPI_PUBLISH = true` já estão pré-configurados; após cadastrar o *Pending Trusted Publisher* no PyPI, toda tag `v*` publicará automaticamente (ou dispare **Publish Package & GitHub Release -> workflow_dispatch** marcando `publish_pypi = true` para publicar uma versão existente).
 
 > O marcador `<!-- mcp-name: io.github.vstiago/direitos-br -->` já está incorporado no `README.md` empacotado para verificação automática do Official MCP Registry.
 
@@ -44,4 +43,4 @@ Depois que a versão correspondente de `direitos-br` estiver pública no PyPI:
 ## 3. Diretórios Adicionais (Smithery & Glama)
 
 - **Smithery (`smithery.ai`):** Conecte o repositório `vstiago/direitos-br`; o projeto já inclui `Dockerfile`, `server.json` e `direitos-br-mcp` (`stdio`) + `/mcp` (Streamable HTTP).
-- **Glama (`glama.ai/mcp/servers`):** Submeta `https://github.com/vstiago/direitos-br` apontando para o entrypoint `uvx direitos-br serve` e as 12 ferramentas somente leitura Zero-PII.
+- **Glama (`glama.ai/mcp/servers`):** Submeta `https://github.com/vstiago/direitos-br` apontando para o entrypoint `uvx direitos-br serve` e as 39 ferramentas base somente leitura Zero-PII (ou 41 com `direitos-br[saude-dados]`).

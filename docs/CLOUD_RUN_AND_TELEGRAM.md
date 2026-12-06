@@ -6,7 +6,7 @@ Guia operacional para manter o servidor remoto do **direitos-br** sincronizado n
 
 ## 1. Redeploy Seguro no Google Cloud Run
 
-O script [deploy/cloudrun-deploy.sh](../deploy/cloudrun-deploy.sh) implanta direto do código-fonte com escala a zero, proteção de recursos e `--update-env-vars` (preservando `TELEGRAM_BOT_TOKEN` e `TELEGRAM_WEBHOOK_SECRET` entre redeploys):
+O script [deploy/cloudrun-deploy.sh](../deploy/cloudrun-deploy.sh) implanta direto do código-fonte com escala a zero, proteção de recursos, `--update-env-vars` (preservando `TELEGRAM_BOT_TOKEN` e `TELEGRAM_WEBHOOK_SECRET` entre redeploys) e limpeza automática de revisões/imagens antigas via [deploy/cloudrun-cleanup.sh](../deploy/cloudrun-cleanup.sh) (`KEEP_REVISIONS=3`, `KEEP_IMAGES=2`; defina `SKIP_CLEANUP=1` para pular):
 
 ```bash
 ./deploy/cloudrun-deploy.sh direitos-br southamerica-east1
@@ -15,7 +15,7 @@ O script [deploy/cloudrun-deploy.sh](../deploy/cloudrun-deploy.sh) implanta dire
 Flags de proteção configuradas por padrão:
 - `--min-instances 0`: escala a zero quando ocioso (R$ 0 em períodos sem tráfego).
 - `--max-instances 10` e `--concurrency 80`: impede picos inesperados.
-- `--memory 256Mi --cpu 1`: reduz consumo de vCPU-segundo/GiB-segundo na cota gratuita (até 2 milhões de requisições/mês no Free Tier do Cloud Run).
+- `--memory 256Mi --cpu 1`: reduz consumo de vCPU-segundo/GiB-segundo na cota gratuita (até 2 milhões de requisições/mês no Free Tier do Cloud Run e 0,5 GB no Artifact Registry com limpeza automática).
 - Configure também um **Orçamento e Alerta de Faturamento (Budgets & Alerts)** de R$ 1,00 no Console de Faturamento do Google Cloud para receber notificação antecipada caso haja tráfego atípico.
 
 ### Verificação Pós-Deploy
@@ -32,7 +32,7 @@ curl -sS -X POST "<CLOUD_RUN_URL>/api/v1/salario-liquido?data_referencia=2026-10
   -H "Content-Type: application/json" \
   -d '{"salario_bruto":"5000.00"}'
 
-# Conferir as 20 ferramentas MCP no endpoint Streamable HTTP (/mcp)
+# Conferir as 39 ferramentas MCP base (ou 41 com catálogo saude-dados) no endpoint Streamable HTTP (/mcp)
 curl -sS -X POST "<CLOUD_RUN_URL>/mcp" \
   -H "Accept: application/json, text/event-stream" \
   -H "Content-Type: application/json" \
@@ -41,16 +41,22 @@ curl -sS -X POST "<CLOUD_RUN_URL>/mcp" \
 
 ---
 
-## 2. Automação Opcional via Workload Identity Federation (GitHub Actions)
+## 2. Automação Periódica e Limpeza via Workload Identity Federation (GitHub Actions)
 
-O workflow manual [`.github/workflows/cloudrun.yml`](../.github/workflows/cloudrun.yml) permite redeploy em 1 clique pela aba **Actions** sem armazenar chaves JSON de longa duração:
+O workflow [`.github/workflows/cloudrun.yml`](../.github/workflows/cloudrun.yml) faz o redeploy automático a cada nova tag `v*` e mensalmente no dia 6 (`07:00 UTC`), verificando `/health` e removendo revisões antigas (`KEEP_REVISIONS=3`) e imagens antigas no Artifact Registry (`KEEP_IMAGES=2`), sem armazenar chaves JSON de longa duração:
 
-1. No Google Cloud IAM, crie um *Workload Identity Pool & Provider* restrito ao repositório `vstiago/direitos-br`.
-2. Conceda à *Service Account* apenas os papéis mínimos necessários (`roles/run.developer`, `roles/iam.serviceAccountUser`, `roles/cloudbuild.builds.editor` / `roles/artifactregistry.writer` para `--source .`).
-3. Cadastre dois *Repository Secrets* no GitHub:
-   - `GCP_WORKLOAD_IDENTITY_PROVIDER`
-   - `GCP_SERVICE_ACCOUNT`
-4. Dispare **Deploy to Google Cloud Run (Manual)** em **Actions -> workflow_dispatch**.
+1. No Google Cloud Shell (ou com `gcloud` autenticado), execute o script idempotente [deploy/cloudrun-setup-wif.sh](../deploy/cloudrun-setup-wif.sh):
+
+   ```bash
+   ./deploy/cloudrun-setup-wif.sh <SEU_GCP_PROJECT_ID> southamerica-east1 direitos-br
+   # Ou adicione --apply-gh se estiver rodando em máquina com `gh` autenticado
+   ```
+
+   Ele habilita as APIs, cria o *Workload Identity Pool & Provider* restrito a `vstiago/direitos-br`, cria a *Service Account* com os papéis mínimos (`roles/run.developer`, `roles/iam.serviceAccountUser`, `roles/cloudbuild.builds.editor`, `roles/artifactregistry.repoAdmin`, `roles/storage.admin`, `roles/logging.logWriter`) e aplica política nativa de limpeza (`keep-recent-2` + remoção de não tagueadas após 7 dias) no repositório `cloud-run-source-deploy`.
+2. Cadastre os dois *Repository Secrets* impressos pelo script no GitHub e habilite o auto-deploy:
+   - `Secrets`: `GCP_WORKLOAD_IDENTITY_PROVIDER` e `GCP_SERVICE_ACCOUNT`
+   - `Variable`: `ENABLE_CLOUDRUN_AUTO_DEPLOY = true` (já pré-criada em `false`, junto com `GCP_CLOUDRUN_REGION = southamerica-east1` e `GCP_CLOUDRUN_SERVICE = direitos-br`).
+3. Você também pode disparar **Deploy & Maintain Google Cloud Run** manualmente em **Actions -> workflow_dispatch**.
 
 ---
 

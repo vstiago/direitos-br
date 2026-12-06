@@ -8,7 +8,7 @@ set -euo pipefail
 SERVICE_NAME="${1:-direitos-br}"
 REGION="${2:-southamerica-east1}"
 
-exec gcloud run deploy "${SERVICE_NAME}" \
+gcloud run deploy "${SERVICE_NAME}" \
   --source . \
   --region "${REGION}" \
   --platform managed \
@@ -20,3 +20,12 @@ exec gcloud run deploy "${SERVICE_NAME}" \
   --max-instances 10 \
   --concurrency 80 \
   --update-env-vars "DIREITOS_BR_WEB_DIR=/app/web"
+
+if [ "${SKIP_CLEANUP:-0}" != "1" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  "${SCRIPT_DIR}/cloudrun-cleanup.sh" \
+    "${SERVICE_NAME}" \
+    "${REGION}" \
+    "${KEEP_REVISIONS:-3}" \
+    "${KEEP_IMAGES:-2}"
+fi

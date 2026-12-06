@@ -10,6 +10,11 @@ on:
         required: false
         default: ""
         type: string
+      keep_snapshots:
+        description: "Número de snapshots mensais data-saude-* mantidos"
+        required: false
+        default: 3
+        type: number
 
 permissions:
   contents: write
@@ -69,3 +74,14 @@ jobs:
               --notes "Snapshot mensal compilado de DADOS_ABERTOS_MEDICAMENTOS (ANVISA) e CNES/SUS (DATASUS). Verifique \`manifest.json\` para SHA-256." \
               --latest=false
           fi
+
+      - name: Prune old data-saude-* releases and tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.build.outputs.tag }}"
+          KEEP="${{ inputs.keep_snapshots || vars.SAUDE_KEEP_SNAPSHOTS || 3 }}"
+          uv run python scripts/prune_data_releases.py \
+            --prefix data-saude- \
+            --keep "${KEEP}" \
+            --protect-tag "${TAG}"
