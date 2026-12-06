@@ -37,7 +37,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.14.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.15.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -69,7 +69,8 @@
               "Programa Acredita (Primeiro Passo e ProCred 360) e Move Brasil (Frota, App, Táxi e Entregadores)",
               "Educação Superior: ProUni (100%/50%), FIES / FIES Social e Pé-de-Meia Licenciaturas (CAPES)",
               "Direitos PcD: Passe Livre Interestadual Digital (Portarias 2026) e Isenção de Veículo PcD (IPI / LC nº 214/2025 + IOF)",
-              "Programas com Execução Regional: CNH Social (Lei nº 15.153/2025) e Seguro-Defeso (MTE / Lei nº 15.399/2026)"
+              "Programas com Execução Regional: CNH Social (Lei nº 15.153/2025) e Seguro-Defeso (MTE / Lei nº 15.399/2026)",
+              "Direitos do Consumidor e Regulados: CDC, Passageiro Aéreo (ANAC), Energia (ANEEL), Telecom (Novo RGC ANATEL), Saúde (ANS) e JEC"
             ]
           },
           {
@@ -118,7 +119,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.14.0 · Zero-PII</span>
+          <span class="brand-tag">v0.15.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -143,11 +144,11 @@
       <div class="container">
         <div class="hero-layout">
           <div class="hero-copy">
-            <h1>Descubra seus direitos sociais, trabalhistas e do INSS</h1>
+            <h1>Descubra seus direitos sociais, trabalhistas, do INSS e do consumidor</h1>
             <p class="hero-subtitle">
               Simule grátis Bolsa Família, BPC, Salário, Rescisão, FGTS, Férias, Minha Casa Minha
-              Vida, Reforma Casa Brasil, MEI, INSS e crédito rural — sem cadastro e sem pedir CPF,
-              NIS ou nome.
+              Vida, MEI, INSS, crédito rural e Direitos do Consumidor (CDC, voo, luz, internet e
+              plano de saúde) — sem cadastro e sem pedir CPF, NIS ou nome.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade">
@@ -163,7 +164,8 @@
             <label class="date-control" for="ref-date-select">
               <span>Tabela normativa:</span>
               <select id="ref-date-select" aria-label="Selecionar data normativa">
-                <option value="2026-10-15" selected>Out/2026+ (Dec. 13.120 + Reforma Mai/2026)</option>
+                <option value="2026-11-01" selected>26/Out/2026+ (Vigente — Dec. 13.120 + ANAC Res. 813)</option>
+                <option value="2026-10-15">01–25/Out/2026 (Dec. 13.120 + ANAC pré-813)</option>
                 <option value="2026-06-15">Jan–Set/2026 (Piso R$ 600)</option>
                 <option value="2027-01-15">Jan/2027 [Provisório]</option>
               </select>
@@ -213,6 +215,9 @@
               <optgroup label="Direitos PcD e Programas Regionais">
                 <option value="tab-btn-pcd">Direitos PcD (Passe Livre Digital e Veículo PcD)</option>
                 <option value="tab-btn-regionais">Programas Regionais (CNH Social e Seguro-Defeso)</option>
+              </optgroup>
+              <optgroup label="Direitos do Consumidor">
+                <option value="tab-btn-consumidor">Consumidor (CDC, ANAC, ANEEL, ANATEL e ANS)</option>
               </optgroup>
             </select>
           </label>
@@ -608,6 +613,93 @@
               <span class="hub-card-desc">
                 Avalie RGP, CadÚnico sem teto de renda, teto de 5 parcelas de 1 SM e janela de
                 pedido conforme o defeso local.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-group">
+          <div class="hub-group-head">
+            <h3>Direitos do Consumidor</h3>
+            <p>
+              Compras, passagens aéreas, energia elétrica, internet/celular e plano de saúde com
+              base legal e roteiro para Consumidor.gov.br ou Juizado Especial (JEC)
+            </p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-consumidor"
+              data-submode-select="cons-mode"
+              data-submode-value="cdc"
+              data-search-terms="consumidor cdc compra online arrependimento 7 dias defeito vicio 30 dias cobranca indevida dobro juizado especial jec"
+            >
+              <span class="hub-card-title">CDC — Compras, Defeitos e Cobrança em Dobro</span>
+              <span class="hub-card-desc">
+                Veja o prazo de arrependimento (7 dias), troca por defeito após 30 dias, garantia
+                e devolução em dobro de cobrança paga indevidamente.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-consumidor"
+              data-submode-select="cons-mode"
+              data-submode-value="anac"
+              data-search-terms="voo aviao atraso cancelamento overbooking pretericao bagagem extraviada avariada anac resolucao 400 813 des passagem aerea"
+            >
+              <span class="hub-card-title">Passageiro Aéreo (ANAC Res. 400 / 2026)</span>
+              <span class="hub-card-desc">
+                Verifique alimentação/hospedagem no aeroporto (com transição out/2026), overbooking
+                (250/500 DES), reembolso, 24h/7d e bagagem.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-consumidor"
+              data-submode-select="cons-mode"
+              data-submode-value="aneel"
+              data-search-terms="energia eletrica luz queimou geladeira aparelho dano eletrico pid falta luz apagao aneel 24h corte indevido religacao"
+            >
+              <span class="hub-card-title">Energia Elétrica — Dano Elétrico e Falta de Luz (ANEEL)</span>
+              <span class="hub-card-desc">
+                Consulte prazos do ressarcimento de aparelho queimado (PID), compensação na fatura
+                por falta de luz (24h/48h) e corte indevido.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-consumidor"
+              data-submode-select="cons-mode"
+              data-submode-value="anatel"
+              data-search-terms="internet celular telefone tv anatel novo rgc fatura cobranca cancelamento multa fidelidade interrupcao corte"
+            >
+              <span class="hub-card-title">Internet, Celular e TV (Novo RGC Anatel)</span>
+              <span class="hub-card-desc">
+                Conteste fatura em até 3 anos (suspensão em 30d), cancele sem armadilhas, calcule
+                multa de fidelidade proporcional e corte indevido.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-consumidor"
+              data-submode-select="cons-mode"
+              data-submode-value="ans"
+              data-search-terms="plano saude ans negativa cobertura cirurgia exame consulta urgencia prazo rn 566 rn 623 fora do rol adi 7265 stf"
+            >
+              <span class="hub-card-title">Plano de Saúde — Prazos e Negativas (ANS)</span>
+              <span class="hub-card-desc">
+                Compare prazos máximos em dias úteis (0 a 21d), negativa no Rol, 5 requisitos do STF
+                (ADI 7.265) e reembolso em até 30 dias.
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
@@ -2419,6 +2511,418 @@
           <div class="sheet" aria-live="polite" id="regionais-results"></div>
         </div>
       </section>
+
+      <!-- TAB 15: DIREITOS DO CONSUMIDOR -->
+      <section id="panel-consumidor" class="tab-panel" aria-label="Direitos do Consumidor" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Direitos do Consumidor e Regulados</h2>
+              <div class="preset-row" aria-label="Exemplos Consumidor">
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-cdc-arrependimento">CDC 7 dias</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-cdc-vicio-produto">Defeito &gt; 30d</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-cdc-cobranca-dobro">Cobrança em Dobro</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-anac-atraso">Voo Atrasado 4h+</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-anac-pretericao">Overbooking DES</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-anac-bagagem">Bagagem Extraviada</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-aneel-pid">Aparelho Queimado PID</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-aneel-apagao">Falta de Luz 24h+</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-anatel-contestacao">Fatura Telecom 30d</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-anatel-cancelamento">Cancelar Telecom</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-ans-prazo">Plano Saúde RN 566</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="cons-mode">Área / Agência Reguladora</label>
+                <select id="cons-mode">
+                  <option value="cdc" selected>CDC — Compra Online, Defeito ou Cobrança Indevida</option>
+                  <option value="anac">ANAC — Passageiro Aéreo (Res. nº 400/2016 + 813/2026)</option>
+                  <option value="aneel">ANEEL — Energia Elétrica (REN nº 1.000/2021 / PID)</option>
+                  <option value="anatel">ANATEL — Internet, Celular e TV (Novo RGC Res. 765)</option>
+                  <option value="ans">ANS — Planos de Saúde (RN 566/623 e ADI 7.265/STF)</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-cons-group="cdc">
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="cons-cdc-tipo">Situação no CDC</label>
+                  <select id="cons-cdc-tipo">
+                    <option value="arrependimento" selected>Arrependimento (compra fora da loja — art. 49)</option>
+                    <option value="vicio_produto">Defeito em produto (vícios e garantia — arts. 18 e 26)</option>
+                    <option value="vicio_servico">Defeito em serviço (art. 20)</option>
+                    <option value="cobranca_indevida">Cobrança indevida / devolução em dobro (art. 42)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cons-cdc-dias-compra">Dias desde o recebimento ou assinatura</label>
+                  <input id="cons-cdc-dias-compra" type="number" min="0" max="3650" value="3" />
+                </div>
+                <div class="field">
+                  <label for="cons-cdc-valor-pago">Valor pago pelo produto/serviço (R$)</label>
+                  <input id="cons-cdc-valor-pago" type="text" inputmode="decimal" value="1200.00" />
+                </div>
+                <div class="field">
+                  <label for="cons-cdc-valor-frete">Frete pago no envio (R$)</label>
+                  <input id="cons-cdc-valor-frete" type="text" inputmode="decimal" value="45.00" />
+                </div>
+                <div class="field">
+                  <label for="cons-cdc-garantia-contratual">Garantia contratual do fabricante (dias)</label>
+                  <input id="cons-cdc-garantia-contratual" type="number" min="0" max="3650" value="275" />
+                </div>
+                <div class="field">
+                  <label for="cons-cdc-dias-constatacao">Dias desde constatação (vício oculto)</label>
+                  <input id="cons-cdc-dias-constatacao" type="number" min="0" max="3650" value="10" />
+                </div>
+                <div class="field">
+                  <label for="cons-cdc-dias-reparo">Dias na assistência técnica em reparo</label>
+                  <input id="cons-cdc-dias-reparo" type="number" min="0" max="3650" value="0" />
+                </div>
+                <div class="field">
+                  <label for="cons-cdc-valor-indevido">Valor cobrado indevidamente (R$)</label>
+                  <input id="cons-cdc-valor-indevido" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="cons-cdc-fora-loja" type="checkbox" checked />
+                  <span>Compra fora da loja física (site, app ou telefone)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-cdc-duravel" type="checkbox" checked />
+                  <span>Bem/serviço durável (90 dias legais; desmarque p/ 30d)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-cdc-oculto" type="checkbox" />
+                  <span>Vício oculto (defeito de fabricação surgido depois)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-cdc-essencial" type="checkbox" />
+                  <span>Produto essencial (geladeira, fogão, computador de trabalho)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-cdc-pago-indevido" type="checkbox" />
+                  <span>A quantia indevida já foi efetivamente paga</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-cdc-engano" type="checkbox" />
+                  <span>Fornecedor comprovou engano justificável compatível com boa-fé</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-cdc-nao-solicitado" type="checkbox" />
+                  <span>Produto/serviço enviado sem solicitação prévia (amostra grátis)</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-cons-group="anac" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="cons-anac-tipo">Ocorrência aérea</label>
+                  <select id="cons-anac-tipo">
+                    <option value="atraso" selected>Atraso no voo</option>
+                    <option value="cancelamento">Cancelamento de voo</option>
+                    <option value="pretericao">Preterição de embarque (overbooking)</option>
+                    <option value="alteracao_programada">Alteração programada pela companhia</option>
+                    <option value="desistencia_24h">Desistência em até 24h (compra &gt;= 7d antes)</option>
+                    <option value="bagagem_extraviada">Bagagem despachada extraviada</option>
+                    <option value="bagagem_avariada">Bagagem avariada ou violada</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cons-anac-voo">Tipo de voo</label>
+                  <select id="cons-anac-voo">
+                    <option value="domestico" selected>Doméstico (no Brasil)</option>
+                    <option value="internacional">Internacional</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cons-anac-espera">Horas de espera no aeroporto</label>
+                  <input id="cons-anac-espera" type="text" inputmode="decimal" value="4.5" />
+                </div>
+                <div class="field">
+                  <label for="cons-anac-passagem">Valor da passagem / trecho (R$)</label>
+                  <input id="cons-anac-passagem" type="text" inputmode="decimal" value="1500.00" />
+                </div>
+                <div class="field">
+                  <label for="cons-anac-des-brl">Cotação opcional do DES em R$ (p/ converter DES)</label>
+                  <input id="cons-anac-des-brl" type="text" inputmode="decimal" value="" placeholder="Ex.: 7.50" />
+                </div>
+                <div class="field">
+                  <label for="cons-anac-antec-compra">Dias entre compra e voo (regra 24h/7d)</label>
+                  <input id="cons-anac-antec-compra" type="number" min="0" max="730" value="15" />
+                </div>
+                <div class="field">
+                  <label for="cons-anac-horas-compra">Horas desde emissão do bilhete</label>
+                  <input id="cons-anac-horas-compra" type="text" inputmode="decimal" value="48.0" />
+                </div>
+                <div class="field">
+                  <label for="cons-anac-aviso-previo">Aviso prévio de alteração programada (h)</label>
+                  <input id="cons-anac-aviso-previo" type="text" inputmode="decimal" value="72.0" />
+                </div>
+                <div class="field">
+                  <label for="cons-anac-min-alt">Diferença de horário na alteração (min)</label>
+                  <input id="cons-anac-min-alt" type="number" min="0" max="10080" value="0" />
+                </div>
+                <div class="field">
+                  <label for="cons-anac-bag-dias">Dias com bagagem extraviada</label>
+                  <input id="cons-anac-bag-dias" type="number" min="0" max="365" value="0" />
+                </div>
+                <div class="field">
+                  <label for="cons-anac-bag-prot">Dias desde recebimento (avaria)</label>
+                  <input id="cons-anac-bag-prot" type="number" min="0" max="365" value="0" />
+                </div>
+                <div class="field">
+                  <label for="cons-anac-bag-gastos">Despesas emergenciais fora domicílio (R$)</label>
+                  <input id="cons-anac-bag-gastos" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="cons-anac-pernoite" type="checkbox" />
+                  <span>Exige pernoite antes do próximo voo</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-anac-domicilio" type="checkbox" />
+                  <span>Passageiro está na cidade do seu domicílio</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-anac-clima" type="checkbox" />
+                  <span>Motivo climático ou força maior</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-anac-fronteira" type="checkbox" />
+                  <span>Fechamento de aeroporto/fronteira por autoridade</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-anac-decl-valor" type="checkbox" />
+                  <span>Fez declaração especial de valor da bagagem</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-cons-group="aneel" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="cons-aneel-tipo">Ocorrência de energia elétrica</label>
+                  <select id="cons-aneel-tipo">
+                    <option value="dano_eletrico_pid" selected>Dano elétrico em aparelho (PID)</option>
+                    <option value="interrupcao_continuidade">Falta de energia prolongada (compensação)</option>
+                    <option value="corte_indevido">Corte indevido de energia</option>
+                    <option value="religacao_atrasada">Atraso na religação após pagamento</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cons-aneel-zona">Localização da unidade</label>
+                  <select id="cons-aneel-zona">
+                    <option value="urbana" selected>Área urbana</option>
+                    <option value="rural">Área rural</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cons-aneel-dias-dano">Dias desde o dano no aparelho</label>
+                  <input id="cons-aneel-dias-dano" type="number" min="0" max="3650" value="15" />
+                </div>
+                <div class="field">
+                  <label for="cons-aneel-valor-dano">Valor estimado do conserto/troca (R$)</label>
+                  <input id="cons-aneel-valor-dano" type="text" inputmode="decimal" value="2500.00" />
+                </div>
+                <div class="field">
+                  <label for="cons-aneel-horas-sem-luz">Horas contínuas sem energia</label>
+                  <input id="cons-aneel-horas-sem-luz" type="text" inputmode="decimal" value="0.0" />
+                </div>
+                <div class="field">
+                  <label for="cons-aneel-horas-relig">Horas desde pedido de religação</label>
+                  <input id="cons-aneel-horas-relig" type="text" inputmode="decimal" value="0.0" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="cons-aneel-geladeira" type="checkbox" checked />
+                  <span>Aparelho de refrigeração de alimentos/medicamentos (vistoria 1d útil)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-aneel-externa" type="checkbox" />
+                  <span>Falha comprovadamente externa ao sistema da distribuidora</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-aneel-dic-fic" type="checkbox" />
+                  <span>Fatura aponta violação de DIC, FIC ou DMIC mensal</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-cons-group="anatel" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="cons-anatel-tipo">Demanda em telecomunicações</label>
+                  <select id="cons-anatel-tipo">
+                    <option value="contestacao_fatura" selected>Contestação de fatura / cobrança</option>
+                    <option value="cancelamento">Cancelamento de plano / fidelidade</option>
+                    <option value="interrupcao_servico">Interrupção do serviço (abatimento)</option>
+                    <option value="suspensao_indevida">Suspensão / corte indevido</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-servico">Serviço contratado</label>
+                  <select id="cons-anatel-servico">
+                    <option value="banda_larga" selected>Banda larga fixa</option>
+                    <option value="telefonia_movel">Telefonia móvel (celular)</option>
+                    <option value="telefonia_fixa">Telefonia fixa</option>
+                    <option value="tv_assinatura">TV por assinatura</option>
+                    <option value="combo">Combo / pacote conjunto</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-dias-cob">Dias desde a cobrança contestada</label>
+                  <input id="cons-anatel-dias-cob" type="number" min="0" max="3650" value="30" />
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-valor-cont">Valor contestado na fatura (R$)</label>
+                  <input id="cons-anatel-valor-cont" type="text" inputmode="decimal" value="180.00" />
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-dias-sem-resp">Dias aguardando resposta do protocolo</label>
+                  <input id="cons-anatel-dias-sem-resp" type="number" min="0" max="365" value="15" />
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-canal">Canal do pedido de cancelamento</label>
+                  <select id="cons-anatel-canal">
+                    <option value="sem_atendente_digital" selected>Digital automático (2 dias úteis)</option>
+                    <option value="com_atendente">Com atendente (efeito imediato)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-fid-total">Fidelidade total contratada (meses)</label>
+                  <input id="cons-anatel-fid-total" type="number" min="1" max="36" value="12" />
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-fid-rest">Meses restantes da fidelidade</label>
+                  <input id="cons-anatel-fid-rest" type="number" min="0" max="36" value="0" />
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-multa-base">Multa base integral prevista (R$)</label>
+                  <input id="cons-anatel-multa-base" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-horas-off">Horas sem serviço no mês</label>
+                  <input id="cons-anatel-horas-off" type="text" inputmode="decimal" value="0.0" />
+                </div>
+                <div class="field">
+                  <label for="cons-anatel-mensalidade">Valor mensal do plano (R$)</label>
+                  <input id="cons-anatel-mensalidade" type="text" inputmode="decimal" value="120.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="cons-anatel-pagou" type="checkbox" checked />
+                  <span>Já pagou o valor contestado</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-anatel-engano" type="checkbox" />
+                  <span>Engano justificável da prestadora</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-anatel-fidelidade" type="checkbox" />
+                  <span>Contrato em fidelidade vigente</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-anatel-descumprimento" type="checkbox" />
+                  <span>Cancelamento por falha da operadora / aumento indevido</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-anatel-aviso-15d" type="checkbox" />
+                  <span>Recebeu aviso prévio de suspensão &gt;= 15 dias</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-anatel-contestacao-aberta" type="checkbox" />
+                  <span>Havia contestação em análise na data do corte</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-cons-group="ans" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="cons-ans-demanda">Demanda no plano de saúde</label>
+                  <select id="cons-ans-demanda">
+                    <option value="prazo_atendimento" selected>Prazo máximo de atendimento (RN 566/2022)</option>
+                    <option value="negativa_cobertura_rol">Negativa de item previsto no Rol da ANS</option>
+                    <option value="negativa_fora_do_rol">Negativa de item fora do Rol (STF ADI 7.265)</option>
+                    <option value="atraso_autorizacao_ou_reembolso">Atraso de resposta (RN 623) ou reembolso</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label for="cons-ans-categoria">Categoria assistencial (RN 566/2022)</label>
+                  <select id="cons-ans-categoria">
+                    <option value="urgencia_emergencia">Urgência e emergência (imediato · 0d útil)</option>
+                    <option value="laboratorio_analises_clinicas">Análises clínicas / laboratório (3d úteis)</option>
+                    <option value="consulta_basica">Consulta básica pediatria/clínica/GO/cirurgia (7d úteis)</option>
+                    <option value="consulta_odontologica">Consulta e procedimento odontológico (7d úteis)</option>
+                    <option value="terapias_multidisciplinares">Terapias (fisio, fono, nutrição, psicologia · 10d)</option>
+                    <option value="exames_diagnostico_terapia_ambulatorial">Exames diagnósticos / terapia ambulatorial (10d)</option>
+                    <option value="hospital_dia">Atendimento em regime hospital-dia (10d úteis)</option>
+                    <option value="consulta_especialidade" selected>Consulta em demais especialidades médicas (14d úteis)</option>
+                    <option value="procedimento_alta_complexidade">Procedimento de alta complexidade (21d úteis)</option>
+                    <option value="internacao_eletiva">Internação eletiva (21d úteis)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cons-ans-espera-du">Dias úteis aguardando vaga/realização</label>
+                  <input id="cons-ans-espera-du" type="number" min="0" max="365" value="18" />
+                </div>
+                <div class="field">
+                  <label for="cons-ans-resp-du">Dias úteis sem resposta da operadora</label>
+                  <input id="cons-ans-resp-du" type="number" min="0" max="365" value="7" />
+                </div>
+                <div class="field">
+                  <label for="cons-ans-valor">Valor estimado do procedimento/reembolso (R$)</label>
+                  <input id="cons-ans-valor" type="text" inputmode="decimal" value="600.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="cons-ans-carencia" type="checkbox" checked />
+                  <span>Carência contratual cumprida (24h em urgência)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-ans-segmentacao" type="checkbox" checked />
+                  <span>Segmentação do plano compatível (ambulatorial/hospitalar)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-ans-prescricao" type="checkbox" checked />
+                  <span>Pedido por médico ou odontólogo habilitado</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-ans-sem-par" type="checkbox" checked />
+                  <span>Sem negativa expressa da ANS ou PAR pendente (ADI 7.265)</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-ans-sem-alt" type="checkbox" checked />
+                  <span>Sem alternativa terapêutica adequada no Rol</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-ans-evidencia" type="checkbox" checked />
+                  <span>Evidência científica de eficácia/segurança</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-ans-anvisa" type="checkbox" checked />
+                  <span>Registro válido na ANVISA</span>
+                </label>
+                <label class="check-label">
+                  <input id="cons-ans-pedido-previo" type="checkbox" checked />
+                  <span>Já houve pedido prévio à operadora</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="consumidor-results"></div>
+        </div>
+      </section>
     </main>
 
     <section class="dev-section">
@@ -2478,11 +2982,11 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
           Código aberto sob licença MIT em
           <a href="https://github.com/vstiago/direitos-br" target="_blank" rel="noopener noreferrer"
             >vstiago/direitos-br</a
-          >. Parâmetros compilados de <code>src/direitos_br/data/*.toml</code>.
+          >. Parâmetros compilados de <code>src/direitos_br/**/data/*.toml</code>.
         </p>
       </div>
     </footer>
 
-    <script type="module" src="./app.js?v=0.14.0"></script>
+    <script type="module" src="./app.js?v=0.15.0"></script>
   </body>
 </html>

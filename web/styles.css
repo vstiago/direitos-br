@@ -840,7 +840,8 @@ select {
   white-space: nowrap;
 }
 
-.status-eligible {
+.status-eligible,
+.status-direito_configurado {
   background: var(--civic-green-soft);
   color: var(--civic-green);
 }
@@ -852,12 +853,15 @@ select {
 
 .status-eligible_pending_cadunico,
 .status-eligible_pending_documentation,
-.status-potentially_eligible_judicial {
+.status-potentially_eligible_judicial,
+.status-pendente_prazo_fornecedor,
+.status-elegivel_com_ressalvas {
   background: var(--civic-amber-soft);
   color: var(--civic-amber);
 }
 
-.status-ineligible {
+.status-ineligible,
+.status-prazo_expirado_ou_nao_aplicavel {
   background: var(--bg-subtle);
   color: var(--ink-secondary);
 }

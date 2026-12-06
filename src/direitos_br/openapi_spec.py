@@ -8,6 +8,20 @@ from typing import Any
 from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
+from direitos_br.core.params_loader import ParameterVersionSummary
+from direitos_br.domains.consumidor.models import (
+    AnacVooInput,
+    AnacVooResult,
+    AnatelTelecomInput,
+    AnatelTelecomResult,
+    AneelEnergiaInput,
+    AneelEnergiaResult,
+    AnsPlanoSaudeInput,
+    AnsPlanoSaudeResult,
+    CdcInput,
+    CdcResult,
+)
+from direitos_br.domains.consumidor.params import ConsumidorParams
 from direitos_br.models import (
     AbonoSalarialInput,
     AbonoSalarialResult,
@@ -65,7 +79,7 @@ from direitos_br.models import (
     SeguroDesempregoInput,
     SeguroDesempregoResult,
 )
-from direitos_br.params import ParameterVersionSummary, StatutoryParams
+from direitos_br.params import StatutoryParams
 
 
 class HealthResponse(BaseModel):
@@ -82,6 +96,13 @@ class ParamsResponse(BaseModel):
     """Tabelas normativas vigentes e catálogo das versões embarcadas."""
 
     vigente: StatutoryParams
+    versoes_disponiveis: list[ParameterVersionSummary]
+
+
+class ConsumidorParamsResponse(BaseModel):
+    """Tabelas normativas vigentes do domínio consumidor."""
+
+    vigente: ConsumidorParams
     versoes_disponiveis: list[ParameterVersionSummary]
 
 
@@ -189,10 +210,16 @@ def build_openapi_schema(
         IsencaoVeiculoPcdInput,
         CnhSocialInput,
         SeguroDefesoInput,
+        CdcInput,
+        AnacVooInput,
+        AneelEnergiaInput,
+        AnatelTelecomInput,
+        AnsPlanoSaudeInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
         ParamsResponse,
+        ConsumidorParamsResponse,
         ErrorResponse,
         CheckupReport,
         BolsaFamiliaResult,
@@ -223,6 +250,11 @@ def build_openapi_schema(
         IsencaoVeiculoPcdResult,
         CnhSocialResult,
         SeguroDefesoResult,
+        CdcResult,
+        AnacVooResult,
+        AneelEnergiaResult,
+        AnatelTelecomResult,
+        AnsPlanoSaudeResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -584,6 +616,80 @@ def build_openapi_schema(
             request_model="SeguroDefesoInput",
             response_model="SeguroDefesoResult",
         ),
+        "/api/v1/consumidor/params": {
+            "get": {
+                "operationId": "getConsumidorParams",
+                "summary": "Parâmetros normativos vigentes do domínio consumidor",
+                "tags": ["Consumidor"],
+                "parameters": [_REF_DATE_PARAM],
+                "responses": {
+                    "200": {
+                        "description": "Tabela normativa selecionada e versões consumidor.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ConsumidorParamsResponse"}
+                            }
+                        },
+                    },
+                    "400": _ERROR_RESPONSES["400"],
+                },
+            }
+        },
+        "/api/v1/consumidor/cdc": _post_operation(
+            operation_id="postConsumidorCdc",
+            summary="CDC: arrependimento (art. 49), vícios (18/20/26) e cobrança indevida (42)",
+            description=(
+                "Calcula prazos legais/contratuais, restituição simples ou em dobro "
+                "(EAREsp 676.608/STJ) e roteamento JEC (Lei 9.099/95)."
+            ),
+            tag="Consumidor",
+            request_model="CdcInput",
+            response_model="CdcResult",
+        ),
+        "/api/v1/consumidor/anac": _post_operation(
+            operation_id="postConsumidorAnac",
+            summary="Passageiro aéreo (ANAC Res. 400/2016 + Res. 813 e 819/2026)",
+            description=(
+                "Avalia assistência material por data (26/10/2026), preterição (250/500 DES), "
+                "reacomodação/reembolso, alteração programada, 24h/7d e bagagem."
+            ),
+            tag="Consumidor",
+            request_model="AnacVooInput",
+            response_model="AnacVooResult",
+        ),
+        "/api/v1/consumidor/aneel": _post_operation(
+            operation_id="postConsumidorAneel",
+            summary="Energia elétrica: dano elétrico PID e interrupção (ANEEL REN 1.000/2021)",
+            description=(
+                "Avalia prazos de vistoria (1/10d), resposta (15d), ressarcimento (20d), "
+                "continuidade 24h/48h/DIC/FIC/DMIC, corte indevido e religação."
+            ),
+            tag="Consumidor",
+            request_model="AneelEnergiaInput",
+            response_model="AneelEnergiaResult",
+        ),
+        "/api/v1/consumidor/anatel": _post_operation(
+            operation_id="postConsumidorAnatel",
+            summary="Telecomunicações: fatura, cancelamento e interrupção (Novo RGC Res. 765/2023)",
+            description=(
+                "Avalia contestação em 3 anos, resposta em 30d com suspensão da cobrança, "
+                "cancelamento imediato/2d úteis, fidelidade proporcional e corte."
+            ),
+            tag="Consumidor",
+            request_model="AnatelTelecomInput",
+            response_model="AnatelTelecomResult",
+        ),
+        "/api/v1/consumidor/ans": _post_operation(
+            operation_id="postConsumidorAns",
+            summary="Planos de saúde: prazos RN 566, respostas RN 623 e ADI 7.265/STF",
+            description=(
+                "Avalia prazos máximos em dias úteis (0/3/7/10/14/21), negativa no Rol, "
+                "5 critérios cumulativos da ADI 7.265 e reembolso em 30 dias."
+            ),
+            tag="Consumidor",
+            request_model="AnsPlanoSaudeInput",
+            response_model="AnsPlanoSaudeResult",
+        ),
     }
 
     return {
@@ -598,7 +704,8 @@ def build_openapi_schema(
                 "programas com execução regional (CNH Social e Seguro-Defeso), educação "
                 "superior (ProUni/FIES/Pé-de-Meia Licenciaturas), habitação (MCMV e Reforma "
                 "Casa Brasil), CLT (incl. FGTS Saque-Aniversário), MEI 2026/2027, comparador "
-                "CLT x PJ, previdência INSS, PRONAF, PAA, Programa Acredita e Move Brasil. "
+                "CLT x PJ, previdência INSS, PRONAF, PAA, Programa Acredita, Move Brasil e "
+                "Direitos do Consumidor (CDC, ANAC, ANEEL, ANATEL, ANS). "
                 "Enforça `additionalProperties: false` sem PII."
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},

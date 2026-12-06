@@ -1,11 +1,13 @@
-const CACHE_NAME = "direitos-br-v0.14.0";
+const CACHE_NAME = "direitos-br-v0.15.0";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./engine.js",
+  "./engines/consumidor.js",
   "./data/params.json",
+  "./data/consumidor.json",
   "./manifest.webmanifest",
   "./llms.txt",
   "./icons/icon.svg",
@@ -74,8 +76,10 @@ self.addEventListener("fetch", (event) => {
     p.endsWith("/index.html") ||
     p.endsWith("/app.js") ||
     p.endsWith("/engine.js") ||
+    p.endsWith("/engines/consumidor.js") ||
     p.endsWith("/styles.css") ||
-    p.endsWith("/data/params.json");
+    p.endsWith("/data/params.json") ||
+    p.endsWith("/data/consumidor.json");
 
   if (isNetworkFirst) {
     const canonicalKey = new URL(url.pathname, url.origin).href;

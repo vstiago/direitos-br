@@ -21,16 +21,16 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_DESCRIPTION = (
     "Motor determinístico, offline e zero-PII de elegibilidade para direitos sociais, "
-    "trabalhistas, previdenciários, educacionais, habitacionais, PcD e crédito no Brasil "
-    "(Bolsa Família, BPC/LOAS, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia "
-    "Popular, MCMV, Reforma Casa Brasil, Seguro-Desemprego, FGTS Saque-Aniversário, "
-    "Abono, INSS, CLT, MEI, ProUni/FIES, PAA, Programa Acredita, Move Brasil, Passe Livre "
-    "PcD, Veículo PcD, CNH Social e Seguro-Defeso)."
+    "trabalhistas, previdenciários, educacionais, habitacionais, PcD, crédito e consumidor no "
+    "Brasil (Bolsa Família, BPC/LOAS, tarifas, Pé-de-Meia, MCMV, Reforma Casa Brasil, CLT, "
+    "FGTS, Seguro-Desemprego, Abono, INSS, MEI, ProUni/FIES, PRONAF, PAA, Acredita, Move "
+    "Brasil, PcD, CNH Social, Seguro-Defeso e Consumidor CDC/ANAC/ANEEL/ANATEL/ANS)."
 )
 
 _DEFAULT_INSTRUCTIONS = (
-    "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
-    "NUNCA envie CPF, NIS, PIS/PASEP, NIT, nome, RG ou endereço — pedidos com PII serão "
+    "Use apenas campos anônimos (idades, rendas/valores numéricos, prazos e flags booleanas). "
+    "NUNCA envie CPF, NIS, PIS/PASEP, NIT, nome, RG, endereço, código de reserva/PNR, "
+    "unidade consumidora, número de protocolo ou carteirinha — pedidos com PII serão "
     "rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
     "2026-10 ou o scaffold provisório 2027-01."
 )
@@ -48,7 +48,7 @@ def create_mcp_server(domains: Sequence[str] | str | None = None) -> MCPServer:
     all_domains = DOMAIN_REGISTRY.names()
 
     if selected == all_domains:
-        title = "Direitos Sociais Brasil (2026/2027)"
+        title = "Direitos Sociais e Consumidor Brasil (2026/2027)"
         description = _DEFAULT_DESCRIPTION
     else:
         domain_labels = ", ".join(selected)
@@ -64,7 +64,7 @@ def create_mcp_server(domains: Sequence[str] | str | None = None) -> MCPServer:
         title=title,
         description=description,
         instructions=_DEFAULT_INSTRUCTIONS,
-        version="0.14.0",
+        version="0.15.0",
     )
 
     for dom in selected:

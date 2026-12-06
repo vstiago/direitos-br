@@ -1,0 +1,603 @@
+"""Modelos Pydantic v2 Zero-PII do domínio `consumidor`."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from direitos_br.core.citations import ActionStep, LegalCitation, StatutoryDeadline
+from direitos_br.core.zero_pii import StrictZeroPIIModel
+
+
+class ConsumidorStatus(StrEnum):
+    """Classificação determinística do direito do consumidor avaliado."""
+
+    DIREITO_CONFIGURADO = "direito_configurado"
+    PENDENTE_PRAZO_FORNECEDOR = "pendente_prazo_fornecedor"
+    ELEGIVEL_COM_RESSALVAS = "elegivel_com_ressalvas"
+    PRAZO_EXPIRADO_OU_NAO_APLICAVEL = "prazo_expirado_ou_nao_aplicavel"
+
+
+class JecRoutingInfo(BaseModel):
+    """Enquadramento de competência nos Juizados Especiais Cíveis (Lei nº 9.099/1995)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    valor_causa_referencia: Decimal | None = None
+    salario_minimo_referencia: Decimal
+    limite_jec_sem_advogado: Decimal
+    limite_jec_com_advogado: Decimal
+    via_recomendada: Literal[
+        "jec_sem_advogado",
+        "jec_com_advogado",
+        "justica_comum",
+        "valor_nao_informado",
+    ]
+    resumo: str
+
+
+class CdcInput(StrictZeroPIIModel):
+    """Entrada anônima para direitos do Código de Defesa do Consumidor."""
+
+    tipo_caso: Literal[
+        "arrependimento",
+        "vicio_produto",
+        "vicio_servico",
+        "cobranca_indevida",
+    ]
+    compra_fora_estabelecimento: bool = Field(
+        default=False,
+        description="Compra pela internet, telefone, catálogo ou fora da loja física.",
+    )
+    dias_desde_recebimento_ou_assinatura: int = Field(
+        default=0,
+        ge=0,
+        le=3650,
+        description="Dias corridos desde a assinatura ou recebimento do produto/serviço.",
+    )
+    bem_duravel: bool = Field(
+        default=True,
+        description="True para produto/serviço durável (90d); False para não durável (30d).",
+    )
+    vicio_oculto: bool = Field(
+        default=False,
+        description="Defeito de fabricação que só se manifestou posteriormente.",
+    )
+    dias_desde_constatacao_vicio: int = Field(
+        default=0,
+        ge=0,
+        le=3650,
+        description="Dias corridos desde a ciência/constatação do vício ou reclamação.",
+    )
+    garantia_contratual_dias: int = Field(
+        default=0,
+        ge=0,
+        le=3650,
+        description="Prazo de garantia contratual (certificado do fabricante) em dias.",
+    )
+    produto_essencial: bool = Field(
+        default=False,
+        description=(
+            "Produto essencial (geladeira, fogão, computador de trabalho, aparelho médico)."
+        ),
+    )
+    dias_em_reparo: int = Field(
+        default=0,
+        ge=0,
+        le=3650,
+        description="Dias corridos em assistência técnica aguardando reparo do produto.",
+    )
+    valor_pago: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor pago pelo produto ou serviço (R$).",
+    )
+    valor_frete: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor pago pelo frete de envio (R$).",
+    )
+    valor_cobrado_indevidamente: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor cobrado em excesso ou indevidamente (R$).",
+    )
+    ja_pagou_cobranca_indevida: bool = Field(
+        default=False,
+        description="Indica se a quantia cobrada indevidamente já foi paga pelo consumidor.",
+    )
+    engano_justificavel: bool = Field(
+        default=False,
+        description="Indica se o fornecedor demonstrou engano justificável compatível com boa-fé.",
+    )
+    servico_nao_solicitado: bool = Field(
+        default=False,
+        description="Produto enviado ou serviço ativado sem solicitação prévia (art. 39 III CDC).",
+    )
+
+
+class CdcResult(BaseModel):
+    """Resultado determinístico para casos do Código de Defesa do Consumidor."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    status: ConsumidorStatus
+    tipo_caso: Literal[
+        "arrependimento",
+        "vicio_produto",
+        "vicio_servico",
+        "cobranca_indevida",
+    ]
+    valor_restituicao_estimado: Decimal
+    devolucao_em_dobro: bool
+    prazo_garantia_total_dias: int
+    prazo_sanar_vicio_dias: int
+    direitos_aplicaveis: list[str]
+    prazos: list[StatutoryDeadline]
+    citacoes: list[LegalCitation]
+    passos_acao: list[ActionStep]
+    juizado_especial: JecRoutingInfo
+    ressalvas: list[str]
+    resumo: str
+    aviso_legal: str
+
+
+class AnacVooInput(StrictZeroPIIModel):
+    """Entrada anônima para direitos do passageiro aéreo (Resolução ANAC nº 400/2016)."""
+
+    tipo_ocorrencia: Literal[
+        "atraso",
+        "cancelamento",
+        "pretericao",
+        "alteracao_programada",
+        "desistencia_24h",
+        "bagagem_extraviada",
+        "bagagem_avariada",
+    ]
+    tipo_voo: Literal["domestico", "internacional"] = Field(
+        default="domestico",
+        description="Trecho doméstico ou internacional.",
+    )
+    horas_espera: Decimal = Field(
+        default=Decimal("0.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("240.0"),
+        description="Tempo total de espera no aeroporto em horas.",
+    )
+    necessita_pernoite: bool = Field(
+        default=False,
+        description="Exige pernoite antes do próximo voo disponível.",
+    )
+    no_domicilio: bool = Field(
+        default=False,
+        description="Passageiro encontra-se no aeroporto de seu domicílio.",
+    )
+    forca_maior_ou_clima: bool = Field(
+        default=False,
+        description="Ocorrência atribuída a meteorologia adversa ou caso fortuito/força maior.",
+    )
+    fechamento_fronteira_aeroporto: bool = Field(
+        default=False,
+        description="Fechamento de fronteiras ou aeroporto por determinação de autoridade.",
+    )
+    valor_passagem: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor total pago pela passagem ou trecho afetado (R$).",
+    )
+    cotacao_des_brl: Decimal | None = Field(
+        default=None,
+        gt=Decimal("0.00"),
+        description="Cotação do Direito Especial de Saque (DES) em R$ para conversão opcional.",
+    )
+    dias_antecedencia_compra: int = Field(
+        default=0,
+        ge=0,
+        le=730,
+        description="Dias de antecedência entre a compra e a data do voo (regra 24h/7d).",
+    )
+    horas_desde_compra: Decimal = Field(
+        default=Decimal("0.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("8760.0"),
+        description="Horas decorridas desde o recebimento do comprovante da passagem.",
+    )
+    horas_aviso_previo_alteracao: Decimal = Field(
+        default=Decimal("72.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("8760.0"),
+        description="Antecedência (horas) com que a companhia comunicou alteração programada.",
+    )
+    minutos_alteracao_horario: int = Field(
+        default=0,
+        ge=0,
+        le=10080,
+        description="Diferença de horário (minutos) em alteração programada.",
+    )
+    dias_bagagem_extraviada: int = Field(
+        default=0,
+        ge=0,
+        le=365,
+        description="Dias corridos em que a bagagem despachada permanece extraviada.",
+    )
+    dias_desde_recebimento_bagagem: int = Field(
+        default=0,
+        ge=0,
+        le=365,
+        description="Dias corridos desde a retirada/recebimento da bagagem avariada/violada.",
+    )
+    despesas_emergenciais_bagagem: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Gastos emergenciais fora do domicílio sem a bagagem (R$).",
+    )
+    fez_declaracao_especial_valor: bool = Field(
+        default=False,
+        description="Passageiro realizou declaração especial de valor no despacho.",
+    )
+
+
+class AnacVooResult(BaseModel):
+    """Resultado determinístico para ocorrências de transporte aéreo (ANAC Res. 400)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    versao_regras_anac: str
+    status: ConsumidorStatus
+    tipo_ocorrencia: Literal[
+        "atraso",
+        "cancelamento",
+        "pretericao",
+        "alteracao_programada",
+        "desistencia_24h",
+        "bagagem_extraviada",
+        "bagagem_avariada",
+    ]
+    assistencia_material: list[str]
+    alternativas_disponiveis: list[str]
+    compensacao_pretericao_des: int
+    compensacao_pretericao_brl: Decimal | None = None
+    limite_bagagem_des: int
+    limite_bagagem_brl: Decimal | None = None
+    reembolso_estimado_brl: Decimal
+    direitos_aplicaveis: list[str]
+    prazos: list[StatutoryDeadline]
+    citacoes: list[LegalCitation]
+    passos_acao: list[ActionStep]
+    juizado_especial: JecRoutingInfo
+    ressalvas: list[str]
+    resumo: str
+    aviso_legal: str
+
+
+class AneelEnergiaInput(StrictZeroPIIModel):
+    """Entrada anônima para direitos do consumidor de energia elétrica (ANEEL REN 1.000/2021)."""
+
+    tipo_ocorrencia: Literal[
+        "dano_eletrico_pid",
+        "interrupcao_continuidade",
+        "corte_indevido",
+        "religacao_atrasada",
+    ]
+    zona: Literal["urbana", "rural"] = Field(
+        default="urbana",
+        description="Localização da unidade consumidora ('urbana' ou 'rural').",
+    )
+    dias_desde_dano: int = Field(
+        default=0,
+        ge=0,
+        le=3650,
+        description="Dias corridos desde a provável ocorrência do dano elétrico (PID).",
+    )
+    equipamento_refrigeracao_ou_medicamento: bool = Field(
+        default=False,
+        description="Equipamento usado para alimentos perecíveis ou medicamentos.",
+    )
+    valor_estimado_dano: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor estimado do conserto ou substituição do aparelho (R$).",
+    )
+    horas_sem_energia: Decimal = Field(
+        default=Decimal("0.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("2000.0"),
+        description="Duração da interrupção contínua de energia (horas).",
+    )
+    origem_externa_distribuicao: bool = Field(
+        default=False,
+        description=(
+            "Interrupção atribuída exclusivamente a falha externa ao sistema da distribuidora."
+        ),
+    )
+    violou_limite_dic_fic_dmic: bool = Field(
+        default=False,
+        description="Houve violação dos indicadores individuais DIC, FIC ou DMIC na fatura.",
+    )
+    horas_desde_pedido_religacao: Decimal = Field(
+        default=Decimal("0.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("1000.0"),
+        description="Horas decorridas desde solicitação ou quitação para religação.",
+    )
+
+
+class AneelEnergiaResult(BaseModel):
+    """Resultado determinístico para ocorrências de energia elétrica (ANEEL REN 1.000)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    status: ConsumidorStatus
+    tipo_ocorrencia: Literal[
+        "dano_eletrico_pid",
+        "interrupcao_continuidade",
+        "corte_indevido",
+        "religacao_atrasada",
+    ]
+    prazo_vistoria_quantidade: int
+    prazo_vistoria_unidade: Literal["horas", "dias_corridos", "dias_uteis"]
+    prazo_resposta_dias: int
+    prazo_ressarcimento_dias: int
+    compensacao_fatura_cabivel: bool
+    prazo_religacao_horas: int
+    religacao_gratuita: bool
+    direitos_aplicaveis: list[str]
+    prazos: list[StatutoryDeadline]
+    citacoes: list[LegalCitation]
+    passos_acao: list[ActionStep]
+    juizado_especial: JecRoutingInfo
+    ressalvas: list[str]
+    resumo: str
+    aviso_legal: str
+
+
+class AnatelTelecomInput(StrictZeroPIIModel):
+    """Entrada anônima para direitos em telecomunicações (Novo RGC Anatel Res. 765/2023)."""
+
+    tipo_ocorrencia: Literal[
+        "contestacao_fatura",
+        "cancelamento",
+        "interrupcao_servico",
+        "suspensao_indevida",
+    ]
+    servico: Literal[
+        "banda_larga",
+        "telefonia_movel",
+        "telefonia_fixa",
+        "tv_assinatura",
+        "combo",
+    ] = Field(
+        default="banda_larga",
+        description="Serviço de telecomunicações contratado.",
+    )
+    dias_desde_cobranca: int = Field(
+        default=0,
+        ge=0,
+        le=3650,
+        description="Dias corridos desde a data da cobrança contestada.",
+    )
+    valor_contestado: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor contestado na fatura ou cobrança (R$).",
+    )
+    ja_pagou_valor_contestado: bool = Field(
+        default=False,
+        description="Indica se o valor contestado já foi pago.",
+    )
+    dias_sem_resposta_contestacao: int = Field(
+        default=0,
+        ge=0,
+        le=365,
+        description="Dias corridos aguardando resposta após protocolo de contestação.",
+    )
+    engano_justificavel: bool = Field(
+        default=False,
+        description="Operadora demonstrou engano justificável compatível com boa-fé.",
+    )
+    canal_cancelamento: Literal["com_atendente", "sem_atendente_digital"] = Field(
+        default="sem_atendente_digital",
+        description="Canal utilizado no pedido de rescisão contratual.",
+    )
+    em_fidelidade: bool = Field(
+        default=False,
+        description="Contrato possui prazo de permanência (fidelidade) vigente.",
+    )
+    meses_fidelidade_total: int = Field(
+        default=12,
+        ge=1,
+        le=36,
+        description="Prazo total de fidelidade pactuado em meses.",
+    )
+    meses_restantes_fidelidade: int = Field(
+        default=0,
+        ge=0,
+        le=36,
+        description="Meses faltantes para o término da fidelidade.",
+    )
+    valor_multa_fidelidade_integral: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor total do benefício/multa base proporcionalizável na rescisão (R$).",
+    )
+    descumprimento_operadora_ou_aumento_indevido: bool = Field(
+        default=False,
+        description="Cancelamento motivado por falha da operadora ou reajuste fora das regras.",
+    )
+    horas_sem_servico: Decimal = Field(
+        default=Decimal("0.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("744.0"),
+        description="Total de horas de interrupção do serviço no ciclo de faturamento.",
+    )
+    valor_mensal_plano: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor mensal da assinatura do serviço afetado (R$).",
+    )
+    recebeu_aviso_previo_15d: bool = Field(
+        default=False,
+        description="Operadora enviou notificação prévia de inadimplência com >= 15 dias.",
+    )
+    havia_contestacao_aberta: bool = Field(
+        default=False,
+        description="Existia contestação de débito em análise quando houve suspensão.",
+    )
+
+
+class AnatelTelecomResult(BaseModel):
+    """Resultado determinístico para demandas de telecomunicações (Novo RGC Anatel)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    status: ConsumidorStatus
+    tipo_ocorrencia: Literal[
+        "contestacao_fatura",
+        "cancelamento",
+        "interrupcao_servico",
+        "suspensao_indevida",
+    ]
+    suspensao_cobranca_valor_contestado: bool
+    devolucao_em_dobro: bool
+    valor_restituicao_estimado: Decimal
+    multa_fidelidade_proporcional: Decimal
+    desconto_interrupcao_estimado: Decimal
+    efeito_cancelamento_imediato: bool
+    prazo_cancelamento_dias_uteis: int
+    direitos_aplicaveis: list[str]
+    prazos: list[StatutoryDeadline]
+    citacoes: list[LegalCitation]
+    passos_acao: list[ActionStep]
+    juizado_especial: JecRoutingInfo
+    ressalvas: list[str]
+    resumo: str
+    aviso_legal: str
+
+
+class AnsPlanoSaudeInput(StrictZeroPIIModel):
+    """Entrada anônima para prazos e negativa de cobertura em planos de saúde (ANS)."""
+
+    tipo_demanda: Literal[
+        "prazo_atendimento",
+        "negativa_cobertura_rol",
+        "negativa_fora_do_rol",
+        "atraso_autorizacao_ou_reembolso",
+    ]
+    categoria_atendimento: Literal[
+        "urgencia_emergencia",
+        "laboratorio_analises_clinicas",
+        "consulta_basica",
+        "consulta_odontologica",
+        "terapias_multidisciplinares",
+        "exames_diagnostico_terapia_ambulatorial",
+        "hospital_dia",
+        "consulta_especialidade",
+        "procedimento_alta_complexidade",
+        "internacao_eletiva",
+    ] = Field(
+        default="consulta_especialidade",
+        description="Categoria assistencial conforme tabela da RN ANS nº 566/2022.",
+    )
+    dias_uteis_espera: int = Field(
+        default=0,
+        ge=0,
+        le=365,
+        description="Dias úteis aguardando agendamento/realização na rede credenciada.",
+    )
+    dias_uteis_sem_resposta_operadora: int = Field(
+        default=0,
+        ge=0,
+        le=365,
+        description="Dias úteis sem resposta conclusiva da operadora (RN 623/2024).",
+    )
+    carencia_cumprida: bool = Field(
+        default=True,
+        description="Carência contratual aplicável já cumprida (24h urgência / demais regras).",
+    )
+    plano_segmentacao_compativel: bool = Field(
+        default=True,
+        description=(
+            "Segmentação contratada (ambulatorial/hospitalar/obstétrica/odonto) compatível."
+        ),
+    )
+    valor_procedimento_ou_reembolso: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor estimado do procedimento, exame ou reembolso pleiteado (R$).",
+    )
+    prescricao_profissional_habilitado: bool = Field(
+        default=True,
+        description="Pedido assinado por médico ou cirurgião-dentista habilitado.",
+    )
+    sem_negativa_expressa_ou_par_ans: bool = Field(
+        default=True,
+        description="Inexiste decisão expressa de não incorporação ou PAR pendente na ANS.",
+    )
+    sem_alternativa_adequada_no_rol: bool = Field(
+        default=True,
+        description="Ausência de alternativa terapêutica equivalente no Rol da ANS.",
+    )
+    evidencia_cientifica_alto_nivel: bool = Field(
+        default=True,
+        description="Comprovação científica de eficácia e segurança (CONITEC/NATJUS).",
+    )
+    registro_anvisa: bool = Field(
+        default=True,
+        description="Medicamento ou tecnologia possui registro válido na ANVISA.",
+    )
+    houve_pedido_previo_operadora: bool = Field(
+        default=True,
+        description="Beneficiário já solicitou previamente à operadora com negativa ou omissão.",
+    )
+
+
+class AnsPlanoSaudeResult(BaseModel):
+    """Resultado determinístico para prazos e negativa de cobertura ANS."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    status: ConsumidorStatus
+    tipo_demanda: Literal[
+        "prazo_atendimento",
+        "negativa_cobertura_rol",
+        "negativa_fora_do_rol",
+        "atraso_autorizacao_ou_reembolso",
+    ]
+    prazo_maximo_atendimento_dias_uteis: int
+    prazo_resposta_rn623_dias_uteis: int
+    prazo_atendimento_excedido: bool
+    prazo_resposta_excedido: bool
+    criterios_adi7265_atendidos: int
+    criterios_adi7265_pendentes: list[str]
+    direitos_aplicaveis: list[str]
+    prazos: list[StatutoryDeadline]
+    citacoes: list[LegalCitation]
+    passos_acao: list[ActionStep]
+    juizado_especial: JecRoutingInfo
+    ressalvas: list[str]
+    resumo: str
+    aviso_legal: str
+
+
+__all__ = [
+    "AnacVooInput",
+    "AnacVooResult",
+    "AnatelTelecomInput",
+    "AnatelTelecomResult",
+    "AneelEnergiaInput",
+    "AneelEnergiaResult",
+    "AnsPlanoSaudeInput",
+    "AnsPlanoSaudeResult",
+    "CdcInput",
+    "CdcResult",
+    "ConsumidorStatus",
+    "JecRoutingInfo",
+]

@@ -6,6 +6,7 @@ on:
     paths:
       - "web/**"
       - "src/direitos_br/data/**"
+      - "src/direitos_br/domains/*/data/**"
       - "scripts/export_web_params.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

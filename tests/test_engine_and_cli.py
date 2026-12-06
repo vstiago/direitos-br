@@ -528,3 +528,119 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     assert defeso_json["status"] == "eligible"
     assert defeso_json["parcelas_estimadas"] == 5
     assert defeso_json["valor_total_estimado"] == "8105.00"
+
+    res_cons_params = runner.invoke(
+        main, ["consumidor", "params", "--date", "2026-11-01", "--json"]
+    )
+    assert res_cons_params.exit_code == 0
+    cons_params_json = json.loads(res_cons_params.output)
+    assert cons_params_json["vigente"]["meta"]["version"] == "2026-10"
+    assert cons_params_json["vigente"]["anac"]["assistencia_comunicacao_ativa"] is False
+    assert len(cons_params_json["versoes_disponiveis"]) == 3
+
+    res_cdc = runner.invoke(
+        main,
+        [
+            "consumidor",
+            "cdc",
+            "--tipo-caso",
+            "arrependimento",
+            "--compra-fora-estabelecimento",
+            "--dias-desde-recebimento",
+            "4",
+            "--valor-pago",
+            "1000.00",
+            "--valor-frete",
+            "50.00",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_cdc.exit_code == 0
+    cdc_json = json.loads(res_cdc.output)
+    assert cdc_json["status"] == "direito_configurado"
+    assert cdc_json["valor_restituicao_estimado"] == "1050.00"
+
+    res_anac = runner.invoke(
+        main,
+        [
+            "consumidor",
+            "anac",
+            "--tipo-ocorrencia",
+            "pretericao",
+            "--tipo-voo",
+            "domestico",
+            "--cotacao-des",
+            "7.50",
+            "--date",
+            "2026-11-01",
+            "--json",
+        ],
+    )
+    assert res_anac.exit_code == 0
+    anac_json = json.loads(res_anac.output)
+    assert anac_json["compensacao_pretericao_des"] == 250
+    assert anac_json["compensacao_pretericao_brl"] == "1875.00"
+    assert anac_json["versao_regras_anac"] == "res_400_pos_813_2026"
+
+    res_aneel = runner.invoke(
+        main,
+        [
+            "consumidor",
+            "aneel",
+            "--tipo-ocorrencia",
+            "dano_eletrico_pid",
+            "--dias-desde-dano",
+            "15",
+            "--refrigeracao",
+            "--valor-dano",
+            "2800.00",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_aneel.exit_code == 0
+    aneel_json = json.loads(res_aneel.output)
+    assert aneel_json["prazo_vistoria_quantidade"] == 1
+    assert aneel_json["prazo_vistoria_unidade"] == "dias_uteis"
+
+    res_anatel = runner.invoke(
+        main,
+        [
+            "consumidor",
+            "anatel",
+            "--tipo-ocorrencia",
+            "contestacao_fatura",
+            "--valor-contestado",
+            "180.00",
+            "--ja-pagou",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_anatel.exit_code == 0
+    anatel_json = json.loads(res_anatel.output)
+    assert anatel_json["devolucao_em_dobro"] is True
+    assert anatel_json["valor_restituicao_estimado"] == "360.00"
+
+    res_ans_txt = runner.invoke(
+        main,
+        [
+            "consumidor",
+            "ans",
+            "--tipo-demanda",
+            "prazo_atendimento",
+            "--categoria",
+            "consulta_especialidade",
+            "--dias-espera",
+            "18",
+            "--date",
+            "2026-10-15",
+        ],
+    )
+    assert res_ans_txt.exit_code == 0
+    assert "ANS" in res_ans_txt.output
+    assert "Juizado Especial" in res_ans_txt.output

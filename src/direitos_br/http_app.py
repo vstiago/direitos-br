@@ -41,6 +41,20 @@ from direitos_br.bot.whatsapp import (
     extract_whatsapp_events,
     verify_whatsapp_signature,
 )
+from direitos_br.domains.consumidor import (
+    AnacVooInput,
+    AnatelTelecomInput,
+    AneelEnergiaInput,
+    AnsPlanoSaudeInput,
+    CdcInput,
+    list_consumidor_parameter_versions,
+    load_consumidor_params,
+    run_anac_voo,
+    run_anatel_telecom,
+    run_aneel_energia,
+    run_ans_plano_saude,
+    run_cdc,
+)
 from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
@@ -767,6 +781,103 @@ async def _seguro_defeso_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _consumidor_params_endpoint(request: Request) -> Response:
+    try:
+        ref_date = _parse_query_date(request)
+        active = load_consumidor_params(ref_date)
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+    return JSONResponse(
+        {
+            "vigente": active.model_dump(mode="json"),
+            "versoes_disponiveis": [
+                v.model_dump(mode="json") for v in list_consumidor_parameter_versions()
+            ],
+        }
+    )
+
+
+async def _consumidor_cdc_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, CdcInput)
+        result = run_cdc(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _consumidor_anac_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, AnacVooInput)
+        result = run_anac_voo(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _consumidor_aneel_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, AneelEnergiaInput)
+        result = run_aneel_energia(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _consumidor_anatel_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, AnatelTelecomInput)
+        result = run_anatel_telecom(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _consumidor_ans_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, AnsPlanoSaudeInput)
+        result = run_ans_plano_saude(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, Any]:
     return {
         "service": "direitos-br",
@@ -809,6 +920,12 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
             "isencao_veiculo_pcd": "/api/v1/isencao-veiculo-pcd",
             "cnh_social": "/api/v1/cnh-social",
             "seguro_defeso": "/api/v1/seguro-defeso",
+            "consumidor_params": "/api/v1/consumidor/params",
+            "consumidor_cdc": "/api/v1/consumidor/cdc",
+            "consumidor_anac": "/api/v1/consumidor/anac",
+            "consumidor_aneel": "/api/v1/consumidor/aneel",
+            "consumidor_anatel": "/api/v1/consumidor/anatel",
+            "consumidor_ans": "/api/v1/consumidor/ans",
             "telegram_webhook": "/webhooks/telegram",
             "whatsapp_webhook": "/webhooks/whatsapp",
         },
@@ -1080,6 +1197,36 @@ def create_http_app(
         Route(
             "/api/v1/seguro-defeso",
             endpoint=_seguro_defeso_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/consumidor/params",
+            endpoint=_consumidor_params_endpoint,
+            methods=["GET"],
+        ),
+        Route(
+            "/api/v1/consumidor/cdc",
+            endpoint=_consumidor_cdc_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/consumidor/anac",
+            endpoint=_consumidor_anac_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/consumidor/aneel",
+            endpoint=_consumidor_aneel_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/consumidor/anatel",
+            endpoint=_consumidor_anatel_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/consumidor/ans",
+            endpoint=_consumidor_ans_endpoint,
             methods=["POST"],
         ),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),

@@ -1,4 +1,4 @@
-"""Exporta as tabelas normativas TOML de `direitos_br.data` para `web/data/params.json`."""
+"""Exporta as tabelas normativas TOML para `web/data/params.json` e `web/data/consumidor.json`."""
 
 from __future__ import annotations
 
@@ -8,14 +8,16 @@ import json
 import sys
 from pathlib import Path
 
+from direitos_br.domains.consumidor.params import _load_all_consumidor_versions
 from direitos_br.params import _load_all_versions
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = ROOT_DIR / "web" / "data" / "params.json"
+CONSUMIDOR_OUTPUT = ROOT_DIR / "web" / "data" / "consumidor.json"
 
 
 def render_params_json() -> str:
-    """Serializa todas as tabelas normativas TOML em JSON determinístico."""
+    """Serializa todas as tabelas normativas TOML sociais em JSON determinístico."""
     versions = _load_all_versions()
     payload = {
         "generated_from": "src/direitos_br/data/*.toml",
@@ -24,27 +26,18 @@ def render_params_json() -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Compila tabelas normativas TOML para web/data/params.json."
-    )
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=DEFAULT_OUTPUT,
-        help="Caminho do arquivo JSON de saída (padrão: web/data/params.json).",
-    )
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="Verifica se o arquivo existente corresponde exatamente às tabelas TOML.",
-    )
-    args = parser.parse_args(argv)
+def render_consumidor_params_json() -> str:
+    """Serializa todas as tabelas normativas TOML de `consumidor` em JSON determinístico."""
+    versions = _load_all_consumidor_versions()
+    payload = {
+        "generated_from": "src/direitos_br/domains/consumidor/data/*.toml",
+        "versions": [item.model_dump(mode="json") for item in versions],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
-    output_path: Path = args.output
-    expected = render_params_json()
 
-    if args.check:
+def _sync_target(output_path: Path, expected: str, source_label: str, *, check: bool) -> int:
+    if check:
         if not output_path.exists():
             print(
                 f"ERRO: {output_path} não existe. Execute scripts/export_web_params.py.",
@@ -66,13 +59,55 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        print(f"OK: {output_path} está sincronizado com src/direitos_br/data/*.toml.")
+        print(f"OK: {output_path} está sincronizado com {source_label}.")
         return 0
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(expected, encoding="utf-8")
     print(f"Gerado: {output_path} ({len(expected)} bytes)")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Compila tabelas normativas TOML para web/data/params.json e web/data/consumidor.json."
+        )
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Caminho personalizado para o JSON social (omite consumidor.json se definido).",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verifica se os arquivos existentes correspondem exatamente às tabelas TOML.",
+    )
+    args = parser.parse_args(argv)
+
+    if args.output is not None:
+        return _sync_target(
+            args.output,
+            render_params_json(),
+            "src/direitos_br/data/*.toml",
+            check=args.check,
+        )
+
+    rc_social = _sync_target(
+        DEFAULT_OUTPUT,
+        render_params_json(),
+        "src/direitos_br/data/*.toml",
+        check=args.check,
+    )
+    rc_consumidor = _sync_target(
+        CONSUMIDOR_OUTPUT,
+        render_consumidor_params_json(),
+        "src/direitos_br/domains/consumidor/data/*.toml",
+        check=args.check,
+    )
+    return 1 if (rc_social != 0 or rc_consumidor != 0) else 0
 
 
 if __name__ == "__main__":

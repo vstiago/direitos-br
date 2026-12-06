@@ -49,6 +49,11 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "simular_isencao_veiculo_pcd",
                 "avaliar_cnh_social",
                 "avaliar_seguro_defeso",
+                "avaliar_cdc_consumidor",
+                "avaliar_voo_anac",
+                "avaliar_energia_aneel",
+                "avaliar_telecom_anatel",
+                "avaliar_plano_saude_ans",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -58,6 +63,7 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             resources_res = await client.list_resources()
             uris = {str(res.uri) for res in resources_res.resources}
             assert "direitos://parametros/vigente" in uris
+            assert "direitos://consumidor/parametros/vigente" in uris
 
             read_res = await client.read_resource("direitos://parametros/vigente")
             assert read_res.contents
@@ -68,6 +74,16 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             parsed = json.loads(first_content.text)
             assert parsed["vigente"]["meta"]["version"] == "2026-10"
             assert len(parsed["versoes_disponiveis"]) == 3
+
+            cons_res = await client.read_resource("direitos://consumidor/parametros/vigente")
+            assert cons_res.contents
+            cons_content = (
+                cons_res.content[0] if hasattr(cons_res, "content") else cons_res.contents[0]
+            )
+            assert isinstance(cons_content, TextResourceContents)
+            cons_parsed = json.loads(cons_content.text)
+            assert cons_parsed["vigente"]["meta"]["version"] == "2026-10"
+            assert len(cons_parsed["versoes_disponiveis"]) == 3
 
     anyio.run(_run)
 
@@ -80,7 +96,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 31
+            assert len(tools_res.tools) == 36
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -766,5 +782,63 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 {"perfil": {"nis": "12345678901"}},
             )
             assert pii_defeso.is_error is True
+
+            cons_cdc_res = await client.call_tool(
+                "avaliar_cdc_consumidor",
+                {
+                    "perfil": {
+                        "tipo_caso": "cobranca_indevida",
+                        "valor_cobrado_indevidamente": "150.00",
+                        "ja_pagou_cobranca_indevida": True,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert cons_cdc_res.is_error is False
+            cdc_block = cons_cdc_res.content[0]
+            assert isinstance(cdc_block, TextContent)
+            assert json.loads(cdc_block.text)["valor_restituicao_estimado"] == "300.00"
+
+            cons_anac_res = await client.call_tool(
+                "avaliar_voo_anac",
+                {
+                    "perfil": {"tipo_ocorrencia": "atraso", "horas_espera": "3.0"},
+                    "data_referencia": "2026-11-01",
+                },
+            )
+            assert cons_anac_res.is_error is False
+            anac_block = cons_anac_res.content[0]
+            assert isinstance(anac_block, TextContent)
+            assert json.loads(anac_block.text)["versao_regras_anac"] == "res_400_pos_813_2026"
+
+            cons_aneel_res = await client.call_tool(
+                "avaliar_energia_aneel",
+                {"perfil": {"tipo_ocorrencia": "corte_indevido"}, "data_referencia": "2026-10-15"},
+            )
+            assert cons_aneel_res.is_error is False
+
+            cons_anatel_res = await client.call_tool(
+                "avaliar_telecom_anatel",
+                {
+                    "perfil": {
+                        "tipo_ocorrencia": "cancelamento",
+                        "canal_cancelamento": "com_atendente",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert cons_anatel_res.is_error is False
+
+            cons_ans_res = await client.call_tool(
+                "avaliar_plano_saude_ans",
+                {"perfil": {"tipo_demanda": "prazo_atendimento"}, "data_referencia": "2026-10-15"},
+            )
+            assert cons_ans_res.is_error is False
+
+            pii_anac = await client.call_tool(
+                "avaliar_voo_anac",
+                {"perfil": {"tipo_ocorrencia": "atraso", "localizador_pnr": "ABC123"}},
+            )
+            assert pii_anac.is_error is True
 
     anyio.run(_run)

@@ -24,6 +24,7 @@ from direitos_br.core import (
     parse_domains_spec,
 )
 from direitos_br.domains import DOMAIN_REGISTRY
+from direitos_br.domains.consumidor import CONSUMIDOR_TOOL_NAMES
 from direitos_br.domains.social import SOCIAL_TOOL_NAMES, TRABALHO_TOOL_NAMES
 from direitos_br.http_app import create_http_app
 from direitos_br.mcp_server import create_mcp_server, resolve_domains
@@ -88,21 +89,23 @@ def _http_mcp_list_tools(client: TestClient, path: str) -> set[str]:
 def test_parse_and_resolve_domains(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DIREITOS_BR_DOMAINS", raising=False)
 
-    assert DOMAIN_REGISTRY.names() == ("social", "trabalho")
-    assert parse_domains_spec(None, available=("social", "trabalho")) == ("social", "trabalho")
-    assert parse_domains_spec("all", available=("social", "trabalho")) == ("social", "trabalho")
-    assert parse_domains_spec("*", available=("social", "trabalho")) == ("social", "trabalho")
-    assert parse_domains_spec("   ", available=("social", "trabalho")) == ("social", "trabalho")
-    assert parse_domains_spec("social", available=("social", "trabalho")) == ("social",)
-    assert parse_domains_spec("TRABALHO, social, trabalho", available=("social", "trabalho")) == (
+    avail = ("social", "trabalho", "consumidor")
+    assert DOMAIN_REGISTRY.names() == avail
+    assert parse_domains_spec(None, available=avail) == avail
+    assert parse_domains_spec("all", available=avail) == avail
+    assert parse_domains_spec("*", available=avail) == avail
+    assert parse_domains_spec("   ", available=avail) == avail
+    assert parse_domains_spec("social", available=avail) == ("social",)
+    assert parse_domains_spec("TRABALHO, consumidor, social, trabalho", available=avail) == (
         "social",
         "trabalho",
+        "consumidor",
     )
 
-    assert resolve_domains() == ("social", "trabalho")
+    assert resolve_domains() == avail
 
-    monkeypatch.setenv("DIREITOS_BR_DOMAINS", "trabalho")
-    assert resolve_domains() == ("trabalho",)
+    monkeypatch.setenv("DIREITOS_BR_DOMAINS", "consumidor")
+    assert resolve_domains() == ("consumidor",)
     assert resolve_domains(domains="social") == ("social",)
 
     with pytest.raises(ValueError, match="Domínio\\(s\\) inválido\\(s\\)"):
@@ -112,10 +115,14 @@ def test_parse_and_resolve_domains(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_domain_tool_partition_is_disjoint_and_complete() -> None:
     social_set = set(SOCIAL_TOOL_NAMES)
     trabalho_set = set(TRABALHO_TOOL_NAMES)
+    consumidor_set = set(CONSUMIDOR_TOOL_NAMES)
     assert len(SOCIAL_TOOL_NAMES) == 18
     assert len(TRABALHO_TOOL_NAMES) == 13
+    assert len(CONSUMIDOR_TOOL_NAMES) == 5
     assert social_set.isdisjoint(trabalho_set)
-    assert len(social_set | trabalho_set) == 31
+    assert social_set.isdisjoint(consumidor_set)
+    assert trabalho_set.isdisjoint(consumidor_set)
+    assert len(social_set | trabalho_set | consumidor_set) == 36
 
 
 def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -125,7 +132,7 @@ def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPa
         all_srv = create_mcp_server()
         async with Client(all_srv) as client_all:
             tools_all = await client_all.list_tools()
-            assert len(tools_all.tools) == 31
+            assert len(tools_all.tools) == 36
 
         social_srv = create_mcp_server(domains=["social"])
         async with Client(social_srv) as client_social:
@@ -178,6 +185,31 @@ def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPa
             assert isinstance(sd_block, TextContent)
             assert json.loads(sd_block.text)["valor_parcela"] == "2518.65"
 
+        cons_srv = create_mcp_server(domains=["consumidor"])
+        async with Client(cons_srv) as client_cons:
+            tools_cons = await client_cons.list_tools()
+            assert {t.name for t in tools_cons.tools} == set(CONSUMIDOR_TOOL_NAMES)
+            resources_cons = await client_cons.list_resources()
+            assert "direitos://consumidor/parametros/vigente" in {
+                str(res.uri) for res in resources_cons.resources
+            }
+            call_cdc = await client_cons.call_tool(
+                "avaliar_cdc_consumidor",
+                {
+                    "perfil": {
+                        "tipo_caso": "arrependimento",
+                        "compra_fora_estabelecimento": True,
+                        "dias_desde_recebimento_ou_assinatura": 3,
+                        "valor_pago": "800.00",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert call_cdc.is_error is False
+            cdc_block = call_cdc.content[0]
+            assert isinstance(cdc_block, TextContent)
+            assert json.loads(cdc_block.text)["valor_restituicao_estimado"] == "800.00"
+
     anyio.run(_run)
 
 
@@ -191,6 +223,7 @@ def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
     assert list_proc.returncode == 0
     assert "social (18 tools)" in list_proc.stdout
     assert "trabalho (13 tools)" in list_proc.stdout
+    assert "consumidor (5 tools)" in list_proc.stdout
 
     bad_proc = subprocess.run(
         [sys.executable, "-m", "direitos_br.mcp_server", "--domains", "invalido"],
@@ -220,6 +253,14 @@ def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
             tools_trabalho = await client_trabalho.list_tools()
             assert {t.name for t in tools_trabalho.tools} == set(TRABALHO_TOOL_NAMES)
 
+        consumidor_params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "direitos_br.mcp_server", "--domains", "consumidor"],
+        )
+        async with Client(consumidor_params) as client_cons:
+            tools_cons = await client_cons.list_tools()
+            assert {t.name for t in tools_cons.tools} == set(CONSUMIDOR_TOOL_NAMES)
+
     anyio.run(_run_subprocesses)
 
 
@@ -229,22 +270,25 @@ def test_http_app_scoped_mcp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     app_all = create_http_app(serve_web=False)
     with TestClient(app_all) as client:
         health = client.get("/health").json()
-        assert health["mcp_domains"] == ["social", "trabalho"]
+        assert health["mcp_domains"] == ["social", "trabalho", "consumidor"]
         assert health["mcp_scoped_endpoints"] == {
             "social": "/mcp/social",
             "trabalho": "/mcp/trabalho",
+            "consumidor": "/mcp/consumidor",
         }
 
         root = client.get("/").json()
-        assert root["mcp_domains"] == ["social", "trabalho"]
+        assert root["mcp_domains"] == ["social", "trabalho", "consumidor"]
         assert root["mcp_scoped_endpoints"] == {
             "social": "/mcp/social",
             "trabalho": "/mcp/trabalho",
+            "consumidor": "/mcp/consumidor",
         }
 
-        assert len(_http_mcp_list_tools(client, "/mcp")) == 31
+        assert len(_http_mcp_list_tools(client, "/mcp")) == 36
         assert _http_mcp_list_tools(client, "/mcp/social") == set(SOCIAL_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/trabalho") == set(TRABALHO_TOOL_NAMES)
+        assert _http_mcp_list_tools(client, "/mcp/consumidor") == set(CONSUMIDOR_TOOL_NAMES)
 
         negotiated = _http_mcp_initialize(client, "/mcp/trabalho")
         call_res = client.post(
@@ -272,6 +316,33 @@ def test_http_app_scoped_mcp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
         assert call_payload["result"].get("isError", False) is False
         sd_data = json.loads(call_payload["result"]["content"][0]["text"])
         assert sd_data["valor_parcela"] == "2518.65"
+
+        neg_cons = _http_mcp_initialize(client, "/mcp/consumidor")
+        call_cons = client.post(
+            "/mcp/consumidor",
+            headers=_mcp_headers(neg_cons),
+            json={
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {
+                    "name": "avaliar_energia_aneel",
+                    "arguments": {
+                        "perfil": {
+                            "tipo_ocorrencia": "dano_eletrico_pid",
+                            "equipamento_refrigeracao_ou_medicamento": True,
+                            "dias_desde_dano": 10,
+                        },
+                        "data_referencia": "2026-10-15",
+                    },
+                },
+            },
+        )
+        assert call_cons.status_code == 200
+        cons_payload = _extract_jsonrpc_body(call_cons.text)
+        assert cons_payload["result"].get("isError", False) is False
+        aneel_data = json.loads(cons_payload["result"]["content"][0]["text"])
+        assert aneel_data["prazo_vistoria_quantidade"] == 1
 
     app_social = create_http_app(serve_web=False, domains=["social"])
     with TestClient(app_social) as client_social:

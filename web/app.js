@@ -31,6 +31,14 @@ import {
   runCheckup,
   simulateBolsaFamiliaJobTransition,
 } from "./engine.js";
+import {
+  AVISO_LEGAL_CONSUMIDOR,
+  evaluateAnacVoo,
+  evaluateAnatelTelecom,
+  evaluateAneelEnergia,
+  evaluateAnsPlanoSaude,
+  evaluateCdc,
+} from "./engines/consumidor.js";
 
 const STATUS_LABELS = {
   eligible: "Elegível",
@@ -39,6 +47,10 @@ const STATUS_LABELS = {
   eligible_pending_documentation: "Pendente doc./RAIS",
   potentially_eligible_judicial: "Potencial via judicial",
   ineligible: "Não elegível",
+  direito_configurado: "Direito configurado",
+  pendente_prazo_fornecedor: "Dentro do prazo / carência",
+  elegivel_com_ressalvas: "Elegível com ressalvas",
+  prazo_expirado_ou_nao_aplicavel: "Prazo expirado / não aplicável",
 };
 
 const DEMO_CASES = {
@@ -121,6 +133,7 @@ const DEMO_CASES = {
 };
 
 let paramsBundle = null;
+let consumidorBundle = null;
 let membersState = [];
 
 function el(id) {
@@ -141,7 +154,7 @@ function statusBadge(status) {
 }
 
 function getSelectedRefDate() {
-  return el("ref-date-select").value || "2026-10-15";
+  return el("ref-date-select").value || "2026-11-01";
 }
 
 function renderParamBanner() {
@@ -2650,6 +2663,304 @@ function recomputeAll() {
   renderCreditoResults();
   renderPcdResults();
   renderRegionaisResults();
+  renderConsumidorResults();
+}
+
+function syncConsumidorGroupVisibility(mode) {
+  document.querySelectorAll("[data-cons-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.consGroup !== mode;
+  });
+}
+
+function formatUnitPt(qtd, unit) {
+  const labels = {
+    horas: "h",
+    dias_corridos: "dias corridos",
+    dias_uteis: "dias úteis",
+    meses: qtd === 1 ? "mês" : "meses",
+    anos: qtd === 1 ? "ano" : "anos",
+  };
+  return `${qtd} ${labels[unit] || unit}`;
+}
+
+function renderConsumidorResultCard(target, title, kpisHtml, res) {
+  const direitosHtml = res.direitos_aplicaveis.length
+    ? `<ul class="program-sublist">${res.direitos_aplicaveis.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>`
+    : "";
+  const prazosHtml = res.prazos.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais / Regulatórios</span></div><ul class="program-sublist">${res.prazos.map((p) => `<li><strong>${esc(p.descricao)}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
+    : "";
+  const jec = res.juizado_especial;
+  const jecLabels = {
+    jec_sem_advogado: "JEC sem advogado (<= 20 SM)",
+    jec_com_advogado: "JEC com advogado / Defensoria (<= 40 SM)",
+    justica_comum: "Justiça Comum (> 40 SM)",
+    valor_nao_informado: "Alçada JEC informativa",
+  };
+  const jecHtml = `
+    <div class="rule-row" style="border-left:4px solid var(--blue)">
+      <div class="program-head">
+        <span class="program-name">Juizado Especial Cível (Lei nº 9.099/1995)</span>
+        <span class="program-amount">${esc(jecLabels[jec.via_recomendada] || jec.via_recomendada)}</span>
+      </div>
+      <div style="font-size:0.86rem;color:var(--ink-secondary)">
+        ${esc(jec.resumo)}
+      </div>
+    </div>
+  `;
+  const passosHtml = res.passos_acao.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Onde e como reclamar (roteiro prático)</span></div><ul class="program-sublist">${res.passos_acao.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(s.acao)}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
+    : "";
+  const ressalvasHtml = res.ressalvas.length
+    ? `<ul class="program-sublist">${res.ressalvas.map((r) => `<li><strong>Ressalva:</strong> ${esc(r)}</li>`).join("")}</ul>`
+    : "";
+  const citacoesHtml = res.citacoes
+    .map((c) => `${c.norma} (${c.dispositivo})`)
+    .join(" · ");
+
+  target.innerHTML = `
+    <div class="sheet-header">
+      <h2>${esc(title)}</h2>
+      ${statusBadge(res.status)}
+    </div>
+    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
+    <div class="kpi-strip">${kpisHtml}</div>
+    ${prazosHtml}
+    ${direitosHtml}
+    ${jecHtml}
+    ${passosHtml}
+    ${ressalvasHtml}
+    <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
+    <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
+      ${esc(res.aviso_legal || AVISO_LEGAL_CONSUMIDOR)}
+    </p>
+  `;
+}
+
+function renderConsumidorResults() {
+  const target = el("consumidor-results");
+  if (!target || !consumidorBundle || !paramsBundle) return;
+  const mode = el("cons-mode") ? el("cons-mode").value : "cdc";
+  syncConsumidorGroupVisibility(mode);
+
+  try {
+    const refDate = getSelectedRefDate();
+    if (mode === "cdc") {
+      const res = evaluateCdc(
+        consumidorBundle,
+        paramsBundle,
+        {
+          tipo_caso: el("cons-cdc-tipo").value,
+          compra_fora_estabelecimento: el("cons-cdc-fora-loja").checked,
+          dias_desde_recebimento_ou_assinatura: Number(el("cons-cdc-dias-compra").value || 0),
+          bem_duravel: el("cons-cdc-duravel").checked,
+          vicio_oculto: el("cons-cdc-oculto").checked,
+          dias_desde_constatacao_vicio: Number(el("cons-cdc-dias-constatacao").value || 0),
+          garantia_contratual_dias: Number(el("cons-cdc-garantia-contratual").value || 0),
+          produto_essencial: el("cons-cdc-essencial").checked,
+          dias_em_reparo: Number(el("cons-cdc-dias-reparo").value || 0),
+          valor_pago: el("cons-cdc-valor-pago").value || "0.00",
+          valor_frete: el("cons-cdc-valor-frete").value || "0.00",
+          valor_cobrado_indevidamente: el("cons-cdc-valor-indevido").value || "0.00",
+          ja_pagou_cobranca_indevida: el("cons-cdc-pago-indevido").checked,
+          engano_justificavel: el("cons-cdc-engano").checked,
+          servico_nao_solicitado: el("cons-cdc-nao-solicitado").checked,
+        },
+        refDate,
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Restituição estimada</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_restituicao_estimado))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Devolução em dobro</span>
+          <span class="kpi-value">${res.devolucao_em_dobro ? "Sim (art. 42 CDC)" : "Não"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Garantia total</span>
+          <span class="kpi-value">${res.prazo_garantia_total_dias} dias</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Prazo reparo (art. 18)</span>
+          <span class="kpi-value">${res.prazo_sanar_vicio_dias} dias</span>
+        </div>
+      `;
+      renderConsumidorResultCard(target, "CDC — Código de Defesa do Consumidor", kpisHtml, res);
+    } else if (mode === "anac") {
+      const cotacaoDes = el("cons-anac-des-brl").value.trim();
+      const res = evaluateAnacVoo(
+        consumidorBundle,
+        paramsBundle,
+        {
+          tipo_ocorrencia: el("cons-anac-tipo").value,
+          tipo_voo: el("cons-anac-voo").value,
+          horas_espera: el("cons-anac-espera").value || "0.0",
+          necessita_pernoite: el("cons-anac-pernoite").checked,
+          no_domicilio: el("cons-anac-domicilio").checked,
+          forca_maior_ou_clima: el("cons-anac-clima").checked,
+          fechamento_fronteira_aeroporto: el("cons-anac-fronteira").checked,
+          valor_passagem: el("cons-anac-passagem").value || "0.00",
+          cotacao_des_brl: cotacaoDes === "" ? null : cotacaoDes,
+          dias_antecedencia_compra: Number(el("cons-anac-antec-compra").value || 0),
+          horas_desde_compra: el("cons-anac-horas-compra").value || "0.0",
+          horas_aviso_previo_alteracao: el("cons-anac-aviso-previo").value || "72.0",
+          minutos_alteracao_horario: Number(el("cons-anac-min-alt").value || 0),
+          dias_bagagem_extraviada: Number(el("cons-anac-bag-dias").value || 0),
+          dias_desde_recebimento_bagagem: Number(el("cons-anac-bag-prot").value || 0),
+          despesas_emergenciais_bagagem: el("cons-anac-bag-gastos").value || "0.00",
+          fez_declaracao_especial_valor: el("cons-anac-decl-valor").checked,
+        },
+        refDate,
+      );
+      const assistTxt = res.assistencia_material.length
+        ? res.assistencia_material.join(" | ")
+        : "Sem faixa adicional pela espera";
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Reembolso estimado</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.reembolso_estimado_brl))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Compensação DES</span>
+          <span class="kpi-value">${res.compensacao_pretericao_des > 0 ? `${res.compensacao_pretericao_des} DES${res.compensacao_pretericao_brl ? ` (${esc(formatBrlStr(res.compensacao_pretericao_brl))})` : ""}` : "N/A"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Teto bagagem</span>
+          <span class="kpi-value">${res.limite_bagagem_des} DES${res.limite_bagagem_brl ? ` (${esc(formatBrlStr(res.limite_bagagem_brl))})` : ""}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Regra ANAC</span>
+          <span class="kpi-value">${res.versao_regras_anac === "res_400_2016_pre_813" ? "Pré-26/10/2026" : "Res. 813/819 (26/10+)"}</span>
+        </div>
+      `;
+      const extraBlock = `<div class="rule-row"><div class="program-head"><span class="program-name">Assistência Material &amp; Alternativas</span></div><div style="font-size:0.86rem;color:var(--ink-secondary)"><strong>Assistência:</strong> ${esc(assistTxt)}${res.alternativas_disponiveis.length ? `<br/><strong>Alternativas:</strong> ${esc(res.alternativas_disponiveis.join(" "))}` : ""}</div></div>`;
+      renderConsumidorResultCard(target, "ANAC — Direitos do Passageiro Aéreo", kpisHtml, res);
+      target.insertAdjacentHTML("beforeend", extraBlock);
+    } else if (mode === "aneel") {
+      const res = evaluateAneelEnergia(
+        consumidorBundle,
+        paramsBundle,
+        {
+          tipo_ocorrencia: el("cons-aneel-tipo").value,
+          zona: el("cons-aneel-zona").value,
+          dias_desde_dano: Number(el("cons-aneel-dias-dano").value || 0),
+          equipamento_refrigeracao_ou_medicamento: el("cons-aneel-geladeira").checked,
+          valor_estimado_dano: el("cons-aneel-valor-dano").value || "0.00",
+          horas_sem_energia: el("cons-aneel-horas-sem-luz").value || "0.0",
+          origem_externa_distribuicao: el("cons-aneel-externa").checked,
+          violou_limite_dic_fic_dmic: el("cons-aneel-dic-fic").checked,
+          horas_desde_pedido_religacao: el("cons-aneel-horas-relig").value || "0.0",
+        },
+        refDate,
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Compensação fatura</span>
+          <span class="kpi-value">${res.compensacao_fatura_cabivel ? "Cabível" : "Não se aplica"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Vistoria PID</span>
+          <span class="kpi-value">${res.prazo_vistoria_quantidade > 0 ? esc(formatUnitPt(res.prazo_vistoria_quantidade, res.prazo_vistoria_unidade)) : "N/A"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Resposta / Pgto PID</span>
+          <span class="kpi-value">${res.prazo_resposta_dias > 0 ? `${res.prazo_resposta_dias}d / ${res.prazo_ressarcimento_dias}d` : "N/A"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Religação máx.</span>
+          <span class="kpi-value">${res.prazo_religacao_horas}h ${res.religacao_gratuita ? "(gratuita)" : ""}</span>
+        </div>
+      `;
+      renderConsumidorResultCard(target, "ANEEL — Energia Elétrica (REN nº 1.000/2021)", kpisHtml, res);
+    } else if (mode === "anatel") {
+      const res = evaluateAnatelTelecom(
+        consumidorBundle,
+        paramsBundle,
+        {
+          tipo_ocorrencia: el("cons-anatel-tipo").value,
+          servico: el("cons-anatel-servico").value,
+          dias_desde_cobranca: Number(el("cons-anatel-dias-cob").value || 0),
+          valor_contestado: el("cons-anatel-valor-cont").value || "0.00",
+          ja_pagou_valor_contestado: el("cons-anatel-pagou").checked,
+          dias_sem_resposta_contestacao: Number(el("cons-anatel-dias-sem-resp").value || 0),
+          engano_justificavel: el("cons-anatel-engano").checked,
+          canal_cancelamento: el("cons-anatel-canal").value,
+          em_fidelidade: el("cons-anatel-fidelidade").checked,
+          meses_fidelidade_total: Number(el("cons-anatel-fid-total").value || 12),
+          meses_restantes_fidelidade: Number(el("cons-anatel-fid-rest").value || 0),
+          valor_multa_fidelidade_integral: el("cons-anatel-multa-base").value || "0.00",
+          descumprimento_operadora_ou_aumento_indevido: el("cons-anatel-descumprimento").checked,
+          horas_sem_servico: el("cons-anatel-horas-off").value || "0.0",
+          valor_mensal_plano: el("cons-anatel-mensalidade").value || "0.00",
+          recebeu_aviso_previo_15d: el("cons-anatel-aviso-15d").checked,
+          havia_contestacao_aberta: el("cons-anatel-contestacao-aberta").checked,
+        },
+        refDate,
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Restituição estimada</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_restituicao_estimado))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Cobrança suspensa?</span>
+          <span class="kpi-value">${res.suspensao_cobranca_valor_contestado ? "Sim (até resposta)" : "Não / já paga"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Multa fidelidade</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.multa_fidelidade_proporcional))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Abatimento corte</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.desconto_interrupcao_estimado))}</span>
+        </div>
+      `;
+      renderConsumidorResultCard(target, "ANATEL — Novo RGC (Resolução nº 765/2023)", kpisHtml, res);
+    } else {
+      const res = evaluateAnsPlanoSaude(
+        consumidorBundle,
+        paramsBundle,
+        {
+          tipo_demanda: el("cons-ans-demanda").value,
+          categoria_atendimento: el("cons-ans-categoria").value,
+          dias_uteis_espera: Number(el("cons-ans-espera-du").value || 0),
+          dias_uteis_sem_resposta_operadora: Number(el("cons-ans-resp-du").value || 0),
+          carencia_cumprida: el("cons-ans-carencia").checked,
+          plano_segmentacao_compativel: el("cons-ans-segmentacao").checked,
+          valor_procedimento_ou_reembolso: el("cons-ans-valor").value || "0.00",
+          prescricao_profissional_habilitado: el("cons-ans-prescricao").checked,
+          sem_negativa_expressa_ou_par_ans: el("cons-ans-sem-par").checked,
+          sem_alternativa_adequada_no_rol: el("cons-ans-sem-alt").checked,
+          evidencia_cientifica_alto_nivel: el("cons-ans-evidencia").checked,
+          registro_anvisa: el("cons-ans-anvisa").checked,
+          houve_pedido_previo_operadora: el("cons-ans-pedido-previo").checked,
+        },
+        refDate,
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Prazo máximo RN 566</span>
+          <span class="kpi-value">${res.prazo_maximo_atendimento_dias_uteis} dias úteis</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Resposta RN 623</span>
+          <span class="kpi-value">${res.prazo_resposta_rn623_dias_uteis} dias úteis</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Prazo estourado?</span>
+          <span class="kpi-value">${res.prazo_atendimento_excedido || res.prazo_resposta_excedido ? "Sim" : "Não"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">STF ADI 7.265</span>
+          <span class="kpi-value">${res.criterios_adi7265_atendidos}/5 requisitos</span>
+        </div>
+      `;
+      renderConsumidorResultCard(target, "ANS — Planos de Saúde (RNs 566, 623 e ADI 7.265)", kpisHtml, res);
+    }
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
 }
 
 const CALC_META = {
@@ -2751,6 +3062,13 @@ const CALC_META = {
     title: "Programas Regionais (CNH Social e Seguro-Defeso)",
     hash: "regionais",
   },
+  "tab-btn-consumidor": {
+    panelId: "panel-consumidor",
+    resultsId: "consumidor-results",
+    category: "Direitos do Consumidor",
+    title: "Direitos do Consumidor (CDC, ANAC, ANEEL, ANATEL e ANS)",
+    hash: "consumidor",
+  },
 };
 
 const TAB_HASH_ALIASES = {
@@ -2812,6 +3130,16 @@ const TAB_HASH_ALIASES = {
   "cnh-social": "tab-btn-regionais",
   "seguro-defeso": "tab-btn-regionais",
   defeso: "tab-btn-regionais",
+  consumidor: "tab-btn-consumidor",
+  cdc: "tab-btn-consumidor",
+  anac: "tab-btn-consumidor",
+  voo: "tab-btn-consumidor",
+  aneel: "tab-btn-consumidor",
+  energia: "tab-btn-consumidor",
+  anatel: "tab-btn-consumidor",
+  telecom: "tab-btn-consumidor",
+  ans: "tab-btn-consumidor",
+  "plano-saude": "tab-btn-consumidor",
 };
 
 const TAB_CANONICAL_HASH = {
@@ -2829,6 +3157,7 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-educacao": "educacao",
   "tab-btn-pcd": "pcd",
   "tab-btn-regionais": "regionais",
+  "tab-btn-consumidor": "consumidor",
 };
 
 const HASH_SUBMODE_MAP = {
@@ -2875,6 +3204,16 @@ const HASH_SUBMODE_MAP = {
   "cnh-social": { selectId: "regionais-mode", value: "cnh_social" },
   "seguro-defeso": { selectId: "regionais-mode", value: "seguro_defeso" },
   defeso: { selectId: "regionais-mode", value: "seguro_defeso" },
+  consumidor: { selectId: "cons-mode", value: "cdc" },
+  cdc: { selectId: "cons-mode", value: "cdc" },
+  anac: { selectId: "cons-mode", value: "anac" },
+  voo: { selectId: "cons-mode", value: "anac" },
+  aneel: { selectId: "cons-mode", value: "aneel" },
+  energia: { selectId: "cons-mode", value: "aneel" },
+  anatel: { selectId: "cons-mode", value: "anatel" },
+  telecom: { selectId: "cons-mode", value: "anatel" },
+  ans: { selectId: "cons-mode", value: "ans" },
+  "plano-saude": { selectId: "cons-mode", value: "ans" },
 };
 
 let activeCalcKey = null;
@@ -2974,6 +3313,9 @@ function activateTab(
     if (submodeValue === "veiculo_pcd") canonical = "veiculo-pcd";
     if (submodeValue === "cnh_social") canonical = "cnh-social";
     if (submodeValue === "seguro_defeso") canonical = "seguro-defeso";
+    if (targetKey === "tab-btn-consumidor" && submodeValue) {
+      canonical = submodeValue === "cdc" ? "cdc" : submodeValue;
+    }
     if (canonical && window.location.hash !== `#${canonical}`) {
       window.history.pushState(null, "", `#${canonical}`);
     }
@@ -3602,6 +3944,118 @@ const TAB_PRESETS = {
     "defeso-ben-cumulavel": false,
     "defeso-outra-renda": false,
   },
+  "cons-cdc-arrependimento": {
+    "cons-mode": "cdc",
+    "cons-cdc-tipo": "arrependimento",
+    "cons-cdc-dias-compra": "4",
+    "cons-cdc-valor-pago": "1200.00",
+    "cons-cdc-valor-frete": "45.50",
+    "cons-cdc-fora-loja": true,
+    "cons-cdc-duravel": true,
+    "cons-cdc-oculto": false,
+    "cons-cdc-essencial": false,
+    "cons-cdc-pago-indevido": false,
+    "cons-cdc-engano": false,
+    "cons-cdc-nao-solicitado": false,
+  },
+  "cons-cdc-vicio-produto": {
+    "cons-mode": "cdc",
+    "cons-cdc-tipo": "vicio_produto",
+    "cons-cdc-dias-compra": "45",
+    "cons-cdc-garantia-contratual": "275",
+    "cons-cdc-dias-reparo": "35",
+    "cons-cdc-valor-pago": "3500.00",
+    "cons-cdc-fora-loja": false,
+    "cons-cdc-duravel": true,
+    "cons-cdc-oculto": false,
+    "cons-cdc-essencial": false,
+  },
+  "cons-cdc-cobranca-dobro": {
+    "cons-mode": "cdc",
+    "cons-cdc-tipo": "cobranca_indevida",
+    "cons-cdc-valor-indevido": "350.00",
+    "cons-cdc-pago-indevido": true,
+    "cons-cdc-engano": false,
+    "cons-cdc-nao-solicitado": true,
+  },
+  "cons-anac-atraso": {
+    "cons-mode": "anac",
+    "cons-anac-tipo": "atraso",
+    "cons-anac-voo": "domestico",
+    "cons-anac-espera": "5.0",
+    "cons-anac-passagem": "1500.00",
+    "cons-anac-des-brl": "",
+    "cons-anac-pernoite": true,
+    "cons-anac-domicilio": false,
+    "cons-anac-clima": false,
+    "cons-anac-fronteira": false,
+  },
+  "cons-anac-pretericao": {
+    "cons-mode": "anac",
+    "cons-anac-tipo": "pretericao",
+    "cons-anac-voo": "domestico",
+    "cons-anac-espera": "4.0",
+    "cons-anac-passagem": "1200.00",
+    "cons-anac-des-brl": "7.50",
+    "cons-anac-pernoite": false,
+    "cons-anac-domicilio": false,
+  },
+  "cons-anac-bagagem": {
+    "cons-mode": "anac",
+    "cons-anac-tipo": "bagagem_extraviada",
+    "cons-anac-voo": "internacional",
+    "cons-anac-des-brl": "7.40",
+    "cons-anac-bag-dias": "25",
+    "cons-anac-bag-gastos": "850.00",
+    "cons-anac-decl-valor": false,
+  },
+  "cons-aneel-pid": {
+    "cons-mode": "aneel",
+    "cons-aneel-tipo": "dano_eletrico_pid",
+    "cons-aneel-zona": "urbana",
+    "cons-aneel-dias-dano": "15",
+    "cons-aneel-valor-dano": "2800.00",
+    "cons-aneel-geladeira": true,
+  },
+  "cons-aneel-apagao": {
+    "cons-mode": "aneel",
+    "cons-aneel-tipo": "interrupcao_continuidade",
+    "cons-aneel-zona": "urbana",
+    "cons-aneel-horas-sem-luz": "30.0",
+    "cons-aneel-externa": false,
+    "cons-aneel-dic-fic": true,
+  },
+  "cons-anatel-contestacao": {
+    "cons-mode": "anatel",
+    "cons-anatel-tipo": "contestacao_fatura",
+    "cons-anatel-servico": "combo",
+    "cons-anatel-dias-cob": "45",
+    "cons-anatel-valor-cont": "180.00",
+    "cons-anatel-dias-sem-resp": "35",
+    "cons-anatel-pagou": true,
+    "cons-anatel-engano": false,
+  },
+  "cons-anatel-cancelamento": {
+    "cons-mode": "anatel",
+    "cons-anatel-tipo": "cancelamento",
+    "cons-anatel-servico": "banda_larga",
+    "cons-anatel-canal": "sem_atendente_digital",
+    "cons-anatel-fidelidade": true,
+    "cons-anatel-fid-total": "12",
+    "cons-anatel-fid-rest": "4",
+    "cons-anatel-multa-base": "600.00",
+    "cons-anatel-descumprimento": false,
+  },
+  "cons-ans-prazo": {
+    "cons-mode": "ans",
+    "cons-ans-demanda": "prazo_atendimento",
+    "cons-ans-categoria": "consulta_especialidade",
+    "cons-ans-espera-du": "18",
+    "cons-ans-resp-du": "7",
+    "cons-ans-valor": "600.00",
+    "cons-ans-carencia": true,
+    "cons-ans-segmentacao": true,
+  },
 };
 
 function applyTabPreset(presetId) {
@@ -3943,16 +4397,31 @@ async function init() {
     showHub({ updateHash: false, scrollTop: false });
   }
 
-  const resp = await fetch("./data/params.json");
-  if (!resp.ok) {
-    throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${resp.status}).`);
+  const [respSocial, respConsumidor] = await Promise.all([
+    fetch("./data/params.json"),
+    fetch("./data/consumidor.json"),
+  ]);
+  if (!respSocial.ok) {
+    throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${respSocial.status}).`);
   }
-  paramsBundle = await resp.json();
+  if (!respConsumidor.ok) {
+    throw new Error(`Falha ao carregar parâmetros de consumidor (HTTP ${respConsumidor.status}).`);
+  }
+  const [socialData, consumidorData] = await Promise.all([
+    respSocial.json(),
+    respConsumidor.json(),
+  ]);
+  paramsBundle = socialData;
+  consumidorBundle = consumidorData;
   loadDemoCase("caso1");
 }
 
 init().catch((err) => {
   el("familia-results").innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  const consErrEl = el("consumidor-results");
+  if (consErrEl) {
+    consErrEl.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
 });
 
 

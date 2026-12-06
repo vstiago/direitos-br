@@ -62,6 +62,9 @@ jobs:
               "direitos_br/data/2026-01.toml",
               "direitos_br/data/2026-10.toml",
               "direitos_br/data/2027-01.toml",
+              "direitos_br/domains/consumidor/data/2026-01.toml",
+              "direitos_br/domains/consumidor/data/2026-10.toml",
+              "direitos_br/domains/consumidor/data/2027-01.toml",
           }
           missing = required - names
           assert not missing, f"Missing files in wheel: {missing}"

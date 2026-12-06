@@ -454,6 +454,74 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_defeso.json()["parcelas_estimadas"] == 5
         assert r_defeso.json()["valor_total_estimado"] == "8105.00"
 
+        r_c_params_pre = client.get("/api/v1/consumidor/params?data_referencia=2026-06-15")
+        assert r_c_params_pre.status_code == 200
+        assert r_c_params_pre.json()["vigente"]["meta"]["version"] == "2026-01"
+
+        r_c_params_pos = client.get("/api/v1/consumidor/params?data_referencia=2026-11-01")
+        assert r_c_params_pos.status_code == 200
+        assert r_c_params_pos.json()["vigente"]["meta"]["version"] == "2026-10"
+
+        r_c_params_2027 = client.get("/api/v1/consumidor/params?data_referencia=2027-01-15")
+        assert r_c_params_2027.status_code == 200
+        assert r_c_params_2027.json()["vigente"]["meta"]["version"] == "2027-01"
+
+        r_cdc = client.post(
+            "/api/v1/consumidor/cdc?data_referencia=2026-10-15",
+            json={
+                "tipo_caso": "cobranca_indevida",
+                "valor_cobrado_indevidamente": "200.00",
+                "ja_pagou_cobranca_indevida": True,
+            },
+        )
+        assert r_cdc.status_code == 200
+        assert r_cdc.json()["devolucao_em_dobro"] is True
+        assert r_cdc.json()["valor_restituicao_estimado"] == "400.00"
+
+        r_anac = client.post(
+            "/api/v1/consumidor/anac?data_referencia=2026-11-01",
+            json={
+                "tipo_ocorrencia": "pretericao",
+                "tipo_voo": "domestico",
+                "cotacao_des_brl": "7.50",
+            },
+        )
+        assert r_anac.status_code == 200
+        assert r_anac.json()["versao_regras_anac"] == "res_400_pos_813_2026"
+        assert r_anac.json()["compensacao_pretericao_brl"] == "1875.00"
+
+        r_aneel = client.post(
+            "/api/v1/consumidor/aneel?data_referencia=2026-10-15",
+            json={
+                "tipo_ocorrencia": "interrupcao_continuidade",
+                "zona": "urbana",
+                "horas_sem_energia": "26.0",
+            },
+        )
+        assert r_aneel.status_code == 200
+        assert r_aneel.json()["compensacao_fatura_cabivel"] is True
+
+        r_anatel = client.post(
+            "/api/v1/consumidor/anatel?data_referencia=2026-10-15",
+            json={
+                "tipo_ocorrencia": "interrupcao_servico",
+                "horas_sem_servico": "24.0",
+                "valor_mensal_plano": "120.00",
+            },
+        )
+        assert r_anatel.status_code == 200
+        assert r_anatel.json()["desconto_interrupcao_estimado"] == "4.00"
+
+        r_ans = client.post(
+            "/api/v1/consumidor/ans?data_referencia=2026-10-15",
+            json={
+                "tipo_demanda": "negativa_fora_do_rol",
+                "houve_pedido_previo_operadora": True,
+            },
+        )
+        assert r_ans.status_code == 200
+        assert r_ans.json()["criterios_adi7265_atendidos"] == 5
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -469,6 +537,20 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         assert secret_cpf not in r_pii.text
         assert secret_name not in r_pii.text
         assert r_pii.json()["error"] == "validation_error"
+
+        r_anac_pii = client.post(
+            "/api/v1/consumidor/anac",
+            json={"tipo_ocorrencia": "atraso", "localizador_pnr": "SECRET-PNR-999"},
+        )
+        assert r_anac_pii.status_code == 422
+        assert "SECRET-PNR-999" not in r_anac_pii.text
+
+        r_ans_pii = client.post(
+            "/api/v1/consumidor/ans",
+            json={"tipo_demanda": "prazo_atendimento", "numero_carteirinha": "CARTEIRA-888"},
+        )
+        assert r_ans_pii.status_code == 422
+        assert "CARTEIRA-888" not in r_ans_pii.text
 
         r_mcmv_pii = client.post(
             "/api/v1/mcmv",
@@ -610,7 +692,7 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 31
+        assert len(tool_names) == 36
         assert "checkup_direitos_familia" in tool_names
         assert "simular_paa" in tool_names
         assert "avaliar_programa_acredita" in tool_names
@@ -621,6 +703,11 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert "simular_isencao_veiculo_pcd" in tool_names
         assert "avaliar_cnh_social" in tool_names
         assert "avaliar_seguro_defeso" in tool_names
+        assert "avaliar_cdc_consumidor" in tool_names
+        assert "avaliar_voo_anac" in tool_names
+        assert "avaliar_energia_aneel" in tool_names
+        assert "avaliar_telecom_anatel" in tool_names
+        assert "avaliar_plano_saude_ans" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
         assert "simular_rescisao_clt" in tool_names
@@ -727,8 +814,14 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/isencao-veiculo-pcd",
             "/api/v1/cnh-social",
             "/api/v1/seguro-defeso",
+            "/api/v1/consumidor/params",
+            "/api/v1/consumidor/cdc",
+            "/api/v1/consumidor/anac",
+            "/api/v1/consumidor/aneel",
+            "/api/v1/consumidor/anatel",
+            "/api/v1/consumidor/ans",
         }
-        assert len(spec["paths"]) == 31
+        assert len(spec["paths"]) == 37
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -751,6 +844,11 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["IsencaoVeiculoPcdInput"]["additionalProperties"] is False
         assert schemas["CnhSocialInput"]["additionalProperties"] is False
         assert schemas["SeguroDefesoInput"]["additionalProperties"] is False
+        assert schemas["CdcInput"]["additionalProperties"] is False
+        assert schemas["AnacVooInput"]["additionalProperties"] is False
+        assert schemas["AneelEnergiaInput"]["additionalProperties"] is False
+        assert schemas["AnatelTelecomInput"]["additionalProperties"] is False
+        assert schemas["AnsPlanoSaudeInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

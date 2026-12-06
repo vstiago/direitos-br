@@ -1,0 +1,107 @@
+[meta]
+version = "2027-01"
+effective_from = 2027-01-01
+provisional = true
+description = "Scaffold provisório 2027 para direitos do consumidor (alinhado ao salário mínimo provisório 2027 para alçadas JEC de 20 e 40 SM)."
+legal_sources = [
+  "Lei nº 8.078/1990 (Código de Defesa do Consumidor)",
+  "Lei nº 9.099/1995 (Juizados Especiais Cíveis)",
+  "STJ EAREsp 676.608/RS (Tema 929 - devolução em dobro)",
+  "Resolução ANAC nº 400/2016 (redação Resoluções ANAC nº 813/2026 e nº 819/2026) e Convenção de Montreal (1.519 DES)",
+  "Resolução Normativa ANEEL nº 1.000/2021 e PRODIST Módulo 8 (2026)",
+  "Resolução Anatel nº 765/2023 (Novo RGC vigente desde 02/09/2025)",
+  "Resolução Normativa ANS nº 566/2022 e RN nº 623/2024",
+  "Lei nº 9.656/1998, Lei nº 14.454/2022 e STF ADI 7.265 (18/09/2025)",
+]
+
+[jec]
+limite_sem_advogado_sm = 20
+limite_com_advogado_sm = 40
+legal_basis = "Lei nº 9.099/1995, arts. 3º, I, e 9º"
+
+[cdc]
+arrependimento_dias = 7
+prazo_sanar_vicio_produto_dias = 30
+garantia_legal_nao_duravel_dias = 30
+garantia_legal_duravel_dias = 90
+multiplicador_cobranca_indevida = 2
+legal_basis = "Lei nº 8.078/1990 (CDC), arts. 18, 20, 26, 39 III, 42 parágrafo único, 49 e 50; STJ EAREsp 676.608/RS (Tema 929)"
+
+[anac]
+versao_regras = "res_400_pos_813_2026"
+desistencia_sem_onus_horas = 24
+desistencia_antecedencia_minima_dias = 7
+alteracao_aviso_previo_horas = 72
+alteracao_tolerancia_domestico_min = 30
+alteracao_tolerancia_internacional_min = 60
+assistencia_comunicacao_ativa = false
+assistencia_comunicacao_horas = 1
+assistencia_alimentacao_horas = 2
+assistencia_hospedagem_horas = 4
+atraso_alternativas_horas = 4
+reembolso_prazo_dias = 7
+pretericao_domestico_des = 250
+pretericao_internacional_des = 500
+bagagem_busca_domestico_dias = 7
+bagagem_busca_internacional_dias = 21
+bagagem_ressarcimento_emergencial_dias = 7
+bagagem_indenizacao_dias = 7
+bagagem_protesto_avaria_dias = 7
+bagagem_limite_domestico_des = 1131
+bagagem_limite_internacional_des = 1519
+reembolso_despesas_excepcional = true
+aviso_digital_obrigatorio = true
+legal_basis = "Resolução ANAC nº 400/2016 (redação Resoluções ANAC nº 813/2026 e nº 819/2026); CBA art. 256 § 4º; Convenção de Montreal (1.519 DES)"
+
+[aneel]
+pid_prazo_solicitacao_anos = 5
+pid_prazo_solicitacao_dias = 1825
+pid_trilha_rapida_dias = 90
+pid_vistoria_refrigeracao_dias_uteis = 1
+pid_vistoria_geral_dias_corridos = 10
+pid_resposta_ate_90d_dias_corridos = 15
+pid_resposta_apos_90d_dias_corridos = 30
+pid_pagamento_apos_deferimento_dias_corridos = 20
+pid_max_orcamentos_nao_credenciada = 2
+emergencia_compensacao_urbana_horas = 24
+emergencia_compensacao_rural_horas = 48
+compensacao_fatura_meses = 2
+religacao_corte_indevido_horas = 4
+religacao_normal_urbana_horas = 24
+religacao_normal_rural_horas = 48
+legal_basis = "Resolução Normativa ANEEL nº 1.000/2021 (arts. 362, 599-622, esp. art. 620) e PRODIST Módulo 8 (gatilho de emergência 24h/48h vigente desde 01/01/2026)"
+
+[anatel]
+contestacao_prazo_anos = 3
+contestacao_prazo_dias = 1095
+contestacao_resposta_dias_corridos = 30
+devolucao_prazo_dias_corridos = 30
+cancelamento_sem_atendente_dias_uteis = 2
+fidelidade_max_pf_meses = 12
+suspensao_aviso_previo_dias = 15
+historico_guarda_anos = 3
+historico_envio_dias_corridos = 5
+acesso_digital_pos_rescisao_meses = 6
+protocolo_envio_dias = 1
+horas_mes_referencia = 720
+resposta_anatel_dias_corridos = 10
+legal_basis = "Novo RGC - Resolução Anatel nº 765/2023 (vigente desde 02/09/2025, arts. 9º, 12, 13, 58, 60-62, 67-72, 82-85) e CDC art. 42"
+
+[ans]
+urgencia_emergencia_dias_uteis = 0
+urgencia_carencia_max_horas = 24
+laboratorio_analises_clinicas_dias_uteis = 3
+consulta_basica_dias_uteis = 7
+consulta_odontologica_dias_uteis = 7
+terapias_multidisciplinares_dias_uteis = 10
+exames_diagnostico_terapia_ambulatorial_dias_uteis = 10
+hospital_dia_dias_uteis = 10
+consulta_especialidade_dias_uteis = 14
+procedimento_alta_complexidade_dias_uteis = 21
+internacao_eletiva_dias_uteis = 21
+reembolso_indisponibilidade_dias_corridos = 30
+rn623_resposta_urgencia_dias_uteis = 0
+rn623_resposta_assistencial_geral_dias_uteis = 5
+rn623_resposta_alta_complexidade_internacao_dias_uteis = 10
+rn623_resposta_nao_assistencial_dias_uteis = 7
+legal_basis = "RN ANS nº 566/2022; RN ANS nº 623/2024 (vigente desde 01/07/2025); Lei nº 9.656/1998; Lei nº 14.454/2022; STF ADI 7.265 (18/09/2025)"

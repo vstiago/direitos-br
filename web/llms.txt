@@ -15,14 +15,14 @@
 - `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00) and Minha Casa, Minha Vida via Portaria MCID nº 333/2026.
 - `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold.
 
-## MCP Server (31 Read-Only Zero-PII Tools with Domain Scoping)
+## MCP Server (36 Read-Only Zero-PII Tools with Domain Scoping)
 
-Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models:
+Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`):
 
 ```bash
 uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp
 uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --list-domains
-uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --domains social
+uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --domains consumidor
 ```
 
 Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
@@ -58,10 +58,16 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 29. `simular_isencao_veiculo_pcd` — PcD Vehicle Tax Exemption: date-versioned switch between 2026 IPI (`<= R$ 200k`, Lei 8.989) and 2027 LC nº 214/2025 (`<= R$ 200k` cap, CBS/IBS zero capped at R$ 100k, IS zero up to R$ 200k), STF ADIs 7779/7790, IOF (`<= 127 cv`, once/life), and explicit UF separation for ICMS/IPVA.
 30. `avaliar_cnh_social` — CNH Social federal baseline (Lei nº 15.153/2025, CTB arts. 140, 148-A § 10 toxicological test, 320 traffic fines) with explicit `eligible_pending_documentation` gate when state Detran edict is not open.
 31. `avaliar_seguro_defeso` — Seguro-Defeso for exclusive artisanal fishers (Lei nº 10.779/2003, Lei nº 15.265/2025 MTE portal, Lei nº 15.399/2026): 1 SM/mo up to 5 installments/yr, RGP >= 12m, sales/GPS >= 6/12m, CadÚnico without income cap, biometria/REAP, and explicit regional piracema calendar caveat.
+32. `avaliar_cdc_consumidor` — Brazilian Consumer Defense Code (CDC arts. 18, 20, 26, 39 III, 42, 49, 50 & STJ Tema 929): 7-day remote withdrawal, defective product/service remedies & warranties, double refund, and JEC routing (20/40 SM).
+33. `avaliar_voo_anac` — Air Passenger Rights (ANAC Res. 400/2016 + Res. 813/2026 & 819/2026 transition on 26/10/2026, Montreal 1,519 DES): material assistance tiers, 250/500 DES denied boarding, rebooking/refund, 24h/7d free cancellation, and lost/damaged baggage.
+34. `avaliar_energia_aneel` — Electricity Consumer Rights (ANEEL REN 1.000/2021 + PRODIST 24h/48h): electrical appliance damage (PID 1d/10d/15d/20d), outage bill compensation, improper cutoff (4h free), and delayed reconnection.
+35. `avaliar_telecom_anatel` — Telecom Rights (ANATEL Novo RGC Res. 765/2023): 3y billing dispute (30d reply halting unpaid charges), immediate/2d cancellation, proportional loyalty penalty (12m max PF), outage discount, and improper cutoff (15d notice).
+36. `avaliar_plano_saude_ans` — Private Health Plans (ANS RN 566/2022 max wait `0/3/7/10/14/21` business days, RN 623/2024 `0/5/10/7` business days reply, Lei 14.454/2022, and STF ADI 7.265 5 cumulative extra-Rol criteria + prior request).
 
-Resource:
+Resources:
 
-- `direitos://parametros/vigente` — Active statutory table and embedded version index (JSON).
+- `direitos://parametros/vigente` — Active social/labor statutory table and embedded version index (JSON).
+- `direitos://consumidor/parametros/vigente` — Active consumer rights regulatory table (`2026-01`, `2026-10`, `2027-01`) and version index (JSON).
 
 ## HTTP / REST API & Streamable HTTP MCP (Self-Hosted)
 
@@ -74,6 +80,7 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /mcp` — Stateless Streamable HTTP MCP endpoint (all active domains; default `all`)
 - `POST /mcp/social` — Scoped MCP endpoint for social assistance, housing, education, rural, credit & PcD (`18` tools)
 - `POST /mcp/trabalho` — Scoped MCP endpoint for CLT, FGTS, IRPF, MEI & INSS (`13` tools)
+- `POST /mcp/consumidor` — Scoped MCP endpoint for consumer & regulated rights: CDC, ANAC, ANEEL, ANATEL & ANS (`5` tools)
 - `GET /health` — Service health & version metadata (`mcp_domains`, `mcp_scoped_endpoints`)
 - `GET /openapi.json` — OpenAPI 3.1 schema (Strict Zero-PII Pydantic models)
 - `GET /docs` — Interactive API explorer (Zero-CDN HTML)
@@ -107,4 +114,10 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/isencao-veiculo-pcd`
 - `POST /api/v1/cnh-social`
 - `POST /api/v1/seguro-defeso`
+- `GET /api/v1/consumidor/params?data_referencia=YYYY-MM-DD`
+- `POST /api/v1/consumidor/cdc`
+- `POST /api/v1/consumidor/anac`
+- `POST /api/v1/consumidor/aneel`
+- `POST /api/v1/consumidor/anatel`
+- `POST /api/v1/consumidor/ans`
 - `POST /webhooks/telegram` & `GET|POST /webhooks/whatsapp` — Optional zero-PII messaging bots

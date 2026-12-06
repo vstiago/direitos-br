@@ -48,7 +48,9 @@ def test_service_worker_precache_and_js_syntax() -> None:
     assert match is not None
     urls = re.findall(r'"([^"]+)"', match.group(1))
     assert "./engine.js" in urls
+    assert "./engines/consumidor.js" in urls
     assert "./data/params.json" in urls
+    assert "./data/consumidor.json" in urls
 
     for asset in urls:
         rel = asset.removeprefix("./")
@@ -62,15 +64,22 @@ def test_service_worker_precache_and_js_syntax() -> None:
         "/index.html",
         "/app.js",
         "/engine.js",
+        "/engines/consumidor.js",
         "/styles.css",
         "/data/params.json",
+        "/data/consumidor.json",
     ):
         assert network_first_asset in sw_text
 
     assert "ignoreSearch: true" in sw_text
     assert 'cache: "no-cache"' in sw_text
 
-    for js_file in (sw_path, app_path, WEB_DIR / "engine.js"):
+    for js_file in (
+        sw_path,
+        app_path,
+        WEB_DIR / "engine.js",
+        WEB_DIR / "engines" / "consumidor.js",
+    ):
         proc = subprocess.run(
             ["node", "--check", str(js_file)],
             check=False,
@@ -78,6 +87,13 @@ def test_service_worker_precache_and_js_syntax() -> None:
             text=True,
         )
         assert proc.returncode == 0, f"Erro de sintaxe JS em {js_file.name}: {proc.stderr}"
+
+    cons_json = json.loads((WEB_DIR / "data" / "consumidor.json").read_text(encoding="utf-8"))
+    assert [v["meta"]["version"] for v in cons_json["versions"]] == [
+        "2026-01",
+        "2026-10",
+        "2027-01",
+    ]
 
 
 def test_seo_jsonld_og_image_and_tab_presets() -> None:
@@ -162,10 +178,10 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
     sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
 
     hub_cards = re.findall(r'class="hub-card"', html)
-    assert len(hub_cards) >= 22, f"Esperado >= 22 cards no hub, encontrado {len(hub_cards)}"
+    assert len(hub_cards) >= 27, f"Esperado >= 27 cards no hub, encontrado {len(hub_cards)}"
 
     presets = re.findall(r'data-tab-preset="([^"]+)"', html)
-    assert len(presets) >= 44, f"Esperado >= 44 presets na UI, encontrado {len(presets)}"
+    assert len(presets) >= 55, f"Esperado >= 55 presets na UI, encontrado {len(presets)}"
     for preset in presets:
         assert f'"{preset}"' in app_js, f"Preset ausente de TAB_PRESETS: {preset}"
 
@@ -185,9 +201,12 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "veiculo-pcd",
         "cnh-social",
         "seguro-defeso",
-        "v0.14.0",
+        "tab-btn-consumidor",
+        "panel-consumidor",
+        "cons-mode",
+        "v0.15.0",
     ):
         assert token in html or token in app_js
 
-    assert "direitos-br-v0.14.0" in sw_js
+    assert "direitos-br-v0.15.0" in sw_js
     assert "telegram" not in html.lower()

@@ -8,6 +8,21 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-06
+
+### Adicionado
+
+- **Domínio `consumidor` — Regras Determinísticas, Regulatórias e Roteamento JEC (#25, #26, `v0.15.0`):**
+  - Tabelas normativas versionadas em `src/direitos_br/domains/consumidor/data/` (`2026-01.toml`, `2026-10.toml` com transição das Resoluções ANAC nº 813/2026 e nº 819/2026 a partir de `26/10/2026`, e `2027-01.toml` provisório alinhado às alçadas do JEC).
+  - **CDC (`Lei nº 8.078/1990`):** arrependimento em compras fora do estabelecimento (art. 49, 7d + frete), vícios de produto e serviço (arts. 18, 20, 26 e 50: 30d/90d + garantia contratual, troca imediata para produto essencial ou reparo `> 30d`), produto/serviço não solicitado (art. 39 III) e repetição em dobro (art. 42 + `STJ EAREsp 676.608/RS` / Tema 929).
+  - **Passageiro Aéreo (`Resolução ANAC nº 400/2016`, `Res. 813/2026`, `Res. 819/2026` e `Convenção de Montreal`):** assistência material escalonada (revogação da faixa de 1h comunicação em `26/10/2026` + aviso digital art. 20 e ressarcimento excepcional arts. 25-A/25-B), alternativas art. 21 (`>= 4h` / cancelamento / alteração programada), preterição (`250`/`500 DES`), desistência `24h/7d` (art. 11) e bagagem (`7d`/`21d`, protesto `7d`, limites `1.131` / `1.519 DES` com conversão opcional em `Decimal`).
+  - **Energia Elétrica (`REN ANEEL nº 1.000/2021` e `PRODIST Módulo 8`):** pedido administrativo de ressarcimento de danos elétricos (`PID`: 5 anos, vistoria `1 dia útil` refrigeração / `10d` geral, resposta `15d` `<= 90d` ou `30d`, pagamento `20d`, teto de 2 orçamentos), compensação automática na fatura (`24h` urbana / `48h` rural / `DIC`/`FIC`/`DMIC`), corte indevido (`4h`, gratuito) e religação atrasada (`24h`/`48h`).
+  - **Telecomunicações (`Novo RGC — Resolução Anatel nº 765/2023`, vigente desde `02/09/2025`):** contestação de fatura em até 3 anos com suspensão automática de cobrança não paga e resposta em `30d` (ou devolução em dobro), cancelamento imediato com atendente / `2 dias úteis` sem atendente, multa de fidelidade proporcional (teto `12 meses` PF), desconto por interrupção (`horas / 720`) e corte indevido sem aviso prévio de `15 dias` ou com contestação aberta.
+  - **Planos de Saúde (`RN ANS nº 566/2022`, `RN nº 623/2024`, `Lei nº 14.454/2022` e `STF ADI 7.265`):** prazos máximos em dias úteis (`0/3/7/10/14/21`), prazos de resposta conclusiva (`0/5/10/7` dias úteis), negativa dentro/fora do Rol verificando os **5 requisitos cumulativos** + pedido administrativo prévio da `ADI 7.265` e reembolso integral em `30 dias` por indisponibilidade de rede.
+  - **Juizados Especiais Cíveis (`Lei nº 9.099/1995`):** cálculo automático das faixas de `20 SM` (sem advogado) e `40 SM` (com advogado/Defensoria) com citações (`LegalCitation`), prazos (`StatutoryDeadline`) e roteiro acionável para `Consumidor.gov.br`, Procon, agências reguladoras e JEC.
+- **Paridade Full-Stack do Domínio `consumidor` (#27, `v0.15.0`):**
+  - Subgrupo CLI `direitos-br consumidor` (`params`, `cdc`, `anac`, `aneel`, `anatel`, `ans`), **5** novas ferramentas MCP (`avaliar_direito_cdc`, `avaliar_voo_anac`, `avaliar_energia_aneel`, `avaliar_telecom_anatel`, `avaliar_plano_saude_ans`, totalizando **36** ferramentas) + recurso `direitos://consumidor/parametros/vigente` e endpoint `POST /mcp/consumidor`, **6** novas rotas REST + OpenAPI 3.1 (`/api/v1/consumidor/*`, **37** rotas), módulo navegador offline em `BigInt` (`web/engines/consumidor.js` + `web/data/consumidor.json`), novo grupo de 5 cards + `#panel-consumidor` (11 presets) no Hub Web, Service Worker `direitos-br-v0.15.0`, paridade estrita Python × Node.js (`tests/test_consumidor_parity.py`) e cobertura completa em CLI/HTTP/MCP/UI.
+
 ## [0.14.0] - 2026-12-05
 
 ### Adicionado

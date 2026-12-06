@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.vstiago/direitos-br",
   "title": "direitos-br",
-  "description": "Zero-PII Brazilian rights engine: social benefits, CLT, INSS, MEI, PcD & scoped MCP (31).",
-  "version": "0.14.0",
+  "description": "Zero-PII Brazilian rights engine: social, CLT, INSS, consumer (CDC/ANAC/ANEEL/ANATEL/ANS) & MCP.",
+  "version": "0.15.0",
   "websiteUrl": "https://vstiago.github.io/direitos-br/",
   "repository": {
     "url": "https://github.com/vstiago/direitos-br",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "direitos-br",
-      "version": "0.14.0",
+      "version": "0.15.0",
       "runtimeHint": "uvx",
       "packageArguments": [
         {

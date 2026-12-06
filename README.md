@@ -1,16 +1,16 @@
 # direitos-br
 
-> **Deterministic, zero-PII Brazilian federal benefits, labor, pension, payroll/IRRF & family-farming rule engine, CLI, and MCP server (Official Python SDK v2).**
-> Built so cheap/local AI agents and community assistants can evaluate Brazilian social, labor, INSS, housing, payroll/IRRF 2026, and rural rights locally, accurately, and at zero runtime cost—without ever collecting CPF, NIS, PIS/PASEP, NIT, names, or addresses.
+> **Deterministic, zero-PII Brazilian federal benefits, labor, pension, payroll/IRRF, family-farming & consumer-rights rule engine, CLI, and MCP server (Official Python SDK v2).**
+> Built so cheap/local AI agents and community assistants can evaluate Brazilian social, labor, INSS, housing, payroll/IRRF 2026, rural, and consumer rights locally, accurately, and at zero runtime cost—without ever collecting CPF, NIS, PIS/PASEP, NIT, PNR, UC, names, or addresses.
 
-Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versionadas em TOML), CLI (`click`), Web App estático zero-PII (**22** cards no hub) e servidor **Model Context Protocol (MCP)** (`mcp>=2.0.0`, `MCPServer`, **31** ferramentas `read_only`) cobrindo **direitos sociais, PcD, programas com execução regional (CNH Social e Seguro-Defeso), trabalhistas, previdenciários, habitacionais, salário líquido CLT/IRPF, MEI & comparador CLT × PJ e agricultura familiar** do Brasil (`2026-01`, `2026-10` e *scaffold* provisório `2027-01`).
+Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versionadas em TOML), CLI (`click`), Web App estático zero-PII (**27** cards no hub) e servidor **Model Context Protocol (MCP)** (`mcp>=2.0.0`, `MCPServer`, **36** ferramentas `read_only` com escopo `--domains`) cobrindo **direitos sociais, PcD, programas com execução regional (CNH Social e Seguro-Defeso), trabalhistas, previdenciários, habitacionais, salário líquido CLT/IRPF, MEI & comparador CLT × PJ, agricultura familiar e direitos do consumidor (CDC, ANAC, ANEEL, ANATEL, ANS & JEC)** do Brasil (`2026-01`, `2026-10` e *scaffold* provisório `2027-01`).
 
 ### Acesso Rápido
 
 - **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
-- **Servidor MCP Local (31 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
-- **API REST Zero-PII + Endpoint Remoto MCP (`/mcp`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
+- **Servidor MCP Local (36 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
+- **API REST Zero-PII + Endpoint Remoto MCP (`/mcp` e `/mcp/{domain}`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
 - **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
 - **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
 
@@ -18,13 +18,13 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 ## Princípios de Arquitetura
 
-1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `ReformaCasaBrasilInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FgtsSaqueAniversarioInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `IncapacidadeTemporariaInput`, `SalarioMaternidadeInput`, `PensaoMorteInput`, `ProuniFiesInput`, `PeDeMeiaLicenciaturasInput`, `PaaInput`, `AcreditaInput`, `MoveBrasilInput`, `PasseLivrePcdInput`, `IsencaoVeiculoPcdInput`, `CnhSocialInput`, `SeguroDefesoInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
+1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `ReformaCasaBrasilInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FgtsSaqueAniversarioInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `IncapacidadeTemporariaInput`, `SalarioMaternidadeInput`, `PensaoMorteInput`, `ProuniFiesInput`, `PeDeMeiaLicenciaturasInput`, `PaaInput`, `AcreditaInput`, `MoveBrasilInput`, `PasseLivrePcdInput`, `IsencaoVeiculoPcdInput`, `CnhSocialInput`, `SeguroDefesoInput`, `CdcInput`, `AnacVooInput`, `AneelEnergiaInput`, `AnatelTelecomInput`, `AnsPlanoSaudeInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, prazos, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone`, `email`, `localizador`, `pnr`, `codigo_reserva`, `unidade_consumidora`, `numero_carteirinha`, `cartao_sus`, `placa` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
 2. **Aritmética exata em `Decimal`**: zero `float` em valores monetários ou limites per capita (`renda_total <= limite_per_capita * membros`).
 3. **Versionamento normativo por data (`TOML`)**: seleção automática da tabela vigente conforme `data_referencia`:
    - `2026-01.toml` (`>= 2026-01-01`, vigente até set/2026)
-   - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026, Reforma Casa Brasil — Portaria MCID nº 499/2026, MCMV — Portaria MCID nº 333/2026 e Move Brasil — Lei nº 15.503/2026)
-   - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva), transição MEI da LC nº 238/2026 (**R$ 110 mil**, 2 empregados), transição tributária de veículo PcD da LC nº 214/2025 (`CBS/IBS` zerados até R$ 100 mil e IS zero até R$ 200 mil) e projeção de SM de **R$ 1.744,00** aguardando INPC dez/2026 e decreto oficial).
-4. **100% offline e somente leitura**: todas as 31 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
+   - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026, Reforma Casa Brasil — Portaria MCID nº 499/2026, MCMV — Portaria MCID nº 333/2026, Move Brasil — Lei nº 15.503/2026 e transição aérea ANAC Res. nº 813/819-2026 desde `26/10/2026`)
+   - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva), transição MEI da LC nº 238/2026 (**R$ 110 mil**, 2 empregados), transição tributária de veículo PcD da LC nº 214/2025 (`CBS/IBS` zerados até R$ 100 mil e IS zero até R$ 200 mil), alçadas JEC atualizadas e projeção de SM de **R$ 1.744,00** aguardando INPC dez/2026 e decreto oficial).
+4. **100% offline e somente leitura**: todas as 36 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
 
 ---
 
@@ -32,6 +32,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 | Programa / Direito | Base Legal Principal | Regra / Valor 2026 |
 | --- | --- | --- |
+| **Direitos do Consumidor (CDC, ANAC, ANEEL, ANATEL, ANS & JEC)** | Lei nº 8.078/1990 (CDC); STJ EAREsp 676.608/RS (Tema 929); Lei nº 9.099/1995; Res. ANAC nº 400/2016 + Res. 813/819-2026; Convenção de Montreal; REN ANEEL nº 1.000/2021 + PRODIST; Novo RGC Anatel Res. nº 765/2023; RN ANS nº 566/2022 + RN 623/2024 + Lei nº 14.454/2022 + STF ADI 7.265 | **CDC:** arrependimento **7d** + frete, defeitos **30d/90d** + contratual (troca imediata essencial ou **> 30d**), **dobro** em cobrança paga s/ engano justificável. **ANAC:** assistência (com transição em **26/10/2026**), art. 21 (`>= 4h`/cancelamento), preterição **250/500 DES**, 24h/7d e bagagem **1.131/1.519 DES**. **ANEEL:** PID (`1d útil`/`10d`, resp. `15/30d`, pgto `20d`, 5a), continuidade **24h/48h/DIC/FIC/DMIC**, corte **4h** gratuito. **ANATEL:** fatura **3a/30d** (suspende valor contestado), cancelamento **imediato/2d úteis**, fidelidade **12m** proporcional, aviso corte **15d**. **ANS:** prazos **`0/3/7/10/14/21`d úteis**, resp. **`0/5/10/7`d úteis**, reembolso **30d**, **5 requisitos ADI 7.265**. **JEC:** **20 SM** (R$ 32.420) s/ advogado / **40 SM** (R$ 64.840) c/ advogado. |
 | **Direitos PcD (Passe Livre Digital & Veículo PcD)** | Lei nº 8.899/1994; Portarias Interministeriais nº 2 e nº 3/2026; Lei nº 8.989/1995; LC nº 214/2025 (redação LC nº 227/2026); Lei nº 8.383/1991 art. 72 IV; STF ADIs 7.779/7.790; Convênios ICMS 38/2012 e 133/2026 | **Passe Livre Digital (`passelivre.antt.gov.br`):** PcD + CadÚnico ou API renda INSS `<= 1 SM/capita` (**R$ 1.621**), `>= 2` vagas, reserva `3h` antes, até **5 acompanhantes** (1/trecho com atestado CFM gov.br), análise `15d`. **Veículo PcD:** teto **R$ 200 mil** descontando adaptações; **IPI** zero integral até 31/12/2026 e **CBS/IBS** zero até **R$ 100 mil** + **IS** zero até **R$ 200 mil** em `2027-01`, grau leve/TEA 1 incluídos, dispensa de adaptação, IOF (`<= 127 cv`, 1x/vida) e **separação explícita de ICMS/IPVA por UF**. |
 | **Programas Regionais (CNH Social & Seguro-Defeso)** | Lei nº 15.153/2025; CTB arts. 140, 148-A (§ 10) e 320; Lei nº 10.779/2003; Lei nº 15.265/2025 (art. 37); Lei nº 15.399/2026 | **CNH Social:** `>= 18a`, alfabetizado, CadÚnico `<= 0,5 SM/capita` ou `<= 3 SM` totais, custeio com multas, exame toxicológico obrigatório na 1ª A/B e alerta de **edital aberto no Detran da UF**. **Seguro-Defeso (MTE):** **1 SM/mês** até **5 parcelas/ano**, pescador exclusivo, RGP `>= 12m`, venda/GPS `>= 6/12m`, CadÚnico obrigatório **sem teto de renda**, biometria, REAP e alerta regional de **calendário de piracema/defeso**. |
 | **Salário Mínimo 2026** | Decreto nº 12.797/2025 | **R$ 1.621,00** (`1/4 SM = R$ 405,25`, `1/2 SM = R$ 810,50`, `2 SM = R$ 3.242,00`, `3 SM = R$ 4.863,00`) |
@@ -116,6 +117,14 @@ uv run direitos-br isencao-veiculo-pcd --preco 140000 --financiamento --potencia
 uv run direitos-br cnh-social --idade 22 --renda-familiar 1200 --membros 3 --date 2026-10-15
 uv run direitos-br seguro-defeso --rgp-meses 24 --meses-vendas 8 --duracao-meses 6 --date 2026-10-15
 
+# Avaliar Direitos do Consumidor (CDC, ANAC, ANEEL, ANATEL, ANS & JEC)
+uv run direitos-br consumidor params --date 2026-11-01
+uv run direitos-br consumidor cdc --tipo-caso arrependimento --compra-fora-estabelecimento --dias-desde-recebimento 4 --valor-pago 1000 --valor-frete 50
+uv run direitos-br consumidor anac --tipo-ocorrencia pretericao --tipo-voo domestico --cotacao-des 7.50 --date 2026-11-01
+uv run direitos-br consumidor aneel --tipo-ocorrencia dano_eletrico_pid --dias-desde-dano 15 --refrigeracao --valor-dano 2800
+uv run direitos-br consumidor anatel --tipo-ocorrencia contestacao_fatura --valor-contestado 180 --ja-pagou
+uv run direitos-br consumidor ans --tipo-demanda prazo_atendimento --categoria consulta_especialidade --dias-espera 18
+
 # Avaliar outros perfis via arquivo JSON anônimo (ou stdin com --input -)
 uv run direitos-br checkup --input familia.json --date 2026-10-15 --json
 uv run direitos-br seguro-desemprego --input sd.json --date 2026-10-15 --json
@@ -130,7 +139,7 @@ uv run direitos-br pronaf --input pronaf.json --date 2026-10-15 --json
 
 O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio`.
 
-### Ferramentas Expostas (31 ferramentas somente leitura)
+### Ferramentas Expostas (36 ferramentas somente leitura)
 
 1. `checkup_direitos_familia` — check-up completo nos 11 programas sociais federais.
 2. `calcular_bolsa_familia` — cálculo detalhado (BRC, BCO, BPI, BVF, Regra de Proteção e Retorno Garantido).
@@ -163,14 +172,20 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 29. `simular_isencao_veiculo_pcd` — simulação federal de isenção veicular PcD (IPI 2026 vs. LC nº 214/2025 em 2027 com teto R$ 200k e CBS/IBS até R$ 100k, STF ADIs 7779/7790 e IOF até 127 cv) com separação explícita de ICMS e IPVA estaduais.
 30. `avaliar_cnh_social` — piso federal da CNH Social (Lei nº 15.153/2025, CadÚnico e exame toxicológico CTB art. 148-A § 10) com trava explícita para abertura de edital estadual no Detran/UF.
 31. `avaliar_seguro_defeso` — Seguro-Defeso do pescador artesanal exclusivo (Lei nº 10.779/2003, gestão MTE via Lei nº 15.265/2025, teto 5 parcelas e CadÚnico sem teto de renda da Lei nº 15.399/2026) com alerta de calendário regional de piracema.
+32. `avaliar_cdc_consumidor` — CDC (arrependimento art. 49 em 7d, vícios produto/serviço arts. 18/20/26/50 e cobrança indevida em dobro art. 42 + STJ Tema 929) com alçadas JEC (20/40 SM).
+33. `avaliar_voo_anac` — Passageiro aéreo (Res. ANAC nº 400/2016 + Res. 813/819-2026, assistência material, preterição 250/500 DES, 24h/7d e bagagem 1.131/1.519 DES).
+34. `avaliar_energia_aneel` — Energia elétrica (ANEEL REN 1.000/2021 + PRODIST: dano elétrico PID 1d útil/10d/15d/20d, interrupção 24h/48h, corte indevido 4h gratuito e religação).
+35. `avaliar_telecom_anatel` — Telecomunicações (Novo RGC Anatel Res. 765/2023: contestação 3 anos/30d, cancelamento imediato/2d úteis, fidelidade proporcional 12m, interrupção e corte 15d).
+36. `avaliar_plano_saude_ans` — Planos de saúde (ANS RN 566/2022 `0/3/7/10/14/21` dias úteis, RN 623/2024 `0/5/10/7` dias úteis, reembolso 30d e 5 requisitos cumulativos da STF ADI 7.265).
 
-### Recurso Exposto
+### Recursos Expostos
 
-- `direitos://parametros/vigente` (`application/json`) — parâmetros legais vigentes e índice das versões embarcadas (`2026-01`, `2026-10`, `2027-01`).
+- `direitos://parametros/vigente` (`application/json`) — parâmetros legais sociais/trabalhistas vigentes e índice das versões embarcadas (`2026-01`, `2026-10`, `2027-01`).
+- `direitos://consumidor/parametros/vigente` (`application/json`) — parâmetros normativos de consumidor (`2026-01`, `2026-10`, `2027-01`) e transição ANAC de 26/10/2026.
 
 ### Filtragem por Domínio (Evitar Tool Bloat em Modelos Locais / Pequenos)
 
-Por padrão (`--domains` omitido), o servidor MCP expõe **todos** os domínios registrados (`all`, `31` ferramentas). Para reduzir a janela de contexto em LLMs locais/menores, filtre explicitamente por domínio via CLI (`--domains`) ou variável `DIREITOS_BR_DOMAINS`:
+Por padrão (`--domains` omitido), o servidor MCP expõe **todos** os domínios registrados (`all`, `36` ferramentas). Para reduzir a janela de contexto em LLMs locais/menores, filtre explicitamente por domínio via CLI (`--domains`) ou variável `DIREITOS_BR_DOMAINS`:
 
 ```bash
 # Listar domínios disponíveis e contagem de ferramentas
@@ -182,8 +197,11 @@ uv run direitos-br-mcp --domains social
 # Expor apenas Trabalho CLT, FGTS, IRPF, MEI & Previdência INSS (13 tools)
 uv run direitos-br-mcp --domains trabalho
 
+# Expor apenas Direitos do Consumidor: CDC, ANAC, ANEEL, ANATEL & ANS (5 tools)
+uv run direitos-br-mcp --domains consumidor
+
 # Ou via CLI principal (stdio ou http) / variável de ambiente
-DIREITOS_BR_DOMAINS=social,trabalho uv run direitos-br serve --transport http
+DIREITOS_BR_DOMAINS=social,consumidor uv run direitos-br serve --transport http
 ```
 
 ### Configuração em Clientes MCP (Claude Desktop / Cursor / Windsurf)
@@ -199,7 +217,7 @@ DIREITOS_BR_DOMAINS=social,trabalho uv run direitos-br serve --transport http
 }
 ```
 
-> Dica: adicione `"--domains", "social"` ou `"--domains", "trabalho"` em `"args"` se quiser carregar apenas um domínio no cliente MCP.
+> Dica: adicione `"--domains", "social"`, `"--domains", "trabalho"` ou `"--domains", "consumidor"` em `"args"` se quiser carregar apenas um domínio no cliente MCP.
 
 ---
 
@@ -207,8 +225,8 @@ DIREITOS_BR_DOMAINS=social,trabalho uv run direitos-br serve --transport http
 
 A pasta [`web/`](web/) publica uma calculadora estática em Vanilla HTML/CSS/ES Modules (`https://vstiago.github.io/direitos-br/`, com [`web/llms.txt`](web/llms.txt) para agentes) compilada diretamente das tabelas normativas TOML via [`scripts/export_web_params.py`](scripts/export_web_params.py):
 
-- **100% no navegador**: todos os cálculos rodam em `web/engine.js` com aritmética exata em `BigInt` (centavos e frações decimais sem ponto flutuante) — zero requisições de cálculo e zero coleta de CPF, NIS ou nome.
-- **Paridade automatizada**: `tests/test_web_parity.py` executa `node` contra `web/engine.js` e verifica igualdade centavo-a-centavo com o motor Python em todas as versões normativas (`2026-01`, `2026-10`, `2027-01`).
+- **100% no navegador**: todos os cálculos rodam em `web/engine.js` e `web/engines/consumidor.js` com aritmética exata em `BigInt` (centavos e frações decimais sem ponto flutuante) — zero requisições de cálculo e zero coleta de CPF, NIS ou nome.
+- **Paridade automatizada**: `tests/test_web_parity.py` e `tests/test_consumidor_parity.py` executam `node` contra `web/engine.js` e `web/engines/consumidor.js`, verificando igualdade centavo-a-centavo com o motor Python em todas as versões normativas (`2026-01`, `2026-10`, `2027-01`).
 
 ---
 
@@ -216,7 +234,7 @@ A pasta [`web/`](web/) publica uma calculadora estática em Vanilla HTML/CSS/ES 
 
 Para disponibilizar o servidor na internet com HTTPS automático e escala a zero (até 2 milhões de requisições/mês gratuitos no Cloud Run):
 
-- **Endpoint MCP remoto (Streamable HTTP, stateless)**: `POST /mcp` (todos os domínios ativos; padrão `all`) e endpoints escopados por domínio `POST /mcp/social` e `POST /mcp/trabalho`
+- **Endpoint MCP remoto (Streamable HTTP, stateless)**: `POST /mcp` (todos os domínios ativos; padrão `all`) e endpoints escopados por domínio `POST /mcp/social`, `POST /mcp/trabalho` e `POST /mcp/consumidor`
 - **Endpoints REST zero-PII**:
   - `GET /health`
   - `GET /openapi.json` (OpenAPI 3.1 auto-gerado dos modelos Pydantic v2)
@@ -251,6 +269,12 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
   - `POST /api/v1/isencao-veiculo-pcd`
   - `POST /api/v1/cnh-social`
   - `POST /api/v1/seguro-defeso`
+  - `GET /api/v1/consumidor/params?data_referencia=YYYY-MM-DD`
+  - `POST /api/v1/consumidor/cdc`
+  - `POST /api/v1/consumidor/anac`
+  - `POST /api/v1/consumidor/aneel`
+  - `POST /api/v1/consumidor/anatel`
+  - `POST /api/v1/consumidor/ans`
 - **Webhooks de Mensageria Zero-PII**:
   - `POST /webhooks/telegram` (valida `X-Telegram-Bot-Api-Secret-Token`)
   - `GET` / `POST /webhooks/whatsapp` (handshake `hub.verify_token` + assinatura HMAC-SHA256 `X-Hub-Signature-256`)
