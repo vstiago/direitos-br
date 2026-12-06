@@ -15,7 +15,7 @@
 - `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00) and Minha Casa, Minha Vida via Portaria MCID nº 333/2026.
 - `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold.
 
-## MCP Server (25 Read-Only Zero-PII Tools)
+## MCP Server (27 Read-Only Zero-PII Tools)
 
 Install & run locally over `stdio` (zero runtime cost):
 
@@ -50,6 +50,8 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 23. `simular_paa` — Programa de Aquisição de Alimentos (Lei nº 14.628/2023, Decreto nº 11.802/2023 & Decreto nº 13.099/2026) annual limits, dual CDS / emergency caps, +30% organic ceiling, collective indigenous exemption, and 50% women quota across all 5 modalities.
 24. `avaliar_programa_acredita` — Programa Acredita (Lei nº 14.995/2024): Acredita no Primeiro Passo (CadÚnico, 100% FGO) and ProCred 360 (MEI/ME <= R$ 360k, 30%/50% women-led up to R$ 150k, SELIC + up to 5% a.a.) with mandatory bank-risk disclaimer.
 25. `avaliar_move_brasil` — Move Brasil (MP nº 1.359/2026, Resolução CMN nº 5.304/2026, Lei nº 15.503/2026) fleet-renewal & mobility credit tracks (Trucks/Buses BNDES, App Drivers & Taxis, Delivery Riders/2-wheel) with date-versioned caps/terms, checklists, and bank-approval disclaimer.
+26. `simular_reforma_casa_brasil` — Reforma Casa Brasil (Portaria MCID nº 499/2026 & Res. CMN nº 5.301/2026 vs. launch tiers): 0.99%/mo up to R$ 50k/72m, Price/SAC installments, 25% income cap, `idade + prazo <= 80`, 90%/10% 55d release, FGHab, and no-FGTS-payoff rule.
+27. `simular_saque_aniversario_fgts` — FGTS Saque-Aniversário vs. Saque-Rescisão (Lei nº 8.036/1990 7 brackets, 3-month birthday window, 40% / CLT 484-A dismissal impact, 25th-month return effective date, Res. CCFGTS nº 1.130/2025 limits, and MP nº 1.331/2025 note).
 
 Resource:
 
@@ -77,8 +79,10 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/inss-aposentadoria`
 - `POST /api/v1/pronaf`
 - `POST /api/v1/mcmv`
+- `POST /api/v1/reforma-casa-brasil`
 - `POST /api/v1/salario-liquido`
 - `POST /api/v1/rescisao-clt`
+- `POST /api/v1/fgts-saque-aniversario`
 - `POST /api/v1/ferias`
 - `POST /api/v1/decimo-terceiro`
 - `POST /api/v1/mei`

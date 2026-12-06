@@ -6239,6 +6239,572 @@ export function evaluateMoveBrasil(bundle, rawInput, referenceDateIso = null) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// 19. Reforma Casa Brasil (MCID / Caixa / Fundo Social) — Aritmética 10^18
+// ---------------------------------------------------------------------------
+
+const RCB_LIMITE_OPERACIONAL_PAUSA_CAIXA_CENTS = 500_000n;
+
+function simulateMonthlyRateInstallments(principalCents, monthlyRateStr, prazoMeses) {
+  const taxaMilli = toScaled(monthlyRateStr, 3);
+  const iScaled = (taxaMilli * SCALE18) / 100_000n;
+
+  const factor12 = powScaled18(SCALE18 + iScaled, 12);
+  const annualBp = ((factor12 - SCALE18) * 10_000n + SCALE18 / 2n) / SCALE18;
+  const annualEquivStr = fromCents(annualBp);
+
+  if (principalCents <= 0n || prazoMeses <= 0) {
+    return { sacCents: 0n, priceCents: 0n, annualEquivStr };
+  }
+
+  const n = BigInt(prazoMeses);
+  if (iScaled === 0n) {
+    const uniform = (principalCents + n / 2n) / n;
+    return { sacCents: uniform, priceCents: uniform, annualEquivStr };
+  }
+
+  const sacNum = principalCents * (SCALE18 + n * iScaled);
+  const sacDen = n * SCALE18;
+  const sacCents = (sacNum + sacDen / 2n) / sacDen;
+
+  const factorN = powScaled18(SCALE18 + iScaled, prazoMeses);
+  const priceNum = principalCents * iScaled * factorN;
+  const priceDen = (factorN - SCALE18) * SCALE18;
+  const priceCents = (priceNum + priceDen / 2n) / priceDen;
+
+  return { sacCents, priceCents, annualEquivStr };
+}
+
+function maxPrincipalForPayment(
+  parcelaMaxCents,
+  monthlyRateStr,
+  prazoMeses,
+  sistema,
+  valorCreditoMaxCents,
+) {
+  if (parcelaMaxCents <= 0n || prazoMeses <= 0) {
+    return 0n;
+  }
+  const n = BigInt(prazoMeses);
+  const taxaMilli = toScaled(monthlyRateStr, 3);
+  const iScaled = (taxaMilli * SCALE18) / 100_000n;
+  let maxCents;
+  if (iScaled === 0n) {
+    maxCents = parcelaMaxCents * n;
+  } else if (sistema === "sac") {
+    maxCents = (parcelaMaxCents * n * SCALE18) / (SCALE18 + n * iScaled);
+  } else {
+    const factorN = powScaled18(SCALE18 + iScaled, prazoMeses);
+    maxCents = (parcelaMaxCents * (factorN - SCALE18) * SCALE18) / (iScaled * factorN);
+  }
+  if (maxCents < 0n) maxCents = 0n;
+  return maxCents > valorCreditoMaxCents ? valorCreditoMaxCents : maxCents;
+}
+
+export function evaluateReformaCasaBrasil(bundle, rawInput = {}, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const effectiveRef =
+    referenceDateIso && String(referenceDateIso).trim()
+      ? String(referenceDateIso).trim()
+      : rawInput.reference_date || null;
+  const { params, refDate } = loadParams(bundle, effectiveRef);
+  const r = params.reforma_casa_brasil;
+
+  const rendaCents = toCents(rawInput.renda_familiar_bruta_mensal ?? "4500.00");
+  const creditoCents = toCents(rawInput.valor_credito_solicitado ?? "20000.00");
+  if (rendaCents < 0n || creditoCents < 0n) {
+    throw new Error("Renda familiar e valor do crédito não podem ser negativos.");
+  }
+
+  const prazoMeses = Math.trunc(Number(rawInput.prazo_meses ?? 60));
+  const idadeAnos = Math.trunc(Number(rawInput.idade_anos ?? 38));
+  if (prazoMeses < 1 || prazoMeses > 120) {
+    throw new Error("Prazo deve ficar entre 1 e 120 meses.");
+  }
+  if (idadeAnos < 18 || idadeAnos > 100) {
+    throw new Error("Idade do(a) proponente deve ficar entre 18 e 100 anos.");
+  }
+
+  const sistema = rawInput.sistema_amortizacao === "sac" ? "sac" : "price";
+  const areaUrbana = rawInput.area_urbana ?? true;
+  const residenciaPropria = rawInput.imovel_residencial_ou_misto_residencia_propria ?? true;
+  const alugadoTerceiros = Boolean(rawInput.imovel_alugado_para_terceiros ?? false);
+  const areaRiscoEmbargo = Boolean(rawInput.area_risco_app_ou_embargada ?? false);
+  const possuiMatricula = rawInput.possui_matricula_registro ?? true;
+  const alugadoPeloProponente = Boolean(rawInput.imovel_alugado_pelo_proponente ?? false);
+  const contratoAtivo = Boolean(rawInput.contrato_ativo_reforma_mesmo_cpf ?? false);
+  const qtdServicos = Math.trunc(Number(rawInput.quantidade_servicos_selecionados ?? 2));
+  if (qtdServicos < 1 || qtdServicos > 12) {
+    throw new Error("Quantidade de serviços deve estar entre 1 e 12.");
+  }
+  const canal = rawInput.canal_solicitacao === "agencia_caixa" ? "agencia_caixa" : "digital_caixa_tem";
+  const composicaoRenda = Boolean(rawInput.composicao_renda_familiar ?? false);
+  const possuiGovBr = rawInput.possui_conta_gov_br ?? true;
+
+  const faixa1MaxCents = toCents(r.faixa_1_renda_max);
+  const faixa2MaxCents = toCents(r.faixa_2_renda_max);
+  const rendaMaxCents = toCents(r.renda_maxima_mensal);
+  const credMinCents = toCents(r.valor_credito_min);
+  const credMaxCents = toCents(r.valor_credito_max);
+  const prazoMin = Number(r.prazo_min_meses);
+  const prazoMax = Number(r.prazo_max_meses);
+  const compPctCents = toCents(r.comprometimento_renda_max_pct);
+  const idadePrazoMaxAnos = Number(r.idade_mais_prazo_max_anos);
+  const libIniPctCents = toCents(r.liberacao_inicial_pct);
+  const prazoObraDias = Number(r.prazo_execucao_obra_dias);
+  const maxServicos = Number(r.max_servicos_por_contrato);
+
+  let faixa;
+  let faixaDesc;
+  let taxaMensal = null;
+  let elegivelFghab = false;
+
+  if (r.faixa_unica) {
+    if (rendaCents <= rendaMaxCents) {
+      faixa = "faixa_unica";
+      faixaDesc = `Faixa Única (Portaria MCID nº 499/2026: até ${formatBrlFromCents(rendaMaxCents)}/mês)`;
+      taxaMensal = r.taxa_mensal_faixa_1_pct;
+      elegivelFghab = Boolean(r.permite_fghab_todas_faixas);
+    } else {
+      faixa = "fora_da_faixa";
+      faixaDesc = `Acima do teto de renda familiar (${formatBrlFromCents(rendaMaxCents)}/mês)`;
+    }
+  } else if (rendaCents <= faixa1MaxCents) {
+    faixa = "faixa_1";
+    faixaDesc = `Faixa 1 (até ${formatBrlFromCents(faixa1MaxCents)}/mês)`;
+    taxaMensal = r.taxa_mensal_faixa_1_pct;
+    elegivelFghab = true;
+  } else if (rendaCents <= faixa2MaxCents) {
+    faixa = "faixa_2";
+    faixaDesc = `Faixa 2 (de ${formatBrlFromCents(faixa1MaxCents + 1n)} até ${formatBrlFromCents(faixa2MaxCents)}/mês)`;
+    taxaMensal = r.taxa_mensal_faixa_2_pct;
+    elegivelFghab = Boolean(r.permite_fghab_todas_faixas);
+  } else {
+    faixa = "fora_da_faixa";
+    faixaDesc = `Acima do teto de renda familiar (${formatBrlFromCents(faixa2MaxCents)}/mês)`;
+  }
+
+  const compMaxCents = divHalfUpBigInt(rendaCents * compPctCents, 10_000n);
+  const libIniCents = divHalfUpBigInt(creditoCents * libIniPctCents, 10_000n);
+  const libFinCents = creditoCents - libIniCents;
+
+  const prazoMaxIdadeMeses = Math.max(0, (idadePrazoMaxAnos - idadeAnos) * 12);
+  const somaIdadeMeses = BigInt(idadeAnos) * 12n + BigInt(prazoMeses);
+  const somaIdadePrazoStr = fromCents(divHalfUpBigInt(somaIdadeMeses * 100n, 12n));
+
+  let taxaAnualEquivStr = null;
+  let sacCents = null;
+  let priceCents = null;
+  let parcelaRefCents = null;
+  let credMaxRendaCents = null;
+
+  if (taxaMensal !== null) {
+    const sim = simulateMonthlyRateInstallments(creditoCents, taxaMensal, prazoMeses);
+    sacCents = sim.sacCents;
+    priceCents = sim.priceCents;
+    taxaAnualEquivStr = sim.annualEquivStr;
+    parcelaRefCents = sistema === "sac" ? sacCents : priceCents;
+    credMaxRendaCents = maxPrincipalForPayment(
+      compMaxCents,
+      taxaMensal,
+      prazoMeses,
+      sistema,
+      credMaxCents,
+    );
+  }
+
+  const motivos = [];
+  const pendencias = [];
+  const alerts = [];
+
+  if (faixa === "fora_da_faixa") {
+    motivos.push(
+      `Renda familiar (${formatBrlFromCents(rendaCents)}/mês) supera o teto vigente de ${formatBrlFromCents(rendaMaxCents)}/mês.`,
+    );
+  }
+  if (!areaUrbana) {
+    motivos.push(
+      "O Reforma Casa Brasil aplica-se a imóveis localizados em área urbana ou região metropolitana.",
+    );
+  }
+  if (!residenciaPropria) {
+    motivos.push(
+      "O imóvel deve ser residencial ou misto e constituir moradia efetiva do(a) proponente.",
+    );
+  }
+  if (alugadoTerceiros) {
+    motivos.push("Imóveis alugados exclusivamente para terceiros são inelegíveis no Reforma Casa Brasil.");
+  }
+  if (areaRiscoEmbargo) {
+    motivos.push("Imóvel situado em área de risco geológico, APP ou sob embargo ambiental é inelegível.");
+  }
+  if (contratoAtivo) {
+    motivos.push("É permitido apenas um contrato ativo por CPF no Programa Reforma Casa Brasil.");
+  }
+  if (qtdServicos > maxServicos) {
+    motivos.push(
+      `Quantidade de serviços (${qtdServicos}) excede o limite de ${maxServicos} serviços por contrato.`,
+    );
+  }
+  if (creditoCents < credMinCents || creditoCents > credMaxCents) {
+    motivos.push(
+      `Valor do crédito (${formatBrlFromCents(creditoCents)}) fora da faixa vigente de ${formatBrlFromCents(credMinCents)} a ${formatBrlFromCents(credMaxCents)}.`,
+    );
+  }
+  if (prazoMeses < prazoMin || prazoMeses > prazoMax) {
+    motivos.push(
+      `Prazo solicitado (${prazoMeses} meses) fora da faixa permitida de ${prazoMin} a ${prazoMax} meses.`,
+    );
+  }
+  if (idadeAnos * 12 + prazoMeses > idadePrazoMaxAnos * 12) {
+    motivos.push(
+      `Soma da idade (${idadeAnos} anos) com o prazo (${prazoMeses} meses = ${somaIdadePrazoStr} anos) ultrapassa o limite de ${idadePrazoMaxAnos} anos (prazo máximo por idade: ${prazoMaxIdadeMeses} meses).`,
+    );
+  }
+  if (parcelaRefCents !== null && parcelaRefCents > compMaxCents) {
+    const capMsg =
+      credMaxRendaCents !== null
+        ? ` (crédito máximo comportado nesse prazo/sistema: ${formatBrlFromCents(credMaxRendaCents)})`
+        : "";
+    motivos.push(
+      `Parcela estimada (${formatBrlFromCents(parcelaRefCents)}) supera o limite de ${r.comprometimento_renda_max_pct}% da renda (${formatBrlFromCents(compMaxCents)})${capMsg}.`,
+    );
+  }
+
+  let canalRecomendado = canal;
+  if (composicaoRenda && canal === "digital_caixa_tem") {
+    canalRecomendado = "agencia_caixa";
+    pendencias.push(
+      "Composição de renda familiar exige contratação presencial em agência Caixa (o canal digital atende apenas proponente individual).",
+    );
+  }
+  if (!possuiGovBr && canalRecomendado === "digital_caixa_tem") {
+    pendencias.push("Necessário ativar conta gov.br para solicitar a reforma pelos canais digitais.");
+  }
+  if (alugadoPeloProponente) {
+    pendencias.push(
+      "Para morador(a) inquilino(a), manter anuência formal do proprietário e comprovante de residência atual no endereço reformado.",
+    );
+  }
+
+  if (!possuiMatricula) {
+    alerts.push(
+      "A ausência de escritura/matrícula registrada não impede a contratação quando o(a) proponente reside no imóvel, bastando comprovação de posse e moradia.",
+    );
+  }
+  alerts.push(
+    "FGTS: os saldos de contas vinculadas do FGTS não podem ser utilizados para amortização ou quitação das parcelas do Reforma Casa Brasil.",
+  );
+  alerts.push(
+    `Liberação em 2 etapas: ${r.liberacao_inicial_pct}% (${formatBrlFromCents(libIniCents)}) na contratação e ${r.liberacao_final_pct}% (${formatBrlFromCents(libFinCents)}) após comprovação fotográfica da conclusão dos serviços em até ${prazoObraDias} dias.`,
+  );
+  if (r.faixa_unica) {
+    alerts.push(
+      `Nota operacional Caixa (maio/2026): embora a Portaria MCID nº 499/2026 e a Resolução CMN nº 5.301/2026 unifiquem o teto em ${formatBrlFromCents(credMaxCents)} a ${r.taxa_mensal_faixa_1_pct}% a.m., a Caixa comunicou adequação gradual para operações acima de ${formatBrlFromCents(RCB_LIMITE_OPERACIONAL_PAUSA_CAIXA_CENTS)} vinculada à regulamentação da MP nº 1.382/2026.`,
+    );
+  }
+
+  const elegivelPrograma = motivos.length === 0;
+  let status;
+  if (!elegivelPrograma) {
+    status = "ineligible";
+  } else if (pendencias.length > 0) {
+    status = "eligible_pending_documentation";
+  } else {
+    status = "eligible";
+  }
+
+  const avisoBancario =
+    `Simulação informativa sem vínculo contratual. A aprovação final depende de análise de crédito, consulta cadastral (CADIN/SCR/Serasa) pela Caixa Econômica Federal e envio das fotos georreferenciadas da reforma no prazo de ${prazoObraDias} dias após a liberação da 1ª parcela.`;
+
+  return {
+    parameter_version: params.meta.version,
+    provisional: Boolean(params.meta.provisional),
+    reference_date: refDate,
+    status,
+    elegivel_programa: elegivelPrograma,
+    faixa,
+    faixa_descricao: faixaDesc,
+    taxa_mensal_pct: taxaMensal,
+    taxa_anual_equivalente_pct: taxaAnualEquivStr,
+    sistema_amortizacao: sistema,
+    prazo_meses: prazoMeses,
+    prazo_min_meses: prazoMin,
+    prazo_max_meses: prazoMax,
+    prazo_max_por_idade_meses: prazoMaxIdadeMeses,
+    soma_idade_mais_prazo_anos: somaIdadePrazoStr,
+    idade_mais_prazo_max_anos: idadePrazoMaxAnos,
+    valor_credito_solicitado: fromCents(creditoCents),
+    valor_credito_min: fromCents(credMinCents),
+    valor_credito_max: fromCents(credMaxCents),
+    valor_credito_max_pela_renda: credMaxRendaCents !== null ? fromCents(credMaxRendaCents) : null,
+    comprometimento_max_mensal: fromCents(compMaxCents),
+    comprometimento_renda_max_pct: r.comprometimento_renda_max_pct,
+    parcela_price_estimada: priceCents !== null ? fromCents(priceCents) : null,
+    primeira_parcela_sac_estimada: sacCents !== null ? fromCents(sacCents) : null,
+    parcela_referencia_sistema: parcelaRefCents !== null ? fromCents(parcelaRefCents) : null,
+    liberacao_inicial_estimada: fromCents(libIniCents),
+    liberacao_final_estimada: fromCents(libFinCents),
+    prazo_execucao_obra_dias: prazoObraDias,
+    elegivel_fghab: elegivelFghab,
+    dispensa_matricula_escritura: true,
+    canal_recomendado: canalRecomendado,
+    fgts_amortizacao_permitida: false,
+    motivos_inelegibilidade: motivos,
+    pendencias,
+    aviso_analise_bancaria: avisoBancario,
+    alerts,
+    proximos_passos: [
+      "Selecionar até 3 serviços elegíveis dentre os 12 previstos e registrar fotos do 'antes' de cada ambiente.",
+      "Contratar pelo app Caixa Tem / web Caixa (individual) ou em agência Caixa (se houver composição de renda familiar).",
+      `Concluir a reforma e enviar as fotos finais em até ${prazoObraDias} dias para liberar os ${r.liberacao_final_pct}% restantes e manter os juros subsidiados.`,
+    ],
+    audit_trail: [
+      `Versão normativa: ${params.meta.version} (data ref. ${refDate}); regra ${r.faixa_unica ? "faixa única pós-mai/2026" : "lançamento 2 faixas"}.`,
+      `Enquadramento: ${faixaDesc}.`,
+      `Margem 25% da renda: ${formatBrlFromCents(compMaxCents)}/mês; prazo ${prazoMeses}m (teto idade+prazo ${idadePrazoMaxAnos} anos = ${somaIdadePrazoStr} anos).`,
+      taxaMensal !== null && priceCents !== null && sacCents !== null && taxaAnualEquivStr !== null
+        ? `Parcela Price=${formatBrlFromCents(priceCents)} | 1ª SAC=${formatBrlFromCents(sacCents)} (taxa ${taxaMensal}% a.m. / equiv. ${taxaAnualEquivStr}% a.a.).`
+        : "Taxa e parcelas não simuladas porque a renda supera o teto do programa.",
+    ],
+    legal_basis: r.legal_basis,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 20. FGTS Saque-Aniversário vs. Saque-Rescisão (Lei nº 8.036/1990)
+// ---------------------------------------------------------------------------
+
+const FGTS_MESES_PT = [
+  "",
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+
+function addMonthsFirstDayIso(baseDateIso, monthsAhead) {
+  const year = Number(baseDateIso.slice(0, 4));
+  const month = Number(baseDateIso.slice(5, 7));
+  const totalMonths = year * 12 + (month - 1) + monthsAhead;
+  const outYear = Math.floor(totalMonths / 12);
+  const outMonth = (totalMonths % 12) + 1;
+  return `${String(outYear).padStart(4, "0")}-${String(outMonth).padStart(2, "0")}-01`;
+}
+
+export function evaluateFgtsSaqueAniversario(bundle, rawInput = {}, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const effectiveRef =
+    referenceDateIso && String(referenceDateIso).trim()
+      ? String(referenceDateIso).trim()
+      : rawInput.reference_date || null;
+  const { params, refDate } = loadParams(bundle, effectiveRef);
+  const fg = params.fgts_saque_aniversario;
+
+  const saldoCents = toCents(rawInput.saldo_fgts_total ?? "10000.00");
+  const bloqueioCents = toCents(rawInput.valor_bloqueado_antecipacao ?? "0.00");
+  if (saldoCents < 0n || bloqueioCents < 0n) {
+    throw new Error("Saldo do FGTS e valor bloqueado não podem ser negativos.");
+  }
+  const saldoLivreCents = saldoCents > bloqueioCents ? saldoCents - bloqueioCents : 0n;
+
+  const mesAniversario = Math.trunc(Number(rawInput.mes_aniversario ?? 6));
+  if (mesAniversario < 1 || mesAniversario > 12) {
+    throw new Error("Mês de aniversário deve ficar entre 1 e 12.");
+  }
+
+  const modalidade = rawInput.modalidade_atual === "saque_rescisao" ? "saque_rescisao" : "saque_aniversario";
+  const validCenarios = new Set(["sem_justa_causa", "acordo_mutuo", "pedido_demissao", "justa_causa"]);
+  const cenarioRaw = String(rawInput.cenario_demissao ?? "sem_justa_causa");
+  const cenario = validCenarios.has(cenarioRaw) ? cenarioRaw : "sem_justa_causa";
+  const antecipacaoAtiva = Boolean(rawInput.possui_antecipacao_ativa ?? false);
+  const diasAdesao = Math.trunc(Number(rawInput.dias_desde_adesao_saque_aniversario ?? 120));
+  if (diasAdesao < 0 || diasAdesao > 3650) {
+    throw new Error("Dias desde a adesão devem ficar entre 0 e 3650.");
+  }
+  const simularRetorno = Boolean(rawInput.simular_retorno_saque_rescisao ?? false);
+
+  const faixas = fg.faixas;
+  let faixaIdx = faixas.length;
+  let faixaSel = faixas[faixas.length - 1];
+  let prevLimitCents = 0n;
+  for (let i = 0; i < faixas.length; i += 1) {
+    const f = faixas[i];
+    const ateCents = f.ate !== null && f.ate !== undefined ? toCents(f.ate) : null;
+    if (ateCents === null || saldoCents <= ateCents) {
+      faixaIdx = i + 1;
+      faixaSel = f;
+      break;
+    }
+    prevLimitCents = ateCents;
+  }
+
+  let faixaDesc;
+  if (faixaSel.ate === null || faixaSel.ate === undefined) {
+    faixaDesc = `Faixa ${faixaIdx} (acima de ${formatBrlFromCents(prevLimitCents)})`;
+  } else if (faixaIdx === 1) {
+    faixaDesc = `Faixa 1 (até ${formatBrlFromCents(toCents(faixaSel.ate))})`;
+  } else {
+    faixaDesc = `Faixa ${faixaIdx} (de ${formatBrlFromCents(prevLimitCents + 1n)} até ${formatBrlFromCents(toCents(faixaSel.ate))})`;
+  }
+
+  const aliqCents = toCents(faixaSel.aliquota_pct);
+  const adicionalCents = toCents(faixaSel.parcela_adicional);
+  const valorSaqueAnualCents = divHalfUpBigInt(saldoCents * aliqCents, 10_000n) + adicionalCents;
+
+  const janelaMesesApos = Number(fg.janela_saque_meses_apos_aniversario);
+  const mesFim = ((mesAniversario - 1 + janelaMesesApos) % 12) + 1;
+  const mesInicioNome = FGTS_MESES_PT[mesAniversario];
+  const mesFimNome = FGTS_MESES_PT[mesFim];
+  const refMonth = Number(refDate.slice(5, 7));
+  const mesesJanela = new Set();
+  for (let offset = 0; offset <= janelaMesesApos; offset += 1) {
+    mesesJanela.add(((mesAniversario - 1 + offset) % 12) + 1);
+  }
+  const emJanelaRef = mesesJanela.has(refMonth);
+
+  const sufixoAno = mesFim < mesAniversario ? " do ano seguinte" : "";
+  const janelaDesc = `1º dia útil de ${mesInicioNome} até o último dia útil de ${mesFimNome}${sufixoAno} (3 meses)`;
+
+  let multaPctStr;
+  let valorMultaCents;
+  let totalRescisaoCents;
+  let totalAniversarioCents;
+  if (cenario === "sem_justa_causa") {
+    multaPctStr = fg.multa_sem_justa_causa_pct;
+    valorMultaCents = divHalfUpBigInt(saldoCents * toCents(multaPctStr), 10_000n);
+    totalRescisaoCents = saldoCents + valorMultaCents;
+    totalAniversarioCents = valorMultaCents;
+  } else if (cenario === "acordo_mutuo") {
+    multaPctStr = fg.multa_acordo_mutuo_pct;
+    valorMultaCents = divHalfUpBigInt(saldoCents * toCents(multaPctStr), 10_000n);
+    totalRescisaoCents = divHalfUpBigInt((saldoCents + valorMultaCents) * 80n, 100n);
+    totalAniversarioCents = valorMultaCents;
+  } else {
+    multaPctStr = "0.00";
+    valorMultaCents = 0n;
+    totalRescisaoCents = 0n;
+    totalAniversarioCents = 0n;
+  }
+
+  const saldoRetidoCents = saldoCents;
+  const diferencaImediataCents = totalRescisaoCents - totalAniversarioCents;
+
+  const carenciaRetornoMes = Number(fg.carencia_retorno_mes_efetivacao);
+  const dataEfetivacaoRetorno = addMonthsFirstDayIso(refDate, carenciaRetornoMes);
+  const retornoBloqueado = antecipacaoAtiva || bloqueioCents > 0n;
+
+  const antCarenciaDias = Number(fg.antecipacao_carencia_dias);
+  const elegivelAntecipacao = modalidade === "saque_aniversario" && diasAdesao >= antCarenciaDias;
+  const maxParcelasVigente =
+    refDate < "2027-04-01"
+      ? Number(fg.antecipacao_max_parcelas)
+      : Number(fg.antecipacao_max_parcelas_pos_transicao);
+
+  const notaMp1331 =
+    "Atenção sobre a MP nº 1.331/2025: a liberação extraordinária de saldos retidos valeu apenas para demissões sem justa causa ocorridas até 23/12/2025. Para demissões posteriores sem nova norma vigente, quem está no Saque-Aniversário recebe na rescisão apenas a multa rescisória (40% ou 20%), permanecendo o saldo retido na conta vinculada (mantidas as demais hipóteses legais, como moradia).";
+
+  const alerts = [];
+  if ((cenario === "sem_justa_causa" || cenario === "acordo_mutuo") && saldoCents > 0n) {
+    alerts.push(
+      `Impacto na demissão (${cenario}): no Saque-Aniversário você saca de imediato apenas ${formatBrlFromCents(totalAniversarioCents)} (multa de ${multaPctStr}%), contra ${formatBrlFromCents(totalRescisaoCents)} no Saque-Rescisão; ficam retidos ${formatBrlFromCents(saldoRetidoCents)} do saldo (diferença imediata de ${formatBrlFromCents(diferencaImediataCents)}).`,
+    );
+  } else {
+    alerts.push(
+      `Em ${cenario}, nenhuma das duas modalidades libera o saldo na demissão; porém, quem opta pelo Saque-Aniversário mantém o saque anual de ${formatBrlFromCents(valorSaqueAnualCents)} na janela de aniversário.`,
+    );
+  }
+
+  if (retornoBloqueado) {
+    alerts.push(
+      "Retorno ao Saque-Rescisão bloqueado: enquanto houver contrato ativo ou saldo bloqueado por empréstimo de antecipação do Saque-Aniversário, a alteração para Saque-Rescisão não é concluída (Lei nº 8.036/1990, art. 20-C, § 3º).",
+    );
+  } else if (simularRetorno || modalidade === "saque_aniversario") {
+    alerts.push(
+      `Carência de retorno ao Saque-Rescisão: solicitando em ${refDate}, a volta só passa a produzir efeitos em ${dataEfetivacaoRetorno} (1º dia do ${carenciaRetornoMes}º mês subsequente).`,
+    );
+  }
+
+  if (modalidade === "saque_aniversario") {
+    if (!elegivelAntecipacao) {
+      const faltam = Math.max(0, antCarenciaDias - diasAdesao);
+      alerts.push(
+        `Carência CCFGTS nº 1.130/2025: faltam ${faltam} dias para completar os ${antCarenciaDias} dias mínimos desde a adesão para contratar antecipação bancária.`,
+      );
+    } else {
+      alerts.push(
+        `Regras da antecipação bancária na data (${refDate}): até ${maxParcelasVigente} parcelas anuais, limitadas de ${formatBrlFromCents(toCents(fg.antecipacao_valor_min_parcela))} a ${formatBrlFromCents(toCents(fg.antecipacao_valor_max_parcela))} por parcela (cai para ${fg.antecipacao_max_parcelas_pos_transicao} parcelas a partir de 01/04/2027).`,
+      );
+    }
+  }
+
+  if (bloqueioCents > 0n) {
+    alerts.push(
+      `Saldo bloqueado por antecipação: ${formatBrlFromCents(bloqueioCents)} (saldo livre restante: ${formatBrlFromCents(saldoLivreCents)}). O valor anual calculado pela tabela incide sobre o saldo total, mas a parcela cedida fica vinculada à instituição financeira.`,
+    );
+  }
+
+  return {
+    parameter_version: params.meta.version,
+    provisional: Boolean(params.meta.provisional),
+    reference_date: refDate,
+    saldo_fgts_total: fromCents(saldoCents),
+    saldo_livre_sem_bloqueio_antecipacao: fromCents(saldoLivreCents),
+    valor_bloqueado_antecipacao: fromCents(bloqueioCents),
+    faixa_indice: faixaIdx,
+    faixa_descricao: faixaDesc,
+    aliquota_faixa_pct: faixaSel.aliquota_pct,
+    parcela_adicional_faixa: faixaSel.parcela_adicional,
+    valor_saque_aniversario_anual: fromCents(valorSaqueAnualCents),
+    mes_aniversario: mesAniversario,
+    mes_aniversario_nome: mesInicioNome,
+    mes_fim_janela: mesFim,
+    mes_fim_janela_nome: mesFimNome,
+    janela_saque_descricao: janelaDesc,
+    em_janela_saque_na_data_referencia: emJanelaRef,
+    modalidade_atual: modalidade,
+    cenario_demissao: cenario,
+    multa_rescisoria_pct: multaPctStr,
+    valor_multa_rescisoria: fromCents(valorMultaCents),
+    total_no_saque_rescisao: fromCents(totalRescisaoCents),
+    total_no_saque_aniversario: fromCents(totalAniversarioCents),
+    saldo_retido_na_demissao: fromCents(saldoRetidoCents),
+    diferenca_imediata_demissao: fromCents(diferencaImediataCents),
+    data_efetivacao_retorno_rescisao: dataEfetivacaoRetorno,
+    carencia_retorno_mes_efetivacao: carenciaRetornoMes,
+    retorno_bloqueado_por_antecipacao: retornoBloqueado,
+    elegivel_antecipacao_na_data: elegivelAntecipacao,
+    antecipacao_carencia_dias: antCarenciaDias,
+    antecipacao_valor_min_parcela: fg.antecipacao_valor_min_parcela,
+    antecipacao_valor_max_parcela: fg.antecipacao_valor_max_parcela,
+    antecipacao_max_parcelas_vigente: maxParcelasVigente,
+    antecipacao_max_parcelas_pos_transicao: Number(fg.antecipacao_max_parcelas_pos_transicao),
+    nota_mp_1331_2025: notaMp1331,
+    alerts,
+    proximos_passos: [
+      "Conferir no app FGTS (Caixa) sua modalidade atual, extrato de contas vinculadas e eventuais bloqueios de antecipação.",
+      `Se desejar voltar ao Saque-Rescisão sem operação ativa, registrar o pedido no app FGTS — a contagem de ${carenciaRetornoMes} meses inicia no mês do pedido.`,
+      "Acompanhar a janela anual de saque no app FGTS e manter conta bancária cadastrada para crédito automático.",
+    ],
+    audit_trail: [
+      `Versão normativa: ${params.meta.version} (data ref. ${refDate}); saldo total=${formatBrlFromCents(saldoCents)}, bloqueado=${formatBrlFromCents(bloqueioCents)}.`,
+      `Tabela Lei 8.036/1990 Anexo: ${faixaDesc} -> ${faixaSel.aliquota_pct}% + ${formatBrlFromCents(adicionalCents)} = ${formatBrlFromCents(valorSaqueAnualCents)}.`,
+      `Janela aniversário mês ${mesAniversario} (${mesInicioNome}): até mês ${mesFim} (${mesFimNome}); na data de ref.: ${emJanelaRef ? "aberta" : "fechada"}.`,
+      `Comparativo ${cenario}: Rescisão=${formatBrlFromCents(totalRescisaoCents)} vs. Aniversário=${formatBrlFromCents(totalAniversarioCents)}; diferença imediata=${formatBrlFromCents(diferencaImediataCents)}; retorno em ${dataEfetivacaoRetorno}.`,
+    ],
+    legal_basis: fg.legal_basis,
+  };
+}
+
+
 
 
 

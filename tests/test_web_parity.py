@@ -20,6 +20,7 @@ from direitos_br.engine import (
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
+    run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
     run_inss_retirement,
     run_mcmv,
@@ -30,6 +31,7 @@ from direitos_br.engine import (
     run_pensao_morte,
     run_pronaf,
     run_prouni_fies,
+    run_reforma_casa_brasil,
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
@@ -41,6 +43,7 @@ from direitos_br.models import (
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
+    FgtsSaqueAniversarioInput,
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     InssProfile,
@@ -53,6 +56,7 @@ from direitos_br.models import (
     PersonProfile,
     PronafProfile,
     ProuniFiesInput,
+    ReformaCasaBrasilInput,
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
@@ -136,6 +140,12 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "  }\n"
         "  if (t.kind === 'move_brasil') {\n"
         "    return eng.evaluateMoveBrasil(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'reforma_casa_brasil') {\n"
+        "    return eng.evaluateReformaCasaBrasil(bundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'fgts_saque_aniversario') {\n"
+        "    return eng.evaluateFgtsSaqueAniversario(bundle, t.input, t.date);\n"
         "  }\n"
         "  if (t.kind === 'pii_check') {\n"
         "    try { eng.runCheckup(bundle, t.input, t.date); return { rejected: false }; }\n"
@@ -1158,3 +1168,105 @@ def test_web_js_matches_python_move_brasil(ref_date_str: str) -> None:
     for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
         py_out = run_move_brasil(inp, reference_date=ref_date).model_dump(mode="json")
         assert js_out == py_out, f"Divergência Move Brasil caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_web_js_matches_python_reforma_casa_brasil(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        ReformaCasaBrasilInput(
+            renda_familiar_bruta_mensal=Decimal("4500.00"),
+            valor_credito_solicitado=Decimal("20000.00"),
+            prazo_meses=72,
+            idade_anos=38,
+            sistema_amortizacao="price",
+        ),
+        ReformaCasaBrasilInput(
+            renda_familiar_bruta_mensal=Decimal("12000.00"),
+            valor_credito_solicitado=Decimal("50000.00"),
+            prazo_meses=72,
+            idade_anos=40,
+            sistema_amortizacao="price",
+        ),
+        ReformaCasaBrasilInput(
+            renda_familiar_bruta_mensal=Decimal("6000.00"),
+            valor_credito_solicitado=Decimal("30000.00"),
+            prazo_meses=60,
+            idade_anos=35,
+            sistema_amortizacao="sac",
+        ),
+        ReformaCasaBrasilInput(
+            renda_familiar_bruta_mensal=Decimal("2800.00"),
+            valor_credito_solicitado=Decimal("10000.00"),
+            prazo_meses=60,
+            idade_anos=77,
+            possui_matricula_registro=False,
+            imovel_alugado_pelo_proponente=True,
+            composicao_renda_familiar=True,
+        ),
+        ReformaCasaBrasilInput(
+            renda_familiar_bruta_mensal=Decimal("14000.00"),
+            valor_credito_solicitado=Decimal("15000.00"),
+            prazo_meses=24,
+            imovel_alugado_para_terceiros=True,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "reforma_casa_brasil",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_reforma_casa_brasil(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência Reforma Casa Brasil caso {idx} em {ref_date_str}"
+
+
+@pytest.mark.parametrize(
+    "ref_date_str",
+    ["2026-06-15", "2026-10-15", "2027-01-15", "2027-04-01"],
+)
+def test_web_js_matches_python_fgts_saque_aniversario(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        FgtsSaqueAniversarioInput(
+            saldo_fgts_total=Decimal("500.00"),
+            mes_aniversario=10,
+            cenario_demissao="sem_justa_causa",
+        ),
+        FgtsSaqueAniversarioInput(
+            saldo_fgts_total=Decimal("10000.00"),
+            mes_aniversario=11,
+            cenario_demissao="sem_justa_causa",
+        ),
+        FgtsSaqueAniversarioInput(
+            saldo_fgts_total=Decimal("10000.00"),
+            mes_aniversario=12,
+            cenario_demissao="acordo_mutuo",
+            modalidade_atual="saque_rescisao",
+        ),
+        FgtsSaqueAniversarioInput(
+            saldo_fgts_total=Decimal("30000.00"),
+            mes_aniversario=1,
+            cenario_demissao="pedido_demissao",
+            possui_antecipacao_ativa=True,
+            valor_bloqueado_antecipacao=Decimal("8000.00"),
+            dias_desde_adesao_saque_aniversario=45,
+            simular_retorno_saque_rescisao=True,
+        ),
+    ]
+    tasks = [
+        {
+            "kind": "fgts_saque_aniversario",
+            "date": ref_date_str,
+            "input": item.model_dump(mode="json"),
+        }
+        for item in cases
+    ]
+    js_results = _run_node_batch(tasks)
+    for idx, (inp, js_out) in enumerate(zip(cases, js_results, strict=True)):
+        py_out = run_fgts_saque_aniversario(inp, reference_date=ref_date).model_dump(mode="json")
+        assert js_out == py_out, f"Divergência FGTS Saque-Aniversário caso {idx} em {ref_date_str}"

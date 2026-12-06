@@ -22,6 +22,8 @@ from direitos_br.models import (
     DecimoTerceiroResult,
     FeriasInput,
     FeriasResult,
+    FgtsSaqueAniversarioInput,
+    FgtsSaqueAniversarioResult,
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     IncapacidadeTemporariaResult,
@@ -44,6 +46,8 @@ from direitos_br.models import (
     PronafResult,
     ProuniFiesInput,
     ProuniFiesResult,
+    ReformaCasaBrasilInput,
+    ReformaCasaBrasilResult,
     RescisaoCltInput,
     RescisaoCltResult,
     SalarioLiquidoInput,
@@ -171,6 +175,8 @@ def build_openapi_schema(
         PaaInput,
         AcreditaInput,
         MoveBrasilInput,
+        ReformaCasaBrasilInput,
+        FgtsSaqueAniversarioInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
@@ -199,6 +205,8 @@ def build_openapi_schema(
         PaaResult,
         AcreditaResult,
         MoveBrasilResult,
+        ReformaCasaBrasilResult,
+        FgtsSaqueAniversarioResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -493,6 +501,29 @@ def build_openapi_schema(
             request_model="MoveBrasilInput",
             response_model="MoveBrasilResult",
         ),
+        "/api/v1/reforma-casa-brasil": _post_operation(
+            operation_id="postReformaCasaBrasil",
+            summary="Reforma Casa Brasil (MCID / Caixa — 2026/2027)",
+            description=(
+                "Simula enquadramento (regras de lançamento vs. Portaria MCID nº 499/2026), "
+                "juros mensais, parcelas Price/SAC, liberação 90%/10%, regra idade+prazo <= 80 e "
+                "travas de elegibilidade."
+            ),
+            tag="Habitação",
+            request_model="ReformaCasaBrasilInput",
+            response_model="ReformaCasaBrasilResult",
+        ),
+        "/api/v1/fgts-saque-aniversario": _post_operation(
+            operation_id="postFgtsSaqueAniversario",
+            summary="FGTS Saque-Aniversário vs. Saque-Rescisão (Lei nº 8.036/1990)",
+            description=(
+                "Calcula cota pelas 7 faixas do Anexo da Lei nº 8.036/1990, janela de saque, "
+                "impacto na demissão (40% / acordo 80%), retorno de 25 meses e antecipação."
+            ),
+            tag="Trabalho CLT",
+            request_model="FgtsSaqueAniversarioInput",
+            response_model="FgtsSaqueAniversarioResult",
+        ),
     }
 
     return {
@@ -503,9 +534,10 @@ def build_openapi_schema(
             "summary": "API determinística e estritamente zero-PII para direitos brasileiros.",
             "description": (
                 "Motor determinístico em Decimal exato para benefícios sociais federais, "
-                "educação superior (ProUni/FIES/Pé-de-Meia Licenciaturas), habitação (MCMV), "
-                "CLT, MEI 2026/2027, comparador CLT x PJ, previdência INSS, PRONAF, PAA, "
-                "Programa Acredita e Move Brasil. Enforça `additionalProperties: false` sem PII."
+                "educação superior (ProUni/FIES/Pé-de-Meia Licenciaturas), habitação "
+                "(MCMV e Reforma Casa Brasil), CLT (incl. FGTS Saque-Aniversário), MEI 2026/2027, "
+                "comparador CLT x PJ, previdência INSS, PRONAF, PAA, Programa Acredita e Move "
+                "Brasil. Enforça `additionalProperties: false` sem PII."
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
             "contact": {"name": "direitos-br", "url": "https://github.com/vstiago/direitos-br"},

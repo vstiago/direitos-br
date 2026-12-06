@@ -66,3 +66,27 @@ def test_minimum_wage_2026_exact_decimals() -> None:
 def test_load_params_before_earliest_date_raises() -> None:
     with pytest.raises(ValueError, match="anterior à primeira tabela"):
         load_params(date(2025, 12, 31))
+
+
+def test_reforma_casa_brasil_and_fgts_params_versioning() -> None:
+    jan = load_params(date(2026, 1, 15))
+    out = load_params(date(2026, 10, 15))
+    prov = load_params(date(2027, 1, 15))
+
+    assert jan.reforma_casa_brasil.faixa_unica is False
+    assert jan.reforma_casa_brasil.renda_maxima_mensal == Decimal("9600.00")
+    assert jan.reforma_casa_brasil.taxa_mensal_faixa_1_pct == Decimal("1.17")
+    assert jan.reforma_casa_brasil.taxa_mensal_faixa_2_pct == Decimal("1.95")
+    assert jan.reforma_casa_brasil.valor_credito_max == Decimal("30000.00")
+
+    assert out.reforma_casa_brasil.faixa_unica is True
+    assert out.reforma_casa_brasil.renda_maxima_mensal == Decimal("13000.00")
+    assert out.reforma_casa_brasil.taxa_mensal_faixa_1_pct == Decimal("0.99")
+    assert out.reforma_casa_brasil.valor_credito_max == Decimal("50000.00")
+    assert out.reforma_casa_brasil.prazo_max_meses == 72
+    assert prov.reforma_casa_brasil.faixa_unica is True
+
+    assert len(out.fgts_saque_aniversario.faixas) == 7
+    assert out.fgts_saque_aniversario.carencia_retorno_mes_efetivacao == 25
+    assert out.fgts_saque_aniversario.antecipacao_max_parcelas == 5
+    assert out.fgts_saque_aniversario.antecipacao_max_parcelas_pos_transicao == 3

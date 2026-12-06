@@ -534,6 +534,59 @@ class MoveBrasilParams(BaseModel):
     legal_basis: str
 
 
+class ReformaCasaBrasilParams(BaseModel):
+    """Parâmetros do Programa Reforma Casa Brasil (Fundo Social / MCID)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    faixa_unica: bool
+    faixa_1_renda_max: Decimal
+    faixa_2_renda_max: Decimal
+    renda_maxima_mensal: Decimal
+    taxa_mensal_faixa_1_pct: Decimal
+    taxa_mensal_faixa_2_pct: Decimal
+    valor_credito_min: Decimal
+    valor_credito_max: Decimal
+    prazo_min_meses: int
+    prazo_max_meses: int
+    comprometimento_renda_max_pct: Decimal
+    idade_mais_prazo_max_anos: int
+    liberacao_inicial_pct: Decimal
+    liberacao_final_pct: Decimal
+    prazo_execucao_obra_dias: int
+    max_servicos_por_contrato: int
+    permite_fghab_todas_faixas: bool
+    legal_basis: str
+
+
+class FgtsSaqueAniversarioFaixa(BaseModel):
+    """Faixa progressiva da tabela anual do Saque-Aniversário do FGTS."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    ate: Decimal | None = None
+    aliquota_pct: Decimal
+    parcela_adicional: Decimal
+
+
+class FgtsSaqueAniversarioParams(BaseModel):
+    """Parâmetros do Saque-Aniversário FGTS vs. Saque-Rescisão (Lei nº 8.036/1990)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    faixas: tuple[FgtsSaqueAniversarioFaixa, ...]
+    carencia_retorno_mes_efetivacao: int
+    janela_saque_meses_apos_aniversario: int
+    multa_sem_justa_causa_pct: Decimal
+    multa_acordo_mutuo_pct: Decimal
+    antecipacao_carencia_dias: int
+    antecipacao_valor_min_parcela: Decimal
+    antecipacao_valor_max_parcela: Decimal
+    antecipacao_max_parcelas: int
+    antecipacao_max_parcelas_pos_transicao: int
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -562,6 +615,8 @@ class StatutoryParams(BaseModel):
     paa: PaaParams
     acredita: AcreditaParams
     move_brasil: MoveBrasilParams
+    reforma_casa_brasil: ReformaCasaBrasilParams
+    fgts_saque_aniversario: FgtsSaqueAniversarioParams
 
 
 class ParameterVersionSummary(BaseModel):

@@ -1858,3 +1858,228 @@ class MoveBrasilResult(BaseModel):
     proximos_passos: list[str] = Field(default_factory=list)
     audit_trail: list[str] = Field(default_factory=list)
     legal_basis: str
+
+
+class ReformaCasaBrasilInput(StrictZeroPIIModel):
+    """Entrada zero-PII para simulação do Reforma Casa Brasil (MCID / Caixa / Fundo Social)."""
+
+    renda_familiar_bruta_mensal: Decimal = Field(
+        default=Decimal("4500.00"),
+        ge=Decimal("0.00"),
+        description="Renda familiar bruta mensal considerada (R$).",
+    )
+    valor_credito_solicitado: Decimal = Field(
+        default=Decimal("20000.00"),
+        ge=Decimal("0.00"),
+        description="Valor de crédito desejado para a reforma habitacional (R$).",
+    )
+    prazo_meses: int = Field(
+        default=60,
+        ge=1,
+        le=120,
+        description="Prazo de financiamento pretendido em meses.",
+    )
+    idade_anos: int = Field(
+        default=38,
+        ge=18,
+        le=100,
+        description="Idade atual do(a) proponente mais velho(a) em anos.",
+    )
+    sistema_amortizacao: Literal["price", "sac"] = Field(
+        default="price",
+        description="Sistema de amortização: 'price' (parcela fixa) ou 'sac' (decrescente).",
+    )
+    area_urbana: bool = Field(
+        default=True,
+        description="Imóvel localizado em área urbana ou região metropolitana.",
+    )
+    imovel_residencial_ou_misto_residencia_propria: bool = Field(
+        default=True,
+        description="Imóvel residencial ou misto no qual o(a) proponente efetivamente reside.",
+    )
+    imovel_alugado_para_terceiros: bool = Field(
+        default=False,
+        description="Imóvel cedido ou alugado exclusivamente para terceiros (inelegível).",
+    )
+    area_risco_app_ou_embargada: bool = Field(
+        default=False,
+        description="Imóvel em área de risco geológico, APP ou sob embargo ambiental.",
+    )
+    possui_matricula_registro: bool = Field(
+        default=True,
+        description="Possui matrícula/escritura registrada (não impede se residir no imóvel).",
+    )
+    imovel_alugado_pelo_proponente: bool = Field(
+        default=False,
+        description="Proponente é inquilino(a) residente e solicita reforma com anuência.",
+    )
+    contrato_ativo_reforma_mesmo_cpf: bool = Field(
+        default=False,
+        description="Já possui contrato ativo no Reforma Casa Brasil (limite 1 por pessoa).",
+    )
+    quantidade_servicos_selecionados: int = Field(
+        default=2,
+        ge=1,
+        le=12,
+        description="Quantidade de serviços selecionados dentre os 12 elegíveis (máximo de 3).",
+    )
+    canal_solicitacao: Literal["digital_caixa_tem", "agencia_caixa"] = Field(
+        default="digital_caixa_tem",
+        description="Canal pretendido: app/web Caixa (individual) ou agência Caixa (familiar).",
+    )
+    composicao_renda_familiar: bool = Field(
+        default=False,
+        description="Haverá composição de renda entre cônjuges/familiares residentes.",
+    )
+    possui_conta_gov_br: bool = Field(
+        default=True,
+        description="Possui conta gov.br ativa e acesso aos canais da Caixa.",
+    )
+    reference_date: date | None = Field(
+        default=None,
+        description="Data de referência normativa opcional (ISO YYYY-MM-DD).",
+    )
+
+
+class ReformaCasaBrasilResult(BaseModel):
+    """Resultado determinístico do simulador Reforma Casa Brasil (2026/2027)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    status: EligibilityStatus
+    elegivel_programa: bool
+    faixa: str
+    faixa_descricao: str
+    taxa_mensal_pct: Decimal | None
+    taxa_anual_equivalente_pct: Decimal | None
+    sistema_amortizacao: str
+    prazo_meses: int
+    prazo_min_meses: int
+    prazo_max_meses: int
+    prazo_max_por_idade_meses: int
+    soma_idade_mais_prazo_anos: Decimal
+    idade_mais_prazo_max_anos: int
+    valor_credito_solicitado: Decimal
+    valor_credito_min: Decimal
+    valor_credito_max: Decimal
+    valor_credito_max_pela_renda: Decimal | None
+    comprometimento_max_mensal: Decimal
+    comprometimento_renda_max_pct: Decimal
+    parcela_price_estimada: Decimal | None
+    primeira_parcela_sac_estimada: Decimal | None
+    parcela_referencia_sistema: Decimal | None
+    liberacao_inicial_estimada: Decimal
+    liberacao_final_estimada: Decimal
+    prazo_execucao_obra_dias: int
+    elegivel_fghab: bool
+    dispensa_matricula_escritura: bool
+    canal_recomendado: str
+    fgts_amortizacao_permitida: bool
+    motivos_inelegibilidade: list[str] = Field(default_factory=list)
+    pendencias: list[str] = Field(default_factory=list)
+    aviso_analise_bancaria: str
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+    legal_basis: str
+
+
+class FgtsSaqueAniversarioInput(StrictZeroPIIModel):
+    """Entrada zero-PII para comparação FGTS Saque-Aniversário vs. Saque-Rescisão."""
+
+    saldo_fgts_total: Decimal = Field(
+        default=Decimal("10000.00"),
+        ge=Decimal("0.00"),
+        description="Saldo total nas contas vinculadas do FGTS (R$).",
+    )
+    mes_aniversario: int = Field(
+        default=6,
+        ge=1,
+        le=12,
+        description="Mês de aniversário do(a) trabalhador(a) (1 a 12).",
+    )
+    modalidade_atual: Literal["saque_rescisao", "saque_aniversario"] = Field(
+        default="saque_aniversario",
+        description="Sistemática atual vigente nas contas do FGTS.",
+    )
+    cenario_demissao: Literal[
+        "sem_justa_causa",
+        "acordo_mutuo",
+        "pedido_demissao",
+        "justa_causa",
+    ] = Field(
+        default="sem_justa_causa",
+        description="Cenário hipotético de rescisão para cálculo do saldo liberado vs. retido.",
+    )
+    possui_antecipacao_ativa: bool = Field(
+        default=False,
+        description="Possui operação ativa de empréstimo de antecipação do Saque-Aniversário.",
+    )
+    valor_bloqueado_antecipacao: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor do saldo FGTS atualmente bloqueado por alienação fiduciária (R$).",
+    )
+    dias_desde_adesao_saque_aniversario: int = Field(
+        default=120,
+        ge=0,
+        le=3650,
+        description="Dias corridos desde a adesão ao Saque-Aniversário (carência 90 dias).",
+    )
+    simular_retorno_saque_rescisao: bool = Field(
+        default=False,
+        description="Calcular projeção de efetivação caso solicite retorno ao Saque-Rescisão.",
+    )
+    reference_date: date | None = Field(
+        default=None,
+        description="Data de referência normativa opcional (ISO YYYY-MM-DD).",
+    )
+
+
+class FgtsSaqueAniversarioResult(BaseModel):
+    """Resultado determinístico da comparação FGTS Saque-Aniversário vs. Saque-Rescisão."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    saldo_fgts_total: Decimal
+    saldo_livre_sem_bloqueio_antecipacao: Decimal
+    valor_bloqueado_antecipacao: Decimal
+    faixa_indice: int
+    faixa_descricao: str
+    aliquota_faixa_pct: Decimal
+    parcela_adicional_faixa: Decimal
+    valor_saque_aniversario_anual: Decimal
+    mes_aniversario: int
+    mes_aniversario_nome: str
+    mes_fim_janela: int
+    mes_fim_janela_nome: str
+    janela_saque_descricao: str
+    em_janela_saque_na_data_referencia: bool
+    modalidade_atual: str
+    cenario_demissao: str
+    multa_rescisoria_pct: Decimal
+    valor_multa_rescisoria: Decimal
+    total_no_saque_rescisao: Decimal
+    total_no_saque_aniversario: Decimal
+    saldo_retido_na_demissao: Decimal
+    diferenca_imediata_demissao: Decimal
+    data_efetivacao_retorno_rescisao: date
+    carencia_retorno_mes_efetivacao: int
+    retorno_bloqueado_por_antecipacao: bool
+    elegivel_antecipacao_na_data: bool
+    antecipacao_carencia_dias: int
+    antecipacao_valor_min_parcela: Decimal
+    antecipacao_valor_max_parcela: Decimal
+    antecipacao_max_parcelas_vigente: int
+    antecipacao_max_parcelas_pos_transicao: int
+    nota_mp_1331_2025: str
+    alerts: list[str] = Field(default_factory=list)
+    proximos_passos: list[str] = Field(default_factory=list)
+    audit_trail: list[str] = Field(default_factory=list)
+    legal_basis: str

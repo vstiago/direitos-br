@@ -19,6 +19,8 @@ from direitos_br.models import (
     EligibilityStatus,
     FeriasInput,
     FeriasResult,
+    FgtsSaqueAniversarioInput,
+    FgtsSaqueAniversarioResult,
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     IncapacidadeTemporariaResult,
@@ -41,6 +43,8 @@ from direitos_br.models import (
     PronafResult,
     ProuniFiesInput,
     ProuniFiesResult,
+    ReformaCasaBrasilInput,
+    ReformaCasaBrasilResult,
     RescisaoCltInput,
     RescisaoCltResult,
     SalarioLiquidoInput,
@@ -78,6 +82,7 @@ from direitos_br.rules.ferias_decimo_terceiro import (
     evaluate_decimo_terceiro,
     evaluate_ferias,
 )
+from direitos_br.rules.fgts_saque_aniversario import evaluate_fgts_saque_aniversario
 from direitos_br.rules.gas_do_povo import evaluate_gas_do_povo
 from direitos_br.rules.inss_aposentadoria import evaluate_inss_retirement
 from direitos_br.rules.inss_beneficios import (
@@ -92,6 +97,7 @@ from direitos_br.rules.move_brasil import evaluate_move_brasil
 from direitos_br.rules.paa import evaluate_paa
 from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
 from direitos_br.rules.pronaf import evaluate_pronaf
+from direitos_br.rules.reforma_casa_brasil import evaluate_reforma_casa_brasil
 from direitos_br.rules.rescisao_clt import evaluate_rescisao_clt
 from direitos_br.rules.seguro_desemprego import evaluate_seguro_desemprego
 from direitos_br.rules.tarifas_sociais import (
@@ -313,6 +319,32 @@ def run_move_brasil(
         else (inp.reference_date if inp.reference_date is not None else date.today())
     )
     return evaluate_move_brasil(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_reforma_casa_brasil(
+    inp: ReformaCasaBrasilInput,
+    reference_date: date | None = None,
+) -> ReformaCasaBrasilResult:
+    """Simula enquadramento, juros, parcelas Price/SAC e regras do Reforma Casa Brasil."""
+    ref_date = (
+        reference_date
+        if reference_date is not None
+        else (inp.reference_date if inp.reference_date is not None else date.today())
+    )
+    return evaluate_reforma_casa_brasil(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_fgts_saque_aniversario(
+    inp: FgtsSaqueAniversarioInput,
+    reference_date: date | None = None,
+) -> FgtsSaqueAniversarioResult:
+    """Calcula cota do FGTS Saque-Aniversário, impacto na rescisão e retorno de 25 meses."""
+    ref_date = (
+        reference_date
+        if reference_date is not None
+        else (inp.reference_date if inp.reference_date is not None else date.today())
+    )
+    return evaluate_fgts_saque_aniversario(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

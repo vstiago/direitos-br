@@ -375,6 +375,32 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_move.json()["elegivel_habilitacao"] is True
         assert r_move.json()["teto_financiamento_referencia"] == "200000.00"
 
+        r_rcb = client.post(
+            "/api/v1/reforma-casa-brasil?data_referencia=2026-10-15",
+            json={
+                "renda_familiar_bruta_mensal": "4500.00",
+                "valor_credito_solicitado": "20000.00",
+                "prazo_meses": 72,
+                "idade_anos": 38,
+                "sistema_amortizacao": "price",
+            },
+        )
+        assert r_rcb.status_code == 200
+        assert r_rcb.json()["taxa_mensal_pct"] == "0.99"
+        assert r_rcb.json()["parcela_price_estimada"] == "389.76"
+
+        r_fgts = client.post(
+            "/api/v1/fgts-saque-aniversario?data_referencia=2026-10-15",
+            json={
+                "saldo_fgts_total": "10000.00",
+                "mes_aniversario": 6,
+                "cenario_demissao": "sem_justa_causa",
+            },
+        )
+        assert r_fgts.status_code == 200
+        assert r_fgts.json()["valor_saque_aniversario_anual"] == "2650.00"
+        assert r_fgts.json()["data_efetivacao_retorno_rescisao"] == "2028-11-01"
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -512,11 +538,13 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 25
+        assert len(tool_names) == 27
         assert "checkup_direitos_familia" in tool_names
         assert "simular_paa" in tool_names
         assert "avaliar_programa_acredita" in tool_names
         assert "avaliar_move_brasil" in tool_names
+        assert "simular_reforma_casa_brasil" in tool_names
+        assert "simular_saque_aniversario_fgts" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
         assert "simular_rescisao_clt" in tool_names
@@ -603,8 +631,10 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/inss-aposentadoria",
             "/api/v1/pronaf",
             "/api/v1/mcmv",
+            "/api/v1/reforma-casa-brasil",
             "/api/v1/salario-liquido",
             "/api/v1/rescisao-clt",
+            "/api/v1/fgts-saque-aniversario",
             "/api/v1/ferias",
             "/api/v1/decimo-terceiro",
             "/api/v1/mei",
@@ -618,7 +648,7 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/acredita",
             "/api/v1/move-brasil",
         }
-        assert len(spec["paths"]) == 25
+        assert len(spec["paths"]) == 27
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -635,6 +665,8 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["PaaInput"]["additionalProperties"] is False
         assert schemas["AcreditaInput"]["additionalProperties"] is False
         assert schemas["MoveBrasilInput"]["additionalProperties"] is False
+        assert schemas["ReformaCasaBrasilInput"]["additionalProperties"] is False
+        assert schemas["FgtsSaqueAniversarioInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

@@ -25,6 +25,8 @@ legal_sources = [
   "Lei nº 14.628/2023, Decreto nº 11.802/2023 (redação Dec. 12.089/2024 e 13.099/2026) e Resolução GGPAA nº 20/2025 (PAA)",
   "Lei nº 14.995/2024 e Lei nº 13.999/2020, art. 12-A (Programa Acredita no Primeiro Passo e ProCred 360)",
   "Lei nº 15.503/2026, Resolução CMN nº 5.304/2026 e BNDES Renovação de Frota (Move Brasil permanente: 6 meses / R$ 200 mil / 84m)",
+  "Lei nº 14.620/2023 (art. 4º, VI), Resolução CMN nº 5.301/2026 e Portaria MCID nº 499/2026 (Reforma Casa Brasil ampliado: até R$ 13.000, R$ 10 mil–R$ 50 mil, 0,99% a.m., 36–72m)",
+  "Lei nº 8.036/1990 (arts. 20-A a 20-D e Anexo, redação Lei nº 13.932/2019) e Resolução CCFGTS nº 1.130/2025 (FGTS Saque-Aniversário vs. Saque-Rescisão)",
 ]
 
 [salario_minimo]
@@ -420,3 +422,69 @@ entregadores_prazo_max_meses = 48
 entregadores_carencia_max_meses = 2
 entregadores_garantia_fgo_op_pct = "100.00"
 legal_basis = "Lei nº 15.503/2026 (Move Brasil permanente); Resolução CMN nº 5.304/2026; BNDES Renovação de Frota 2026"
+
+[reforma_casa_brasil]
+faixa_unica = true
+faixa_1_renda_max = "13000.00"
+faixa_2_renda_max = "13000.00"
+renda_maxima_mensal = "13000.00"
+taxa_mensal_faixa_1_pct = "0.99"
+taxa_mensal_faixa_2_pct = "0.99"
+valor_credito_min = "10000.00"
+valor_credito_max = "50000.00"
+prazo_min_meses = 36
+prazo_max_meses = 72
+comprometimento_renda_max_pct = "25.00"
+idade_mais_prazo_max_anos = 80
+liberacao_inicial_pct = "90.00"
+liberacao_final_pct = "10.00"
+prazo_execucao_obra_dias = 55
+max_servicos_por_contrato = 3
+permite_fghab_todas_faixas = true
+legal_basis = "Lei nº 14.620/2023 (art. 4º, VI); Lei nº 15.164/2025; Resolução CMN nº 5.209/2025 (redação CMN nº 5.301/2026); Portarias MCID nº 1.177/2025 e nº 1.192/2025 (redação Portaria MCID nº 499/2026)."
+
+[fgts_saque_aniversario]
+carencia_retorno_mes_efetivacao = 25
+janela_saque_meses_apos_aniversario = 2
+multa_sem_justa_causa_pct = "40.00"
+multa_acordo_mutuo_pct = "20.00"
+antecipacao_carencia_dias = 90
+antecipacao_valor_min_parcela = "100.00"
+antecipacao_valor_max_parcela = "500.00"
+antecipacao_max_parcelas = 5
+antecipacao_max_parcelas_pos_transicao = 3
+legal_basis = "Lei nº 8.036/1990 (arts. 20, § 24, 20-A, 20-C, 20-D e Anexo, redação Lei nº 13.932/2019); Resoluções CCFGTS nº 958/2020 e nº 1.130/2025 (prorrogação até 31/03/2027); MP nº 1.331/2025 (encerrada para demissões até 23/12/2025)."
+
+[[fgts_saque_aniversario.faixas]]
+ate = "500.00"
+aliquota_pct = "50.00"
+parcela_adicional = "0.00"
+
+[[fgts_saque_aniversario.faixas]]
+ate = "1000.00"
+aliquota_pct = "40.00"
+parcela_adicional = "50.00"
+
+[[fgts_saque_aniversario.faixas]]
+ate = "5000.00"
+aliquota_pct = "30.00"
+parcela_adicional = "150.00"
+
+[[fgts_saque_aniversario.faixas]]
+ate = "10000.00"
+aliquota_pct = "20.00"
+parcela_adicional = "650.00"
+
+[[fgts_saque_aniversario.faixas]]
+ate = "15000.00"
+aliquota_pct = "15.00"
+parcela_adicional = "1150.00"
+
+[[fgts_saque_aniversario.faixas]]
+ate = "20000.00"
+aliquota_pct = "10.00"
+parcela_adicional = "1900.00"
+
+[[fgts_saque_aniversario.faixas]]
+aliquota_pct = "5.00"
+parcela_adicional = "2900.00"

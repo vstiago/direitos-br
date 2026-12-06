@@ -21,6 +21,7 @@ from direitos_br.engine import (
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
+    run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
     run_inss_retirement,
     run_mcmv,
@@ -31,6 +32,7 @@ from direitos_br.engine import (
     run_pensao_morte,
     run_pronaf,
     run_prouni_fies,
+    run_reforma_casa_brasil,
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
@@ -45,6 +47,7 @@ from direitos_br.models import (
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
+    FgtsSaqueAniversarioInput,
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     InssProfile,
@@ -57,6 +60,7 @@ from direitos_br.models import (
     PersonProfile,
     PronafProfile,
     ProuniFiesInput,
+    ReformaCasaBrasilInput,
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
@@ -1723,6 +1727,172 @@ def move_brasil_cmd(
             f"Prazo: {res.prazo_max_meses}m | Taxa máx.: {res.taxa_juros_max_aa_pct}% a.a."
         )
         click.echo(f"  [AVISO] {res.aviso_analise_bancaria}")
+
+
+@main.command("reforma-casa-brasil")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com ReformaCasaBrasilInput anônimo (ou '-' para stdin).",
+)
+@click.option("--renda", "renda_str", default="4500.00", show_default=True)
+@click.option("--credito", "credito_str", default="20000.00", show_default=True)
+@click.option("--prazo", default=60, type=int, show_default=True)
+@click.option("--idade", default=38, type=int, show_default=True)
+@click.option(
+    "--amortizacao",
+    type=click.Choice(["price", "sac"]),
+    default="price",
+    show_default=True,
+)
+@click.option(
+    "--canal",
+    type=click.Choice(["digital_caixa_tem", "agencia_caixa"]),
+    default="digital_caixa_tem",
+    show_default=True,
+)
+@click.option("--composicao-renda", is_flag=True)
+@click.option("--sem-matricula", is_flag=True)
+@click.option("--alugado-terceiros", is_flag=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def reforma_casa_brasil_cmd(
+    input_path: str | None,
+    renda_str: str,
+    credito_str: str,
+    prazo: int,
+    idade: int,
+    amortizacao: str,
+    canal: str,
+    composicao_renda: bool,
+    sem_matricula: bool,
+    alugado_terceiros: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Simula enquadramento, juros e parcelas Price/SAC do Reforma Casa Brasil."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, ReformaCasaBrasilInput)
+    else:
+        try:
+            profile = ReformaCasaBrasilInput.model_validate(
+                {
+                    "renda_familiar_bruta_mensal": Decimal(renda_str),
+                    "valor_credito_solicitado": Decimal(credito_str),
+                    "prazo_meses": prazo,
+                    "idade_anos": idade,
+                    "sistema_amortizacao": amortizacao,
+                    "canal_solicitacao": canal,
+                    "composicao_renda_familiar": composicao_renda,
+                    "possui_matricula_registro": not sem_matricula,
+                    "imovel_alugado_para_terceiros": alugado_terceiros,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_reforma_casa_brasil(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        parc = (
+            format_brl(res.parcela_referencia_sistema)
+            if res.parcela_referencia_sistema is not None
+            else "N/A"
+        )
+        taxa = f"{res.taxa_mensal_pct}% a.m." if res.taxa_mensal_pct is not None else "N/A"
+        click.echo(
+            f"Reforma Casa Brasil ({res.parameter_version}{tag}) | Status: {res.status.value} | "
+            f"{res.faixa_descricao} | Taxa: {taxa} | Parcela ({res.sistema_amortizacao}): {parc}"
+        )
+        click.echo(f"  [AVISO] {res.aviso_analise_bancaria}")
+
+
+@main.command("fgts-saque-aniversario")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON com FgtsSaqueAniversarioInput anônimo (ou '-' para stdin).",
+)
+@click.option("--saldo", "saldo_str", default="10000.00", show_default=True)
+@click.option("--mes-aniversario", default=6, type=int, show_default=True)
+@click.option(
+    "--modalidade",
+    type=click.Choice(["saque_rescisao", "saque_aniversario"]),
+    default="saque_aniversario",
+    show_default=True,
+)
+@click.option(
+    "--demissao",
+    type=click.Choice(["sem_justa_causa", "acordo_mutuo", "pedido_demissao", "justa_causa"]),
+    default="sem_justa_causa",
+    show_default=True,
+)
+@click.option("--antecipacao-ativa", is_flag=True)
+@click.option("--bloqueado", "bloqueado_str", default="0.00", show_default=True)
+@click.option("--dias-adesao", default=120, type=int, show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def fgts_saque_aniversario_cmd(
+    input_path: str | None,
+    saldo_str: str,
+    mes_aniversario: int,
+    modalidade: str,
+    demissao: str,
+    antecipacao_ativa: bool,
+    bloqueado_str: str,
+    dias_adesao: int,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Compara FGTS Saque-Aniversário vs. Saque-Rescisão e calcula retorno de 25 meses."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, FgtsSaqueAniversarioInput)
+    else:
+        try:
+            profile = FgtsSaqueAniversarioInput.model_validate(
+                {
+                    "saldo_fgts_total": Decimal(saldo_str),
+                    "mes_aniversario": mes_aniversario,
+                    "modalidade_atual": modalidade,
+                    "cenario_demissao": demissao,
+                    "possui_antecipacao_ativa": antecipacao_ativa,
+                    "valor_bloqueado_antecipacao": Decimal(bloqueado_str),
+                    "dias_desde_adesao_saque_aniversario": dias_adesao,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    try:
+        res = run_fgts_saque_aniversario(profile, reference_date=ref_date)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        tag = " [PROVISÓRIO]" if res.provisional else ""
+        click.echo(
+            f"FGTS Saque-Aniversário ({res.parameter_version}{tag}) | Cota anual: "
+            f"{format_brl(res.valor_saque_aniversario_anual)} | "
+            f"Janela: {res.janela_saque_descricao}"
+        )
+        click.echo(
+            f"  Demissão ({res.cenario_demissao}): Rescisão "
+            f"{format_brl(res.total_no_saque_rescisao)} vs. Aniversário "
+            f"{format_brl(res.total_no_saque_aniversario)} | Retorno 25º mês: "
+            f"{res.data_efetivacao_retorno_rescisao.isoformat()}"
+        )
 
 
 @main.command()

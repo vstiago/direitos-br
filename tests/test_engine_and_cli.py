@@ -404,3 +404,47 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     move_json = json.loads(res_move.output)
     assert move_json["elegivel_habilitacao"] is True
     assert move_json["teto_financiamento_referencia"] == "200000.00"
+
+    res_rcb = runner.invoke(
+        main,
+        [
+            "reforma-casa-brasil",
+            "--renda",
+            "4500.00",
+            "--credito",
+            "20000.00",
+            "--prazo",
+            "72",
+            "--idade",
+            "38",
+            "--amortizacao",
+            "price",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_rcb.exit_code == 0
+    rcb_json = json.loads(res_rcb.output)
+    assert rcb_json["taxa_mensal_pct"] == "0.99"
+    assert rcb_json["parcela_price_estimada"] == "389.76"
+
+    res_fgts = runner.invoke(
+        main,
+        [
+            "fgts-saque-aniversario",
+            "--saldo",
+            "10000.00",
+            "--mes-aniversario",
+            "6",
+            "--demissao",
+            "sem_justa_causa",
+            "--date",
+            "2026-10-15",
+            "--json",
+        ],
+    )
+    assert res_fgts.exit_code == 0
+    fgts_json = json.loads(res_fgts.output)
+    assert fgts_json["valor_saque_aniversario_anual"] == "2650.00"
+    assert fgts_json["data_efetivacao_retorno_rescisao"] == "2028-11-01"

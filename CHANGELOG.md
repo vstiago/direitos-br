@@ -8,6 +8,14 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-05
+
+### Adicionado
+
+- **Reforma Casa Brasil (#19, `v0.12.0`):** módulo determinístico em ponto fixo (`1e-18`) para reforma habitacional urbana (`Lei nº 14.620/2023`, art. 4º, VI; `Resoluções CMN nº 5.209/2025, 5.254/2025 e 5.301/2026`; `Portarias MCID nº 1.177/2025, 1.192/2025, 1.228/2025 e 499/2026` DOU 11/05/2026). Modela a transição de `2026-01` (2 faixas: até R$ 3.200 a 1,17% a.m. com FGHab e até R$ 9.600 a 1,95% a.m., R$ 5 mil–R$ 30 mil, 24–60m) para `2026-10`/`2027-01` (faixa única até R$ 13.000/mês, 0,99% a.m. equiv. 12,55% a.a., R$ 10 mil–R$ 50 mil, 36–72m, FGHab para todas as faixas), parcelas **Price** e **1ª SAC** com inversão de crédito máximo pelos `25%` da renda, trava `idade + prazo <= 80` anos, limite de 3 dentre 12 serviços, liberação `90%/10%` com fotos em `55` dias, dispensa de matrícula/escritura para moradia própria, bloqueio de uso do FGTS e nota operacional Caixa > R$ 5.000 (`MP nº 1.382/2026`).
+- **FGTS Saque-Aniversário vs. Saque-Rescisão (#20, `v0.12.0`):** simulador completo pela `Lei nº 8.036/1990` (arts. 20-A, 20-C, 20-D e Anexo, redação `Lei nº 13.932/2019`) e `Resolução CCFGTS nº 1.130/2025`, cobrindo a tabela progressiva exata de 7 faixas (`50%`–`5%` + parcela adicional), janela trimestral de aniversário (com virada de ano em nov/dez), comparativo lado a lado na demissão (`sem_justa_causa` 40% vs. `acordo_mutuo` CLT art. 484-A 20%/80%), projeção exata do retorno ao Saque-Rescisão no **1º dia do 25º mês**, trava por contrato/saldo bloqueado em antecipação, transição de `5` para `3` parcelas em `01/04/2027` e nota sobre a `MP nº 1.331/2025` (até 23/12/2025).
+- **Paridade completa (`v0.12.0`):** novos subcomandos CLI (`reforma-casa-brasil`, `fgts-saque-aniversario`), servidor MCP com **27** ferramentas `read_only`, OpenAPI 3.1 + REST com **27** rotas (`/api/v1/reforma-casa-brasil`, `/api/v1/fgts-saque-aniversario`), aritmética `BigInt` idêntica em `web/engine.js`, **18** cards no hub Web (`#reforma-casa-brasil` sob Moradia e `#fgts-saque-aniversario` sob CLT) e testes unitários/paridade/HTTP/MCP/UI (`190+` casos).
+
 ## [0.11.0] - 2026-12-05
 
 ### Adicionado

@@ -161,14 +161,23 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
     app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
 
     hub_cards = re.findall(r'class="hub-card"', html)
-    assert len(hub_cards) >= 16, f"Esperado >= 16 cards no hub, encontrado {len(hub_cards)}"
+    assert len(hub_cards) >= 18, f"Esperado >= 18 cards no hub, encontrado {len(hub_cards)}"
 
     presets = re.findall(r'data-tab-preset="([^"]+)"', html)
-    assert len(presets) >= 32, f"Esperado >= 32 presets na UI, encontrado {len(presets)}"
+    assert len(presets) >= 36, f"Esperado >= 36 presets na UI, encontrado {len(presets)}"
     for preset in presets:
         assert f'"{preset}"' in app_js, f"Preset ausente de TAB_PRESETS: {preset}"
 
-    for token in ('paa: "tab-btn-pronaf"', "acredita", "move-brasil", "tab-btn-credito", "v0.11.0"):
+    for token in (
+        'paa: "tab-btn-pronaf"',
+        "acredita",
+        "move-brasil",
+        "tab-btn-credito",
+        "reforma-casa-brasil",
+        "fgts-saque-aniversario",
+        "moradia-mode",
+        "v0.12.0",
+    ):
         assert token in html or token in app_js
 
     assert "telegram" not in html.lower()

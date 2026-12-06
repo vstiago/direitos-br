@@ -6,6 +6,7 @@ import {
   evaluateComparadorCltPj,
   evaluateDecimoTerceiro,
   evaluateFerias,
+  evaluateFgtsSaqueAniversario,
   evaluateIncapacidadeTemporaria,
   evaluateInssRetirement,
   evaluateMcmv,
@@ -16,6 +17,7 @@ import {
   evaluatePensaoMorte,
   evaluatePronaf,
   evaluateProuniFies,
+  evaluateReformaCasaBrasil,
   evaluateRescisaoClt,
   evaluateSalarioLiquido,
   evaluateSalarioMaternidade,
@@ -1320,9 +1322,132 @@ function renderCreditoResults() {
   }
 }
 
+function syncMoradiaGroupVisibility(mode) {
+  document.querySelectorAll("[data-moradia-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.moradiaGroup !== mode;
+  });
+}
+
+function renderReformaCasaBrasilResults(target) {
+  try {
+    const res = evaluateReformaCasaBrasil(
+      paramsBundle,
+      {
+        renda_familiar_bruta_mensal: el("rcb-renda").value || "0.00",
+        valor_credito_solicitado: el("rcb-credito").value || "0.00",
+        prazo_meses: Number(el("rcb-prazo").value || 60),
+        idade_anos: Number(el("rcb-idade").value || 38),
+        sistema_amortizacao: el("rcb-amortizacao").value,
+        quantidade_servicos_selecionados: Number(el("rcb-servicos").value || 2),
+        canal_solicitacao: el("rcb-canal").value,
+        area_urbana: el("rcb-urbana").checked,
+        imovel_residencial_ou_misto_residencia_propria: el("rcb-residencia").checked,
+        imovel_alugado_para_terceiros: el("rcb-alugado-terceiros").checked,
+        area_risco_app_ou_embargada: el("rcb-risco").checked,
+        possui_matricula_registro: el("rcb-matricula").checked,
+        imovel_alugado_pelo_proponente: el("rcb-inquilino").checked,
+        contrato_ativo_reforma_mesmo_cpf: el("rcb-contrato-ativo").checked,
+        composicao_renda_familiar: el("rcb-composicao").checked,
+        possui_conta_gov_br: el("rcb-govbr").checked,
+      },
+      getSelectedRefDate(),
+    );
+
+    const taxaTexto =
+      res.taxa_mensal_pct !== null
+        ? `${res.taxa_mensal_pct}% a.m. (~${res.taxa_anual_equivalente_pct}% a.a.)`
+        : "Não se aplica";
+    const parcRefTexto =
+      res.parcela_referencia_sistema !== null
+        ? formatBrlStr(res.parcela_referencia_sistema)
+        : "Fora da faixa";
+    const priceTexto =
+      res.parcela_price_estimada !== null ? formatBrlStr(res.parcela_price_estimada) : "—";
+    const sacTexto =
+      res.primeira_parcela_sac_estimada !== null
+        ? formatBrlStr(res.primeira_parcela_sac_estimada)
+        : "—";
+    const credMaxRendaTexto =
+      res.valor_credito_max_pela_renda !== null
+        ? formatBrlStr(res.valor_credito_max_pela_renda)
+        : "—";
+
+    const motivosHtml = res.motivos_inelegibilidade.length
+      ? `<ul class="program-sublist">${res.motivos_inelegibilidade.map((m) => `<li><strong>Impedimento:</strong> ${esc(m)}</li>`).join("")}</ul>`
+      : "";
+    const pendenciasHtml = res.pendencias.length
+      ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência / Orientação:</strong> ${esc(p)}</li>`).join("")}</ul>`
+      : "";
+    const alertasHtml = res.alerts.length
+      ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+      : "";
+    const passosHtml = res.proximos_passos.length
+      ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li><strong>Próximo passo:</strong> ${esc(p)}</li>`).join("")}</ul>`
+      : "";
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Reforma Casa Brasil (${esc(res.parameter_version)})</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <span class="kpi-label">Parcela (${esc(res.sistema_amortizacao.toUpperCase())} / ${esc(res.prazo_meses)}m)</span>
+          <span class="kpi-value">${esc(parcRefTexto)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Taxa de Juros</span>
+          <span class="kpi-value">${esc(taxaTexto)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Margem 25% da Renda</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.comprometimento_max_mensal))}</span>
+        </div>
+      </div>
+      <div class="rule-row ${res.elegivel_programa ? "is-eligible" : "is-ineligible"}">
+        <div class="program-head">
+          <span class="program-name">${esc(res.faixa_descricao)}</span>
+          <span class="program-amount">${res.elegivel_fghab ? "FGHab elegível" : "Sem FGHab"}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          <strong>Parcela Price:</strong> ${esc(priceTexto)} ·
+          <strong>1ª Parcela SAC:</strong> ${esc(sacTexto)} ·
+          <strong>Crédito máx. pela renda (25%):</strong> ${esc(credMaxRendaTexto)}<br />
+          <strong>Liberação 90% inicial / 10% após fotos (${esc(res.prazo_execucao_obra_dias)} dias):</strong>
+          ${esc(formatBrlStr(res.liberacao_inicial_estimada))} + ${esc(formatBrlStr(res.liberacao_final_estimada))}<br />
+          <strong>Idade + prazo:</strong> ${esc(res.soma_idade_mais_prazo_anos)} / ${esc(res.idade_mais_prazo_max_anos)} anos ·
+          <strong>Canal recomendado:</strong> ${res.canal_recomendado === "agencia_caixa" ? "Agência Caixa" : "App Caixa Tem / Web"} ·
+          <strong>FGTS:</strong> Não amortiza parcelas
+        </div>
+      </div>
+      <div class="rule-row">
+        <div class="program-head">
+          <span class="program-name">Análise Bancária &amp; Inspeção Fotográfica</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary)">${esc(res.aviso_analise_bancaria)}</div>
+      </div>
+      ${motivosHtml}
+      ${pendenciasHtml}
+      ${alertasHtml}
+      ${passosHtml}
+      <div class="program-legal">${esc(res.legal_basis)}</div>
+    `;
+  } catch (err) {
+    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+  }
+}
+
 function renderMcmvResults() {
   const target = el("mcmv-results");
   if (!target) return;
+
+  const modeEl = el("moradia-mode");
+  const mode = modeEl ? modeEl.value || "mcmv" : "mcmv";
+  syncMoradiaGroupVisibility(mode);
+  if (mode === "reforma") {
+    renderReformaCasaBrasilResults(target);
+    return;
+  }
 
   const area = el("mcmv-area").value;
   const rendaLabel = el("mcmv-renda-label");
@@ -1680,7 +1805,7 @@ function renderCltResults() {
         ${alertasHtml}
         <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
       `;
-    } else {
+    } else if (mode === "decimo_terceiro") {
       const adiantRaw = (el("clt-13-adiant").value || "").trim();
       const res = evaluateDecimoTerceiro(
         paramsBundle,
@@ -1736,6 +1861,86 @@ function renderCltResults() {
         </div>
         ${alertasHtml}
         <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
+      `;
+    } else if (mode === "fgts_saque_aniversario") {
+      const res = evaluateFgtsSaqueAniversario(
+        paramsBundle,
+        {
+          saldo_fgts_total: el("fgts-saldo").value || "0.00",
+          mes_aniversario: Number(el("fgts-mes").value || 6),
+          modalidade_atual: el("fgts-modalidade").value,
+          cenario_demissao: el("fgts-cenario").value,
+          possui_antecipacao_ativa: el("fgts-antecipacao-ativa").checked,
+          valor_bloqueado_antecipacao: el("fgts-bloqueado").value || "0.00",
+          dias_desde_adesao_saque_aniversario: Number(el("fgts-dias-adesao").value || 0),
+          simular_retorno_saque_rescisao: el("fgts-simular-retorno").checked,
+        },
+        getSelectedRefDate(),
+      );
+
+      const alertasHtml = res.alerts.length
+        ? `<ul class="program-sublist">${res.alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+        : "";
+      const passosHtml = res.proximos_passos.length
+        ? `<ul class="program-sublist">${res.proximos_passos.map((p) => `<li><strong>Próximo passo:</strong> ${esc(p)}</li>`).join("")}</ul>`
+        : "";
+      const retornoTexto = res.retorno_bloqueado_por_antecipacao
+        ? "BLOQUEADO (há antecipação ativa / saldo bloqueado)"
+        : `Efetivação em ${res.data_efetivacao_retorno_rescisao} (${res.carencia_retorno_mes_efetivacao}º mês)`;
+
+      target.innerHTML = `
+        <div class="sheet-header">
+          <h2>FGTS Saque-Aniversário vs. Rescisão (${esc(res.parameter_version)})</h2>
+          <span class="status-badge ${res.retorno_bloqueado_por_antecipacao ? "status-eligible_pending_cadunico" : "status-eligible"}">${esc(res.faixa_descricao)}</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <span class="kpi-label">Cota Anual (Saque-Aniversário)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_saque_aniversario_anual))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Demissão (Saque-Rescisão)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.total_no_saque_rescisao))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Demissão (Saque-Aniversário)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.total_no_saque_aniversario))}</span>
+          </div>
+        </div>
+        <div class="rule-row is-eligible">
+          <div class="program-head">
+            <span class="program-name">Tabela Lei nº 8.036/1990 &amp; Janela de Saque</span>
+            <span class="program-amount">${esc(res.aliquota_faixa_pct)}% + ${esc(formatBrlStr(res.parcela_adicional_faixa))}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            <strong>Janela de aniversário (${esc(res.mes_aniversario_nome)}):</strong> ${esc(res.janela_saque_descricao)}
+            (${res.em_janela_saque_na_data_referencia ? "aberta na data de referência" : "fechada na data de referência"})<br />
+            <strong>Saldo total:</strong> ${esc(formatBrlStr(res.saldo_fgts_total))} ·
+            <strong>Saldo livre sem bloqueio:</strong> ${esc(formatBrlStr(res.saldo_livre_sem_bloqueio_antecipacao))}
+          </div>
+        </div>
+        <div class="rule-row ${res.retorno_bloqueado_por_antecipacao ? "is-ineligible" : "is-eligible"}">
+          <div class="program-head">
+            <span class="program-name">Comparativo na Demissão (${esc(res.cenario_demissao)}) &amp; Retorno</span>
+            <span class="program-amount">Diferença: ${esc(formatBrlStr(res.diferenca_imediata_demissao))}</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+            <strong>Multa rescisória (${esc(res.multa_rescisoria_pct)}%):</strong> ${esc(formatBrlStr(res.valor_multa_rescisoria))} ·
+            <strong>Saldo retido no Saque-Aniversário:</strong> ${esc(formatBrlStr(res.saldo_retido_na_demissao))}<br />
+            <strong>Retorno ao Saque-Rescisão:</strong> ${esc(retornoTexto)}<br />
+            <strong>Antecipação (CCFGTS 1.130/2025):</strong> até ${esc(res.antecipacao_max_parcelas_vigente)} parcelas anuais
+            (${esc(formatBrlStr(res.antecipacao_valor_min_parcela))} a ${esc(formatBrlStr(res.antecipacao_valor_max_parcela))}/parcela; cai para ${esc(res.antecipacao_max_parcelas_pos_transicao)} em 01/04/2027)
+          </div>
+        </div>
+        <div class="rule-row">
+          <div class="program-head">
+            <span class="program-name">MP nº 1.331/2025 (Demissões até 23/12/2025)</span>
+          </div>
+          <div style="font-size:0.84rem;color:var(--ink-secondary)">${esc(res.nota_mp_1331_2025)}</div>
+        </div>
+        ${alertasHtml}
+        ${passosHtml}
+        <div class="program-legal">${esc(res.legal_basis)}</div>
       `;
     }
   } catch (err) {
@@ -2117,7 +2322,7 @@ const CALC_META = {
     panelId: "panel-mcmv",
     resultsId: "mcmv-results",
     category: "Família, Casa e Contas",
-    title: "Minha Casa, Minha Vida",
+    title: "Moradia (MCMV e Reforma Casa Brasil)",
     hash: "mcmv",
   },
   "tab-btn-irrf": {
@@ -2131,7 +2336,7 @@ const CALC_META = {
     panelId: "panel-clt",
     resultsId: "clt-results",
     category: "Trabalho e Salário (CLT)",
-    title: "Rescisão, Férias e 13º Salário",
+    title: "Rescisão, Férias, 13º e FGTS Saque-Aniversário",
     hash: "clt",
   },
   "tab-btn-seguro": {
@@ -2197,11 +2402,16 @@ const TAB_HASH_ALIASES = {
   rescisao: "tab-btn-clt",
   ferias: "tab-btn-clt",
   "decimo-terceiro": "tab-btn-clt",
+  fgts: "tab-btn-clt",
+  "saque-aniversario": "tab-btn-clt",
+  "fgts-saque-aniversario": "tab-btn-clt",
   mei: "tab-btn-mei",
   pj: "tab-btn-mei",
   simples: "tab-btn-mei",
   "clt-vs-pj": "tab-btn-mei",
   mcmv: "tab-btn-mcmv",
+  reforma: "tab-btn-mcmv",
+  "reforma-casa-brasil": "tab-btn-mcmv",
   seguro: "tab-btn-seguro",
   "seguro-desemprego": "tab-btn-seguro",
   abono: "tab-btn-abono",
@@ -2247,6 +2457,9 @@ const TAB_CANONICAL_HASH = {
 };
 
 const HASH_SUBMODE_MAP = {
+  mcmv: { selectId: "moradia-mode", value: "mcmv" },
+  reforma: { selectId: "moradia-mode", value: "reforma" },
+  "reforma-casa-brasil": { selectId: "moradia-mode", value: "reforma" },
   incapacidade: { selectId: "inss-mode", value: "incapacidade" },
   "auxilio-doenca": { selectId: "inss-mode", value: "incapacidade" },
   maternidade: { selectId: "inss-mode", value: "maternidade" },
@@ -2255,6 +2468,9 @@ const HASH_SUBMODE_MAP = {
   rescisao: { selectId: "clt-mode", value: "rescisao" },
   ferias: { selectId: "clt-mode", value: "ferias" },
   "decimo-terceiro": { selectId: "clt-mode", value: "decimo_terceiro" },
+  fgts: { selectId: "clt-mode", value: "fgts_saque_aniversario" },
+  "saque-aniversario": { selectId: "clt-mode", value: "fgts_saque_aniversario" },
+  "fgts-saque-aniversario": { selectId: "clt-mode", value: "fgts_saque_aniversario" },
   "clt-vs-pj": { selectId: "mei-mode", value: "clt_pj" },
   simples: { selectId: "mei-mode", value: "clt_pj" },
   pj: { selectId: "mei-mode", value: "clt_pj" },
@@ -2363,6 +2579,8 @@ function activateTab(
   if (updateHash && window.history && typeof window.history.pushState === "function") {
     let canonical = TAB_CANONICAL_HASH[targetKey];
     if (submodeValue === "incapacidade") canonical = "incapacidade";
+    if (submodeValue === "reforma") canonical = "reforma-casa-brasil";
+    if (submodeValue === "fgts_saque_aniversario") canonical = "fgts-saque-aniversario";
     if (submodeValue === "pe_de_meia_lic") canonical = "licenciaturas";
     if (submodeValue === "paa") canonical = "paa";
     if (submodeValue === "acredita") canonical = "acredita";
@@ -2464,6 +2682,28 @@ const TAB_PRESETS = {
     "clt-13-outras": "0.00",
     "clt-13-adiant": "",
   },
+  "fgts-10k-sjc": {
+    "clt-mode": "fgts_saque_aniversario",
+    "fgts-saldo": "10000.00",
+    "fgts-mes": "6",
+    "fgts-modalidade": "saque_aniversario",
+    "fgts-cenario": "sem_justa_causa",
+    "fgts-bloqueado": "0.00",
+    "fgts-dias-adesao": "120",
+    "fgts-antecipacao-ativa": false,
+    "fgts-simular-retorno": true,
+  },
+  "fgts-25k-antecipado": {
+    "clt-mode": "fgts_saque_aniversario",
+    "fgts-saldo": "25000.00",
+    "fgts-mes": "11",
+    "fgts-modalidade": "saque_aniversario",
+    "fgts-cenario": "acordo_mutuo",
+    "fgts-bloqueado": "8000.00",
+    "fgts-dias-adesao": "60",
+    "fgts-antecipacao-ativa": true,
+    "fgts-simular-retorno": true,
+  },
   "mei-servicos-2026": {
     "mei-mode": "mei",
     "mei-categoria": "servicos",
@@ -2503,6 +2743,7 @@ const TAB_PRESETS = {
     "pj-fgts": true,
   },
   "mcmv-f1": {
+    "moradia-mode": "mcmv",
     "mcmv-area": "urbana",
     "mcmv-regiao": "nordeste",
     "mcmv-renda": "2800.00",
@@ -2515,6 +2756,7 @@ const TAB_PRESETS = {
     "mcmv-bf-bpc": false,
   },
   "mcmv-f1-bf": {
+    "moradia-mode": "mcmv",
     "mcmv-area": "urbana",
     "mcmv-regiao": "norte",
     "mcmv-renda": "1800.00",
@@ -2527,6 +2769,7 @@ const TAB_PRESETS = {
     "mcmv-bf-bpc": true,
   },
   "mcmv-f3": {
+    "moradia-mode": "mcmv",
     "mcmv-area": "urbana",
     "mcmv-regiao": "sudeste",
     "mcmv-renda": "7500.00",
@@ -2537,6 +2780,44 @@ const TAB_PRESETS = {
     "mcmv-primeiro-imovel": true,
     "mcmv-cotista": false,
     "mcmv-bf-bpc": false,
+  },
+  "reforma-20k-72m": {
+    "moradia-mode": "reforma",
+    "rcb-renda": "4500.00",
+    "rcb-credito": "20000.00",
+    "rcb-prazo": "72",
+    "rcb-idade": "38",
+    "rcb-amortizacao": "price",
+    "rcb-servicos": "2",
+    "rcb-canal": "digital_caixa_tem",
+    "rcb-urbana": true,
+    "rcb-residencia": true,
+    "rcb-matricula": true,
+    "rcb-govbr": true,
+    "rcb-composicao": false,
+    "rcb-inquilino": false,
+    "rcb-alugado-terceiros": false,
+    "rcb-risco": false,
+    "rcb-contrato-ativo": false,
+  },
+  "reforma-50k-renda-alta": {
+    "moradia-mode": "reforma",
+    "rcb-renda": "12000.00",
+    "rcb-credito": "50000.00",
+    "rcb-prazo": "72",
+    "rcb-idade": "45",
+    "rcb-amortizacao": "price",
+    "rcb-servicos": "3",
+    "rcb-canal": "agencia_caixa",
+    "rcb-urbana": true,
+    "rcb-residencia": true,
+    "rcb-matricula": false,
+    "rcb-govbr": true,
+    "rcb-composicao": true,
+    "rcb-inquilino": false,
+    "rcb-alugado-terceiros": false,
+    "rcb-risco": false,
+    "rcb-contrato-ativo": false,
   },
   "seguro-1sol": {
     "sd-modalidade": "clt_formal",

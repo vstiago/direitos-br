@@ -43,6 +43,8 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "simular_paa",
                 "avaliar_programa_acredita",
                 "avaliar_move_brasil",
+                "simular_reforma_casa_brasil",
+                "simular_saque_aniversario_fgts",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -74,7 +76,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 25
+            assert len(tools_res.tools) == 27
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -490,6 +492,44 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
             move_block = move_res.content[0]
             assert isinstance(move_block, TextContent)
             assert json.loads(move_block.text)["teto_financiamento_referencia"] == "200000.00"
+
+            rcb_res = await client.call_tool(
+                "simular_reforma_casa_brasil",
+                {
+                    "perfil": {
+                        "renda_familiar_bruta_mensal": "4500.00",
+                        "valor_credito_solicitado": "20000.00",
+                        "prazo_meses": 72,
+                        "idade_anos": 38,
+                        "sistema_amortizacao": "price",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert rcb_res.is_error is False
+            rcb_block = rcb_res.content[0]
+            assert isinstance(rcb_block, TextContent)
+            rcb_payload = json.loads(rcb_block.text)
+            assert rcb_payload["taxa_mensal_pct"] == "0.99"
+            assert rcb_payload["parcela_price_estimada"] == "389.76"
+
+            fgts_res = await client.call_tool(
+                "simular_saque_aniversario_fgts",
+                {
+                    "perfil": {
+                        "saldo_fgts_total": "10000.00",
+                        "mes_aniversario": 6,
+                        "cenario_demissao": "sem_justa_causa",
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert fgts_res.is_error is False
+            fgts_block = fgts_res.content[0]
+            assert isinstance(fgts_block, TextContent)
+            fgts_payload = json.loads(fgts_block.text)
+            assert fgts_payload["valor_saque_aniversario_anual"] == "2650.00"
+            assert fgts_payload["data_efetivacao_retorno_rescisao"] == "2028-11-01"
 
             # 9) Rejeição estrita de PII via MCP stdio
             pii_res = await client.call_tool(

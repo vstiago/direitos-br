@@ -21,6 +21,7 @@ from direitos_br.engine import (
     run_decimo_terceiro,
     run_educacao_e_extras,
     run_ferias,
+    run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
     run_inss_retirement,
     run_mcmv,
@@ -31,6 +32,7 @@ from direitos_br.engine import (
     run_pensao_morte,
     run_pronaf,
     run_prouni_fies,
+    run_reforma_casa_brasil,
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
@@ -43,6 +45,7 @@ from direitos_br.models import (
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
+    FgtsSaqueAniversarioInput,
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     InssProfile,
@@ -54,6 +57,7 @@ from direitos_br.models import (
     PensaoMorteInput,
     PronafProfile,
     ProuniFiesInput,
+    ReformaCasaBrasilInput,
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
@@ -82,8 +86,8 @@ mcp = MCPServer(
         "Motor determinístico, offline e zero-PII de elegibilidade para direitos sociais, "
         "trabalhistas, previdenciários, educacionais, habitacionais e crédito no Brasil "
         "(Bolsa Família, BPC/LOAS, Luz do Povo, Água, Gás do Povo, Pé-de-Meia, Farmácia "
-        "Popular, MCMV, Seguro-Desemprego, Abono, INSS, CLT, MEI, ProUni/FIES, PAA, "
-        "Programa Acredita e Move Brasil)."
+        "Popular, MCMV, Reforma Casa Brasil, Seguro-Desemprego, FGTS Saque-Aniversário, "
+        "Abono, INSS, CLT, MEI, ProUni/FIES, PAA, Programa Acredita e Move Brasil)."
     ),
     instructions=(
         "Use apenas campos anônimos (idades, rendas numéricas e flags booleanas). "
@@ -91,7 +95,7 @@ mcp = MCPServer(
         "rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
         "2026-10 ou o scaffold provisório 2027-01."
     ),
-    version="0.11.0",
+    version="0.12.0",
 )
 
 
@@ -536,6 +540,40 @@ def avaliar_move_brasil(
     try:
         ref_date = _parse_reference_date(data_referencia)
         result = run_move_brasil(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular Reforma Casa Brasil (MCID / Caixa / Fundo Social)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_reforma_casa_brasil(
+    perfil: ReformaCasaBrasilInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Simula enquadramento, taxas, parcelas Price/SAC e regras do Reforma Casa Brasil."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_reforma_casa_brasil(perfil, reference_date=ref_date)
+        return result.model_dump(mode="json")
+    except (ValueError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(
+    title="Simular FGTS Saque-Aniversário vs. Saque-Rescisão (Lei nº 8.036/1990)",
+    annotations=READ_ONLY_ANNOTATIONS,
+)
+def simular_saque_aniversario_fgts(
+    perfil: FgtsSaqueAniversarioInput,
+    data_referencia: str | None = None,
+) -> dict[str, Any]:
+    """Calcula cota das 7 faixas, impacto na demissão e carência de 25 meses do FGTS."""
+    try:
+        ref_date = _parse_reference_date(data_referencia)
+        result = run_fgts_saque_aniversario(perfil, reference_date=ref_date)
         return result.model_dump(mode="json")
     except (ValueError, ValidationError) as exc:
         raise ToolError(str(exc)) from exc

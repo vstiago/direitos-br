@@ -47,6 +47,7 @@ from direitos_br.engine import (
     run_comparador_clt_pj,
     run_decimo_terceiro,
     run_ferias,
+    run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
     run_inss_retirement,
     run_mcmv,
@@ -57,6 +58,7 @@ from direitos_br.engine import (
     run_pensao_morte,
     run_pronaf,
     run_prouni_fies,
+    run_reforma_casa_brasil,
     run_rescisao_clt,
     run_salario_liquido,
     run_salario_maternidade,
@@ -69,6 +71,7 @@ from direitos_br.models import (
     ComparadorCltPjInput,
     DecimoTerceiroInput,
     FeriasInput,
+    FgtsSaqueAniversarioInput,
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     InssProfile,
@@ -80,6 +83,7 @@ from direitos_br.models import (
     PensaoMorteInput,
     PronafProfile,
     ProuniFiesInput,
+    ReformaCasaBrasilInput,
     RescisaoCltInput,
     SalarioLiquidoInput,
     SalarioMaternidadeInput,
@@ -658,6 +662,38 @@ async def _move_brasil_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _reforma_casa_brasil_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, ReformaCasaBrasilInput)
+        result = run_reforma_casa_brasil(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _fgts_saque_aniversario_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, FgtsSaqueAniversarioInput)
+        result = run_fgts_saque_aniversario(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _root_discovery_endpoint(_request: Request) -> Response:
     return JSONResponse(
         {
@@ -682,8 +718,10 @@ async def _root_discovery_endpoint(_request: Request) -> Response:
                 "inss_pensao_morte": "/api/v1/inss-pensao-morte",
                 "pronaf": "/api/v1/pronaf",
                 "mcmv": "/api/v1/mcmv",
+                "reforma_casa_brasil": "/api/v1/reforma-casa-brasil",
                 "salario_liquido": "/api/v1/salario-liquido",
                 "rescisao_clt": "/api/v1/rescisao-clt",
+                "fgts_saque_aniversario": "/api/v1/fgts-saque-aniversario",
                 "ferias": "/api/v1/ferias",
                 "decimo_terceiro": "/api/v1/decimo-terceiro",
                 "mei": "/api/v1/mei",
@@ -910,6 +948,16 @@ def create_http_app(
         Route("/api/v1/paa", endpoint=_paa_endpoint, methods=["POST"]),
         Route("/api/v1/acredita", endpoint=_acredita_endpoint, methods=["POST"]),
         Route("/api/v1/move-brasil", endpoint=_move_brasil_endpoint, methods=["POST"]),
+        Route(
+            "/api/v1/reforma-casa-brasil",
+            endpoint=_reforma_casa_brasil_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/fgts-saque-aniversario",
+            endpoint=_fgts_saque_aniversario_endpoint,
+            methods=["POST"],
+        ),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_get, methods=["GET"]),
         Route("/webhooks/whatsapp", endpoint=_whatsapp_webhook_post, methods=["POST"]),

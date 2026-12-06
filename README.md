@@ -9,7 +9,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 - **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
-- **Servidor MCP Local (25 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
+- **Servidor MCP Local (27 ferramentas `read_only`, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install direitos-br`)*
 - **API REST Zero-PII + Endpoint Remoto MCP (`/mcp`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
 - **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
 - **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
@@ -18,13 +18,13 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 ## Princípios de Arquitetura
 
-1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `IncapacidadeTemporariaInput`, `SalarioMaternidadeInput`, `PensaoMorteInput`, `ProuniFiesInput`, `PeDeMeiaLicenciaturasInput`, `PaaInput`, `AcreditaInput`, `MoveBrasilInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
+1. **Zero-PII por construção (`extra="forbid"`)**: todos os modelos de entrada (`HouseholdProfile`, `PersonProfile`, `McmvInput`, `ReformaCasaBrasilInput`, `SalarioLiquidoInput`, `RescisaoCltInput`, `FgtsSaqueAniversarioInput`, `FeriasInput`, `DecimoTerceiroInput`, `MeiInput`, `ComparadorCltPjInput`, `IncapacidadeTemporariaInput`, `SalarioMaternidadeInput`, `PensaoMorteInput`, `ProuniFiesInput`, `PeDeMeiaLicenciaturasInput`, `PaaInput`, `AcreditaInput`, `MoveBrasilInput`, `SeguroDesempregoInput`, `AbonoSalarialInput`, `InssProfile`, `PronafProfile`) aceitam apenas idades, valores numéricos (`Decimal`) e flags booleanas. Chaves como `cpf`, `nis`, `pis`, `pasep`, `nit`, `cnpj`, `nome`, `name`, `endereco`, `address`, `rg`, `telefone` ou `email` e quaisquer campos extras desconhecidos são rejeitados antes do cálculo.
 2. **Aritmética exata em `Decimal`**: zero `float` em valores monetários ou limites per capita (`renda_total <= limite_per_capita * membros`).
 3. **Versionamento normativo por data (`TOML`)**: seleção automática da tabela vigente conforme `data_referencia`:
    - `2026-01.toml` (`>= 2026-01-01`, vigente até set/2026)
-   - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026, limites MCMV da Portaria MCID nº 333/2026 e Move Brasil pela Lei nº 15.503/2026)
+   - `2026-10.toml` (`>= 2026-10-01`, vigente com reajuste do Bolsa Família — Decreto nº 13.120/2026, Reforma Casa Brasil — Portaria MCID nº 499/2026, MCMV — Portaria MCID nº 333/2026 e Move Brasil — Lei nº 15.503/2026)
    - `2027-01.toml` (`>= 2027-01-01`, `provisional = true` — *scaffold* com escalonamento constitucional automático da EC nº 103/2019 no INSS (`94/104` pontos, `60/65` anos na idade progressiva), transição MEI da LC nº 238/2026 (**R$ 110 mil**, 2 empregados) e projeção de SM de **R$ 1.744,00** aguardando INPC dez/2026 e decreto oficial).
-4. **100% offline e somente leitura**: todas as 25 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
+4. **100% offline e somente leitura**: todas as 27 ferramentas MCP possuem `read_only_hint=True` e `open_world_hint=False`, sem chamadas de rede em tempo de execução.
 
 ---
 
@@ -35,6 +35,8 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 | **Salário Mínimo 2026** | Decreto nº 12.797/2025 | **R$ 1.621,00** (`1/4 SM = R$ 405,25`, `1/2 SM = R$ 810,50`, `2 SM = R$ 3.242,00`, `3 SM = R$ 4.863,00`) |
 | **Salário Líquido CLT, INSS Progressivo, Salário-Família & IRPF 2026** | Lei nº 15.270/2025; Lei nº 15.191/2025; Portaria Interministerial MPS/MF nº 13/2026 | **INSS progressivo** (7,5%–14%, teto **R$ 8.475,55**, desconto máx. **R$ 988,09**), **Salário-Família** (**R$ 67,54/cota** até **R$ 1.980,38**), escolha automática entre desconto simplificado (**R$ 607,20**) × deduções legais, **isenção total de IRRF até R$ 5.000/mês**, redução gradual até **R$ 7.350/mês** e depósito patronal **FGTS 8%**. |
 | **Rescisão CLT, Férias & 13º Salário** | CLT arts. 129–145, 477, 482, 484-A, 487; Lei nº 12.506/2011; Lei nº 4.090/1962; Lei nº 15.270/2025 | **TRCT completo** (5 modalidades), aviso prévio proporcional até **90 dias** + projeção (OJ 82 TST), tributação separada INSS/IRRF (saldo vs. 13º; férias/aviso indenizados isentos), multa **40%/20% FGTS**, **Férias + abono pecuniário isento (até 10d)** e **13º (1ª e 2ª parcelas)**. |
+| **FGTS Saque-Aniversário vs. Saque-Rescisão** | Lei nº 8.036/1990 (arts. 20-A a 20-D e Anexo, redação Lei nº 13.932/2019); Res. CCFGTS nº 1.130/2025; MP nº 1.331/2025 | **Tabela 7 faixas** (`50%`–`5%` + parcela adicional), janela trimestral de aniversário, comparação imediata na rescisão (libera apenas multa **40%** ou acordo **20%**, retendo o saldo após 23/12/2025), retorno no **1º dia do 25º mês** (bloqueado com antecipação ativa) e transição de **5 para 3 parcelas** em 01/04/2027. |
+| **Reforma Casa Brasil** | Lei nº 14.620/2023 (art. 4º, VI); Res. CMN nº 5.209/2025 e nº 5.301/2026; Portaria MCID nº 499/2026 | Versão lançamento (`2026-01`: Faixa 1 <= R$ 3.200 a **1,17% a.m.** / Faixa 2 <= R$ 9.600 a **1,95% a.m.**, R$ 5 mil–R$ 30 mil, 24–60m) × pós-mai/2026 (`2026-10`: faixa única <= **R$ 13 mil**, **0,99% a.m.**, R$ 10 mil–R$ 50 mil, **36–72m**, FGHab integral). Price/SAC exatos, `parcela <= 25%` da renda, `idade + prazo <= 80`, liberação `90%/10%` em `55` dias e nota Caixa > R$ 5 mil (`MP nº 1.382/2026`). |
 | **MEI 2026/2027 & Comparador CLT × PJ** | LC nº 123/2006 (Anexos III/V, Fator R); LC nº 238/2026; RIR art. 145 | **DAS-MEI 2026** (**R$ 82,05** comércio, **R$ 86,05** serviços, **R$ 87,05** misto; caminhoneiro 12% até **R$ 200,52**), teto **R$ 81 mil** / **R$ 251,6 mil** (2027 provisório **R$ 110 mil**), tolerância +20% vs. desenquadramento, isenção IRPF (**32%/8%**) e comparador CLT (13º, férias, FGTS) × PJ (**Fator R >= 28% Anexo III** / Anexo V / MEI). |
 | **ProUni, FIES / FIES Social & Pé-de-Meia Licenciaturas** | Lei nº 11.096/2005; Lei nº 10.260/2001; Edital MEC nº 3/2026; Portaria CAPES nº 6/2025 | **ProUni:** 100% até **1,5 SM** (**R$ 2.431,50**) e 50% até **3,0 SM** (**R$ 4.863,00**), ENEM `>= 450` e via professor sem renda. **FIES / FIES Social:** até **3,0 SM** regular (`>= 1 SM` total) ou até **100%** sem comprovação na CPSA no **FIES Social** (`<= 0,5 SM` = **R$ 810,50** + CadÚnico). **Pé-de-Meia Licenciaturas:** **R$ 1.050/mês** (**R$ 700** + **R$ 350** poupança) por até **48 meses** (ENEM `>= 650` presencial via Sisu/ProUni/FIES). |
 | **Programa Acredita (1º Passo & ProCred 360)** | Lei nº 14.995/2024; Lei nº 13.999/2020 art. 12-A | **1º Passo (CadÚnico):** 18–65 anos, microcrédito **R$ 500–R$ 21.000** com **100% FGO** e 50% para mulheres (16–17a qualificação). **ProCred 360 (MEI/ME `<= R$ 360 mil`):** limite de **30%** geral ou **50%** para empresas lideradas por mulheres/MEI mulher (teto **R$ 150 mil/CNPJ**), juros **SELIC + até 5% a.a.**, prazo **48m** e carência até **6m** (sujeito à análise bancária). |
@@ -102,6 +104,10 @@ uv run direitos-br paa --modalidade compra_doacao_simultanea --dupla-cds --organ
 uv run direitos-br acredita --perfil microempresa --faturamento 360000 --mulher-lideranca --selic 14.75 --date 2026-10-15
 uv run direitos-br move-brasil --modalidade aplicativos_taxistas --perfil motorista_aplicativo --meses-atividade 6 --viagens 120 --valor-veiculo 180000 --mulher --date 2026-10-15
 
+# Simular Reforma Casa Brasil (0,99% a.m. até R$ 50 mil) e FGTS Saque-Aniversário vs. Rescisão
+uv run direitos-br reforma-casa-brasil --renda 4500 --credito 20000 --prazo 72 --idade 38 --amortizacao price --date 2026-10-15
+uv run direitos-br fgts-saque-aniversario --saldo 10000 --mes-aniversario 6 --demissao sem_justa_causa --date 2026-10-15
+
 # Avaliar outros perfis via arquivo JSON anônimo (ou stdin com --input -)
 uv run direitos-br checkup --input familia.json --date 2026-10-15 --json
 uv run direitos-br seguro-desemprego --input sd.json --date 2026-10-15 --json
@@ -116,7 +122,7 @@ uv run direitos-br pronaf --input pronaf.json --date 2026-10-15 --json
 
 O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio`.
 
-### Ferramentas Expostas (25 ferramentas somente leitura)
+### Ferramentas Expostas (27 ferramentas somente leitura)
 
 1. `checkup_direitos_familia` — check-up completo nos 11 programas sociais federais.
 2. `calcular_bolsa_familia` — cálculo detalhado (BRC, BCO, BPI, BVF, Regra de Proteção e Retorno Garantido).
@@ -143,6 +149,8 @@ O servidor utiliza `mcp.server.MCPServer` (`mcp>=2.0.0`) sobre transporte `stdio
 23. `simular_paa` — elegibilidade, tetos anuais, dupla participação CDS, emergência/Cozinhas Solidárias, `+30%` orgânico, dispensa coletiva indígena/tradicional e prioridades do PAA.
 24. `avaliar_programa_acredita` — avaliação simultânea do Acredita no Primeiro Passo (CadÚnico, 100% FGO) e ProCred 360 (MEI/ME, 30%/50% mulher até R$ 150 mil, SELIC + 5% a.a.) com ressalva bancária.
 25. `avaliar_move_brasil` — avaliação nas 3 modalidades do Move Brasil (Apps/Táxis, Entregadores 2 rodas e Caminhões/Ônibus BNDES) com tetos versionados por data, checklist e ressalva bancária.
+26. `simular_reforma_casa_brasil` — enquadramento (regras de lançamento vs. Portaria MCID nº 499/2026), taxas, parcelas Price/SAC, teto 25% da renda, `idade + prazo <= 80`, liberação 90%/10% em 55 dias, FGHab e ressalvas operacionais Caixa/FGTS.
+27. `simular_saque_aniversario_fgts` — tabela oficial de 7 faixas (Lei nº 8.036/1990), janela trimestral, impacto comparativo na demissão (40% / acordo 80%), retorno ao Saque-Rescisão (25º mês), bloqueio por antecipação e transição CCFGTS nº 1.130/2025.
 
 ### Recurso Exposto
 
@@ -191,8 +199,10 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
   - `POST /api/v1/inss-aposentadoria`
   - `POST /api/v1/pronaf`
   - `POST /api/v1/mcmv`
+  - `POST /api/v1/reforma-casa-brasil`
   - `POST /api/v1/salario-liquido`
   - `POST /api/v1/rescisao-clt`
+  - `POST /api/v1/fgts-saque-aniversario`
   - `POST /api/v1/ferias`
   - `POST /api/v1/decimo-terceiro`
   - `POST /api/v1/mei`
