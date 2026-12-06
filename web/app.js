@@ -151,12 +151,24 @@ function el(id) {
   return document.getElementById(id);
 }
 
+const HTML_ESCAPE_MAP = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
 function esc(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
+}
+
+function renderErrorBox(target, err) {
+  if (!target) return;
+  const box = document.createElement("div");
+  box.className = "error-box";
+  box.textContent = err instanceof Error ? err.message : String(err ?? "Erro inesperado.");
+  target.replaceChildren(box);
 }
 
 function statusBadge(status) {
@@ -473,7 +485,7 @@ function renderFamiliaResults() {
 
     target.innerHTML = `${kpis}<div class="program-list">${cards}</div>`;
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -548,7 +560,7 @@ function renderEmpregoResults() {
       <div class="program-legal">${esc(sim.base_legal)}</div>
     `;
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -595,7 +607,7 @@ function renderSeguroResults() {
       <div class="program-legal">${esc(res.base_legal)}</div>
     `;
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -641,7 +653,7 @@ function renderAbonoResults() {
       <div class="program-legal">${esc(res.base_legal)}</div>
     `;
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -887,7 +899,7 @@ function renderInssResults() {
       `;
     }
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -944,7 +956,7 @@ function renderPronafOnlyResults(target) {
       <div class="program-legal">${esc(res.base_legal)}</div>
     `;
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -1052,7 +1064,7 @@ function renderPaaResults(target) {
       <div class="program-legal">${Array.isArray(res.legal_basis) ? res.legal_basis.map((b) => esc(b)).join(" · ") : esc(res.legal_basis)}</div>
     `;
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -1346,7 +1358,7 @@ function renderCreditoResults() {
       `;
     }
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -1461,7 +1473,7 @@ function renderReformaCasaBrasilResults(target) {
       <div class="program-legal">${esc(res.legal_basis)}</div>
     `;
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -1564,7 +1576,7 @@ function renderMcmvResults() {
       <div class="program-legal">${esc(res.base_legal)}</div>
     `;
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -1674,7 +1686,7 @@ function renderIrrfResults() {
       <div class="program-legal">${res.legal_basis.map((b) => esc(b)).join(" · ")}</div>
     `;
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -1972,7 +1984,7 @@ function renderCltResults() {
       `;
     }
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -2151,7 +2163,7 @@ function renderMeiPjResults() {
       `;
     }
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -2310,7 +2322,7 @@ function renderEducacaoResults() {
       `;
     }
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -2493,7 +2505,7 @@ function renderPcdResults() {
       `;
     }
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -2653,7 +2665,7 @@ function renderRegionaisResults() {
       `;
     }
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -2971,7 +2983,7 @@ function renderConsumidorResults() {
       renderConsumidorResultCard(target, "ANS — Planos de Saúde (RNs 566, 623 e ADI 7.265)", kpisHtml, res);
     }
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -3211,7 +3223,7 @@ function renderSaudeResults() {
       );
     }
   } catch (err) {
-    target.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    renderErrorBox(target, err);
   }
 }
 
@@ -4778,7 +4790,8 @@ async function init() {
   registerServiceWorker();
 
   // Quando servido pelo próprio Cloud Run, mostra a URL ativa nos exemplos de API/MCP
-  const isGithubPages = window.location.hostname.endsWith("github.io");
+  const host = window.location.hostname.toLowerCase();
+  const isGithubPages = host === "github.io" || host.endsWith(".github.io");
   if (!isGithubPages && window.location.protocol.startsWith("http")) {
     const cloudEl = el("snippet-cloudrun");
     cloudEl.textContent = cloudEl.textContent.replaceAll("<URL_CLOUD_RUN>", window.location.origin);
@@ -4824,15 +4837,9 @@ async function init() {
 }
 
 init().catch((err) => {
-  el("familia-results").innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
-  const consErrEl = el("consumidor-results");
-  if (consErrEl) {
-    consErrEl.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
-  }
-  const saudeErrEl = el("saude-results");
-  if (saudeErrEl) {
-    saudeErrEl.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
-  }
+  renderErrorBox(el("familia-results"), err);
+  renderErrorBox(el("consumidor-results"), err);
+  renderErrorBox(el("saude-results"), err);
 });
 
 
