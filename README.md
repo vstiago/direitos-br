@@ -250,7 +250,8 @@ DIREITOS_BR_DOMAINS=social,saude uv run direitos-br serve --transport http
 
 A pasta [`web/`](web/) publica uma calculadora estática em Vanilla HTML/CSS/ES Modules (`https://vstiago.github.io/direitos-br/`, com [`web/llms.txt`](web/llms.txt) para agentes) compilada diretamente das tabelas normativas TOML via [`scripts/export_web_params.py`](scripts/export_web_params.py):
 
-- **100% no navegador**: todos os cálculos rodam em `web/engine.js`, `web/engines/consumidor.js` e `web/engines/saude.js` com aritmética exata em `BigInt` (centavos e frações decimais sem ponto flutuante) — zero requisições de cálculo e zero coleta de CPF, CNS, NIS ou nome.
+- **100% no navegador**: todos os cálculos rodam em `web/engine.js`, `web/engines/consumidor.js` e `web/engines/saude.js` com aritmética exata em `BigInt` (centavos e frações decimais sem ponto flutuante) — zero requisições de cálculo, alerta explícito contra golpes e zero coleta de CPF, CNS, NIS ou nome.
+- **Experiência do Cidadão (`v0.18.0` · Zero-PII)**: triagem rápida por situação real no topo do Hub, reaproveitamento de dados comuns na sessão (`sessionStorage`, com botão *"Novo atendimento (limpar tudo)"*), compartilhamento 100% offline em `#fragmento` de URL + QR Code SVG puro (`web/qrcode.js`), dossiê A4 imprimível (`@media print`) e geração em 1 clique de rascunhos sem PII prontos para protocolo (CRAS/INSS, Consumidor.gov.br/Procon e Ouvidoria SUS 136).
 - **Paridade automatizada**: `tests/test_web_parity.py`, `tests/test_consumidor_parity.py` e `tests/test_saude_parity.py` executam `node` contra `web/engine.js`, `web/engines/consumidor.js` e `web/engines/saude.js`, verificando igualdade centavo-a-centavo com o motor Python em todas as versões normativas (`2026-01`, `2026-10`, `2027-01`).
 
 ---

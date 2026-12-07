@@ -47,6 +47,10 @@ def test_service_worker_precache_and_js_syntax() -> None:
     match = re.search(r"PRECACHE_URLS\s*=\s*\[(.*?)\];", sw_text, re.DOTALL)
     assert match is not None
     urls = re.findall(r'"([^"]+)"', match.group(1))
+    assert "./shared-state.js" in urls
+    assert "./qrcode.js" in urls
+    assert "./share-state.js" in urls
+    assert "./report-tools.js" in urls
     assert "./engine.js" in urls
     assert "./engines/consumidor.js" in urls
     assert "./engines/saude.js" in urls
@@ -65,6 +69,10 @@ def test_service_worker_precache_and_js_syntax() -> None:
     for network_first_asset in (
         "/index.html",
         "/app.js",
+        "/shared-state.js",
+        "/qrcode.js",
+        "/share-state.js",
+        "/report-tools.js",
         "/engine.js",
         "/engines/consumidor.js",
         "/engines/saude.js",
@@ -81,6 +89,10 @@ def test_service_worker_precache_and_js_syntax() -> None:
     for js_file in (
         sw_path,
         app_path,
+        WEB_DIR / "shared-state.js",
+        WEB_DIR / "qrcode.js",
+        WEB_DIR / "share-state.js",
+        WEB_DIR / "report-tools.js",
         WEB_DIR / "engine.js",
         WEB_DIR / "engines" / "consumidor.js",
         WEB_DIR / "engines" / "saude.js",
@@ -218,9 +230,16 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "tab-btn-saude",
         "panel-saude",
         "saude-mode",
-        "v0.17.0",
+        "session-sync-bar",
+        "btn-new-session",
+        "hub-triage",
+        "print-dossier-header",
+        "print-dossier-footer",
+        "share-modal",
+        "protocol-modal",
+        "v0.18.0",
     ):
         assert token in html or token in app_js
 
-    assert "direitos-br-v0.17.0" in sw_js
+    assert "direitos-br-v0.18.0" in sw_js
     assert "telegram" not in html.lower()

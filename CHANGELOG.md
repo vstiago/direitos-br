@@ -8,6 +8,23 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-07
+
+### Adicionado
+
+- **Sessão Compartilhada Zero-PII Entre Calculadoras (`web/shared-state.js`, #33, WBS 15.1):**
+  - Sincronização efêmera (`sessionStorage` + memória) entre as calculadoras do Hub Web (`renda_familiar`, `membros_familia`, `cadunico`, `bolsa_familia`, `pcd`, `salario_bruto`, `idade`, `dependentes`, `saldo_fgts` e `anos_trabalho`), com proteção explícita contra sobrescrita de campos editados manualmente ou preenchidos via *presets* / casos demonstrativos.
+  - Barra superior de sessão (`#session-sync-bar`) com chips visíveis dos parâmetros reaproveitados, seletor de ativação (`#chk-session-sync`) e botão `"Novo atendimento (limpar tudo)"` (`#btn-new-session`).
+- **Compartilhamento Offline por Link `#fragmento` & QR Code SVG Puro (`web/share-state.js`, `web/qrcode.js`, #34, WBS 15.2):**
+  - Serialização estritamente Zero-PII no hash da URL (`#<aba>&s=<base64url>`), garantindo que nenhum parâmetro chegue ao servidor HTTP; filtragem com lista de permissão por calculadora, rejeição de identificadores pessoais (`PII_FIELD_DENYLIST_RE`) e sanitização de membros.
+  - Encoder QR Code ISO/IEC 18004 puro em JavaScript offline (`Byte` mode, `ECC L`, versões `1–20`) gerando `<svg>` vetorial sem nenhuma dependência ou requisição externa, com fallback legível quando a configuração exceder o limite do QR.
+- **Dossiê Imprimível A4, Cópia de Resumo & Texto para Protocolo (`web/report-tools.js`, `web/styles.css`, #35, WBS 15.3):**
+  - Folha de impressão `@media print` em A4 ocultando formulários e navegação, exibindo cabeçalho com vigência e parâmetros aplicados (`#print-dossier-header`), cartões de resultado e rodapé legal com QR Code offline embutido opcional (`#chk-print-qr`) atualizado inclusive via `beforeprint`.
+  - Barra de ações em todo resultado com `"Imprimir / Dossiê"`, `"Copiar resumo"`, `"Texto para protocolo"` (rascunhos Zero-PII pré-adaptados para Consumidor.gov.br/Procon/agências, Ouvidoria SUS 136/Defensoria e CRAS/INSS/MTE) e `"Compartilhar Link / QR"`.
+- **Triagem Guiada por Situação Real & Promessa Anti-Golpe (`web/index.html`, `web/app.js`, #36, WBS 15.4):**
+  - Painel de triagem rápida no topo do Hub organizado em **4 situações reais** (*Fui demitido ou saí do emprego*, *Proposta de emprego ou renda baixa*, *Remédio, SUS ou plano de saúde* e *Compra, voo, conta de luz ou internet*), expandindo atalhos diretos para cada calculadora e submodo.
+  - Reforço visível da garantia gratuita anti-golpe no destaque principal e atualização do Service Worker para `direitos-br-v0.18.0` com pré-cache e estratégia *network-first* dos novos módulos.
+
 ## [0.17.0] - 2026-12-06
 
 ### Adicionado

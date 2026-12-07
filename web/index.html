@@ -37,7 +37,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.17.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.18.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -120,7 +120,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.17.0 · Zero-PII</span>
+          <span class="brand-tag">v0.18.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -152,10 +152,10 @@
               plano) e Saúde/SUS (Farmácia Popular e RENAME) — sem cadastro e sem pedir CPF ou nome.
             </p>
           </div>
-          <aside class="privacy-callout" aria-label="Garantia de privacidade">
-            <strong>100% anônimo · Sem cadastro</strong>
-            Não pedimos CPF, NIS, nome ou endereço. Tudo é calculado apenas no seu celular ou
-            computador.
+          <aside class="privacy-callout" aria-label="Garantia de privacidade e alerta contra golpes">
+            <strong>100% gratuito e anônimo · Sem golpes</strong>
+            Nunca pedimos CPF, NIS, senha, Pix nem cobramos taxas. Tudo funciona no seu próprio
+            aparelho, sem envio para servidores.
           </aside>
         </div>
         <div class="param-bar">
@@ -230,12 +230,81 @@
     </div>
 
     <main class="container workspace">
+      <div id="print-dossier-header" class="print-only print-dossier-header"></div>
+
+      <div id="session-sync-bar" class="session-sync-bar no-print">
+        <div class="session-sync-info">
+          <span class="session-sync-badge">Sessão anônima</span>
+          <span id="session-sync-status" class="session-sync-status"
+            >Dados comuns preenchidos aqui são reaproveitados nas outras calculadoras.</span
+          >
+          <div id="session-sync-chips" class="session-sync-chips"></div>
+        </div>
+        <div class="session-sync-actions">
+          <label class="session-sync-toggle">
+            <input type="checkbox" id="chk-session-sync" checked />
+            <span>Reaproveitar entre cálculos</span>
+          </label>
+          <button type="button" id="btn-new-session" class="btn btn-sm btn-reset-session">
+            Novo atendimento (limpar tudo)
+          </button>
+        </div>
+      </div>
+
+      <div id="active-report-toolbar" class="no-print" hidden></div>
+
       <section id="calc-hub" class="calc-hub" aria-label="Escolher calculadora">
         <div class="hub-header">
           <h2>O que você quer calcular hoje?</h2>
           <p class="hub-subtitle">
-            Escolha um assunto abaixo ou digite uma palavra para encontrar rápido.
+            Comece pela sua situação atual abaixo ou pesquise qualquer uma das 30 ferramentas.
           </p>
+        </div>
+
+        <div id="hub-triage" class="hub-triage" aria-label="Triagem guiada por situação">
+          <div class="triage-head">
+            <strong>Triagem rápida: qual é a sua situação agora?</strong>
+            <span>Escolha um cartão para ver o caminho direto sem preencher tudo à toa.</span>
+          </div>
+          <div class="triage-grid">
+            <button
+              type="button"
+              class="triage-btn"
+              data-triage="demissao"
+              aria-expanded="false"
+            >
+              <span class="triage-title">Fui demitido ou saí do emprego</span>
+              <span class="triage-sub">Rescisão, Seguro-Desemprego, FGTS e benefícios sociais</span>
+            </button>
+            <button
+              type="button"
+              class="triage-btn"
+              data-triage="renda"
+              aria-expanded="false"
+            >
+              <span class="triage-title">Proposta de emprego ou renda baixa</span>
+              <span class="triage-sub">Carteira × Bolsa Família, 11 programas, salário e educação</span>
+            </button>
+            <button
+              type="button"
+              class="triage-btn"
+              data-triage="saude"
+              aria-expanded="false"
+            >
+              <span class="triage-title">Remédio, SUS ou plano de saúde</span>
+              <span class="triage-sub">Farmácia Popular, RENAME, falta no SUS e prazos ANS</span>
+            </button>
+            <button
+              type="button"
+              class="triage-btn"
+              data-triage="consumidor"
+              aria-expanded="false"
+            >
+              <span class="triage-title">Compra, voo, conta de luz ou internet</span>
+              <span class="triage-sub">Direitos CDC, ANAC, ANEEL, Anatel e rascunho de protocolo</span>
+            </button>
+          </div>
+          <div id="hub-triage-panel" class="triage-panel" hidden></div>
         </div>
 
         <div class="hub-search-wrap">
@@ -3278,6 +3347,8 @@
           <div class="sheet" aria-live="polite" id="saude-results"></div>
         </div>
       </section>
+
+      <div id="print-dossier-footer" class="print-only print-dossier-footer"></div>
     </main>
 
     <section class="dev-section">
@@ -3342,6 +3413,70 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </footer>
 
-    <script type="module" src="./app.js?v=0.17.0"></script>
+    <dialog id="share-modal" class="share-modal no-print" aria-labelledby="share-modal-title">
+      <div class="share-modal-card">
+        <div class="share-modal-head">
+          <h3 id="share-modal-title">Compartilhar configuração (100% offline · Zero-PII)</h3>
+          <button
+            type="button"
+            id="btn-close-share-modal"
+            class="btn btn-sm"
+            aria-label="Fechar janela de compartilhamento"
+          >
+            Fechar
+          </button>
+        </div>
+        <p class="share-modal-note">
+          Seus parâmetros vão somente no <code>#fragmento</code> deste endereço (nunca enviados a
+          servidores) e nenhum dado pessoal entra no link ou no QR Code.
+        </p>
+        <div id="share-qr-container" class="qr-preview-box"></div>
+        <p id="share-qr-note" class="share-qr-note"></p>
+        <div class="share-url-row">
+          <input
+            id="share-url-input"
+            type="text"
+            readonly
+            aria-label="Link compartilhável sem dados pessoais"
+          />
+          <button type="button" id="btn-copy-share-url" class="btn btn-primary btn-sm">
+            Copiar link
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="protocol-modal" class="share-modal no-print" aria-labelledby="protocol-modal-title">
+      <div class="share-modal-card">
+        <div class="share-modal-head">
+          <h3 id="protocol-modal-title">Texto pronto para protocolo / atendimento</h3>
+          <button
+            type="button"
+            id="btn-close-protocol-modal"
+            class="btn btn-sm"
+            aria-label="Fechar janela de texto para protocolo"
+          >
+            Fechar
+          </button>
+        </div>
+        <p class="share-modal-note">
+          Rascunho livre de dados pessoais. Preencha seu nome, CPF ou número de prontuário apenas
+          diretamente no portal oficial ou no atendimento presencial.
+        </p>
+        <textarea
+          id="protocol-draft-text"
+          class="protocol-draft-text"
+          rows="13"
+          aria-label="Rascunho do texto para protocolo"
+        ></textarea>
+        <div class="share-modal-actions">
+          <button type="button" id="btn-copy-protocol" class="btn btn-primary btn-sm">
+            Copiar texto
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./app.js?v=0.18.0"></script>
   </body>
 </html>

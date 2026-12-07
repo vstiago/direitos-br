@@ -45,6 +45,27 @@ import {
   evaluateFarmaciaPopularSaude,
   evaluateRenameComponente,
 } from "./engines/saude.js";
+import { createSharedStateStore } from "./shared-state.js";
+import { createQrSvgElement } from "./qrcode.js";
+import { encodeShareFragment, parseShareFragment } from "./share-state.js";
+import {
+  buildPlainTextSummary,
+  buildProtocolDraft,
+  collectPanelParameters,
+  mountReportToolbar,
+  populatePrintDossier,
+} from "./report-tools.js";
+
+let safeSessionStorage = null;
+try {
+  safeSessionStorage = typeof window !== "undefined" ? window.sessionStorage : null;
+} catch {
+  safeSessionStorage = null;
+}
+const sharedStore = createSharedStateStore({ storage: safeSessionStorage });
+let isProgrammaticUpdate = false;
+let includeQrOnPrint = true;
+const defaultFormSnapshot = new Map();
 
 const STATUS_LABELS = {
   eligible: "Elegível",
@@ -225,23 +246,29 @@ function createDefaultMember() {
 function loadDemoCase(caseKey) {
   const src = DEMO_CASES[caseKey];
   if (!src) return;
-  el("fam-cad-inscrito").checked = src.cadunico_inscrito;
-  el("fam-meses-cad").value = src.cadunico_meses_desde_atualizacao;
-  el("fam-cad-averiguacao").checked = src.cadunico_em_averiguacao;
-  el("fam-cpf-resp").checked = src.cpf_responsavel_regular;
-  el("fam-indigena-quilombola").checked = src.indigena_ou_quilombola;
-  el("fam-recebe-bf").checked = src.recebe_bolsa_familia_atualmente;
-  el("fam-bf-atual").value = src.bolsa_familia_valor_atual;
-  el("fam-coorte-bf").value = src.bolsa_familia_coorte_protecao;
-  el("fam-meses-prot").value = src.meses_em_regra_protecao;
-  el("fam-saiu-bf").value = src.saiu_bolsa_familia_ha_meses ?? "";
-  el("fam-despesas-medicas").value = src.despesas_medicas_continuas_nao_supridas;
-  el("fam-kwh").value = src.consumo_energia_kwh_mes ?? "";
-  el("fam-m3").value = src.consumo_agua_m3_mes ?? "";
-  el("fam-situacao-rua").checked = src.situacao_rua;
+  const prevProgrammatic = isProgrammaticUpdate;
+  isProgrammaticUpdate = true;
+  try {
+    el("fam-cad-inscrito").checked = src.cadunico_inscrito;
+    el("fam-meses-cad").value = src.cadunico_meses_desde_atualizacao;
+    el("fam-cad-averiguacao").checked = src.cadunico_em_averiguacao;
+    el("fam-cpf-resp").checked = src.cpf_responsavel_regular;
+    el("fam-indigena-quilombola").checked = src.indigena_ou_quilombola;
+    el("fam-recebe-bf").checked = src.recebe_bolsa_familia_atualmente;
+    el("fam-bf-atual").value = src.bolsa_familia_valor_atual;
+    el("fam-coorte-bf").value = src.bolsa_familia_coorte_protecao;
+    el("fam-meses-prot").value = src.meses_em_regra_protecao;
+    el("fam-saiu-bf").value = src.saiu_bolsa_familia_ha_meses ?? "";
+    el("fam-despesas-medicas").value = src.despesas_medicas_continuas_nao_supridas;
+    el("fam-kwh").value = src.consumo_energia_kwh_mes ?? "";
+    el("fam-m3").value = src.consumo_agua_m3_mes ?? "";
+    el("fam-situacao-rua").checked = src.situacao_rua;
 
-  membersState = src.membros.map((m) => ({ ...createDefaultMember(), ...m }));
-  renderMembersEditor();
+    membersState = src.membros.map((m) => ({ ...createDefaultMember(), ...m }));
+    renderMembersEditor();
+  } finally {
+    isProgrammaticUpdate = prevProgrammatic;
+  }
   recomputeAll();
 }
 
@@ -2688,6 +2715,9 @@ function recomputeAll() {
   renderRegionaisResults();
   renderConsumidorResults();
   renderSaudeResults();
+  if (typeof refreshActiveReportChrome === "function") {
+    refreshActiveReportChrome();
+  }
 }
 
 function syncConsumidorGroupVisibility(mode) {
@@ -3515,6 +3545,10 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
     panel.hidden = true;
   });
 
+  if (typeof refreshActiveReportChrome === "function") {
+    refreshActiveReportChrome();
+  }
+
   if (updateHash && window.history && typeof window.history.pushState === "function") {
     if (window.location.hash) {
       window.history.pushState(null, "", window.location.pathname + window.location.search);
@@ -3527,7 +3561,13 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
 
 function activateTab(
   tabKeyOrBtnId,
-  { updateHash = true, submodeSelect = null, submodeValue = null, scrollTop = false } = {},
+  {
+    updateHash = true,
+    submodeSelect = null,
+    submodeValue = null,
+    scrollTop = false,
+    skipPrefill = false,
+  } = {},
 ) {
   const normalized = String(tabKeyOrBtnId || "")
     .replace(/^#/, "")
@@ -3578,6 +3618,10 @@ function activateTab(
     panel.hidden = panel.id !== meta.panelId;
   });
 
+  if (!skipPrefill && typeof applySharedPrefillForPanel === "function") {
+    applySharedPrefillForPanel(meta.panelId);
+  }
+
   if (paramsBundle) {
     recomputeAll();
   }
@@ -3597,6 +3641,14 @@ function activateTab(
     if (submodeValue === "seguro_defeso") canonical = "seguro-defeso";
     if (targetKey === "tab-btn-consumidor" && submodeValue) {
       canonical = submodeValue === "cdc" ? "cdc" : submodeValue;
+    }
+    if (targetKey === "tab-btn-saude" && submodeValue) {
+      canonical =
+        submodeValue === "rename"
+          ? "rename"
+          : submodeValue === "falta_sus"
+            ? "falta-sus"
+            : "farmacia-popular";
     }
     if (canonical && window.location.hash !== `#${canonical}`) {
       window.history.pushState(null, "", `#${canonical}`);
@@ -4474,16 +4526,787 @@ const TAB_PRESETS = {
 function applyTabPreset(presetId) {
   const fields = TAB_PRESETS[presetId];
   if (!fields) return;
-  Object.entries(fields).forEach(([id, val]) => {
-    const node = el(id);
-    if (!node) return;
-    if (typeof val === "boolean") {
-      node.checked = val;
+  isProgrammaticUpdate = true;
+  try {
+    Object.entries(fields).forEach(([id, val]) => {
+      const node = el(id);
+      if (!node) return;
+      if (typeof val === "boolean") {
+        node.checked = val;
+      } else {
+        node.value = val;
+      }
+      sharedStore.markEdited(id);
+    });
+  } finally {
+    isProgrammaticUpdate = false;
+  }
+  renderSessionSyncBar();
+  recomputeAll();
+}
+
+const TRIAGE_SITUATIONS = {
+  demissao: [
+    {
+      title: "Rescisão, Férias e 13º",
+      desc: "Calcule saldo, aviso prévio, multa 40% e líquidos.",
+      tab: "tab-btn-clt",
+      submodeSelect: "clt-mode",
+      submodeValue: "rescisao",
+    },
+    {
+      title: "Seguro-Desemprego",
+      desc: "Consulte número de parcelas e valor estimado.",
+      tab: "tab-btn-seguro",
+    },
+    {
+      title: "FGTS Saque-Aniversário × Rescisão",
+      desc: "Veja saldo retido e impacto na demissão.",
+      tab: "tab-btn-clt",
+      submodeSelect: "clt-mode",
+      submodeValue: "fgts_saque_aniversario",
+    },
+    {
+      title: "CadÚnico & Bolsa Família",
+      desc: "Simule 11 benefícios sociais para perda de renda.",
+      tab: "tab-btn-familia",
+    },
+  ],
+  renda: [
+    {
+      title: "Assinar Carteira × Bolsa Família",
+      desc: "Veja a Regra de Proteção e ganho real ao aceitar vaga.",
+      tab: "tab-btn-emprego",
+    },
+    {
+      title: "Família (11 Programas Sociais)",
+      desc: "Bolsa Família, BPC/LOAS, Pé-de-Meia, Gás e Tarifas.",
+      tab: "tab-btn-familia",
+    },
+    {
+      title: "Salário Líquido, IRPF e Salário-Família",
+      desc: "Descontos de INSS, isenção IR e cota por dependente.",
+      tab: "tab-btn-irrf",
+    },
+    {
+      title: "Educação (ProUni, FIES e Pé-de-Meia)",
+      desc: "Bolsas, financiamento social e licenciaturas.",
+      tab: "tab-btn-educacao",
+      submodeSelect: "edu-mode",
+      submodeValue: "prouni_fies",
+    },
+  ],
+  saude: [
+    {
+      title: "Farmácia Popular",
+      desc: "41 itens gratuitos/copagamento e Dignidade Menstrual.",
+      tab: "tab-btn-saude",
+      submodeSelect: "saude-mode",
+      submodeValue: "farmacia_popular",
+    },
+    {
+      title: "Lista SUS (RENAME)",
+      desc: "Descubra se o medicamento é UBS ou Alto Custo (CEAF).",
+      tab: "tab-btn-saude",
+      submodeSelect: "saude-mode",
+      submodeValue: "rename",
+    },
+    {
+      title: "Falta de Medicamento no SUS",
+      desc: "Temas 6/500/1234 do STF, Ouvidoria 136 e Defensoria.",
+      tab: "tab-btn-saude",
+      submodeSelect: "saude-mode",
+      submodeValue: "falta_sus",
+    },
+    {
+      title: "Plano de Saúde (ANS)",
+      desc: "Prazos máximos de consulta/exame e negativa de cobertura.",
+      tab: "tab-btn-consumidor",
+      submodeSelect: "cons-mode",
+      submodeValue: "ans",
+    },
+  ],
+  consumidor: [
+    {
+      title: "Compras, Cobrança & CDC",
+      desc: "Arrependimento 7 dias, garantia e cobrança indevida.",
+      tab: "tab-btn-consumidor",
+      submodeSelect: "cons-mode",
+      submodeValue: "cdc",
+    },
+    {
+      title: "Voo Atrasado ou Cancelado (ANAC)",
+      desc: "Assistência material, reacomodação e reembolso.",
+      tab: "tab-btn-consumidor",
+      submodeSelect: "cons-mode",
+      submodeValue: "anac",
+    },
+    {
+      title: "Conta de Luz e Queda (ANEEL)",
+      desc: "Falta de energia, dano elétrico e devolução.",
+      tab: "tab-btn-consumidor",
+      submodeSelect: "cons-mode",
+      submodeValue: "aneel",
+    },
+    {
+      title: "Celular e Internet (Anatel)",
+      desc: "Cancelamento automático, cobrança e reparo.",
+      tab: "tab-btn-consumidor",
+      submodeSelect: "cons-mode",
+      submodeValue: "anatel",
+    },
+  ],
+};
+
+let cachedAllowedFieldsByTab = null;
+function getAllowedFieldIdsByTab() {
+  if (cachedAllowedFieldsByTab) return cachedAllowedFieldsByTab;
+  const byBtn = {};
+  for (const [btnId, meta] of Object.entries(CALC_META)) {
+    const panel = el(meta.panelId);
+    const ids = [];
+    if (panel) {
+      panel.querySelectorAll("input, select, textarea").forEach((node) => {
+        if (node.id && !node.closest("#members-container")) {
+          ids.push(node.id);
+        }
+      });
+    }
+    byBtn[btnId] = ids;
+  }
+  const map = {};
+  for (const [btnId, canonical] of Object.entries(TAB_CANONICAL_HASH)) {
+    map[canonical] = byBtn[btnId] || [];
+  }
+  for (const [alias, btnId] of Object.entries(TAB_HASH_ALIASES)) {
+    map[alias] = byBtn[btnId] || [];
+  }
+  cachedAllowedFieldsByTab = map;
+  return map;
+}
+
+function snapshotDefaultFormValues() {
+  defaultFormSnapshot.clear();
+  document.querySelectorAll("main input, main select, main textarea").forEach((node) => {
+    if (
+      !node.id ||
+      node.id === "hub-search" ||
+      node.id === "chk-session-sync" ||
+      node.id === "chk-print-qr" ||
+      node.closest("#members-container") ||
+      node.closest("[data-report-toolbar]")
+    ) {
+      return;
+    }
+    if (node.type === "checkbox" || node.type === "radio") {
+      defaultFormSnapshot.set(node.id, { kind: "checked", value: Boolean(node.checked) });
     } else {
-      node.value = val;
+      defaultFormSnapshot.set(node.id, { kind: "value", value: String(node.value ?? "") });
     }
   });
-  recomputeAll();
+}
+
+function captureHouseholdFromMembers() {
+  if (isProgrammaticUpdate) return;
+  let totalIncome = 0;
+  for (const m of membersState) {
+    const num = Number(String(m.renda_mensal ?? "0").replace(",", "."));
+    if (Number.isFinite(num) && num > 0) totalIncome += num;
+  }
+  const totalStr = totalIncome > 0 ? totalIncome.toFixed(2) : "";
+  sharedStore.captureHousehold(totalStr, membersState.length, { isUserEdit: true });
+  renderSessionSyncBar();
+}
+
+function renderSessionSyncBar(customStatus = "") {
+  const chipsContainer = el("session-sync-chips");
+  const statusEl = el("session-sync-status");
+  const chkSync = el("chk-session-sync");
+  if (chkSync) {
+    chkSync.checked = sharedStore.isSyncEnabled();
+  }
+  const chips = sharedStore.getSummaryChips();
+  if (chipsContainer) {
+    const chipNodes = chips.map((txt) => {
+      const span = document.createElement("span");
+      span.className = "session-chip";
+      span.textContent = txt;
+      return span;
+    });
+    chipsContainer.replaceChildren(...chipNodes);
+  }
+  if (statusEl) {
+    if (customStatus) {
+      statusEl.textContent = customStatus;
+    } else if (!sharedStore.isSyncEnabled()) {
+      statusEl.textContent = "Reaproveitamento pausado nesta sessão.";
+    } else if (chips.length > 0) {
+      statusEl.textContent = "Reaproveitando dados desta sessão:";
+    } else {
+      statusEl.textContent =
+        "Dados comuns preenchidos aqui são reaproveitados nas outras calculadoras.";
+    }
+  }
+}
+
+function applySharedPrefillForPanel(panelId) {
+  const panelEl = el(panelId);
+  if (!panelEl) return;
+  const controlIds = [];
+  panelEl.querySelectorAll("input, select, textarea").forEach((node) => {
+    if (node.id && !node.closest("#members-container")) {
+      controlIds.push(node.id);
+    }
+  });
+  const { updates } = sharedStore.computePanelPrefill(controlIds);
+  if (!updates.length) return;
+
+  isProgrammaticUpdate = true;
+  try {
+    for (const upd of updates) {
+      const node = el(upd.id);
+      if (!node) continue;
+      if (upd.type === "bool") {
+        node.checked = Boolean(upd.value);
+      } else {
+        node.value = String(upd.value);
+      }
+    }
+  } finally {
+    isProgrammaticUpdate = false;
+  }
+  renderSessionSyncBar();
+}
+
+function resetAllSessionState() {
+  sharedStore.clear();
+  isProgrammaticUpdate = true;
+  try {
+    for (const [id, spec] of defaultFormSnapshot.entries()) {
+      const node = el(id);
+      if (!node) continue;
+      if (spec.kind === "checked") {
+        node.checked = spec.value;
+      } else {
+        node.value = spec.value;
+      }
+    }
+    if (paramsBundle) {
+      loadDemoCase("caso1");
+    } else {
+      membersState = [createDefaultMember()];
+      renderMembersEditor();
+    }
+  } finally {
+    isProgrammaticUpdate = false;
+  }
+  renderSessionSyncBar("Atendimento limpo. Nenhum dado mantido na sessão.");
+  if (paramsBundle) {
+    recomputeAll();
+  }
+}
+
+function getCurrentCanonicalTabHash() {
+  if (!activeCalcKey || !CALC_META[activeCalcKey]) return "";
+  const canonicalBase = TAB_CANONICAL_HASH[activeCalcKey] || CALC_META[activeCalcKey].hash;
+  if (activeCalcKey === "tab-btn-clt") {
+    const mode = el("clt-mode")?.value;
+    if (mode === "fgts_saque_aniversario") return "fgts-saque-aniversario";
+    if (mode === "ferias") return "ferias";
+    if (mode === "decimo_terceiro") return "decimo-terceiro";
+    return "rescisao";
+  }
+  if (activeCalcKey === "tab-btn-mcmv") {
+    return el("moradia-mode")?.value === "reforma" ? "reforma-casa-brasil" : "mcmv";
+  }
+  if (activeCalcKey === "tab-btn-inss") {
+    const mode = el("inss-mode")?.value;
+    if (mode === "incapacidade") return "incapacidade";
+    if (mode === "maternidade") return "maternidade";
+    if (mode === "pensao_morte") return "pensao-morte";
+    return "inss";
+  }
+  if (activeCalcKey === "tab-btn-mei") {
+    return el("mei-mode")?.value === "clt_pj" ? "clt-vs-pj" : "mei";
+  }
+  if (activeCalcKey === "tab-btn-pronaf") {
+    return el("campo-mode")?.value === "paa" ? "paa" : "pronaf";
+  }
+  if (activeCalcKey === "tab-btn-credito") {
+    return el("credito-mode")?.value === "move_brasil" ? "move-brasil" : "acredita";
+  }
+  if (activeCalcKey === "tab-btn-educacao") {
+    return el("edu-mode")?.value === "pe_de_meia_lic" ? "licenciaturas" : "prouni-fies";
+  }
+  if (activeCalcKey === "tab-btn-pcd") {
+    return el("pcd-mode")?.value === "veiculo_pcd" ? "veiculo-pcd" : "passe-livre-pcd";
+  }
+  if (activeCalcKey === "tab-btn-regionais") {
+    return el("regionais-mode")?.value === "seguro_defeso" ? "seguro-defeso" : "cnh-social";
+  }
+  if (activeCalcKey === "tab-btn-consumidor") {
+    return el("cons-mode")?.value || "cdc";
+  }
+  if (activeCalcKey === "tab-btn-saude") {
+    const mode = el("saude-mode")?.value;
+    if (mode === "rename") return "rename";
+    if (mode === "falta_sus") return "falta-sus";
+    return "farmacia-popular";
+  }
+  return canonicalBase;
+}
+
+function getActiveSubmodeValue() {
+  if (activeCalcKey === "tab-btn-consumidor") return el("cons-mode")?.value || "cdc";
+  if (activeCalcKey === "tab-btn-saude") return el("saude-mode")?.value || "farmacia_popular";
+  if (activeCalcKey === "tab-btn-clt") return el("clt-mode")?.value || "rescisao";
+  if (activeCalcKey === "tab-btn-mcmv") return el("moradia-mode")?.value || "mcmv";
+  if (activeCalcKey === "tab-btn-inss") return el("inss-mode")?.value || "";
+  if (activeCalcKey === "tab-btn-educacao") return el("edu-mode")?.value || "";
+  return "";
+}
+
+function isControlHiddenInside(node, stopAt) {
+  let cur = node;
+  while (cur && cur !== stopAt) {
+    if (cur.hasAttribute && cur.hasAttribute("hidden")) return true;
+    if (cur.style && cur.style.display === "none") return true;
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function collectActiveFieldsMap(panelEl) {
+  const fields = {};
+  if (!panelEl) return fields;
+  panelEl.querySelectorAll("input, select, textarea").forEach((node) => {
+    if (
+      !node.id ||
+      node.closest("#members-container") ||
+      node.closest("[data-report-toolbar]") ||
+      node.type === "button" ||
+      node.type === "submit" ||
+      node.type === "reset" ||
+      node.type === "hidden" ||
+      isControlHiddenInside(node, panelEl)
+    ) {
+      return;
+    }
+    fields[node.id] =
+      node.type === "checkbox" || node.type === "radio" ? Boolean(node.checked) : node.value;
+  });
+  return fields;
+}
+
+function getActiveCalcContext() {
+  if (!activeCalcKey || !CALC_META[activeCalcKey]) return null;
+  const meta = CALC_META[activeCalcKey];
+  const panelEl = el(meta.panelId);
+  const resultEl = el(meta.resultsId);
+  const refSelect = el("ref-date-select");
+  const refDateLabel =
+    refSelect && refSelect.selectedOptions?.[0]
+      ? refSelect.selectedOptions[0].textContent
+      : getSelectedRefDate();
+
+  const paramsList = collectPanelParameters(panelEl);
+  if (activeCalcKey === "tab-btn-familia" || activeCalcKey === "tab-btn-emprego") {
+    paramsList.push({
+      id: "_membros_count",
+      label: "Membros da família",
+      value: String(membersState.length),
+    });
+    membersState.slice(0, 6).forEach((m, idx) => {
+      paramsList.push({
+        id: `_m_${idx}`,
+        label: `Integrante #${idx + 1}`,
+        value: `${m.idade} anos · renda R$ ${m.renda_mensal || "0.00"}`,
+      });
+    });
+  }
+
+  let legalNotice = AVISO_LEGAL;
+  if (activeCalcKey === "tab-btn-consumidor") legalNotice = AVISO_LEGAL_CONSUMIDOR;
+  if (activeCalcKey === "tab-btn-saude") legalNotice = AVISO_LEGAL_SAUDE;
+
+  return {
+    calcKey: TAB_CANONICAL_HASH[activeCalcKey] || meta.hash,
+    submode: getActiveSubmodeValue(),
+    canonicalHash: getCurrentCanonicalTabHash(),
+    meta,
+    panelEl,
+    resultEl,
+    refDateLabel,
+    paramsList,
+    legalNotice,
+    generatedAtLabel: new Date().toLocaleDateString("pt-BR"),
+  };
+}
+
+function buildCurrentShareUrl() {
+  const ctx = getActiveCalcContext();
+  if (!ctx) return "";
+  const fields = collectActiveFieldsMap(ctx.panelEl);
+  const includeMembers =
+    activeCalcKey === "tab-btn-familia" || activeCalcKey === "tab-btn-emprego";
+  const fragment = encodeShareFragment({
+    tabHash: ctx.canonicalHash || ctx.meta.hash,
+    refDate: getSelectedRefDate(),
+    fields,
+    members: includeMembers ? membersState : null,
+    allowedFieldIds: Object.keys(fields),
+  });
+  const base = window.location.href.split("#")[0];
+  return `${base}${fragment}`;
+}
+
+function refreshPrintDossierOnly() {
+  const headerEl = el("print-dossier-header");
+  const footerEl = el("print-dossier-footer");
+  const ctx = getActiveCalcContext();
+  if (!ctx) {
+    if (headerEl) headerEl.replaceChildren();
+    if (footerEl) footerEl.replaceChildren();
+    return;
+  }
+  let shareUrl = "";
+  if (includeQrOnPrint) {
+    try {
+      shareUrl = buildCurrentShareUrl();
+    } catch {
+      shareUrl = "";
+    }
+  }
+  populatePrintDossier({
+    headerEl,
+    footerEl,
+    calcTitle: ctx.meta.title,
+    calcCategory: ctx.meta.category,
+    refDateLabel: ctx.refDateLabel,
+    paramsSummary: ctx.paramsList,
+    shareUrl,
+    includeQr: includeQrOnPrint,
+    legalNotice: ctx.legalNotice,
+    generatedAtLabel: ctx.generatedAtLabel,
+  });
+}
+
+async function copyTextToClipboard(text, btn = null, successLabel = "Copiado!") {
+  let ok = false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand("copy");
+      ta.remove();
+    } catch {
+      ok = false;
+    }
+  }
+  if (ok && btn) {
+    const orig = btn.textContent;
+    btn.textContent = successLabel;
+    setTimeout(() => {
+      btn.textContent = orig;
+    }, 2000);
+  }
+  return ok;
+}
+
+async function copyCurrentSummary() {
+  const ctx = getActiveCalcContext();
+  if (!ctx || !ctx.resultEl) return false;
+  const text = buildPlainTextSummary({
+    calcTitle: ctx.meta.title,
+    refDateLabel: ctx.refDateLabel,
+    paramsSummary: ctx.paramsList,
+    resultEl: ctx.resultEl,
+    disclaimer: ctx.legalNotice,
+    generatedAtLabel: ctx.generatedAtLabel,
+  });
+  return copyTextToClipboard(text);
+}
+
+function showModalDialog(dialogEl) {
+  if (!dialogEl) return;
+  if (typeof dialogEl.showModal === "function") {
+    if (!dialogEl.open) dialogEl.showModal();
+  } else {
+    dialogEl.setAttribute("open", "");
+  }
+}
+
+function closeModalDialog(dialogEl) {
+  if (!dialogEl) return;
+  if (typeof dialogEl.close === "function" && dialogEl.open) {
+    dialogEl.close();
+  } else {
+    dialogEl.removeAttribute("open");
+  }
+}
+
+function openShareModal() {
+  const modal = el("share-modal");
+  const urlInput = el("share-url-input");
+  const qrContainer = el("share-qr-container");
+  const qrNote = el("share-qr-note");
+  if (!modal) return;
+
+  try {
+    const url = buildCurrentShareUrl();
+    if (urlInput) urlInput.value = url;
+    if (qrContainer) {
+      qrContainer.replaceChildren();
+      try {
+        const svg = createQrSvgElement(document, url, {
+          size: 196,
+          label: "QR Code offline com os parâmetros da simulação",
+        });
+        qrContainer.appendChild(svg);
+        if (qrNote) {
+          qrNote.textContent =
+            "Escaneie em outro aparelho ou compartilhe o link. Tudo vai apenas no #fragmento offline.";
+        }
+      } catch {
+        const msg = document.createElement("p");
+        msg.className = "share-qr-note";
+        msg.textContent =
+          "Configuração muito grande para QR Code; utilize o botão Copiar link abaixo.";
+        qrContainer.appendChild(msg);
+        if (qrNote) qrNote.textContent = "";
+      }
+    }
+  } catch (err) {
+    if (urlInput) urlInput.value = "";
+    if (qrContainer) qrContainer.replaceChildren();
+    if (qrNote) {
+      qrNote.textContent =
+        err instanceof Error ? err.message : "Não foi possível gerar o link.";
+    }
+  }
+  showModalDialog(modal);
+}
+
+function openProtocolModal() {
+  const ctx = getActiveCalcContext();
+  const modal = el("protocol-modal");
+  const textarea = el("protocol-draft-text");
+  if (!ctx || !modal || !textarea) return;
+  textarea.value = buildProtocolDraft({
+    calcKey: ctx.calcKey,
+    submode: ctx.submode,
+    calcTitle: ctx.meta.title,
+    refDateLabel: ctx.refDateLabel,
+    paramsSummary: ctx.paramsList,
+    resultEl: ctx.resultEl,
+  });
+  showModalDialog(modal);
+}
+
+function triggerPrintDossier() {
+  refreshPrintDossierOnly();
+  window.print();
+}
+
+function refreshActiveReportChrome() {
+  const toolbarHost = el("active-report-toolbar");
+  if (!activeCalcKey || !CALC_META[activeCalcKey]) {
+    if (toolbarHost) toolbarHost.hidden = true;
+    refreshPrintDossierOnly();
+    return;
+  }
+  const meta = CALC_META[activeCalcKey];
+  const resultEl = el(meta.resultsId);
+  const hasOnlyError =
+    resultEl &&
+    resultEl.children.length === 1 &&
+    resultEl.firstElementChild?.classList?.contains("error-box");
+  if (toolbarHost) {
+    toolbarHost.hidden = !resultEl || !resultEl.children.length || Boolean(hasOnlyError);
+  }
+  refreshPrintDossierOnly();
+}
+
+function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = false } = {}) {
+  const parsed = parseShareFragment(rawHash, {
+    allowedFieldIdsByTab: getAllowedFieldIdsByTab(),
+  });
+  if (!parsed) {
+    activateTab(rawHash, { updateHash, scrollTop });
+    return;
+  }
+  if (!parsed.ok) {
+    renderSessionSyncBar(parsed.error);
+    showHub({ updateHash: false, scrollTop });
+    return;
+  }
+
+  activateTab(parsed.tabHash, {
+    updateHash: false,
+    scrollTop,
+    skipPrefill: true,
+  });
+
+  isProgrammaticUpdate = true;
+  try {
+    if (parsed.refDate) {
+      const refSel = el("ref-date-select");
+      if (refSel && Array.from(refSel.options).some((opt) => opt.value === parsed.refDate)) {
+        refSel.value = parsed.refDate;
+      }
+    }
+    if (Array.isArray(parsed.members) && parsed.members.length > 0) {
+      membersState = parsed.members.map((m) => ({ ...createDefaultMember(), ...m }));
+      renderMembersEditor();
+    }
+    for (const [id, val] of Object.entries(parsed.fields || {})) {
+      const node = el(id);
+      if (!node) continue;
+      if (typeof val === "boolean") {
+        node.checked = val;
+      } else {
+        node.value = String(val);
+      }
+      sharedStore.markEdited(id);
+    }
+  } finally {
+    isProgrammaticUpdate = false;
+  }
+
+  if (paramsBundle) {
+    recomputeAll();
+  }
+  renderSessionSyncBar("Configuração carregada via link/QR offline (Zero-PII).");
+}
+
+function bindCitizenUxControls() {
+  const syncToggle = el("chk-session-sync");
+  if (syncToggle) {
+    syncToggle.checked = sharedStore.isSyncEnabled();
+    syncToggle.addEventListener("change", () => {
+      sharedStore.setSyncEnabled(Boolean(syncToggle.checked));
+      renderSessionSyncBar();
+    });
+  }
+
+  const resetBtn = el("btn-new-session");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", resetAllSessionState);
+  }
+
+  const triagePanel = el("hub-triage-panel");
+  const triageBtns = Array.from(document.querySelectorAll(".triage-btn[data-triage]"));
+  if (triagePanel && triageBtns.length) {
+    triageBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.triage;
+        const alreadyOpen = btn.classList.contains("is-active") && !triagePanel.hidden;
+        triageBtns.forEach((other) => {
+          other.classList.remove("is-active");
+          other.setAttribute("aria-expanded", "false");
+        });
+        if (alreadyOpen) {
+          triagePanel.hidden = true;
+          triagePanel.replaceChildren();
+          return;
+        }
+        const items = TRIAGE_SITUATIONS[key];
+        if (!items) return;
+
+        btn.classList.add("is-active");
+        btn.setAttribute("aria-expanded", "true");
+
+        const grid = document.createElement("div");
+        grid.className = "triage-shortcuts-grid";
+        for (const item of items) {
+          const sBtn = document.createElement("button");
+          sBtn.type = "button";
+          sBtn.className = "triage-shortcut";
+          const sTitle = document.createElement("span");
+          sTitle.className = "triage-shortcut-title";
+          sTitle.textContent = item.title;
+          const sDesc = document.createElement("span");
+          sDesc.className = "triage-shortcut-desc";
+          sDesc.textContent = item.desc;
+          sBtn.append(sTitle, sDesc);
+          sBtn.addEventListener("click", () => {
+            activateTab(item.tab, {
+              updateHash: true,
+              submodeSelect: item.submodeSelect || null,
+              submodeValue: item.submodeValue || null,
+              scrollTop: true,
+            });
+          });
+          grid.appendChild(sBtn);
+        }
+        triagePanel.replaceChildren(grid);
+        triagePanel.hidden = false;
+      });
+    });
+  }
+
+  const shareModal = el("share-modal");
+  const closeShare = el("btn-close-share-modal");
+  const copyShare = el("btn-copy-share-url");
+  if (closeShare) {
+    closeShare.addEventListener("click", () => closeModalDialog(shareModal));
+  }
+  if (shareModal) {
+    shareModal.addEventListener("click", (ev) => {
+      if (ev.target === shareModal) closeModalDialog(shareModal);
+    });
+  }
+  if (copyShare) {
+    copyShare.addEventListener("click", async () => {
+      const val = el("share-url-input")?.value || "";
+      if (val) await copyTextToClipboard(val, copyShare, "Link copiado ✓");
+    });
+  }
+
+  const protocolModal = el("protocol-modal");
+  const closeProtocol = el("btn-close-protocol-modal");
+  const copyProtocol = el("btn-copy-protocol");
+  if (closeProtocol) {
+    closeProtocol.addEventListener("click", () => closeModalDialog(protocolModal));
+  }
+  if (protocolModal) {
+    protocolModal.addEventListener("click", (ev) => {
+      if (ev.target === protocolModal) closeModalDialog(protocolModal);
+    });
+  }
+  if (copyProtocol) {
+    copyProtocol.addEventListener("click", async () => {
+      const val = el("protocol-draft-text")?.value || "";
+      if (val) await copyTextToClipboard(val, copyProtocol, "Texto copiado ✓");
+    });
+  }
+
+  mountReportToolbar(el("active-report-toolbar"), {
+    includeQrOnPrint,
+    onPrint: triggerPrintDossier,
+    onCopySummary: copyCurrentSummary,
+    onOpenProtocol: openProtocolModal,
+    onOpenShare: openShareModal,
+    onTogglePrintQr: (checked) => {
+      includeQrOnPrint = checked;
+      refreshPrintDossierOnly();
+    },
+  });
+
+  window.addEventListener("beforeprint", refreshPrintDossierOnly);
 }
 
 const FONT_SCALES = ["sm", "md", "lg", "xl"];
@@ -4674,14 +5497,12 @@ function bindHubAndNavigation() {
   }
 
   function syncFromHash() {
-    const h = String(window.location.hash || "")
-      .replace(/^#/, "")
-      .trim()
-      .toLowerCase();
-    if (!h || h === "inicio" || h === "hub") {
+    const h = String(window.location.hash || "").trim();
+    const low = h.replace(/^#/, "").trim().toLowerCase();
+    if (!low || low === "inicio" || low === "hub") {
       showHub({ updateHash: false, scrollTop: true });
     } else {
-      activateTab(window.location.hash, { updateHash: false, scrollTop: true });
+      applyHashOrShareState(h, { updateHash: false, scrollTop: true });
     }
   }
 
@@ -4691,7 +5512,10 @@ function bindHubAndNavigation() {
 
 function bindEvents() {
   el("ref-date-select").addEventListener("change", recomputeAll);
-  el("btn-print-report").addEventListener("click", () => window.print());
+  const topPrintBtn = el("btn-print-report");
+  if (topPrintBtn) {
+    topPrintBtn.addEventListener("click", triggerPrintDossier);
+  }
 
   el("preset-caso-1").addEventListener("click", () => loadDemoCase("caso1"));
   el("preset-caso-2").addEventListener("click", () => loadDemoCase("caso2"));
@@ -4706,6 +5530,7 @@ function bindEvents() {
   el("btn-add-member").addEventListener("click", () => {
     membersState.push(createDefaultMember());
     renderMembersEditor();
+    captureHouseholdFromMembers();
     recomputeAll();
   });
 
@@ -4716,6 +5541,7 @@ function bindEvents() {
     if (membersState.length > 1) {
       membersState.splice(idx, 1);
       renderMembersEditor();
+      captureHouseholdFromMembers();
       recomputeAll();
     }
   });
@@ -4727,13 +5553,17 @@ function bindEvents() {
     if (target.dataset.mfield) {
       const key = target.dataset.mfield;
       membersState[idx][key] = target.value;
+      captureHouseholdFromMembers();
       renderFamiliaResults();
       renderEmpregoResults();
+      refreshActiveReportChrome();
     } else if (target.dataset.mcheck) {
       const key = target.dataset.mcheck;
       membersState[idx][key] = target.checked;
+      captureHouseholdFromMembers();
       renderFamiliaResults();
       renderEmpregoResults();
+      refreshActiveReportChrome();
     }
   });
 
@@ -4743,35 +5573,47 @@ function bindEvents() {
     if (Number.isNaN(idx) || !membersState[idx]) return;
     if (target.dataset.mfield) {
       membersState[idx][target.dataset.mfield] = target.value;
+      captureHouseholdFromMembers();
       renderFamiliaResults();
       renderEmpregoResults();
+      refreshActiveReportChrome();
     } else if (target.dataset.mcheck) {
       membersState[idx][target.dataset.mcheck] = target.checked;
+      captureHouseholdFromMembers();
       renderFamiliaResults();
       renderEmpregoResults();
+      refreshActiveReportChrome();
     }
   });
 
   document.querySelectorAll("main input, main select").forEach((inputEl) => {
-    if (inputEl.id === "hub-search" || inputEl.closest("#members-container")) return;
-    inputEl.addEventListener("input", recomputeAll);
-    inputEl.addEventListener("change", recomputeAll);
+    if (
+      inputEl.id === "hub-search" ||
+      inputEl.id === "chk-session-sync" ||
+      inputEl.id === "chk-print-qr" ||
+      inputEl.closest("#members-container") ||
+      inputEl.closest("#active-report-toolbar") ||
+      inputEl.closest("[data-report-toolbar]")
+    ) {
+      return;
+    }
+    const handleFieldChange = () => {
+      if (!isProgrammaticUpdate && inputEl.id) {
+        const val = inputEl.type === "checkbox" ? inputEl.checked : inputEl.value;
+        sharedStore.capture(inputEl.id, val, { isUserEdit: true });
+        renderSessionSyncBar();
+      }
+      recomputeAll();
+    };
+    inputEl.addEventListener("input", handleFieldChange);
+    inputEl.addEventListener("change", handleFieldChange);
   });
 
   document.querySelectorAll("[data-copy-target]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const codeEl = el(btn.dataset.copyTarget);
-      if (!codeEl || !navigator.clipboard) return;
-      try {
-        await navigator.clipboard.writeText(codeEl.textContent);
-        const orig = btn.textContent;
-        btn.textContent = "Copiado!";
-        setTimeout(() => {
-          btn.textContent = orig;
-        }, 1400);
-      } catch {
-        // Ignora erro se clipboard não estiver disponível
-      }
+      if (!codeEl) return;
+      await copyTextToClipboard(codeEl.textContent, btn, "Copiado!");
     });
   });
 }
@@ -4797,19 +5639,11 @@ async function init() {
     cloudEl.textContent = cloudEl.textContent.replaceAll("<URL_CLOUD_RUN>", window.location.origin);
   }
 
+  snapshotDefaultFormValues();
   bindFontScale();
   bindHubAndNavigation();
   bindEvents();
-
-  const initialHash = String(window.location.hash || "")
-    .replace(/^#/, "")
-    .trim()
-    .toLowerCase();
-  if (initialHash && initialHash !== "inicio" && initialHash !== "hub") {
-    activateTab(window.location.hash, { updateHash: false, scrollTop: false });
-  } else {
-    showHub({ updateHash: false, scrollTop: false });
-  }
+  bindCitizenUxControls();
 
   const [respSocial, respConsumidor, respSaude] = await Promise.all([
     fetch("./data/params.json"),
@@ -4833,7 +5667,20 @@ async function init() {
   paramsBundle = socialData;
   consumidorBundle = consumidorData;
   saudeBundle = saudeData;
+
   loadDemoCase("caso1");
+  renderSessionSyncBar();
+
+  const initialHash = String(window.location.hash || "").trim();
+  if (
+    initialHash &&
+    initialHash.toLowerCase() !== "#inicio" &&
+    initialHash.toLowerCase() !== "#hub"
+  ) {
+    applyHashOrShareState(initialHash, { updateHash: false, scrollTop: false });
+  } else {
+    showHub({ updateHash: false, scrollTop: false });
+  }
 }
 
 init().catch((err) => {

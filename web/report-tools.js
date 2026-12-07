@@ -1,0 +1,610 @@
+/**
+ * Ferramentas de dossiê imprimível (A4), cópia de resumo, texto de protocolo
+ * e inclusão opcional de QR Code offline (Zero-PII).
+ */
+
+import { createQrSvgElement } from "./qrcode.js";
+
+function isElementHidden(el, stopAt) {
+  let cur = el;
+  while (cur && cur !== stopAt) {
+    if (typeof cur.hasAttribute === "function" && cur.hasAttribute("hidden")) {
+      return true;
+    }
+    if (cur.style && cur.style.display === "none") {
+      return true;
+    }
+    cur = cur.parentElement || cur.parentNode || null;
+  }
+  return false;
+}
+
+function cleanText(text) {
+  return String(text ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function resolveControlLabel(control, panelEl) {
+  const id = control.id || "";
+  if (id && panelEl && typeof panelEl.querySelectorAll === "function") {
+    for (const lbl of panelEl.querySelectorAll("label[for]")) {
+      if (typeof lbl.getAttribute === "function" && lbl.getAttribute("for") === id) {
+        return cleanText(lbl.textContent);
+      }
+    }
+  }
+
+  let cur = control.parentElement || null;
+  for (let depth = 0; depth < 3 && cur; depth += 1) {
+    const tag = (cur.tagName || "").toUpperCase();
+    if (tag === "LABEL") {
+      const span =
+        typeof cur.querySelector === "function" ? cur.querySelector("span") : null;
+      if (span) return cleanText(span.textContent);
+      return cleanText(cur.textContent);
+    }
+    if (cur.classList && typeof cur.classList.contains === "function") {
+      if (cur.classList.contains("field")) {
+        const lbl =
+          typeof cur.querySelector === "function" ? cur.querySelector("label") : null;
+        if (lbl) return cleanText(lbl.textContent);
+      }
+    }
+    cur = cur.parentElement || null;
+  }
+
+  return cleanText(control.getAttribute?.("aria-label") || id || "Parâmetro");
+}
+
+function readControlDisplayValue(control) {
+  const tag = (control.tagName || "").toUpperCase();
+  const type = String(control.type || "").toLowerCase();
+
+  if (type === "checkbox" || type === "radio") {
+    return control.checked ? "Sim" : "Não";
+  }
+
+  if (tag === "SELECT") {
+    const options = Array.from(control.options || []);
+    const selected = options.find((opt) => opt.selected || opt.value === control.value);
+    const label = selected ? cleanText(selected.textContent) : "";
+    return label || cleanText(control.value);
+  }
+
+  return cleanText(control.value);
+}
+
+/**
+ * Coleta os parâmetros visíveis preenchidos no painel da calculadora ativa.
+ */
+export function collectPanelParameters(panelEl) {
+  if (!panelEl || typeof panelEl.querySelectorAll !== "function") {
+    return [];
+  }
+
+  const formScope =
+    (typeof panelEl.querySelector === "function" && panelEl.querySelector(".split-grid > .sheet")) ||
+    panelEl;
+
+  const controls = Array.from(
+    formScope.querySelectorAll("input, select, textarea"),
+  );
+  const seenIds = new Set();
+  const items = [];
+
+  for (const control of controls) {
+    if (!control) continue;
+    const type = String(control.type || "").toLowerCase();
+    if (type === "button" || type === "submit" || type === "reset" || type === "hidden") {
+      continue;
+    }
+    if (
+      typeof control.closest === "function" &&
+      (control.closest("[data-report-ignore]") ||
+        control.closest("[data-report-toolbar]") ||
+        control.closest("#members-container"))
+    ) {
+      continue;
+    }
+    if (isElementHidden(control, panelEl)) {
+      continue;
+    }
+
+    const id = control.id || "";
+    if (id && seenIds.has(id)) continue;
+    if (id) seenIds.add(id);
+
+    const value = readControlDisplayValue(control);
+    if (value === "") continue;
+
+    const label = resolveControlLabel(control, panelEl);
+    if (!label) continue;
+
+    items.push({ id, label, value });
+  }
+
+  return items;
+}
+
+function normalizeParamsLines(paramsSummary) {
+  if (!paramsSummary) return [];
+  if (typeof paramsSummary === "string") {
+    return paramsSummary
+      .split(/\r?\n/)
+      .map((l) => cleanText(l))
+      .filter(Boolean);
+  }
+  if (Array.isArray(paramsSummary)) {
+    return paramsSummary
+      .map((item) => {
+        if (typeof item === "string") return cleanText(item);
+        if (item && typeof item === "object") {
+          const lbl = cleanText(item.label);
+          const val = cleanText(item.value);
+          return lbl && val ? `${lbl}: ${val}` : lbl || val;
+        }
+        return "";
+      })
+      .filter(Boolean);
+  }
+  return [];
+}
+
+/**
+ * Extrai linhas legíveis do resultado renderizado ignorando barras de ação.
+ */
+export function extractResultLines(resultEl) {
+  if (!resultEl) return [];
+
+  if (typeof resultEl.cloneNode !== "function") {
+    return cleanText(resultEl.textContent || "")
+      .split(/\n+/)
+      .map((l) => cleanText(l))
+      .filter(Boolean);
+  }
+
+  const clone = resultEl.cloneNode(true);
+  if (typeof clone.querySelectorAll === "function") {
+    for (const node of clone.querySelectorAll(
+      "[data-report-toolbar], .report-toolbar, .no-print, button",
+    )) {
+      node.remove();
+    }
+  }
+
+  const lines = [];
+  const seen = new Set();
+  const pushLine = (txt) => {
+    const cleaned = cleanText(txt);
+    if (!cleaned || seen.has(cleaned)) return;
+    seen.add(cleaned);
+    lines.push(cleaned);
+  };
+
+  if (typeof clone.querySelectorAll === "function") {
+    const header = clone.querySelector(".sheet-header");
+    if (header) {
+      pushLine(header.textContent);
+    }
+
+    for (const kpi of clone.querySelectorAll(".kpi-box")) {
+      const label = cleanText(kpi.querySelector(".kpi-label")?.textContent);
+      const val = cleanText(kpi.querySelector(".kpi-value")?.textContent);
+      if (label && val) {
+        pushLine(`${label}: ${val}`);
+      } else {
+        pushLine(kpi.textContent);
+      }
+    }
+
+    for (const summary of clone.querySelectorAll(
+      ".program-summary, .alert-banner, .program-card-head, .program-sublist li, .program-legal",
+    )) {
+      pushLine(summary.textContent);
+    }
+  }
+
+  if (lines.length === 0) {
+    for (const chunk of String(clone.textContent || "").split(/\r?\n/)) {
+      pushLine(chunk);
+    }
+  }
+
+  return lines;
+}
+
+export function buildPlainTextSummary({
+  calcTitle,
+  refDateLabel = "",
+  paramsSummary = [],
+  resultEl = null,
+  disclaimer = "",
+  generatedAtLabel = "",
+}) {
+  const sections = [
+    "DIREITOS BR — RESUMO DE SIMULAÇÃO (ZERO-PII)",
+    `Calculadora: ${cleanText(calcTitle) || "Simulação"}`,
+  ];
+
+  if (refDateLabel) {
+    sections.push(`Data de referência dos parâmetros: ${cleanText(refDateLabel)}`);
+  }
+  if (generatedAtLabel) {
+    sections.push(`Emitido localmente: ${cleanText(generatedAtLabel)}`);
+  }
+
+  const paramLines = normalizeParamsLines(paramsSummary);
+  if (paramLines.length > 0) {
+    sections.push("");
+    sections.push("Parâmetros informados:");
+    for (const line of paramLines) {
+      sections.push(`- ${line}`);
+    }
+  }
+
+  const resultLines = extractResultLines(resultEl);
+  if (resultLines.length > 0) {
+    sections.push("");
+    sections.push("Resultado estimado:");
+    for (const line of resultLines) {
+      sections.push(`- ${line}`);
+    }
+  }
+
+  sections.push("");
+  sections.push(
+    "Privacidade: simulação anônima gerada 100% no navegador (sem CPF, nome ou envio a servidor).",
+  );
+  if (disclaimer) {
+    sections.push(cleanText(disclaimer));
+  }
+
+  return sections.join("\n");
+}
+
+function detectChannelDescriptor(calcKey, submode) {
+  const mode = cleanText(submode).toLowerCase();
+  if (calcKey === "consumidor") {
+    if (mode === "anac") {
+      return {
+        orgao: "Consumidor.gov.br / ANAC / Procon",
+        referencia: "Resolução ANAC nº 400/2016 e Código de Defesa do Consumidor",
+        alvoPlaceholder: "[INSIRA NOME DA COMPANHIA AÉREA E Nº DA RESERVA]",
+      };
+    }
+    if (mode === "aneel") {
+      return {
+        orgao: "ANEEL (167) / Ouvidoria da Distribuidora / Consumidor.gov.br / Procon",
+        referencia: "Resolução Normativa ANEEL nº 1.000/2021 e CDC",
+        alvoPlaceholder: "[INSIRA NOME DA DISTRIBUIDORA DE ENERGIA]",
+      };
+    }
+    if (mode === "anatel") {
+      return {
+        orgao: "Anatel Consumidor (1331) / Consumidor.gov.br / Procon",
+        referencia: "Resoluções Anatel nº 632/2014 e nº 765/2023 e CDC",
+        alvoPlaceholder: "[INSIRA NOME DA OPERADORA]",
+      };
+    }
+    if (mode === "ans") {
+      return {
+        orgao: "ANS (0800 701 9656) / Procon / Defensoria Pública",
+        referencia: "Lei nº 9.656/1998, RN ANS nº 623/2024 e CDC",
+        alvoPlaceholder: "[INSIRA NOME DA OPERADORA DO PLANO DE SAÚDE]",
+      };
+    }
+    return {
+      orgao: "Consumidor.gov.br / Procon / Juizado Especial Cível",
+      referencia: "Código de Defesa do Consumidor (Lei nº 8.078/1990)",
+      alvoPlaceholder: "[INSIRA NOME DA EMPRESA / FORNECEDOR]",
+    };
+  }
+
+  if (calcKey === "saude") {
+    if (mode === "falta_sus") {
+      return {
+        orgao: "Ouvidoria SUS (136) / Secretaria de Saúde / Defensoria Pública",
+        referencia: "CF/88 art. 196, Lei nº 8.080/1990 e Temas 6, 500 e 1234 do STF",
+        alvoPlaceholder: "[INSIRA NOME DA UNIDADE DE SAÚDE E MUNICÍPIO/UF]",
+      };
+    }
+    if (mode === "rename") {
+      return {
+        orgao: "UBS / Farmácia de Alto Custo (CEAF) / Ouvidoria SUS (136)",
+        referencia: "Relação Nacional de Medicamentos Essenciais (RENAME / SUS)",
+        alvoPlaceholder: "[INSIRA UNIDADE DE SAÚDE E COMPONENTE DO MEDICAMENTO]",
+      };
+    }
+    return {
+      orgao: "Farmácia Popular credenciada / Ouvidoria SUS (136)",
+      referencia: "Programa Farmácia Popular do Brasil (Portaria GM/MS)",
+      alvoPlaceholder: "[INSIRA NOME DA FARMÁCIA / UNIDADE DE ATENDIMENTO]",
+    };
+  }
+
+  if (calcKey === "inss") {
+    return {
+      orgao: "Meu INSS (gov.br/meuinss) / Central 135 / Agência da Previdência Social",
+      referencia: "Lei nº 8.213/1991, Decreto nº 3.048/1999 e EC nº 103/2019",
+      alvoPlaceholder: "[INSIRA TIPO DE REQUERIMENTO OU Nº DO PROTOCOLO ANTERIOR]",
+    };
+  }
+
+  if (calcKey === "seguro" || calcKey === "abono" || calcKey === "clt" || calcKey === "irrf") {
+    return {
+      orgao: "Carteira de Trabalho Digital / SINE / Ministério do Trabalho e Emprego (158)",
+      referencia: "CLT (Decreto-Lei nº 5.452/1943) e legislação trabalhista vigente",
+      alvoPlaceholder: "[INSIRA EMPREGADOR OU POSTO DE ATENDIMENTO]",
+    };
+  }
+
+  return {
+    orgao: "CRAS / CadÚnico / Central de Atendimento do Órgão Competente",
+    referencia: "Normativas vigentes do programa consultado",
+    alvoPlaceholder: "[INSIRA ÓRGÃO OU UNIDADE DE ATENDIMENTO]",
+  };
+}
+
+/**
+ * Gera rascunho formal pronto para protocolar sem nenhum dado pessoal (Zero-PII).
+ */
+export function buildProtocolDraft({
+  calcKey = "familia",
+  submode = "",
+  calcTitle = "",
+  refDateLabel = "",
+  paramsSummary = [],
+  resultEl = null,
+}) {
+  const channel = detectChannelDescriptor(calcKey, submode);
+  const paramLines = normalizeParamsLines(paramsSummary);
+  const resultLines = extractResultLines(resultEl).slice(0, 12);
+
+  const lines = [
+    `RASCUNHO DE SOLICITAÇÃO / PROTOCOLO — ${channel.orgao}`,
+    `Assunto: ${cleanText(calcTitle) || "Atendimento sobre direitos do cidadão"}`,
+    `Protocolo anterior / Data do ocorrido: [INSIRA Nº DO PROTOCOLO OU DATA]`,
+    `Órgão / Empresa / Unidade: ${channel.alvoPlaceholder}`,
+    `Identificação do requerente: [PREENCHA SEUS DADOS SOMENTE NO PORTAL OFICIAL — ESTE TEXTO NÃO CONTÉM CPF OU NOME]`,
+    "",
+    "1. DADOS DA SITUAÇÃO ANALISADA:",
+  ];
+
+  if (refDateLabel) {
+    lines.push(`- Vigência dos parâmetros consultados: ${cleanText(refDateLabel)}`);
+  }
+  if (paramLines.length > 0) {
+    for (const p of paramLines) {
+      lines.push(`- ${p}`);
+    }
+  } else {
+    lines.push("- [DESCREVA BREVEMENTE OS FATOS E ANEXE COMPROVANTES]");
+  }
+
+  lines.push("");
+  lines.push("2. FUNDAMENTAÇÃO E VERIFICAÇÃO ESTIMADA:");
+  lines.push(`- Base normativa geral: ${channel.referencia}`);
+  if (resultLines.length > 0) {
+    for (const line of resultLines) {
+      lines.push(`- ${line}`);
+    }
+  }
+
+  lines.push("");
+  lines.push("3. PEDIDO OBJETIVO:");
+  if (calcKey === "consumidor") {
+    lines.push(
+      "Diante do exposto, solicito o cumprimento imediato das obrigações legais aplicáveis, com solução definitiva e resposta formal dentro do prazo legal ou regulatório.",
+    );
+  } else if (calcKey === "saude") {
+    lines.push(
+      "Diante da necessidade assistencial, solicito o fornecimento regular do item/tratamento pleiteado ou resposta formal com justificativa técnica e alternativa terapêutica no menor prazo possível.",
+    );
+  } else {
+    lines.push(
+      "Diante do exposto, solicito análise cadastral/documental e orientação formal sobre o acesso ou regularização do benefício indicado, anexando os comprovantes exigidos no atendimento oficial.",
+    );
+  }
+
+  return lines.join("\n");
+}
+
+/**
+ * Monta a barra de ações de dossiê no contêiner persistente indicado.
+ */
+export function mountReportToolbar(
+  hostEl,
+  {
+    includeQrOnPrint = true,
+    onPrint = () => {},
+    onCopySummary = async () => false,
+    onOpenProtocol = () => {},
+    onOpenShare = () => {},
+    onTogglePrintQr = () => {},
+  } = {},
+) {
+  if (!hostEl || typeof hostEl.replaceChildren !== "function") return null;
+
+  const doc = hostEl.ownerDocument;
+  const bar = doc.createElement("div");
+  bar.className = "report-toolbar no-print";
+  bar.setAttribute("data-report-toolbar", "true");
+
+  const actions = doc.createElement("div");
+  actions.className = "report-toolbar-actions";
+
+  const btnPrint = doc.createElement("button");
+  btnPrint.type = "button";
+  btnPrint.id = "btn-report-print";
+  btnPrint.className = "btn btn-sm btn-primary";
+  btnPrint.textContent = "Imprimir / Dossiê";
+  btnPrint.addEventListener("click", () => onPrint());
+
+  const btnCopy = doc.createElement("button");
+  btnCopy.type = "button";
+  btnCopy.id = "btn-report-copy";
+  btnCopy.className = "btn btn-sm";
+  btnCopy.textContent = "Copiar resumo";
+  btnCopy.addEventListener("click", async () => {
+    const ok = await onCopySummary();
+    if (ok) {
+      btnCopy.textContent = "Resumo copiado ✓";
+      setTimeout(() => {
+        btnCopy.textContent = "Copiar resumo";
+      }, 2200);
+    }
+  });
+
+  const btnProtocol = doc.createElement("button");
+  btnProtocol.type = "button";
+  btnProtocol.id = "btn-report-protocol";
+  btnProtocol.className = "btn btn-sm";
+  btnProtocol.textContent = "Texto para protocolo";
+  btnProtocol.addEventListener("click", () => onOpenProtocol());
+
+  const btnShare = doc.createElement("button");
+  btnShare.type = "button";
+  btnShare.id = "btn-report-share";
+  btnShare.className = "btn btn-sm";
+  btnShare.textContent = "Compartilhar Link / QR";
+  btnShare.addEventListener("click", () => onOpenShare());
+
+  actions.append(btnPrint, btnCopy, btnProtocol, btnShare);
+
+  const opts = doc.createElement("div");
+  opts.className = "report-toolbar-opts";
+
+  const qrLabel = doc.createElement("label");
+  qrLabel.className = "report-qr-toggle";
+  const chkQr = doc.createElement("input");
+  chkQr.type = "checkbox";
+  chkQr.id = "chk-print-qr";
+  chkQr.checked = Boolean(includeQrOnPrint);
+  chkQr.addEventListener("change", () => {
+    onTogglePrintQr(Boolean(chkQr.checked));
+  });
+  const qrText = doc.createElement("span");
+  qrText.textContent = "Incluir QR Code ao imprimir";
+  qrLabel.append(chkQr, qrText);
+  opts.appendChild(qrLabel);
+
+  bar.append(actions, opts);
+  hostEl.replaceChildren(bar);
+
+  return bar;
+}
+
+/**
+ * Preenche o cabeçalho e o rodapé do dossiê A4 visível no modo de impressão.
+ */
+export function populatePrintDossier({
+  headerEl,
+  footerEl,
+  calcTitle = "",
+  calcCategory = "",
+  refDateLabel = "",
+  paramsSummary = [],
+  shareUrl = "",
+  includeQr = true,
+  legalNotice = "",
+  generatedAtLabel = "",
+}) {
+  if (headerEl) {
+    const doc = headerEl.ownerDocument;
+    const brandRow = doc.createElement("div");
+    brandRow.className = "print-brand-row";
+
+    const brandTitle = doc.createElement("strong");
+    brandTitle.textContent = "Direitos BR · Dossiê de Simulação (Zero-PII)";
+    const brandCategory = doc.createElement("span");
+    brandCategory.textContent = calcCategory || "Simulador Público";
+    brandRow.append(brandTitle, brandCategory);
+
+    const h2 = doc.createElement("h2");
+    h2.className = "print-dossier-title";
+    h2.textContent = cleanText(calcTitle) || "Simulação de Direitos";
+
+    const meta = doc.createElement("p");
+    meta.className = "print-dossier-meta";
+    const metaParts = [];
+    if (refDateLabel) metaParts.push(`Vigência: ${cleanText(refDateLabel)}`);
+    if (generatedAtLabel) metaParts.push(`Emitido localmente em ${cleanText(generatedAtLabel)}`);
+    metaParts.push("Sem CPF, sem nome e sem envio a servidores");
+    meta.textContent = metaParts.join(" · ");
+
+    const nodes = [brandRow, h2, meta];
+
+    const items = Array.isArray(paramsSummary) ? paramsSummary.slice(0, 24) : [];
+    if (items.length > 0) {
+      const grid = doc.createElement("div");
+      grid.className = "print-params-grid";
+      for (const item of items) {
+        if (!item || !item.label) continue;
+        const cell = doc.createElement("div");
+        cell.className = "print-param-item";
+        const lbl = doc.createElement("span");
+        lbl.className = "print-param-label";
+        lbl.textContent = cleanText(item.label);
+        const val = doc.createElement("strong");
+        val.className = "print-param-value";
+        val.textContent = cleanText(item.value);
+        cell.append(lbl, val);
+        grid.appendChild(cell);
+      }
+      if (grid.children.length > 0) {
+        nodes.push(grid);
+      }
+    }
+
+    headerEl.replaceChildren(...nodes);
+  }
+
+  if (footerEl) {
+    const doc = footerEl.ownerDocument;
+    const nodes = [];
+
+    const noteWrap = doc.createElement("div");
+    noteWrap.className = "print-footer-notes";
+
+    const legalP = doc.createElement("p");
+    legalP.textContent =
+      cleanText(legalNotice) ||
+      "Simulador informativo de caráter educacional. Não substitui protocolo oficial, análise documental em órgão competente nem orientação jurídica individualizada.";
+    const privacyP = doc.createElement("p");
+    privacyP.textContent =
+      "Garantia Zero-PII: nenhum dado pessoal identificável é incluído neste documento ou no QR Code.";
+
+    noteWrap.append(legalP, privacyP);
+    nodes.push(noteWrap);
+
+    if (includeQr && shareUrl) {
+      const qrBox = doc.createElement("div");
+      qrBox.className = "print-qr-block";
+      try {
+        const svg = createQrSvgElement(doc, shareUrl, {
+          size: 112,
+          label: "QR Code offline com os parâmetros da simulação",
+        });
+        const caption = doc.createElement("div");
+        caption.className = "print-qr-caption";
+        const capTitle = doc.createElement("strong");
+        capTitle.textContent = "Reabrir esta simulação";
+        const capDesc = doc.createElement("span");
+        capDesc.textContent =
+          "Escaneie para carregar estes parâmetros sem redigitar (100% no #fragmento offline).";
+        caption.append(capTitle, capDesc);
+        qrBox.append(svg, caption);
+      } catch {
+        const fallback = doc.createElement("p");
+        fallback.className = "print-qr-fallback";
+        fallback.textContent =
+          "Configuração longa demais para caber em QR Code único; utilize a cópia do link na tela.";
+        qrBox.appendChild(fallback);
+      }
+      nodes.push(qrBox);
+    }
+
+    footerEl.replaceChildren(...nodes);
+  }
+}

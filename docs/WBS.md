@@ -2,16 +2,17 @@
 
 Estrutura Analítica do Projeto e backlog oficial rastreado no GitHub (`vstiago/direitos-br`).
 
-## 1. Baseline Atual (`v0.15.0`)
+## 1. Baseline Atual (`v0.17.0`)
 
-- **Arquitetura Modular por Domínios (`core/` + `domains/`):** Núcleo compartilhado `core/` (`StrictZeroPIIModel` com chaves estendidas para consumidor/saúde/transporte, `Decimal` exato, `LegalCitation` / `StatutoryDeadline` / `ActionStep`, `params_loader.py` e `DomainRegistry`) com 100% de retrocompatibilidade para os módulos existentes via `domains/social/` (`social` + `trabalho`) e expansão nativa via `domains/consumidor/`.
-- **Motor Determinístico (`Python 3.12` + `Decimal`):** tabelas normativas versionadas sociais (`2026-01.toml`, `2026-10.toml`, provisório `2027-01.toml`) e de consumidor (`domains/consumidor/data/2026-01.toml`, `2026-10.toml` com Resoluções ANAC nº 813/819-2026 desde `2026-10-26`, provisório `2027-01.toml`).
-- **Cobertura atual (`36` ferramentas MCP `read_only` com filtragem `--domains` / `/mcp/{domain}` / `27` cards em grupos no Hub Web / `55` presets):**
+- **Arquitetura Modular por Domínios (`core/` + `domains/`):** Núcleo compartilhado `core/` (`StrictZeroPIIModel` com chaves estendidas para consumidor/saúde/transporte, `Decimal` exato, `LegalCitation` / `StatutoryDeadline` / `ActionStep`, `params_loader.py` e `DomainRegistry`) com 100% de retrocompatibilidade para os módulos existentes via `domains/social/` (`social` + `trabalho`) e expansão nativa via `domains/consumidor/` e `domains/saude/` (+ extra opcional `direitos-br[saude-dados]`).
+- **Motor Determinístico (`Python 3.12` + `Decimal`):** tabelas normativas versionadas sociais (`2026-01.toml`, `2026-10.toml`, provisório `2027-01.toml`), de consumidor (`domains/consumidor/data/2026-01.toml`, `2026-10.toml` com Resoluções ANAC nº 813/819-2026 desde `2026-10-26`, provisório `2027-01.toml`) e de saúde (`domains/saude/data/2026-01.toml`, `2026-10.toml` com Anexo LXXVII-A, provisório `2027-01.toml`), além do pipeline ETL mensal isolado fora do pacote (`etl/saude/`).
+- **Cobertura atual (`39` ferramentas MCP base `read_only` — ou `41` com catálogo local `saude-dados` sincronizado — com filtragem `--domains` / `/mcp/{domain}` / `30` cards em grupos no Hub Web / `62+` presets):**
   - 11 programas sociais familiares (`Bolsa Família + Regra de Proteção + Retorno Garantido`, `BPC/LOAS + Auxílio-Inclusão`, `Luz do Povo / TSEE`, `Tarifa Social de Água`, `Gás do Povo`, `Pé-de-Meia`, `Farmácia Popular`, `Dignidade Menstrual`, `ID Jovem`, `Carteira do Idoso`, `Isenção ENEM/Concursos`).
   - `Minha Casa, Minha Vida (MCMV) 2026`, `Reforma Casa Brasil (MCID / Caixa)`, `Seguro-Desemprego`, `Abono Salarial PIS/PASEP`, `INSS (Aposentadoria, Incapacidade Temporária, Maternidade e Pensão por Morte)`, `PRONAF Rural`, `PAA (Agricultura Familiar / CAF)`, `Salário Líquido CLT, Salário-Família & IRPF 2026 (Lei nº 15.270/2025)`, `Rescisão CLT / Férias / 13º / FGTS Saque-Aniversário`, `MEI 2026`, `Comparador CLT × PJ (Simples Nacional)`, `Programa Acredita (1º Passo & ProCred 360)`, `Move Brasil (Frota, Apps, Táxis & Entregadores)`, `ProUni / FIES / FIES Social`, `Pé-de-Meia Licenciaturas (CAPES)`, `Direitos PcD (Passe Livre Digital & Veículo IPI/LC 214/2025 + IOF)`, `CNH Social (Lei nº 15.153/2025)` e `Seguro-Defeso (Lei nº 15.399/2026)`.
   - **Direitos do Consumidor e Regulados (`consumidor`):** `CDC` (arrependimento 7d, vícios produto/serviço e garantia legal+contratual, cobrança indevida em dobro STJ Tema 929), `ANAC` (Res. 400/2016 + Res. 813/819-2026 com transição em 26/10/2026, preterição 250/500 DES, 24h/7d, bagagem até 1.519 DES), `ANEEL` (REN 1.000/2021 + PRODIST 24h/48h, PID vistoria/resposta/pagamento, corte e religação), `ANATEL` (Novo RGC Res. 765/2023, contestação 3a/30d, cancelamento imediato/2d úteis, fidelidade proporcional, corte 15d), `ANS` (RN 566/2022, RN 623/2024, STF ADI 7.265 5 requisitos) e enquadramento JEC (`20/40 SM`, Lei nº 9.099/1995).
-- **Interfaces em produção:**
-  - CLI (`direitos-br` + `direitos-br consumidor`), MCP SDK v2 `stdio` (`direitos-br-mcp --domains`, padrão `all`), ASGI HTTP/REST + Streamable HTTP (`/mcp`, `/mcp/social`, `/mcp/trabalho`, `/mcp/consumidor`) + OpenAPI 3.1 (`37` rotas em `/openapi.json`, `/docs`), Bot Zero-PII (`ChatEngine`), PWA Offline-First no [GitHub Pages](https://vstiago.github.io/direitos-br/) com aritmética exata em `BigInt`, guia para agentes (`web/llms.txt`) e `290+` testes automatizados (incluindo paridade Node × Python e escopo MCP por domínio).
+  - **Saúde Pública & SUS (`saude`):** `Farmácia Popular` (41 itens 100% gratuitos em 12 indicações, validades 180d/365d, procuração, fraldas geriátricas e `Dignidade Menstrual`), roteamento `RENAME` (`CBAF`, `CESAF`, `CEAF` Grupos 1A/1B/2/3 com LME, Oncologia CACON/UNACON `30d/60d`, Hospitalar e não incorporado CONITEC), protocolo de `Falta no SUS` (Ouvidoria Disque `136`, Defensoria DPE/DPU, competência STF Temas 6/500/1.234 / SVs 60 e 61 e Juizados `<= 60 SM`), além de consultas offline opcionais em ANVISA (`85.657` registros) e CNES (`109.352` unidades SUS) via `data-saude-YYYY-MM`.
+- **Interfaces e operação em produção:**
+  - PyPI publicado (`direitos-br==0.17.0`), CLI (`direitos-br` + `consumidor` + `saude` + `data`), MCP SDK v2 `stdio` (`direitos-br-mcp --domains`, padrão `all`), ASGI HTTP/REST + Streamable HTTP no Google Cloud Run (`--max-instances=2`, WIF restrito a `main`/`v*` e limpeza automática de revisões/imagens), OpenAPI 3.1 (`44` rotas em `/openapi.json`, `/docs`), Bot Zero-PII (`ChatEngine`), PWA Offline-First no [GitHub Pages](https://vstiago.github.io/direitos-br/) com aritmética exata em `BigInt`, guia `web/llms.txt`, `329` testes automatizados (incluindo paridade Python × Node.js e E2E headless Firefox), auditoria normativa anual automatizada, Dependabot mensal e **0** alertas CodeQL abertos.
 
 ---
 
@@ -35,6 +36,9 @@ flowchart TD
   WP13["WP13 — v0.15.0: Domínio Consumidor — CDC, ANAC, ANEEL, ANATEL & ANS (#25, #26 -> #27)"]
   WP14["WP14 — v0.16.0: Domínio Saúde Core — Farmácia Popular, RENAME & SUS (#28 -> #29)"]
   WP15["WP15 — v0.17.0: Saúde Dados — ETL Mensal ANVISA/CNES & Sync SQLite (#30 -> #31)"]
+  WP16["WP16 — v0.18.0: UX Cidadã — Dados Compartilhados, Link/QR Offline, Impressão & Triagem (15.1 -> 15.2 -> 15.3, 15.4)"]
+  WP17["WP17 — v0.19.0: Distribuição MCP Registry & Catálogo Saúde Opt-in no Cloud Run (16.1, 16.2)"]
+  WP18["WP18 — v0.20.0 (Backlog): Novos Direitos — PAPI, IR Doença Grave & Gratuidade de Justiça (17.1)"]
 
   BASE --> WP1
   BASE --> WP2
@@ -51,6 +55,9 @@ flowchart TD
   WP12 --> WP13
   WP12 --> WP14
   WP14 --> WP15
+  WP14 --> WP16
+  WP15 --> WP17
+  WP16 --> WP18
 ```
 
 ---
@@ -73,10 +80,13 @@ flowchart TD
 | **`v0.15.0`** ✅ | Domínio Consumidor: regras determinísticas (CDC, ANAC Res. 400, ANEEL REN 1.000, ANATEL RGC, ANS RN 566) e paridade full-stack | `#25` ✅, `#26` ✅, `#27` ✅ | [Milestone #12](https://github.com/vstiago/direitos-br/milestone/12) |
 | **`v0.16.0`** ✅ | Domínio Saúde Core: Farmácia Popular (41 itens + Dignidade Menstrual), RENAME (CBAF/CESAF/CEAF) e falta no SUS / Defensoria | `#28` ✅, `#29` ✅ | [Milestone #13](https://github.com/vstiago/direitos-br/milestone/13) |
 | **`v0.17.0`** ✅ | Dados Opcionais de Saúde: ETL mensal isolado ANVISA/CNES -> SQLite e extra `direitos-br[saude-dados]` (`platformdirs` + `rapidfuzz`) | `#30` ✅, `#31` ✅ | [Milestone #14](https://github.com/vstiago/direitos-br/milestone/14) |
+| **`v0.18.0`** ✅ | Experiência do Cidadão (Web Zero-PII): Dados Compartilhados na Sessão, Link (`#`) & QR Code SVG Offline, Dossiê Imprimível A4 + Texto para Protocolo e Triagem Guiada | `#33` ✅, `#34` ✅, `#35` ✅, `#36` ✅ | [Milestone #15](https://github.com/vstiago/direitos-br/milestone/15) |
+| **`v0.19.0`** *(Planejado)* | Distribuição & Escala: Publicação no Official MCP Registry (`registry.modelcontextprotocol.io`), Diretórios MCP e Catálogo Saúde (`saude-dados`) Opt-in no Cloud Run | `#37`, `#38` | [Milestone #16](https://github.com/vstiago/direitos-br/milestone/16) |
+| **`v0.20.0`** *(Backlog Futuro)* | Expansão Normativa Opcional: PAPI, Isenção de IR por Doença Grave (Lei nº 7.713/1988) e Gratuidade de Justiça | `17.1` *(backlog)* | *(Sob demanda)* |
 
 ---
 
-## 4. Estrutura Analítica (WBS 1.1 – 14.2)
+## 4. Estrutura Analítica (WBS 1.1 – 17.1)
 
 | WBS ID | Pacote / Tarefa | Milestone | Prioridade | Área | Issue | Dependências | Entregáveis Principais |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -111,6 +121,13 @@ flowchart TD
 | **13.2** | Paridade Full-Stack do Domínio **`saude`** Core (CLI, MCP, REST & Web `BigInt`) | `v0.16.0` ✅ | Alta | `area:web`, `area:api-mcp` | [#29](https://github.com/vstiago/direitos-br/issues/29) ✅ | `#24`, `#28` | Subgrupo CLI `saude`, 3 ferramentas MCP + `/mcp/saude`, 4 rotas REST `/api/v1/saude/*`, `web/engines/saude.js`, `web/data/saude.json`, 3 cards no Hub Web, paridade Python×Node e E2E Firefox (`v0.16.0`). |
 | **14.1** | Pipeline ETL isolado `etl/saude/` (**ANVISA + CNES -> SQLite**) e workflow mensal | `v0.17.0` ✅ | Média | `area:data`, `area:release` | [#30](https://github.com/vstiago/direitos-br/issues/30) ✅ | `#28` | ETL fora de `src/` (nunca na wheel PyPI nem no CI core) + `.github/workflows/etl-saude-monthly.yml` publicando `saude.sqlite.gz` + `manifest.json` (SHA-256) em releases `data-saude-YYYY-MM` (`v0.17.0`). |
 | **14.2** | Extra opcional `direitos-br[saude-dados]` (`platformdirs` + `rapidfuzz`) e consultas offline | `v0.17.0` ✅ | Média | `area:data`, `area:api-mcp` | [#31](https://github.com/vstiago/direitos-br/issues/31) ✅ | `#29`, `#30` | `direitos-br data sync saude`, consultas offline Zero-PII (`AnvisaGenericosInput`/`CnesUnidadesInput` via UF/IBGE ou grade `0,01°`), MCP condicional (41 tools) e HTTP self-hosted (`44` rotas) (`v0.17.0`). |
+| **15.1** | **Perfil Compartilhado de Sessão Zero-PII** entre calculadoras | `v0.18.0` ✅ | Alta | `area:web` | [#33](https://github.com/vstiago/direitos-br/issues/33) ✅ | `#29` | Módulo `web/shared-state.js` (`sessionStorage` + memória, zero cookies e botão *Novo atendimento (limpar tudo)*), sincronizando **Família/Renda** (renda familiar, membros, CadÚnico, BF/BPC, PcD) e **Trabalho/INSS** (salário bruto, idade, dependentes, tempo de trabalho, saldo FGTS) sem sobrescrever *presets* nem campos editados manualmente, com `#session-sync-bar`, chips e *toggle* on/off (`v0.18.0`). |
+| **15.2** | **Compartilhamento por Link (`#`) & QR Code SVG 100% Offline** | `v0.18.0` ✅ | Alta | `area:web` | [#34](https://github.com/vstiago/direitos-br/issues/34) ✅ | `#33` | Módulo `web/share-state.js` com *allowlist* por aba + `PII_FIELD_DENYLIST_RE` gravada somente em `#<aba>&s=...` (jamais query `?`), e encoder QR Code ISO 18004 SVG em JS puro offline (`web/qrcode.js`) com diálogo `#share-modal` zero-CDN (`v0.18.0`). |
+| **15.3** | **Dossiê Imprimível A4 (`@media print`), Cópia de Resumo & Texto para Protocolo** | `v0.18.0` ✅ | Alta | `area:web` | [#35](https://github.com/vstiago/direitos-br/issues/35) ✅ | `#34` | Módulo `web/report-tools.js` + CSS `@media print` A4 (`#print-dossier-header`/`#print-dossier-footer`) com QR Code SVG opcional (`#chk-print-qr`), barra de ações (`Imprimir / Dossiê`, `Copiar resumo`, `Texto para protocolo` adaptado para Consumidor.gov.br/Procon, Ouvidoria SUS 136/Defensoria e CRAS/INSS/MTE) e cache SW `direitos-br-v0.18.0` (`v0.18.0`). |
+| **15.4** | **Triagem Guiada por 4 Situações Reais** & **Promessa Anti-Golpe** | `v0.18.0` ✅ | Média | `area:web`, `accessibility` | [#36](https://github.com/vstiago/direitos-br/issues/36) ✅ | — | Painel `#hub-triage` com **4 situações reais** (*Fui demitido ou saí do emprego*, *Proposta de emprego ou renda baixa*, *Remédio, SUS ou plano de saúde* e *Compra, voo, conta de luz ou internet*), atalhos diretos em 1 clique, reforço da promessa gratuita anti-golpe e botão *"Novo atendimento (limpar tudo)"* (`v0.18.0`). |
+| **16.1** | **Publicação no Official MCP Registry** (`registry.modelcontextprotocol.io`) & Diretórios | `v0.19.0` *(Planejado)* | Alta | `area:api-mcp`, `area:release` | [#37](https://github.com/vstiago/direitos-br/issues/37) | `#7` | Validar e publicar `io.github.vstiago/direitos-br` via `mcp-publisher`, automatizar atualização no `publish.yml` a cada tag `v*` e concluir submissões em Smithery, Glama e `awesome-mcp-brasil`. |
+| **16.2** | **Catálogo Saúde (`saude-dados`) Opt-in no Docker / Cloud Run** | `v0.19.0` *(Planejado)* | Média | `area:data`, `area:release` | [#38](https://github.com/vstiago/direitos-br/issues/38) | `#30`, `#31` | Suporte opcional `ARG INSTALL_SAUDE_DADOS` / `CLOUDRUN_ENABLE_SAUDE_CATALOG` para embutir o snapshot mensal `data-saude-YYYY-MM` no rebuild mensal do Cloud Run (`256Mi` padrão; `512Mi` quando ativo), expondo ANVISA/CNES via `/mcp/saude` e REST remoto. |
+| **17.1** | **Backlog de Expansão Normativa** (PAPI, IR Doença Grave & Gratuidade de Justiça) | `v0.20.0` *(Backlog)* | Média | `area:rules`, `area:web`, `area:api-mcp` | *(Backlog)* | — | Pesquisa de fontes primárias e modelagem determinística (PAPI, isenção de IRPF por moléstia grave — Lei nº 7.713/1988 — e Gratuidade de Justiça / Defensoria) sob demanda após validação de campo da `v0.18.0`. |
 
 ---
 
@@ -124,6 +141,7 @@ Todo ticket de regra ou superfície só é considerado concluído quando atender
 4. **Qualidade & Tipagem Estática:**
    - `uv run ruff check .`
    - `uv run ruff format --check .`
-   - `uv run mypy --strict src tests scripts`
+   - `uv run mypy --strict src tests scripts etl`
    - `uv run pytest -v` (zero falhas)
 5. **Documentação & Release Hygiene:** Atualização sincronizada de [CHANGELOG.md](../CHANGELOG.md), [README.md](../README.md) e [web/llms.txt](../web/llms.txt).
+6. **Segurança Web, Impressão & Compartilhamento Zero-PII (`web/`):** Toda serialização de configuração compartilhada usa *allowlist* estrita Zero-PII apenas em fragmento URL (`#`, jamais query string `?`); geração de QR Code em SVG 100% offline sem requisições a terceiros; verificação E2E headless em Firefox incluindo `emulate_media("print")` e `0` alertas CodeQL.
