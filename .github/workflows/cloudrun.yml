@@ -32,6 +32,20 @@ on:
         required: false
         default: false
         type: boolean
+      enable_saude_catalog:
+        description: "Catálogo Saúde ANVISA+CNES (auto usa CLOUDRUN_ENABLE_SAUDE_CATALOG; padrão false/256Mi; true usa 512Mi)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - "auto"
+          - "true"
+          - "false"
+      saude_data_tag:
+        description: "Tag opcional do snapshot data-saude-YYYY-MM (vazio = mais recente)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -64,18 +78,41 @@ jobs:
           VAR_REGION: ${{ vars.GCP_CLOUDRUN_REGION }}
           INPUT_KEEP_REV: ${{ inputs.keep_revisions }}
           INPUT_KEEP_IMG: ${{ inputs.keep_images }}
+          INPUT_ENABLE_SAUDE: ${{ inputs.enable_saude_catalog }}
+          VAR_ENABLE_SAUDE: ${{ vars.CLOUDRUN_ENABLE_SAUDE_CATALOG }}
+          INPUT_SAUDE_TAG: ${{ inputs.saude_data_tag }}
+          VAR_SAUDE_TAG: ${{ vars.CLOUDRUN_SAUDE_DATA_TAG }}
         run: |
           SERVICE="${INPUT_SERVICE:-${VAR_SERVICE:-direitos-br}}"
           REGION="${INPUT_REGION:-${VAR_REGION:-southamerica-east1}}"
           KEEP_REV="${INPUT_KEEP_REV:-3}"
           KEEP_IMG="${INPUT_KEEP_IMG:-2}"
+          if [ "${INPUT_ENABLE_SAUDE:-auto}" = "true" ]; then
+            ENABLE_SAUDE="true"
+          elif [ "${INPUT_ENABLE_SAUDE:-auto}" = "false" ]; then
+            ENABLE_SAUDE="false"
+          elif [ "${VAR_ENABLE_SAUDE:-false}" = "true" ] || [ "${VAR_ENABLE_SAUDE:-}" = "1" ]; then
+            ENABLE_SAUDE="true"
+          else
+            ENABLE_SAUDE="false"
+          fi
+          if [ "${ENABLE_SAUDE}" = "true" ]; then
+            MEMORY="512Mi"
+          else
+            MEMORY="256Mi"
+          fi
+          SAUDE_TAG="${INPUT_SAUDE_TAG:-${VAR_SAUDE_TAG:-}}"
           echo "service=${SERVICE}" >> "${GITHUB_OUTPUT}"
           echo "region=${REGION}" >> "${GITHUB_OUTPUT}"
           echo "keep_revisions=${KEEP_REV}" >> "${GITHUB_OUTPUT}"
           echo "keep_images=${KEEP_IMG}" >> "${GITHUB_OUTPUT}"
+          echo "enable_saude=${ENABLE_SAUDE}" >> "${GITHUB_OUTPUT}"
+          echo "memory=${MEMORY}" >> "${GITHUB_OUTPUT}"
+          echo "saude_data_tag=${SAUDE_TAG}" >> "${GITHUB_OUTPUT}"
 
-      - name: Deploy to Cloud Run from source
-        id: deploy
+      - name: Deploy to Cloud Run from source (default 256Mi)
+        id: deploy_default
+        if: ${{ steps.target.outputs.enable_saude != 'true' }}
         uses: google-github-actions/deploy-cloudrun@v3
         with:
           service: ${{ steps.target.outputs.service }}
@@ -92,21 +129,78 @@ jobs:
             --concurrency=80
             --update-env-vars=DIREITOS_BR_WEB_DIR=/app/web
 
+      - name: Build Docker image with opt-in Saúde catalog
+        id: build_saude
+        if: ${{ steps.target.outputs.enable_saude == 'true' }}
+        env:
+          SERVICE: ${{ steps.target.outputs.service }}
+          REGION: ${{ steps.target.outputs.region }}
+          SAUDE_TAG: ${{ steps.target.outputs.saude_data_tag }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          PROJECT_ID="$(gcloud config get-value project)"
+          IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${SERVICE}:saude-${RUN_ID}-${RUN_ATTEMPT}"
+          gcloud builds submit \
+            --region="${REGION}" \
+            --config=deploy/cloudbuild.yaml \
+            --substitutions="_IMAGE=${IMAGE_URI},_INSTALL_SAUDE_DADOS=1,_SAUDE_DATA_TAG=${SAUDE_TAG}" \
+            .
+          echo "image=${IMAGE_URI}" >> "${GITHUB_OUTPUT}"
+
+      - name: Deploy to Cloud Run with Saúde catalog (512Mi)
+        id: deploy_saude
+        if: ${{ steps.target.outputs.enable_saude == 'true' }}
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          service: ${{ steps.target.outputs.service }}
+          region: ${{ steps.target.outputs.region }}
+          image: ${{ steps.build_saude.outputs.image }}
+          env_vars_update_strategy: merge
+          flags: >-
+            --allow-unauthenticated
+            --port=8080
+            --memory=512Mi
+            --cpu=1
+            --min-instances=0
+            --max-instances=2
+            --concurrency=80
+            --update-env-vars=DIREITOS_BR_WEB_DIR=/app/web,DIREITOS_BR_DATA_DIR=/app/data
+
       - name: Smoke check Cloud Run /health
-        run: curl -fsS "${{ steps.deploy.outputs.url }}/health"
+        env:
+          DEPLOY_DEFAULT_URL: ${{ steps.deploy_default.outputs.url }}
+          DEPLOY_SAUDE_URL: ${{ steps.deploy_saude.outputs.url }}
+          ENABLE_SAUDE: ${{ steps.target.outputs.enable_saude }}
+        run: |
+          DEPLOY_URL="${DEPLOY_DEFAULT_URL:-${DEPLOY_SAUDE_URL}}"
+          curl -fsS "${DEPLOY_URL}/health"
+          if [ "${ENABLE_SAUDE}" = "true" ]; then
+            curl -fsS "${DEPLOY_URL}/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["saude_catalog_available"] is True'
+            curl -fsS "${DEPLOY_URL}/api/v1/saude/catalogo/status"
+          fi
 
       - name: Clean up old Cloud Run revisions and Artifact Registry images
         if: ${{ inputs.skip_cleanup != true }}
+        env:
+          SERVICE: ${{ steps.target.outputs.service }}
+          REGION: ${{ steps.target.outputs.region }}
+          KEEP_REVISIONS: ${{ steps.target.outputs.keep_revisions }}
+          KEEP_IMAGES: ${{ steps.target.outputs.keep_images }}
         run: |
           chmod +x deploy/cloudrun-cleanup.sh
           ./deploy/cloudrun-cleanup.sh \
-            "${{ steps.target.outputs.service }}" \
-            "${{ steps.target.outputs.region }}" \
-            "${{ steps.target.outputs.keep_revisions }}" \
-            "${{ steps.target.outputs.keep_images }}"
+            "${SERVICE}" \
+            "${REGION}" \
+            "${KEEP_REVISIONS}" \
+            "${KEEP_IMAGES}"
 
       - name: Show Service URL
+        env:
+          DEPLOY_DEFAULT_URL: ${{ steps.deploy_default.outputs.url }}
+          DEPLOY_SAUDE_URL: ${{ steps.deploy_saude.outputs.url }}
         run: |
-          echo "Cloud Run URL: ${{ steps.deploy.outputs.url }}"
-          echo "MCP Endpoint: ${{ steps.deploy.outputs.url }}/mcp"
-          echo "Health Endpoint: ${{ steps.deploy.outputs.url }}/health"
+          DEPLOY_URL="${DEPLOY_DEFAULT_URL:-${DEPLOY_SAUDE_URL}}"
+          echo "Cloud Run URL: ${DEPLOY_URL}"
+          echo "MCP Endpoint: ${DEPLOY_URL}/mcp"
+          echo "Health Endpoint: ${DEPLOY_URL}/health"

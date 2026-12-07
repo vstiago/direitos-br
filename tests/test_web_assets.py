@@ -237,9 +237,9 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "print-dossier-footer",
         "share-modal",
         "protocol-modal",
-        "v0.18.0",
+        "v0.19.0",
     ):
         assert token in html or token in app_js
 
-    assert "direitos-br-v0.18.0" in sw_js
+    assert "direitos-br-v0.19.0" in sw_js
     assert "telegram" not in html.lower()

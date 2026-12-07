@@ -84,6 +84,52 @@ def main() -> int:
         )
         return 1
 
+    remotes = server_data.get("remotes")
+    if remotes is not None:
+        if not isinstance(remotes, list) or not remotes:
+            print("ERRO: server.json `remotes` deve ser uma lista não vazia.", file=sys.stderr)
+            return 1
+        for idx, rem in enumerate(remotes):
+            if not isinstance(rem, dict):
+                print(
+                    f"ERRO: server.json remotes[{idx}] deve ser um objeto JSON.",
+                    file=sys.stderr,
+                )
+                return 1
+            if rem.get("type") != "streamable-http":
+                print(
+                    f"ERRO: server.json remotes[{idx}].type={rem.get('type')!r}, "
+                    "esperado 'streamable-http'.",
+                    file=sys.stderr,
+                )
+                return 1
+            rem_url = str(rem.get("url", ""))
+            if not rem_url.startswith("https://"):
+                print(
+                    f"ERRO: server.json remotes[{idx}].url={rem_url!r} deve usar HTTPS.",
+                    file=sys.stderr,
+                )
+                return 1
+
+    glama_path = ROOT_DIR / "glama.json"
+    if not glama_path.is_file():
+        print("ERRO: arquivo glama.json ausente na raiz do repositório.", file=sys.stderr)
+        return 1
+    glama_data: dict[str, Any] = json.loads(glama_path.read_text(encoding="utf-8"))
+    if glama_data.get("$schema") != "https://glama.ai/mcp/schemas/server.json":
+        print(
+            f"ERRO: glama.json $schema inválido: {glama_data.get('$schema')!r}.",
+            file=sys.stderr,
+        )
+        return 1
+    maintainers = glama_data.get("maintainers")
+    if not isinstance(maintainers, list) or "vstiago" not in maintainers:
+        print(
+            "ERRO: glama.json `maintainers` deve incluir 'vstiago'.",
+            file=sys.stderr,
+        )
+        return 1
+
     readme_text = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
     marker = f"mcp-name: {expected_name}"
     if marker not in readme_text:

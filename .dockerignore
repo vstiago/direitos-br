@@ -14,5 +14,7 @@ build/
 *.egg-info/
 tests/
 scripts/
+etl/
+etl_out/
 deploy/
 .DS_Store

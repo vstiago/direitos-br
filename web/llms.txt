@@ -5,6 +5,7 @@
 ## Overview
 
 - **Live Web App (100% browser-side, zero PII):** https://vstiago.github.io/direitos-br/ — static Vanilla HTML/JS/CSS PWA featuring 4-situation guided triage, session-only cross-calculator parameter reuse, `#fragment`-only offline config links + pure SVG QR Codes, A4 printable dossiers, and zero-PII protocol draft text.
+- **Official MCP Registry & Remote Server:** `io.github.vstiago/direitos-br` (`uvx direitos-br serve` over `stdio` or `streamable-http` at `https://direitos-br-osrkci2akq-rj.a.run.app/mcp`; optional ANVISA+CNES SQLite catalog via `direitos-br[saude-dados]` or Docker `INSTALL_SAUDE_DADOS=1` / `CLOUDRUN_ENABLE_SAUDE_CATALOG`).
 - **Source Code & Documentation:** https://github.com/vstiago/direitos-br
 - **License:** MIT
 - **Architecture:** Exact `Decimal` / BigInt cent-for-cent arithmetic backed by date-versioned TOML parameter tables (`2026-01`, `2026-10`, and provisional `2027-01`). Inputs enforce `extra="forbid"` and explicitly reject personal identifiable information (`cpf`, `cns`, `cartao_sus`, `numero_cns`, `nis`, `pis`, `pasep`, `nit`, `nome`, `endereco`, `telefone`, `email`, `rg`, `cep`, `prontuario`, `numero_lme`, `numero_receita`, `cid`, `cid10`, `cid11`).

@@ -58,6 +58,21 @@ O workflow [`.github/workflows/cloudrun.yml`](../.github/workflows/cloudrun.yml)
    - `Variable`: `ENABLE_CLOUDRUN_AUTO_DEPLOY = true` (junto com `GCP_CLOUDRUN_REGION = southamerica-east1` e `GCP_CLOUDRUN_SERVICE = direitos-br`).
 3. Você também pode disparar **Deploy & Maintain Google Cloud Run** manualmente em **Actions -> workflow_dispatch**.
 
+### Catálogo Saúde Opt-in (`saude-dados`, 512Mi)
+
+Por padrão, o Cloud Run permanece enxuto (`256Mi`, `--source .`, sem o banco SQLite de ANVISA/CNES). Quando quiser ativar `consultar_genericos_anvisa`, `buscar_unidades_sus_cnes` (`41` ferramentas MCP) e `/api/v1/saude/{anvisa,cnes}/*` na nuvem:
+
+- **Via GitHub Actions:** defina a variável de repositório `CLOUDRUN_ENABLE_SAUDE_CATALOG = true` (e opcionalmente `CLOUDRUN_SAUDE_DATA_TAG = data-saude-YYYY-MM`) ou escolha `enable_saude_catalog = true` no `workflow_dispatch`. O workflow passa a compilar a imagem com [deploy/cloudbuild.yaml](../deploy/cloudbuild.yaml) (`INSTALL_SAUDE_DADOS=1`), fazer o deploy com `--memory=512Mi` (`--max-instances=2`), definir `DIREITOS_BR_DATA_DIR=/app/data` e verificar `saude_catalog_available == true` em `/health`.
+- **Via CLI / Docker local:**
+  ```bash
+  # Com catálogo Saúde via script Cloud Run
+  ENABLE_SAUDE_CATALOG=1 ./deploy/cloudrun-deploy.sh direitos-br southamerica-east1
+
+  # Ou direto com Docker
+  docker build --build-arg INSTALL_SAUDE_DADOS=1 -t direitos-br-saude .
+  docker run --rm -p 8080:8080 direitos-br-saude
+  ```
+
 ---
 
 ## 3. Ativação do Bot Telegram Zero-PII (Webhook no Cloud Run)

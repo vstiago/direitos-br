@@ -1,0 +1,16 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg=INSTALL_SAUDE_DADOS=${_INSTALL_SAUDE_DADOS}
+      - --build-arg=SAUDE_DATA_REPO=${_SAUDE_DATA_REPO}
+      - --build-arg=SAUDE_DATA_TAG=${_SAUDE_DATA_TAG}
+      - -t
+      - ${_IMAGE}
+      - .
+images:
+  - ${_IMAGE}
+substitutions:
+  _INSTALL_SAUDE_DADOS: "0"
+  _SAUDE_DATA_REPO: "vstiago/direitos-br"
+  _SAUDE_DATA_TAG: ""

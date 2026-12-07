@@ -9,8 +9,9 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 
 - **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
-- **Servidor MCP Local (39 ferramentas base / 41 com catálogo opcional ANVISA+CNES, custo zero):** `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp` *(ou via PyPI após release: `uvx direitos-br serve` / `pip install "direitos-br[saude-dados]"`)*
-- **API REST Zero-PII + Endpoint Remoto MCP (`/mcp` e `/mcp/{domain}`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile` e `./deploy/cloudrun-deploy.sh`)
+- **Official MCP Registry & Diretórios (`io.github.vstiago/direitos-br`):** [Registry](https://registry.modelcontextprotocol.io/?search=io.github.vstiago/direitos-br) · [`server.json`](server.json) (`uvx` PyPI `stdio` + remoto `streamable-http`) · [`glama.json`](glama.json) · [Guia de publicação](docs/MCP_REGISTRY.md)
+- **Servidor MCP Local (39 ferramentas base / 41 com catálogo opcional ANVISA+CNES, custo zero):** `uvx direitos-br serve` *(ou direto do Git: `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp`; extra dados: `pip install "direitos-br[saude-dados]"`)*
+- **API REST Zero-PII + Endpoint Remoto MCP (`/mcp` e `/mcp/{domain}`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile`, opt-in `INSTALL_SAUDE_DADOS=1` e `./deploy/cloudrun-deploy.sh`)
 - **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
 - **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
 
@@ -317,15 +318,19 @@ Para disponibilizar o servidor na internet com HTTPS automático e escala a zero
 # Executar servidor HTTP localmente (MCP + REST + Web UI)
 uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 
-# Construir e testar container Docker localmente
+# Construir e testar container Docker localmente (padrão enxuto 256Mi sem SQLite)
 docker build -t direitos-br .
 docker run --rm -p 8080:8080 -e PORT=8080 direitos-br
 
-# Implantar em 1 comando no Google Cloud Run
+# Opt-in: embutir catálogo ANVISA + CNES (saude-dados) no Docker / Cloud Run (512Mi)
+docker build --build-arg INSTALL_SAUDE_DADOS=1 -t direitos-br-saude .
+ENABLE_SAUDE_CATALOG=1 ./deploy/cloudrun-deploy.sh direitos-br southamerica-east1
+
+# Implantar versão padrão enxuta (256Mi, escala a zero) em 1 comando no Google Cloud Run
 ./deploy/cloudrun-deploy.sh direitos-br southamerica-east1
 ```
 
-Também há um workflow manual [`.github/workflows/cloudrun.yml`](.github/workflows/cloudrun.yml) para deploy via Workload Identity Federation (`workflow_dispatch`).
+Também há o workflow automatizado [`.github/workflows/cloudrun.yml`](.github/workflows/cloudrun.yml) via Workload Identity Federation (`workflow_dispatch` + `tags v*` + cron mensal, com variável opt-in `CLOUDRUN_ENABLE_SAUDE_CATALOG=true` para embutir o snapshot `data-saude-YYYY-MM` em `512Mi`).
 
 ---
 

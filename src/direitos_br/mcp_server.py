@@ -64,7 +64,7 @@ def create_mcp_server(domains: Sequence[str] | str | None = None) -> MCPServer:
         title=title,
         description=description,
         instructions=_DEFAULT_INSTRUCTIONS,
-        version="0.18.0",
+        version="0.19.0",
     )
 
     for dom in selected:
