@@ -10,9 +10,28 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any, Literal
 
+from direitos_br.bot.flows_domains import DOMAIN_FLOWS
+from direitos_br.bot.flows_social_trabalho import SOCIAL_TRABALHO_FLOWS
+from direitos_br.bot.wizard import (
+    BotButton as BotButton,
+)
+from direitos_br.bot.wizard import (
+    BotReply as BotReply,
+)
+from direitos_br.bot.wizard import (
+    CategorySpec,
+    FlowSpec,
+    QuestionSpec,
+    next_applicable_step,
+    parse_br_decimal,
+    parse_nonneg_int,
+    parse_question_answer,
+    parse_yes_no,
+    render_question,
+)
 from direitos_br.engine import (
     run_abono_salarial,
     run_checkup,
@@ -41,41 +60,16 @@ _FORMATTED_CPF_RE = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
 _ELEVEN_DIGITS_RE = re.compile(r"(?<!\d)\d{11}(?!\d)")
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _PII_PHRASE_RE = re.compile(
-    r"(?i)\b("
-    r"meu\s+cpf|cpf\s*[:=]|"
-    r"meu\s+nis|nis\s*[:=]|"
-    r"pis\s*[:=]|pasep\s*[:=]|nit\s*[:=]|"
-    r"meu\s+nome|me\s+chamo|"
-    r"meu\s+endere[cç]o|moro\s+na\s+rua|"
-    r"meu\s+rg|rg\s*[:=]|cep\s*[:=]"
-    r")\b"
+    r"(?i)\b(?:"
+    r"(?:meu\s+(?:cpf|nis|nome|endere[cç]o|rg)|"
+    r"minha\s+cnh|me\s+chamo|moro\s+na\s+rua|conta\s+banc[aá]ria)\b|"
+    r"(?:cpf|nis|pis|pasep|nit|rg|cep|cnh|chave\s+pix|ag[êe]ncia|placa|ait|ciptea|cns)\s*[:=]"
+    r")"
 )
 
 _PRIVACY_FOOTER = (
     "\n\n🔒 Zero-PII: nunca envie CPF, NIS, nome ou endereço. Esta sessão expira em 15 min na RAM."
 )
-
-
-@dataclass(frozen=True)
-class BotButton:
-    """Botão interativo com rótulo limitado a 20 caracteres (compatível WhatsApp + Telegram)."""
-
-    id: str
-    label: str
-
-    def __post_init__(self) -> None:
-        if not self.label or len(self.label) > 20:
-            raise ValueError(
-                f"BotButton.label deve ter entre 1 e 20 caracteres (recebido {len(self.label)})."
-            )
-
-
-@dataclass(frozen=True)
-class BotReply:
-    """Resposta agnóstica de canal emitida pelo ChatEngine."""
-
-    text: str
-    buttons: tuple[BotButton, ...] = ()
 
 
 @dataclass
@@ -98,65 +92,185 @@ def contains_possible_pii(text: str) -> str | None:
     if _EMAIL_RE.search(cleaned):
         return "Possível endereço de e-mail detectado."
     if _PII_PHRASE_RE.search(cleaned):
-        return "Possível menção a dado pessoal identificador (CPF, NIS, nome, RG ou endereço)."
+        return (
+            "Possível menção a dado pessoal identificador (CPF, NIS, nome, CNH, Pix ou endereço)."
+        )
     return None
 
 
-def _parse_br_decimal(raw: str) -> Decimal | None:
-    text = raw.strip().lower()
-    text = re.sub(r"^r\$\s*", "", text).strip()
-    if not text:
-        return None
-    if "," in text and "." in text:
-        text = text.replace(".", "").replace(",", ".")
-    elif "," in text:
-        text = text.replace(",", ".")
-    # Permite sufixo "mil" (ex: "20 mil")
-    mult = Decimal("1")
-    if text.endswith("mil"):
-        text = text[:-3].strip()
-        mult = Decimal("1000")
-    try:
-        val = Decimal(text) * mult
-    except InvalidOperation:
-        return None
-    if not val.is_finite() or val < Decimal("0"):
-        return None
-    return val
+_parse_br_decimal = parse_br_decimal
+_parse_nonneg_int = parse_nonneg_int
+_parse_yes_no = parse_yes_no
 
+_LEGACY_FLOWS: frozenset[str] = frozenset(
+    {"familia", "irrf", "rescisao", "mcmv", "seguro", "abono", "inss", "pronaf"}
+)
+_LEGACY_SHORTCUTS: dict[str, str] = {
+    "/familia": "familia",
+    "/irrf": "irrf",
+    "/salario": "irrf",
+    "/rescisao": "rescisao",
+    "/mcmv": "mcmv",
+    "/seguro": "seguro",
+    "/abono": "abono",
+    "/inss": "inss",
+    "/pronaf": "pronaf",
+}
 
-def _parse_nonneg_int(raw: str, *, max_val: int) -> int | None:
-    cleaned = re.sub(r"\D", "", raw.strip())
-    if not cleaned:
-        return None
-    try:
-        val = int(cleaned)
-    except ValueError:
-        return None
-    if 0 <= val <= max_val:
-        return val
-    return None
+DECLARATIVE_FLOWS: dict[str, FlowSpec] = {
+    flow.flow_id: flow for flow in (*SOCIAL_TRABALHO_FLOWS, *DOMAIN_FLOWS)
+}
 
+COMMAND_TO_FLOW: dict[str, str] = {
+    **_LEGACY_SHORTCUTS,
+    **{cmd: flow.flow_id for flow in DECLARATIVE_FLOWS.values() for cmd in flow.commands},
+}
 
-def _parse_yes_no(raw: str) -> bool | None:
-    norm = raw.strip().lower()
-    if norm in {"sim", "s", "yes", "1", "claro", "possuo", "tenho", "ok"}:
-        return True
-    if norm in {"nao", "não", "n", "no", "0", "nenhum", "nenhuma"}:
-        return False
-    return None
+CATEGORIES: dict[str, CategorySpec] = {
+    "familia": CategorySpec(
+        category_id="familia",
+        button_label="Família e Casa",
+        title="Família, Moradia e Imóveis",
+        description=(
+            "11 Programas Sociais, transição de emprego, MCMV, Reforma, Inquilinato e Distrato."
+        ),
+        items=(
+            ("flow:familia", "Família (11 prog.)"),
+            ("flow:emprego", "Emprego x Bolsa Fam."),
+            ("flow:mcmv", "Minha Casa (MCMV)"),
+            ("flow:reforma", "Reforma Casa Brasil"),
+            ("flow:inquilinato", "Aluguel / Inquilino"),
+            ("flow:distrato", "Distrato de Imóvel"),
+        ),
+    ),
+    "trabalho": CategorySpec(
+        category_id="trabalho",
+        button_label="Trabalho e CLT",
+        title="Trabalho, Salário e CLT",
+        description=(
+            "Salário Líquido/IRPF, Rescisão, Férias, 13º, Seguro, Abono, FGTS, DAE e Adicionais."
+        ),
+        items=(
+            ("flow:irrf", "Salário & IRPF"),
+            ("flow:rescisao", "Rescisão CLT"),
+            ("flow:ferias", "Férias CLT"),
+            ("flow:decimo", "13º Salário"),
+            ("flow:seguro", "Seguro-Desemprego"),
+            ("flow:abono", "Abono PIS/PASEP"),
+            ("flow:fgts", "Saque FGTS"),
+            ("flow:domestico", "Doméstico (DAE)"),
+            ("flow:adicionais", "Adicionais / HE CLT"),
+        ),
+    ),
+    "inss_renda": CategorySpec(
+        category_id="inss_renda",
+        button_label="INSS, MEI e Campo",
+        title="INSS, MEI, Crédito e Agricultura",
+        description=(
+            "Aposentadoria/Auxílios INSS, MEI, CLT x PJ, Acredita, Move Brasil, PRONAF e PAA."
+        ),
+        items=(
+            ("flow:inss", "INSS Aposentadoria"),
+            ("sub:inss_benef", "Auxílios & Pensão"),
+            ("flow:mei", "MEI (DAS e Limite)"),
+            ("flow:clt_pj", "Comparar CLT x PJ"),
+            ("flow:acredita", "Programa Acredita"),
+            ("flow:move_brasil", "Move Brasil Crédito"),
+            ("flow:pronaf", "PRONAF Rural"),
+            ("flow:paa", "PAA (CAF Governo)"),
+        ),
+    ),
+    "educ_cid": CategorySpec(
+        category_id="educ_cid",
+        button_label="Educação, PcD & CNH",
+        title="Educação, PcD, Prioridades & Regionais",
+        description=(
+            "ProUni/FIES, Pé-de-Meia Licenciaturas, Passe Livre/Veículo PcD, "
+            "Prioridades, CNH e Defeso."
+        ),
+        items=(
+            ("flow:prouni_fies", "ProUni e FIES"),
+            ("flow:licenciaturas", "Pé-de-Meia Lic."),
+            ("flow:passe_livre", "Passe Livre PcD"),
+            ("flow:veiculo_pcd", "Veículo PcD (IPI)"),
+            ("flow:prioridades", "Prioridades & Meia"),
+            ("flow:cnh_social", "CNH Social"),
+            ("flow:seguro_defeso", "Seguro-Defeso"),
+        ),
+    ),
+    "consumidor": CategorySpec(
+        category_id="consumidor",
+        button_label="Consumidor & Viagem",
+        title="Consumidor, Trânsito & Viagens",
+        description=(
+            "Multas/CNH (CTB), Ônibus ANTT, CDC, Aéreo ANAC, Energia ANEEL, Anatel e Plano ANS."
+        ),
+        items=(
+            ("flow:transito_ctb", "Multas & CNH (CTB)"),
+            ("flow:onibus_antt", "Ônibus (ANTT)"),
+            ("flow:cdc", "CDC (Compras)"),
+            ("flow:anac", "Voo / Bagagem ANAC"),
+            ("flow:aneel", "Energia (ANEEL)"),
+            ("flow:anatel", "Internet (Anatel)"),
+            ("flow:ans", "Plano Saúde (ANS)"),
+        ),
+    ),
+    "saude": CategorySpec(
+        category_id="saude",
+        button_label="Saúde e SUS",
+        title="Saúde e Medicamentos no SUS",
+        description=(
+            "Farmácia Popular (41 itens), RENAME (onde retirar) e "
+            "Falta de Medicamento (Temas 6/1234)."
+        ),
+        items=(
+            ("flow:farmacia", "Farmácia Popular"),
+            ("flow:rename", "Remédios no SUS"),
+            ("flow:falta_sus", "Falta de Remédio SUS"),
+        ),
+    ),
+    "financeiro": CategorySpec(
+        category_id="financeiro",
+        button_label="Bancos, Pix & Dívida",
+        title="Bancos, Pix MED, Dívidas & Nome Sujo",
+        description=(
+            "Pix MED 2.0/Fraudes, Rotativo 100%/Consignado, Superendividamento e SPC/Serasa."
+        ),
+        items=(
+            ("flow:pix_med", "Pix MED & Fraudes"),
+            ("flow:rotativo", "Rotativo & Consig."),
+            ("flow:superendiv", "Superendividamento"),
+            ("flow:negativacao", "Negativação SPC"),
+        ),
+    ),
+    "trib_just": CategorySpec(
+        category_id="trib_just",
+        button_label="Impostos & Justiça",
+        title="Impostos, Gratuidade & Pensão",
+        description=(
+            "IR Doença Grave (7.713), IRPF Anual, Cashback LC 214, Defensoria/JEC e Pensão."
+        ),
+        items=(
+            ("flow:ir_doenca", "IR Doença Grave"),
+            ("flow:irpf_anual", "IRPF Anual"),
+            ("flow:cashback", "Cashback Reforma"),
+            ("flow:gratuidade", "Gratuidade / DPU"),
+            ("flow:pensao", "Pensão Alimentícia"),
+        ),
+    ),
+}
+
+SUBMENU_INSS_BENEF: tuple[BotButton, ...] = (
+    BotButton("flow:incapacidade", "Auxílio-Doença INSS"),
+    BotButton("flow:maternidade", "Salário-Maternidade"),
+    BotButton("flow:pensao_morte", "Pensão p/ Morte INSS"),
+    BotButton("cat:inss_renda", "Voltar"),
+)
 
 
 def _menu_buttons() -> tuple[BotButton, ...]:
-    return (
-        BotButton("flow:familia", "Família (11 prog.)"),
-        BotButton("flow:irrf", "Salário & IRPF"),
-        BotButton("flow:rescisao", "Rescisão CLT"),
-        BotButton("flow:mcmv", "Minha Casa (MCMV)"),
-        BotButton("flow:seguro", "Seguro-Desemprego"),
-        BotButton("flow:abono", "Abono PIS/PASEP"),
-        BotButton("flow:inss", "INSS Transição"),
-        BotButton("flow:pronaf", "PRONAF Rural"),
+    return tuple(
+        BotButton(f"cat:{cat.category_id}", cat.button_label) for cat in CATEGORIES.values()
     )
 
 
@@ -165,6 +279,23 @@ def _nav_buttons(restart_flow: str) -> tuple[BotButton, ...]:
         BotButton(f"flow:{restart_flow}", "Nova simulação"),
         BotButton("menu", "Menu Principal"),
     )
+
+
+def _validation_hint_for_question(q: QuestionSpec) -> str:
+    if q.kind == "yes_no":
+        return "Responda *Sim* ou *Não* (ou toque em um botão)."
+    if q.kind == "choice":
+        return "Escolha uma das opções acima (toque no botão ou digite o número)."
+    if q.kind == "int":
+        return f"Informe um número inteiro entre {q.min_int} e {q.max_int}."
+    if q.min_decimal is not None and q.max_decimal is not None:
+        return (
+            f"Informe um valor válido entre {q.min_decimal} e {q.max_decimal} "
+            "(ex.: `1500` ou `1500,50`)."
+        )
+    if q.min_decimal is not None:
+        return f"Informe um valor numérico >= {q.min_decimal} (ex.: `2500` ou `2500,50`)."
+    return "Informe um valor numérico válido (ex.: `2500` ou `2500,50`)."
 
 
 class ChatEngine:
@@ -279,34 +410,29 @@ class ChatEngine:
                 buttons=_menu_buttons(),
             )
 
-        shortcut_map = {
-            "/familia": "familia",
-            "/irrf": "irrf",
-            "/salario": "irrf",
-            "/rescisao": "rescisao",
-            "/mcmv": "mcmv",
-            "/seguro": "seguro",
-            "/abono": "abono",
-            "/inss": "inss",
-            "/pronaf": "pronaf",
-        }
+        if action.startswith("cat:"):
+            state.flow = "menu"
+            state.step = 0
+            state.answers.clear()
+            return self._render_category(action.split(":", 1)[1])
+
+        if action == "sub:inss_benef":
+            state.flow = "menu"
+            state.step = 0
+            state.answers.clear()
+            return self._render_inss_benef_submenu()
+
+        cmd_norm = cmd.split()[0].split("@", 1)[0] if cmd else ""
         chosen_flow: str | None = None
         if action.startswith("flow:"):
             chosen_flow = action.split(":", 1)[1]
-        elif cmd in shortcut_map:
-            chosen_flow = shortcut_map[cmd]
+        elif cmd_norm in COMMAND_TO_FLOW:
+            chosen_flow = COMMAND_TO_FLOW[cmd_norm]
 
-        if chosen_flow in {
-            "familia",
-            "irrf",
-            "rescisao",
-            "mcmv",
-            "seguro",
-            "abono",
-            "inss",
-            "pronaf",
-        }:
+        if chosen_flow in _LEGACY_FLOWS:
             return self._start_flow(state, chosen_flow)
+        if chosen_flow in DECLARATIVE_FLOWS:
+            return self._start_declarative_flow(state, DECLARATIVE_FLOWS[chosen_flow])
 
         if state.flow == "familia":
             return self._step_familia(state, msg, action)
@@ -324,6 +450,13 @@ class ChatEngine:
             return self._step_inss(state, msg, action)
         if state.flow == "pronaf":
             return self._step_pronaf(state, msg, action)
+        if state.flow in DECLARATIVE_FLOWS:
+            return self._step_declarative_flow(
+                state,
+                DECLARATIVE_FLOWS[state.flow],
+                msg,
+                action,
+            )
 
         return self._render_menu()
 
@@ -331,9 +464,89 @@ class ChatEngine:
         return BotReply(
             text=(
                 "🇧🇷 *direitos-br* — Simulador Público Determinístico (2026/2027)\n"
-                "Escolha o módulo que deseja simular agora:" + _PRIVACY_FOOTER
+                "Escolha a categoria desejada (51 simuladores em 8 grupos):" + _PRIVACY_FOOTER
             ),
             buttons=_menu_buttons(),
+        )
+
+    def _render_category(self, category_id: str) -> BotReply:
+        cat = CATEGORIES.get(category_id)
+        if cat is None:
+            return self._render_menu()
+        buttons = [BotButton(item_id, item_label) for item_id, item_label in cat.items[:9]]
+        buttons.append(BotButton("menu", "Menu Principal"))
+        return BotReply(
+            text=f"*{cat.title}*\n{cat.description}\n\nEscolha o simulador:",
+            buttons=tuple(buttons[:10]),
+        )
+
+    def _render_inss_benef_submenu(self) -> BotReply:
+        return BotReply(
+            text=(
+                "*Auxílios & Pensão INSS*\n"
+                "Auxílio-Doença/Incapacidade, Salário-Maternidade e Pensão por Morte.\n\n"
+                "Escolha o simulador:"
+            ),
+            buttons=SUBMENU_INSS_BENEF,
+        )
+
+    def _start_declarative_flow(self, state: _SessionState, flow: FlowSpec) -> BotReply:
+        state.flow = flow.flow_id
+        state.answers.clear()
+        first_step = next_applicable_step(flow, state.answers, 0)
+        if first_step is None:
+            return self._finish_declarative_flow(state, flow)
+        state.step = first_step
+        return render_question(flow, state.answers, first_step)
+
+    def _step_declarative_flow(
+        self,
+        state: _SessionState,
+        flow: FlowSpec,
+        msg: str,
+        action: str,
+    ) -> BotReply:
+        step_idx = state.step
+        if not (0 <= step_idx < len(flow.questions)):
+            state.flow = "menu"
+            state.step = 0
+            state.answers.clear()
+            return self._render_menu()
+
+        q = flow.questions[step_idx]
+        ok, value = parse_question_answer(q, msg, action, step_idx)
+        if not ok:
+            retry = render_question(flow, state.answers, step_idx)
+            hint = _validation_hint_for_question(q)
+            return BotReply(
+                text=f"❌ {hint}\n\n{retry.text}",
+                buttons=retry.buttons,
+            )
+
+        state.answers[q.key] = value
+        next_step = next_applicable_step(flow, state.answers, step_idx + 1)
+        if next_step is not None:
+            state.step = next_step
+            return render_question(flow, state.answers, next_step)
+
+        return self._finish_declarative_flow(state, flow)
+
+    def _finish_declarative_flow(self, state: _SessionState, flow: FlowSpec) -> BotReply:
+        ref_date = self._ref_date_provider()
+        try:
+            result_text = flow.evaluate(dict(state.answers), ref_date)
+        finally:
+            state.flow = "menu"
+            state.step = 0
+            state.answers.clear()
+
+        return BotReply(
+            text=result_text,
+            buttons=(
+                BotButton(f"flow:{flow.flow_id}", "Nova simulação"),
+                BotButton(f"cat:{flow.category_id}", "Voltar categoria"),
+                BotButton("menu", "Menu Principal"),
+            ),
         )
 
     def _start_flow(self, state: _SessionState, flow: str) -> BotReply:

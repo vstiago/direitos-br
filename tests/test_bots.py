@@ -599,3 +599,245 @@ def test_telegram_client_silences_httpx_and_hides_token_on_error() -> None:
             assert secret_token not in str(exc_info.value)
 
     anyio.run(_run)
+
+
+def test_bot_categories_submenus_and_telegram_commands() -> None:
+    import re
+
+    from direitos_br.bot.engine import (
+        _LEGACY_FLOWS,
+        CATEGORIES,
+        DECLARATIVE_FLOWS,
+        SUBMENU_INSS_BENEF,
+        ChatEngine,
+        contains_possible_pii,
+    )
+    from direitos_br.bot.telegram import TELEGRAM_COMMANDS
+
+    engine = ChatEngine(hmac_key=b"test-cats-and-commands-key")
+    menu = engine.handle_event(channel="telegram", raw_user_id="u_menu", text="/menu")
+    assert len(menu.buttons) == 8
+    assert [b.id for b in menu.buttons] == [f"cat:{cid}" for cid in CATEGORIES]
+
+    seen_flows: set[str] = set()
+    for cid in CATEGORIES:
+        cat_reply = engine.handle_event(
+            channel="telegram",
+            raw_user_id="u_menu",
+            callback_data=f"cat:{cid}",
+        )
+        assert 1 <= len(cat_reply.buttons) <= 10
+        assert cat_reply.buttons[-1].id == "menu"
+        for btn in cat_reply.buttons:
+            assert 1 <= len(btn.label) <= 20
+            assert len(btn.id.encode("utf-8")) <= 64
+            if btn.id.startswith("flow:"):
+                seen_flows.add(btn.id.split(":", 1)[1])
+
+    sub_reply = engine.handle_event(
+        channel="telegram",
+        raw_user_id="u_menu",
+        callback_data="sub:inss_benef",
+    )
+    assert sub_reply.buttons == SUBMENU_INSS_BENEF
+    assert 1 <= len(sub_reply.buttons) <= 10
+    for btn in sub_reply.buttons:
+        if btn.id.startswith("flow:"):
+            seen_flows.add(btn.id.split(":", 1)[1])
+
+    all_expected_flows = _LEGACY_FLOWS | set(DECLARATIVE_FLOWS)
+    assert len(all_expected_flows) == 51
+    assert seen_flows == all_expected_flows
+
+    seen_cmds: set[str] = set()
+    for idx, entry in enumerate(TELEGRAM_COMMANDS):
+        cmd = entry["command"]
+        assert re.fullmatch(r"[a-z0-9_]{1,32}", cmd), cmd
+        assert cmd not in seen_cmds, cmd
+        seen_cmds.add(cmd)
+
+        reply = engine.handle_event(
+            channel="telegram",
+            raw_user_id=f"u_cmd_{idx}",
+            text=f"/{cmd}",
+        )
+        if cmd == "menu":
+            assert len(reply.buttons) == 8
+        elif cmd == "privacidade":
+            assert "Zero-PII" in reply.text
+        else:
+            assert "Pergunta 1/" in reply.text, (cmd, reply.text)
+
+    mention_reply = engine.handle_event(
+        channel="telegram",
+        raw_user_id="u_mention",
+        text="/ferias@direitos_br_bot",
+    )
+    assert "Pergunta 1/" in mention_reply.text
+
+    for pii_sample in (
+        "minha cnh 123456",
+        "chave pix: abc",
+        "placa: ABC1D23",
+        "cns: 123",
+        "agencia: 0001",
+    ):
+        assert contains_possible_pii(pii_sample) is not None, pii_sample
+        blocked = engine.handle_event(
+            channel="telegram",
+            raw_user_id="u_pii",
+            text=pii_sample,
+        )
+        assert "descartada imediatamente" in blocked.text
+
+
+def test_chat_engine_all_43_new_flows_end_to_end() -> None:
+    from decimal import Decimal
+
+    from direitos_br.bot.engine import DECLARATIVE_FLOWS, ChatEngine
+    from direitos_br.bot.telegram import build_telegram_reply_markup
+    from direitos_br.bot.whatsapp import build_whatsapp_payload
+
+    assert len(DECLARATIVE_FLOWS) == 43
+
+    def _run_declarative(
+        flow_id: str,
+        overrides: dict[str, str] | None = None,
+        *,
+        user_suffix: str = "default",
+    ) -> None:
+        engine = ChatEngine(hmac_key=b"test-43-flows-key")
+        flow = DECLARATIVE_FLOWS[flow_id]
+        uid = f"u_{flow_id}_{user_suffix}"
+        reply = engine.handle_event(
+            channel="telegram",
+            raw_user_id=uid,
+            callback_data=f"flow:{flow_id}",
+        )
+        wanted = dict(overrides or {})
+
+        for _step_guard in range(25):
+            if [b.id for b in reply.buttons] == [
+                f"flow:{flow.flow_id}",
+                f"cat:{flow.category_id}",
+                "menu",
+            ]:
+                break
+
+            q_btns = [b for b in reply.buttons if b.id.startswith("q:")]
+            matched_q = next(
+                (q for q in flow.questions if q.prompt in reply.text),
+                None,
+            )
+
+            if matched_q is not None and matched_q.key in wanted:
+                ans = wanted[matched_q.key]
+                matching_btn = next(
+                    (b for b in q_btns if b.id.endswith(f":{ans}")),
+                    None,
+                )
+                if matching_btn is not None:
+                    reply = engine.handle_event(
+                        channel="telegram",
+                        raw_user_id=uid,
+                        callback_data=matching_btn.id,
+                    )
+                else:
+                    reply = engine.handle_event(
+                        channel="telegram",
+                        raw_user_id=uid,
+                        text=ans,
+                    )
+            elif q_btns:
+                reply = engine.handle_event(
+                    channel="telegram",
+                    raw_user_id=uid,
+                    callback_data=q_btns[0].id,
+                )
+            elif matched_q is not None:
+                if matched_q.kind == "decimal":
+                    fallback = str(max(matched_q.min_decimal or Decimal("0"), Decimal("1000")))
+                else:
+                    fallback = str(max(matched_q.min_int, 1))
+                reply = engine.handle_event(
+                    channel="telegram",
+                    raw_user_id=uid,
+                    text=fallback,
+                )
+            else:
+                raise AssertionError(f"Could not determine next input for {flow_id}: {reply}")
+        else:
+            raise AssertionError(f"Flow {flow_id} exceeded max steps without completing")
+
+        assert len(reply.text) <= 1024, (flow_id, len(reply.text), reply.text)
+        assert f"https://vstiago.github.io/direitos-br/{flow.web_slug}/" in reply.text, flow_id
+        assert [b.id for b in reply.buttons] == [
+            f"flow:{flow.flow_id}",
+            f"cat:{flow.category_id}",
+            "menu",
+        ]
+
+        tg_markup = build_telegram_reply_markup(reply.buttons)
+        assert tg_markup is not None and len(tg_markup["inline_keyboard"]) >= 1
+        wa_payload = build_whatsapp_payload(to_wa_id="5511999999999", reply=reply)
+        assert len(wa_payload["interactive"]["body"]["text"]) <= 1024
+
+        # Garante que sessão voltou ao menu após finalizar o fluxo
+        next_menu = engine.handle_event(channel="telegram", raw_user_id=uid, text="oi")
+        assert len(next_menu.buttons) == 8
+
+    tested_flows: set[str] = set()
+    for fid in DECLARATIVE_FLOWS:
+        _run_declarative(fid)
+        tested_flows.add(fid)
+
+    assert tested_flows == set(DECLARATIVE_FLOWS)
+
+    # Cobre ramificações condicionais extras dos fluxos com submenus/perguntas dinâmicas
+    _run_declarative("rotativo", {"modalidade": "margem_consignavel"}, user_suffix="consig")
+    _run_declarative(
+        "pensao",
+        {"cenario": "reajuste_anual", "base_reaj": "percentual_indice"},
+        user_suffix="reaj",
+    )
+    _run_declarative("pensao", {"cenario": "maioridade_exoneracao"}, user_suffix="maior")
+    _run_declarative("pensao", {"cenario": "revisao_valor"}, user_suffix="rev")
+    _run_declarative("aneel", {"ocorrencia": "interrupcao_continuidade"}, user_suffix="interr")
+    _run_declarative("anatel", {"ocorrencia": "cancelamento"}, user_suffix="canc")
+    _run_declarative("anatel", {"ocorrencia": "interrupcao_servico"}, user_suffix="interr")
+    _run_declarative("farmacia", {"solicitacao": "dignidade_menstrual"}, user_suffix="menst")
+
+
+def test_bot_declarative_flow_validation_pii_and_cancel() -> None:
+    from direitos_br.bot.engine import CATEGORIES, ChatEngine
+
+    engine = ChatEngine(hmac_key=b"test-val-pii-cancel-key")
+    uid = "u_ferias_val"
+
+    q1 = engine.handle_event(channel="telegram", raw_user_id=uid, text="/ferias")
+    assert "Pergunta 1/" in q1.text
+
+    bad_text = engine.handle_event(channel="telegram", raw_user_id=uid, text="abc")
+    assert bad_text.text.startswith("❌")
+    assert "Pergunta 1/" in bad_text.text
+
+    bad_zero = engine.handle_event(channel="telegram", raw_user_id=uid, text="0")
+    assert bad_zero.text.startswith("❌")
+    assert "Pergunta 1/" in bad_zero.text
+
+    q2 = engine.handle_event(channel="telegram", raw_user_id=uid, text="4000")
+    assert "Pergunta 2/" in q2.text
+
+    # PII enviada no meio do fluxo é bloqueada sem perder o passo atual
+    pii_mid = engine.handle_event(
+        channel="telegram",
+        raw_user_id=uid,
+        text="meu cpf 123.456.789-00",
+    )
+    assert "política zero-PII" in pii_mid.text
+
+    q3 = engine.handle_event(channel="telegram", raw_user_id=uid, text="20")
+    assert "Pergunta 3/" in q3.text
+
+    cancelled = engine.handle_event(channel="telegram", raw_user_id=uid, callback_data="menu")
+    assert [b.id for b in cancelled.buttons] == [f"cat:{cid}" for cid in CATEGORIES]
