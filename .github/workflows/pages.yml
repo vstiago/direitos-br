@@ -8,6 +8,7 @@ on:
       - "src/direitos_br/data/**"
       - "src/direitos_br/domains/*/data/**"
       - "scripts/export_web_params.py"
+      - "scripts/build_web_pages.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -39,13 +40,18 @@ jobs:
       - name: Verify web/data/params.json matches TOML tables
         run: uv run python scripts/export_web_params.py --check
 
+      - name: Build full-shell calculator pages and verify sitemap
+        run: |
+          uv run python scripts/build_web_pages.py --check-sitemap
+          uv run python scripts/build_web_pages.py --output-dir _site
+
       - name: Configure Pages
         uses: actions/configure-pages@v6
 
       - name: Upload static web bundle
         uses: actions/upload-pages-artifact@v5
         with:
-          path: ./web
+          path: ./_site
 
   deploy:
     environment:

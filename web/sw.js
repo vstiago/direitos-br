@@ -1,4 +1,4 @@
-const CACHE_NAME = "direitos-br-v0.23.0-r2";
+const CACHE_NAME = "direitos-br-v0.23.0-r3";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -127,6 +127,15 @@ self.addEventListener("fetch", (event) => {
             .then((cached) => {
               if (cached) return cached;
               if (request.mode === "navigate") {
+                const scopePath = new URL(self.registration.scope).pathname;
+                const relPath = p.startsWith(scopePath) ? p.slice(scopePath.length) : "";
+                const cleanSlug = relPath.replace(/\/index\.html$/, "").replace(/^\/+|\/+$/g, "");
+                if (cleanSlug && !cleanSlug.includes("/")) {
+                  return Response.redirect(
+                    new URL(`./#${cleanSlug}`, self.registration.scope).href,
+                    302,
+                  );
+                }
                 return caches.match("./index.html");
               }
               return Response.error();

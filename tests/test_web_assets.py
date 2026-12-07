@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import struct
 import subprocess
 from pathlib import Path
+from xml.etree import ElementTree
+
+from scripts.build_web_pages import build_site
+from scripts.build_web_pages import main as build_pages_main
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 WEB_DIR = ROOT_DIR / "web"
@@ -381,3 +386,103 @@ def test_web_css_contrast_and_dark_mode_safety() -> None:
         assert code_ratio >= 4.5, (
             f"[{theme_name}] Contraste baixo #e6edf3 em --bg-code: {code_ratio:.2f}"
         )
+
+
+def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
+    sitemap_text = (WEB_DIR / "sitemap.xml").read_text(encoding="utf-8")
+    root = ElementTree.fromstring(sitemap_text)
+    assert root.tag == "{http://www.sitemaps.org/schemas/sitemap/0.9}urlset"
+    locs = [
+        node.text
+        for node in root.findall(
+            "{http://www.sitemaps.org/schemas/sitemap/0.9}url/"
+            "{http://www.sitemaps.org/schemas/sitemap/0.9}loc"
+        )
+        if node.text
+    ]
+    assert len(locs) == 47, f"Esperado 47 URLs no sitemap, obtido {len(locs)}"
+    assert len(set(locs)) == 47
+    assert locs[0] == "https://vstiago.github.io/direitos-br/"
+    assert all(
+        url.startswith("https://vstiago.github.io/direitos-br/") and url.endswith("/")
+        for url in locs
+    )
+
+    assert build_pages_main(["--check-sitemap"]) == 0
+
+    out_dir = tmp_path / "_site"
+    pages = build_site(WEB_DIR, out_dir)
+    assert len(pages) == 46
+
+    root_html = (out_dir / "index.html").read_text(encoding="utf-8")
+    assert "<!-- BUILD:FOOTER_DIRECTORY -->" not in root_html
+    assert '<nav class="footer-directory"' in root_html
+    for page in pages:
+        assert f'href="./{page.slug}/"' in root_html
+
+    assert (out_dir / "sitemap.xml").read_text(encoding="utf-8") == sitemap_text
+    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+
+    for page in pages:
+        assert f'"{page.slug}"' in app_js or f"{page.slug}:" in app_js
+        sub_file = out_dir / page.slug / "index.html"
+        assert sub_file.is_file(), f"Página ausente para calculadora '{page.slug}'"
+        sub_html = sub_file.read_text(encoding="utf-8")
+
+        expected_url = f"https://vstiago.github.io/direitos-br/{page.slug}/"
+        assert "<!-- BUILD:FOOTER_DIRECTORY -->" not in sub_html
+        assert f'data-initial-calc="{page.slug}"' in sub_html
+        assert f'<link rel="canonical" href="{expected_url}" />' in sub_html
+        assert f'<meta property="og:url" content="{expected_url}" />' in sub_html
+        assert f'data-open-slug="{page.slug}" aria-current="page"' in sub_html
+        assert 'href="../styles.css?v=0.23.0-r3"' in sub_html
+        assert 'src="../app.js?v=0.23.0-r3"' in sub_html
+        assert 'href="../manifest.webmanifest"' in sub_html
+        assert 'href="../icons/icon.svg"' in sub_html
+        assert 'href="../llms.txt"' in sub_html
+        assert '<a href="../" class="brand" id="brand-home-link">' in sub_html
+        assert '<section id="calc-hub" class="calc-hub" hidden' in sub_html
+        assert f">{page.title}<" in sub_html or page.title in html.unescape(sub_html)
+
+        panel_match = re.search(
+            rf'<section\b[^>]*\bid="{re.escape(page.spec.panel_id)}"[^>]*>',
+            sub_html,
+            re.DOTALL,
+        )
+        assert panel_match is not None
+        assert not re.search(r"\bhidden\b", panel_match.group(0)), (
+            f"Painel {page.spec.panel_id} permaneceu hidden em /{page.slug}/"
+        )
+
+        if page.spec.group_attr and page.spec.submode_select and page.spec.submode_value:
+            for div_m in re.finditer(
+                rf'<div\b([^>]*\b{re.escape(page.spec.group_attr)}="([^"]+)"[^>]*)>',
+                sub_html,
+            ):
+                attrs, val = div_m.group(1), div_m.group(2)
+                if val == page.spec.submode_value:
+                    assert not re.search(r"\bhidden\b", attrs), (
+                        f"Grupo alvo {val} ficou hidden em /{page.slug}/"
+                    )
+                else:
+                    assert re.search(r"\bhidden\b", attrs), (
+                        f"Grupo não selecionado {val} não ficou hidden em /{page.slug}/"
+                    )
+
+            sel_m = re.search(
+                rf'<select\b[^>]*\bid="{re.escape(page.spec.submode_select)}"[^>]*>(.*?)</select>',
+                sub_html,
+                re.DOTALL,
+            )
+            assert sel_m is not None
+            assert f'value="{page.spec.submode_value}" selected>' in sel_m.group(1)
+
+        ld_match = re.search(
+            r'<script\s+type="application/ld\+json">\s*(.*?)\s*</script>',
+            sub_html,
+            re.DOTALL,
+        )
+        assert ld_match is not None
+        ld_data = json.loads(ld_match.group(1))
+        web_app = next(e for e in ld_data["@graph"] if e.get("@type") == "WebApplication")
+        assert web_app["url"] == expected_url

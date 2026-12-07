@@ -99,6 +99,23 @@ let isProgrammaticUpdate = false;
 let includeQrOnPrint = true;
 const defaultFormSnapshot = new Map();
 
+const APP_BASE_URL = new URL("./", import.meta.url);
+const DEFAULT_PAGE_TITLE = "direitos-br — Calculadora de Direitos Sociais";
+const DEFAULT_HERO_H1 =
+  "Descubra seus direitos sociais, trabalhistas, imobiliários, bancários, do consumidor, no SUS, impostos e justiça";
+const DEFAULT_HERO_SUBTITLE =
+  "Simule grátis Bolsa Família, BPC, Salário, Doméstico (DAE), Adicionais CLT, Inquilinato/Distrato, MCMV, MEI, INSS, Consumidor, Saúde/SUS, Bancos & Dívidas (Pix MED 2.0, rotativo), Impostos (IRPF, doença grave, Cashback) e Justiça & Pensão (DPU/DPE, JEC) — sem cadastro e sem pedir CPF ou nome.";
+
+function getPathnameSlug() {
+  if (typeof window === "undefined") return "";
+  const basePath = APP_BASE_URL.pathname;
+  const curPath = window.location.pathname || "/";
+  if (!curPath.startsWith(basePath)) return "";
+  const rel = curPath.slice(basePath.length).replace(/\/index\.html$/, "").replace(/^\/+|\/+$/g, "");
+  if (!rel || rel.includes("/")) return "";
+  return rel.toLowerCase();
+}
+
 const STATUS_LABELS = {
   eligible: "Elegível",
   elegivel: "Elegível",
@@ -4824,6 +4841,7 @@ const HASH_SUBMODE_MAP = {
   aluguel: { selectId: "moradia-mode", value: "inquilinato" },
   distrato: { selectId: "moradia-mode", value: "distrato" },
   "distrato-imovel": { selectId: "moradia-mode", value: "distrato" },
+  inss: { selectId: "inss-mode", value: "aposentadoria" },
   incapacidade: { selectId: "inss-mode", value: "incapacidade" },
   "auxilio-doenca": { selectId: "inss-mode", value: "incapacidade" },
   maternidade: { selectId: "inss-mode", value: "maternidade" },
@@ -4933,7 +4951,15 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
   if (activeBar) activeBar.hidden = true;
 
   const hero = el("hero-section");
-  if (hero) hero.classList.remove("is-compact");
+  if (hero) {
+    hero.classList.remove("is-compact");
+    const h1 = hero.querySelector("h1");
+    if (h1) h1.textContent = DEFAULT_HERO_H1;
+    const sub = hero.querySelector(".hero-subtitle");
+    if (sub) sub.textContent = DEFAULT_HERO_SUBTITLE;
+  }
+
+  document.title = DEFAULT_PAGE_TITLE;
 
   document.querySelectorAll(".tab-panel").forEach((panel) => {
     panel.hidden = true;
@@ -4944,8 +4970,8 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
   }
 
   if (updateHash && window.history && typeof window.history.pushState === "function") {
-    if (window.location.hash) {
-      window.history.pushState(null, "", window.location.pathname + window.location.search);
+    if (window.location.hash || window.location.pathname !== APP_BASE_URL.pathname) {
+      window.history.pushState(null, "", APP_BASE_URL.pathname + window.location.search);
     }
   }
   if (scrollTop) {
@@ -4981,6 +5007,7 @@ function activateTab(
     submodeSelect && submodeValue
       ? { selectId: submodeSelect, value: submodeValue }
       : HASH_SUBMODE_MAP[normalized];
+  const effectiveSubmode = submode?.value || submodeValue;
   if (submode) {
     const modeNode = el(submode.selectId);
     if (modeNode) {
@@ -5020,58 +5047,70 @@ function activateTab(
     recomputeAll();
   }
 
+  if (updateHash) {
+    document.title = `${meta.title} — direitos-br`;
+  }
+
   if (updateHash && window.history && typeof window.history.pushState === "function") {
     let canonical = TAB_CANONICAL_HASH[targetKey];
-    if (submodeValue === "incapacidade") canonical = "incapacidade";
-    if (submodeValue === "reforma") canonical = "reforma-casa-brasil";
-    if (submodeValue === "fgts_saque_aniversario") canonical = "fgts-saque-aniversario";
-    if (submodeValue === "pe_de_meia_lic") canonical = "licenciaturas";
-    if (submodeValue === "paa") canonical = "paa";
-    if (submodeValue === "acredita") canonical = "acredita";
-    if (submodeValue === "move_brasil") canonical = "move-brasil";
-    if (submodeValue === "passe_livre") canonical = "passe-livre-pcd";
-    if (submodeValue === "veiculo_pcd") canonical = "veiculo-pcd";
-    if (submodeValue === "prioridades_meia_entrada") canonical = "prioridades-meia-entrada";
-    if (submodeValue === "cnh_social") canonical = "cnh-social";
-    if (submodeValue === "seguro_defeso") canonical = "seguro-defeso";
-    if (submodeValue === "transito_ctb") canonical = "transito-ctb";
-    if (targetKey === "tab-btn-consumidor" && submodeValue) {
-      if (submodeValue === "cdc") canonical = "cdc";
-      else if (submodeValue === "antt") canonical = "onibus-antt";
-      else canonical = submodeValue;
+    if (effectiveSubmode === "incapacidade") canonical = "incapacidade";
+    if (effectiveSubmode === "reforma") canonical = "reforma-casa-brasil";
+    if (effectiveSubmode === "inquilinato") canonical = "inquilinato";
+    if (effectiveSubmode === "distrato") canonical = "distrato-imovel";
+    if (effectiveSubmode === "fgts_saque_aniversario") canonical = "fgts-saque-aniversario";
+    if (effectiveSubmode === "empregado_domestico") canonical = "empregado-domestico";
+    if (effectiveSubmode === "adicionais_clt") canonical = "adicionais-clt";
+    if (effectiveSubmode === "pe_de_meia_lic") canonical = "licenciaturas";
+    if (effectiveSubmode === "paa") canonical = "paa";
+    if (effectiveSubmode === "acredita") canonical = "acredita";
+    if (effectiveSubmode === "move_brasil") canonical = "move-brasil";
+    if (effectiveSubmode === "passe_livre") canonical = "passe-livre-pcd";
+    if (effectiveSubmode === "veiculo_pcd") canonical = "veiculo-pcd";
+    if (effectiveSubmode === "prioridades_meia_entrada") canonical = "prioridades-meia-entrada";
+    if (effectiveSubmode === "cnh_social") canonical = "cnh-social";
+    if (effectiveSubmode === "seguro_defeso") canonical = "seguro-defeso";
+    if (effectiveSubmode === "transito_ctb") canonical = "transito-ctb";
+    if (targetKey === "tab-btn-consumidor" && effectiveSubmode) {
+      if (effectiveSubmode === "cdc") canonical = "cdc";
+      else if (effectiveSubmode === "antt") canonical = "onibus-antt";
+      else canonical = effectiveSubmode;
     }
-    if (targetKey === "tab-btn-saude" && submodeValue) {
+    if (targetKey === "tab-btn-saude" && effectiveSubmode) {
       canonical =
-        submodeValue === "rename"
+        effectiveSubmode === "rename"
           ? "rename"
-          : submodeValue === "falta_sus"
+          : effectiveSubmode === "falta_sus"
             ? "falta-sus"
             : "farmacia-popular";
     }
-    if (targetKey === "tab-btn-financeiro" && submodeValue) {
+    if (targetKey === "tab-btn-financeiro" && effectiveSubmode) {
       canonical =
-        submodeValue === "rotativo_consignado"
+        effectiveSubmode === "rotativo_consignado"
           ? "rotativo-consignado"
-          : submodeValue === "superendividamento"
+          : effectiveSubmode === "superendividamento"
             ? "superendividamento"
-            : submodeValue === "negativacao"
+            : effectiveSubmode === "negativacao"
               ? "negativacao"
               : "pix-med";
     }
-    if (targetKey === "tab-btn-tributario" && submodeValue) {
+    if (targetKey === "tab-btn-tributario" && effectiveSubmode) {
       canonical =
-        submodeValue === "irpf_anual"
+        effectiveSubmode === "irpf_anual"
           ? "irpf-anual"
-          : submodeValue === "cashback_reforma"
+          : effectiveSubmode === "cashback_reforma"
             ? "cashback-reforma"
             : "ir-doenca-grave";
     }
-    if (targetKey === "tab-btn-justica" && submodeValue) {
+    if (targetKey === "tab-btn-justica" && effectiveSubmode) {
       canonical =
-        submodeValue === "pensao_alimenticia" ? "pensao-alimenticia" : "gratuidade-justica";
+        effectiveSubmode === "pensao_alimenticia" ? "pensao-alimenticia" : "gratuidade-justica";
     }
-    if (canonical && window.location.hash !== `#${canonical}`) {
-      window.history.pushState(null, "", `#${canonical}`);
+    if (
+      canonical &&
+      (window.location.pathname !== APP_BASE_URL.pathname ||
+        window.location.hash !== `#${canonical}`)
+    ) {
+      window.history.pushState(null, "", `${APP_BASE_URL.pathname}#${canonical}`);
     }
   }
   if (scrollTop) {
@@ -7006,7 +7045,7 @@ function buildCurrentShareUrl() {
     allowedFieldIds: Object.keys(fields),
     defaultFields: getDefaultFieldsMap(),
   });
-  const base = window.location.href.split("#")[0];
+  const base = APP_BASE_URL.href;
   return `${base}${fragment}`;
 }
 
@@ -7477,6 +7516,25 @@ function bindHubAndNavigation() {
     });
   }
 
+  document.querySelectorAll(".footer-directory a[data-open-slug]").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.button !== 0
+      ) {
+        return;
+      }
+      const slug = link.dataset.openSlug;
+      if (!slug) return;
+      event.preventDefault();
+      activateTab(slug, { updateHash: true, scrollTop: true });
+    });
+  });
+
   const quickSelect = el("quick-calc-select");
   if (quickSelect) {
     quickSelect.addEventListener("change", () => {
@@ -7586,7 +7644,12 @@ function bindHubAndNavigation() {
     const h = String(window.location.hash || "").trim();
     const low = h.replace(/^#/, "").trim().toLowerCase();
     if (!low || low === "inicio" || low === "hub") {
-      showHub({ updateHash: false, scrollTop: true });
+      const pathSlug = getPathnameSlug();
+      if (pathSlug && TAB_HASH_ALIASES[pathSlug]) {
+        activateTab(pathSlug, { updateHash: false, scrollTop: true });
+      } else {
+        showHub({ updateHash: false, scrollTop: true });
+      }
     } else {
       applyHashOrShareState(h, { updateHash: false, scrollTop: true });
     }
@@ -7709,7 +7772,12 @@ function registerServiceWorker() {
     "serviceWorker" in navigator &&
     window.location.protocol.startsWith("http")
   ) {
-    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
+    navigator.serviceWorker
+      .register(new URL("sw.js", APP_BASE_URL).href, {
+        scope: APP_BASE_URL.pathname,
+        updateViaCache: "none",
+      })
+      .catch(() => {});
   }
 }
 
@@ -7733,12 +7801,12 @@ async function init() {
 
   const [respSocial, respConsumidor, respSaude, respFinanceiro, respTributario, respJustica] =
     await Promise.all([
-      fetch("./data/params.json"),
-      fetch("./data/consumidor.json"),
-      fetch("./data/saude.json"),
-      fetch("./data/financeiro.json"),
-      fetch("./data/tributario.json"),
-      fetch("./data/justica.json"),
+      fetch(new URL("data/params.json", APP_BASE_URL)),
+      fetch(new URL("data/consumidor.json", APP_BASE_URL)),
+      fetch(new URL("data/saude.json", APP_BASE_URL)),
+      fetch(new URL("data/financeiro.json", APP_BASE_URL)),
+      fetch(new URL("data/tributario.json", APP_BASE_URL)),
+      fetch(new URL("data/justica.json", APP_BASE_URL)),
     ]);
   if (!respSocial.ok) {
     throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${respSocial.status}).`);
@@ -7778,12 +7846,15 @@ async function init() {
   renderSessionSyncBar();
 
   const initialHash = String(window.location.hash || "").trim();
+  const initialRoute = document.body?.dataset?.initialCalc || getPathnameSlug();
   if (
     initialHash &&
     initialHash.toLowerCase() !== "#inicio" &&
     initialHash.toLowerCase() !== "#hub"
   ) {
     applyHashOrShareState(initialHash, { updateHash: false, scrollTop: false });
+  } else if (initialRoute && TAB_HASH_ALIASES[initialRoute]) {
+    activateTab(initialRoute, { updateHash: false, scrollTop: false });
   } else {
     showHub({ updateHash: false, scrollTop: false });
   }
