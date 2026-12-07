@@ -13,7 +13,12 @@ import click
 from pydantic import BaseModel, ValidationError
 
 from direitos_br.bot.engine import ChatEngine
-from direitos_br.bot.telegram import TelegramBotClient, TelegramConfig, run_telegram_polling
+from direitos_br.bot.telegram import (
+    TELEGRAM_COMMANDS,
+    TelegramBotClient,
+    TelegramConfig,
+    run_telegram_polling,
+)
 from direitos_br.domains.consumidor.cli import consumidor_group
 from direitos_br.domains.financeiro.cli import financeiro_group
 from direitos_br.domains.justica.cli import justica_group
@@ -2398,6 +2403,28 @@ def telegram_set_webhook(token: str, url: str, secret: str | None) -> None:
     except RuntimeError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(f"Webhook configurado em {url.strip()} e comandos registrados.")
+
+
+@telegram.command("set-commands")
+@click.option(
+    "--token",
+    envvar="TELEGRAM_BOT_TOKEN",
+    required=True,
+    help="Token do @BotFather (ou variável TELEGRAM_BOT_TOKEN).",
+)
+def telegram_set_commands(token: str) -> None:
+    """Atualiza apenas a lista de comandos (/) do bot no Telegram sem alterar o webhook."""
+    cfg = TelegramConfig(bot_token=token.strip())
+
+    async def _run() -> None:
+        async with TelegramBotClient(cfg) as client:
+            await client.set_my_commands()
+
+    try:
+        asyncio.run(_run())
+    except RuntimeError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"{len(TELEGRAM_COMMANDS)} comandos registrados no Telegram.")
 
 
 @telegram.command("webhook-info")

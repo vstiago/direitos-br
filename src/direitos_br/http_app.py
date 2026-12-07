@@ -1427,6 +1427,13 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
     }
 
 
+def _telegram_sync_commands_enabled(explicit: bool | None) -> bool:
+    if explicit is not None:
+        return explicit
+    raw = os.environ.get("TELEGRAM_SYNC_COMMANDS_ON_STARTUP", "true").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
+
+
 def create_http_app(
     *,
     serve_web: bool = True,
@@ -1436,6 +1443,7 @@ def create_http_app(
     bot_engine: ChatEngine | None = None,
     telegram_client: TelegramBotClient | None = None,
     whatsapp_client: WhatsAppCloudClient | None = None,
+    sync_telegram_commands: bool | None = None,
 ) -> Starlette:
     """Constrói a aplicação ASGI Starlette com MCP Streamable HTTP, API REST, Web UI e Bots."""
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -1610,6 +1618,19 @@ def create_http_app(
         async with AsyncExitStack() as stack:
             for manager in session_managers:
                 await stack.enter_async_context(manager.run())
+            if _telegram_sync_commands_enabled(sync_telegram_commands):
+                cfg = TelegramConfig.from_env()
+                if cfg is not None:
+                    try:
+                        if telegram_client is not None:
+                            await telegram_client.set_my_commands()
+                        else:
+                            async with TelegramBotClient(cfg, timeout=5.0) as client:
+                                await client.set_my_commands()
+                    except RuntimeError:
+                        logger.warning(
+                            "Não foi possível sincronizar comandos do Telegram no startup."
+                        )
             yield
 
     routes: list[BaseRoute] = [

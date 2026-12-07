@@ -446,7 +446,7 @@ def test_http_webhooks_telegram_and_whatsapp(monkeypatch: pytest.MonkeyPatch) ->
         assert r_wa_post_503.status_code == 503
 
     # Configurado com mocks de rede
-    tg_sent: list[dict[str, Any]] = []
+    tg_calls: list[tuple[str, dict[str, Any]]] = []
     wa_sent: list[dict[str, Any]] = []
 
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:TEST")
@@ -457,7 +457,8 @@ def test_http_webhooks_telegram_and_whatsapp(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("WHATSAPP_APP_SECRET", "meta-secret")
 
     def _tg_handler(request: httpx.Request) -> httpx.Response:
-        tg_sent.append(json.loads(request.content.decode("utf-8")))
+        method = request.url.path.rsplit("/", 1)[-1]
+        tg_calls.append((method, json.loads(request.content.decode("utf-8"))))
         return httpx.Response(200, json={"ok": True, "result": True})
 
     def _wa_handler(request: httpx.Request) -> httpx.Response:
@@ -570,8 +571,12 @@ def test_http_webhooks_telegram_and_whatsapp(monkeypatch: pytest.MonkeyPatch) ->
                 assert ok_wa.json()["processed"] == 1
 
     anyio.run(_run_webhook_tests)
-    assert len(tg_sent) == 1
-    assert tg_sent[0]["chat_id"] == 1001
+    cmd_calls = [payload for method, payload in tg_calls if method == "setMyCommands"]
+    msg_calls = [payload for method, payload in tg_calls if method == "sendMessage"]
+    assert len(cmd_calls) == 1
+    assert cmd_calls[0]["commands"] == TELEGRAM_COMMANDS
+    assert len(msg_calls) == 1
+    assert msg_calls[0]["chat_id"] == 1001
     assert len(wa_sent) == 1
     assert wa_sent[0]["to"] == "5511999990000"
     assert wa_sent[0]["interactive"]["type"] == "button"
@@ -841,3 +846,74 @@ def test_bot_declarative_flow_validation_pii_and_cancel() -> None:
 
     cancelled = engine.handle_event(channel="telegram", raw_user_id=uid, callback_data="menu")
     assert [b.id for b in cancelled.buttons] == [f"cat:{cid}" for cid in CATEGORIES]
+
+
+def test_http_app_telegram_command_sync_controls_and_resilience(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret_token = "999:SECRET_NO_LEAK"
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", secret_token)
+
+    calls: list[str] = []
+
+    def _ok_handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path.rsplit("/", 1)[-1])
+        return httpx.Response(200, json={"ok": True, "result": True})
+
+    def _err_handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path.rsplit("/", 1)[-1])
+        return httpx.Response(500, json={"ok": False, "description": "Telegram error"})
+
+    async def _run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_ok_handler)) as ok_http:
+            ok_client = TelegramBotClient(TelegramConfig(secret_token), client=ok_http)
+
+            # 1) Opt-out via env var
+            monkeypatch.setenv("TELEGRAM_SYNC_COMMANDS_ON_STARTUP", "false")
+            app_env_off = create_http_app(serve_web=False, telegram_client=ok_client)
+            with TestClient(app_env_off) as client:
+                assert client.get("/health").status_code == 200
+            assert calls == []
+
+            # 2) Opt-out via explicit parameter
+            monkeypatch.delenv("TELEGRAM_SYNC_COMMANDS_ON_STARTUP", raising=False)
+            app_param_off = create_http_app(
+                serve_web=False,
+                telegram_client=ok_client,
+                sync_telegram_commands=False,
+            )
+            with TestClient(app_param_off) as client:
+                assert client.get("/health").status_code == 200
+            assert calls == []
+
+        # 3) Falha HTTP não derruba startup nem vaza token em logs
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_err_handler)) as err_http:
+            err_client = TelegramBotClient(TelegramConfig(secret_token), client=err_http)
+            app_resilient = create_http_app(serve_web=False, telegram_client=err_client)
+            with caplog.at_level(logging.WARNING), TestClient(app_resilient) as client:
+                assert client.get("/health").status_code == 200
+            assert calls == ["setMyCommands"]
+            assert "Não foi possível sincronizar comandos do Telegram no startup." in caplog.text
+            assert secret_token not in caplog.text
+
+    anyio.run(_run)
+
+
+def test_cli_telegram_set_commands(monkeypatch: pytest.MonkeyPatch) -> None:
+    from click.testing import CliRunner
+
+    from direitos_br.cli import main
+
+    called: list[str] = []
+
+    async def _fake_set_my_commands(self: TelegramBotClient) -> bool:
+        called.append(self._config.bot_token)
+        return True
+
+    monkeypatch.setattr(TelegramBotClient, "set_my_commands", _fake_set_my_commands)
+    runner = CliRunner()
+    res = runner.invoke(main, ["telegram", "set-commands", "--token", "123:TEST"])
+    assert res.exit_code == 0, res.output
+    assert called == ["123:TEST"]
+    assert str(len(TELEGRAM_COMMANDS)) in res.output

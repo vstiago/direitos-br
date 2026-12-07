@@ -104,6 +104,8 @@ O módulo `ChatEngine` usa apenas memória volátil (HMAC-SHA256 efêmero + TTL 
    uv run direitos-br telegram set-webhook --url "<CLOUD_RUN_URL>/webhooks/telegram"
    ```
 
+   *(A partir da versão com auto-sync, cada inicialização do servidor no Cloud Run sincroniza automaticamente o menu `/` via `setMyCommands` quando `TELEGRAM_BOT_TOKEN` está definido — para desativar, defina `TELEGRAM_SYNC_COMMANDS_ON_STARTUP=false`. Para atualizar apenas a lista de comandos `/` manualmente sem alterar o webhook nem o segredo, use `uv run direitos-br telegram set-commands`.)*
+
 5. Teste enviando `/start`, `/privacidade`, `/salario` (ou `/irrf`) e `/rescisao` no chat privado com o bot (grupos são ignorados automaticamente por política Zero-PII).
 
 ### Alternativa 100% Local (Sem Webhook)
