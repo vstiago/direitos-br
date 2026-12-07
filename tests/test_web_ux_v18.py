@@ -317,6 +317,367 @@ console.log(JSON.stringify({ ok: true }));
     assert data["ok"] is True
 
 
+def test_share_state_v2_compact_encoding_and_qr_capacity() -> None:
+    script = """
+import assert from "node:assert/strict";
+import {
+  DEFAULT_MEMBER_VALUES,
+  encodeCompactMembers,
+  encodeShareFragment,
+  parseShareFragment,
+} from "./share-state.js";
+import { encodeQrMatrix } from "./qrcode.js";
+
+function decodePayloadJson(fragment) {
+  const b64 = fragment.split("&s=")[1].replaceAll("-", "+").replaceAll("_", "/");
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  return JSON.parse(Buffer.from(b64 + pad, "base64").toString("utf8"));
+}
+
+// 1. Backwards compatibility with legacy v: 1 payloads
+const legacyPayload = {
+  v: 1,
+  d: "2026-10-15",
+  f: { "fam-cad-inscrito": true, "fam-kwh": "120", cpf: "12345678900" },
+  m: [{ idade: 42, renda_mensal: "700.00", pcd: true, nome: "Jose", cpf: "999" }],
+};
+const legacyB64 = Buffer.from(JSON.stringify(legacyPayload), "utf8").toString("base64url");
+const legacyParsed = parseShareFragment(`#familia&s=${legacyB64}`, {
+  allowedFieldIdsByTab: { familia: ["fam-cad-inscrito", "fam-kwh"] },
+});
+assert.equal(legacyParsed.ok, true);
+assert.equal(legacyParsed.version, 1);
+assert.deepEqual(legacyParsed.fields, { "fam-cad-inscrito": true, "fam-kwh": "120" });
+assert.equal(legacyParsed.members.length, 1);
+assert.equal(legacyParsed.members[0].idade, 42);
+assert.equal(legacyParsed.members[0].pcd, true);
+assert.equal(legacyParsed.members[0].cpf, undefined);
+assert.equal(legacyParsed.members[0].nome, undefined);
+
+// 2. v: 2 delta encoding with defaultFields (omits unchanged fields and omits "f" if none differ)
+const famDefaults = {
+  "fam-cad-inscrito": true,
+  "fam-meses-cad": "6",
+  "fam-cad-averiguacao": false,
+  "fam-cpf-resp": true,
+  "fam-indigena-quilombola": false,
+  "fam-recebe-bf": false,
+  "fam-bf-atual": "0.00",
+  "fam-coorte-bf": "post_2025_07",
+  "fam-meses-prot": "0",
+  "fam-saiu-bf": "",
+  "fam-despesas-medicas": "0.00",
+  "fam-kwh": "75",
+  "fam-m3": "12",
+  "fam-situacao-rua": false,
+};
+const unchangedFrag = encodeShareFragment({
+  tabHash: "familia",
+  refDate: "2026-11-01",
+  fields: { ...famDefaults },
+  defaultFields: famDefaults,
+});
+const unchangedRaw = decodePayloadJson(unchangedFrag);
+assert.equal(unchangedRaw.v, 2);
+assert.equal(unchangedRaw.f, undefined);
+
+const editedFrag = encodeShareFragment({
+  tabHash: "familia",
+  refDate: "2026-11-01",
+  fields: { ...famDefaults, "fam-recebe-bf": true, "fam-bf-atual": "691.00", "fam-kwh": "" },
+  defaultFields: famDefaults,
+});
+const editedRaw = decodePayloadJson(editedFrag);
+assert.deepEqual(editedRaw.f, {
+  "fam-recebe-bf": true,
+  "fam-bf-atual": "691.00",
+  "fam-kwh": "",
+});
+const editedParsed = parseShareFragment(editedFrag, {
+  allowedFieldIdsByTab: { familia: Object.keys(famDefaults) },
+});
+assert.equal(editedParsed.ok, true);
+assert.equal(editedParsed.version, 2);
+assert.deepEqual(editedParsed.fields, editedRaw.f);
+
+// 3. Full fidelity across all 19 member fields + edge zeros + PII rejection on encode & decode
+const edgeMembers = [
+  {
+    idade: 0,
+    idade_meses: 0,
+    renda_mensal: "0",
+    renda_aprendiz_ou_estagio: "400.00",
+    recebe_bpc: true,
+    proposta_emprego_formal_salario: "1900.00",
+    usa_aparelho_medico_eletrico: true,
+    cpf_regular: false,
+    frequencia_escolar_adequada: false,
+    cpf: "12345678900",
+    nome: "Bebe",
+  },
+  {
+    idade: "31",
+    idade_meses: 4,
+    renda_mensal: "400.00",
+    doador_medula_ossea: true,
+    recebe_aposentadoria_ate_1sm: true,
+    recebe_auxilio_inclusao: true,
+    gestante: true,
+    nutriz: true,
+    estudante_ensino_medio_publico: true,
+    modalidade_ensino_medio: "eja",
+    ano_ensino_medio: 3,
+    pessoa_que_menstrua: true,
+    nis: "998877",
+  },
+  {},
+];
+const edgeFrag = encodeShareFragment({
+  tabHash: "familia",
+  refDate: "2026-11-01",
+  fields: { ...famDefaults },
+  members: edgeMembers,
+  defaultFields: famDefaults,
+});
+const edgeRaw = decodePayloadJson(edgeFrag);
+assert.equal(edgeRaw.m.length, 3);
+assert.deepEqual(edgeRaw.m[2], {}); // empty all-default member preserved
+assert.equal(JSON.stringify(edgeRaw).includes("12345678900"), false);
+assert.equal(JSON.stringify(edgeRaw).includes("998877"), false);
+
+// Simulate crafted v2 fragment attempting to inject unknown/PII short or long keys on decode
+const injectedV2 = Buffer.from(
+  JSON.stringify({ v: 2, d: "2026-11-01", m: [{ i: 25, cpf: "111", unknownKey: "x" }] }),
+  "utf8",
+).toString("base64url");
+const decodedInjected = parseShareFragment(`#familia&s=${injectedV2}`);
+assert.equal(decodedInjected.members[0].idade, 25);
+assert.equal(decodedInjected.members[0].cpf, undefined);
+assert.equal(decodedInjected.members[0].unknownKey, undefined);
+
+const edgeParsed = parseShareFragment(edgeFrag);
+assert.equal(edgeParsed.members.length, 3);
+assert.equal(edgeParsed.members[0].idade, 0);
+assert.equal(edgeParsed.members[0].idade_meses, 0);
+assert.equal(edgeParsed.members[0].renda_mensal, "0.00");
+assert.equal(edgeParsed.members[0].renda_aprendiz_ou_estagio, "400.00");
+assert.equal(edgeParsed.members[0].recebe_bpc, true);
+assert.equal(edgeParsed.members[0].proposta_emprego_formal_salario, "1900.00");
+assert.equal(edgeParsed.members[0].usa_aparelho_medico_eletrico, true);
+assert.equal(edgeParsed.members[0].cpf_regular, false);
+assert.equal(edgeParsed.members[0].frequencia_escolar_adequada, false);
+assert.equal(edgeParsed.members[0].cpf, undefined);
+assert.equal(edgeParsed.members[0].nome, undefined);
+assert.equal(edgeParsed.members[1].idade, 31);
+assert.equal(edgeParsed.members[1].idade_meses, 4);
+assert.equal(edgeParsed.members[1].renda_mensal, "400.00");
+assert.equal(edgeParsed.members[1].modalidade_ensino_medio, "eja");
+assert.equal(edgeParsed.members[1].ano_ensino_medio, 3);
+assert.equal(edgeParsed.members[1].doador_medula_ossea, true);
+assert.equal(edgeParsed.members[1].recebe_aposentadoria_ate_1sm, true);
+assert.equal(edgeParsed.members[1].recebe_auxilio_inclusao, true);
+assert.equal(edgeParsed.members[1].nis, undefined);
+assert.deepEqual(edgeParsed.members[2], DEFAULT_MEMBER_VALUES);
+
+// Verify empty compact member array encoding keeps defaults intact
+assert.deepEqual(encodeCompactMembers([DEFAULT_MEMBER_VALUES]), [{}]);
+
+// 4. QR capacity guarantee across caso1 (4m), caso2 (3m), caso3 (3m+BPC), and 8-member family
+const baseUrl = "https://vstiago.github.io/direitos-br/";
+const householdCases = {
+  caso1: {
+    fields: famDefaults,
+    members: [
+      { ...DEFAULT_MEMBER_VALUES, idade: 31, renda_mensal: "400.00", pessoa_que_menstrua: true },
+      {
+        ...DEFAULT_MEMBER_VALUES,
+        idade: 17,
+        estudante_ensino_medio_publico: true,
+        modalidade_ensino_medio: "regular",
+        ano_ensino_medio: 3,
+      },
+      { ...DEFAULT_MEMBER_VALUES, idade: 4 },
+      { ...DEFAULT_MEMBER_VALUES, idade: 0, idade_meses: 4 },
+    ],
+  },
+  caso2: {
+    fields: {
+      ...famDefaults,
+      "fam-meses-cad": "10",
+      "fam-recebe-bf": true,
+      "fam-bf-atual": "749.00",
+      "fam-despesas-medicas": "250.00",
+      "fam-kwh": "",
+      "fam-m3": "",
+    },
+    members: [
+      { ...DEFAULT_MEMBER_VALUES, idade: 67 },
+      { ...DEFAULT_MEMBER_VALUES, idade: 35, renda_mensal: "650.00" },
+      { ...DEFAULT_MEMBER_VALUES, idade: 10 },
+    ],
+  },
+  caso3: {
+    fields: {
+      ...famDefaults,
+      "fam-meses-cad": "3",
+      "fam-recebe-bf": true,
+      "fam-bf-atual": "691.00",
+      "fam-kwh": "",
+      "fam-m3": "",
+    },
+    members: [
+      {
+        ...DEFAULT_MEMBER_VALUES,
+        idade: 28,
+        pcd: true,
+        recebe_bpc: true,
+        proposta_emprego_formal_salario: "1900.00",
+      },
+      { ...DEFAULT_MEMBER_VALUES, idade: 26 },
+      { ...DEFAULT_MEMBER_VALUES, idade: 5 },
+    ],
+  },
+  family8: {
+    fields: {
+      ...famDefaults,
+      "fam-meses-cad": "2",
+      "fam-recebe-bf": true,
+      "fam-bf-atual": "950.00",
+    },
+    members: [
+      { ...DEFAULT_MEMBER_VALUES, idade: 38, renda_mensal: "1200.00", pessoa_que_menstrua: true },
+      { ...DEFAULT_MEMBER_VALUES, idade: 40 },
+      {
+        ...DEFAULT_MEMBER_VALUES,
+        idade: 17,
+        estudante_ensino_medio_publico: true,
+        modalidade_ensino_medio: "regular",
+        ano_ensino_medio: 3,
+      },
+      {
+        ...DEFAULT_MEMBER_VALUES,
+        idade: 15,
+        estudante_ensino_medio_publico: true,
+        modalidade_ensino_medio: "regular",
+        ano_ensino_medio: 1,
+      },
+      { ...DEFAULT_MEMBER_VALUES, idade: 12 },
+      { ...DEFAULT_MEMBER_VALUES, idade: 8 },
+      { ...DEFAULT_MEMBER_VALUES, idade: 5 },
+      { ...DEFAULT_MEMBER_VALUES, idade: 1, idade_meses: 14 },
+    ],
+  },
+};
+
+const qrResults = {};
+for (const [label, cfg] of Object.entries(householdCases)) {
+  const f = encodeShareFragment({
+    tabHash: "familia",
+    refDate: "2026-12-07",
+    fields: cfg.fields,
+    members: cfg.members,
+    defaultFields: famDefaults,
+  });
+  const fullUrl = `${baseUrl}${f}`;
+  const matrix = encodeQrMatrix(fullUrl);
+  qrResults[label] = { urlLen: fullUrl.length, qrVersion: matrix.version };
+}
+assert.ok(qrResults.caso1.urlLen < 300, `Expected caso1 URL < 300B, got ${qrResults.caso1.urlLen}`);
+assert.ok(
+  qrResults.caso1.qrVersion <= 11,
+  `Expected caso1 QR <= v11, got v${qrResults.caso1.qrVersion}`,
+);
+
+// 5. Saude & Consumidor typical edited delta URLs stay < 450B and fit QR cleanly
+const saudeDefaults = {
+  "saude-mode": "farmacia_popular",
+  "saude-fp-tipo": "diabetes",
+  "saude-fp-indicacao": "",
+  "saude-fp-idade": "45",
+  "saude-fp-origem": "privada",
+  "saude-fp-dias-receita": "30",
+  "saude-fp-renda-total": "0.00",
+  "saude-fp-membros": "1",
+  "saude-fp-dias-aut": "0",
+  "saude-fp-cpf": true,
+  "saude-fp-receita": true,
+  "saude-fp-pcd": false,
+  "saude-fp-bpc": false,
+  "saude-fp-bolsa": false,
+  "saude-fp-cad": false,
+  "saude-fp-dignidade": false,
+  "saude-fp-retirada": false,
+};
+const saudeFrag = encodeShareFragment({
+  tabHash: "farmacia-popular",
+  refDate: "2026-12-07",
+  fields: {
+    ...saudeDefaults,
+    "saude-fp-tipo": "hipertensao",
+    "saude-fp-idade": "62",
+    "saude-fp-dias-receita": "90",
+    "saude-fp-retirada": true,
+  },
+  defaultFields: saudeDefaults,
+});
+const saudeUrl = `${baseUrl}${saudeFrag}`;
+const saudeMatrix = encodeQrMatrix(saudeUrl);
+assert.ok(saudeUrl.length < 450, `Expected saude URL < 450B, got ${saudeUrl.length}`);
+
+const consDefaults = {
+  "cons-mode": "cdc",
+  "cons-cdc-tipo": "produto_vicio",
+  "cons-cdc-fora-loja": false,
+  "cons-cdc-dias-compra": "10",
+  "cons-cdc-duravel": true,
+  "cons-cdc-oculto": false,
+  "cons-cdc-dias-constatacao": "15",
+  "cons-cdc-garantia-contratual": "0",
+  "cons-cdc-essencial": false,
+  "cons-cdc-dias-reparo": "0",
+  "cons-cdc-valor-pago": "0.00",
+  "cons-cdc-valor-frete": "0.00",
+  "cons-cdc-valor-indevido": "0.00",
+  "cons-cdc-pago-indevido": false,
+  "cons-cdc-engano": false,
+};
+const consFrag = encodeShareFragment({
+  tabHash: "cdc",
+  refDate: "2026-12-07",
+  fields: {
+    ...consDefaults,
+    "cons-cdc-tipo": "arrependimento",
+    "cons-cdc-fora-loja": true,
+    "cons-cdc-dias-compra": "5",
+    "cons-cdc-valor-pago": "350.00",
+    "cons-cdc-valor-frete": "35.00",
+  },
+  defaultFields: consDefaults,
+});
+const consUrl = `${baseUrl}${consFrag}`;
+const consMatrix = encodeQrMatrix(consUrl);
+assert.ok(consUrl.length < 450, `Expected consumidor URL < 450B, got ${consUrl.length}`);
+
+console.log(
+  JSON.stringify({
+    qrResults,
+    saudeUrlLen: saudeUrl.length,
+    saudeQr: saudeMatrix.version,
+    consUrlLen: consUrl.length,
+    consQr: consMatrix.version,
+  }),
+);
+"""
+    data = _run_node_module_script(script)
+    qr_results = data["qrResults"]
+    assert isinstance(qr_results, dict)
+    assert int(str(qr_results["caso1"]["urlLen"])) < 300
+    assert int(str(qr_results["caso1"]["qrVersion"])) <= 11
+    assert int(str(qr_results["family8"]["qrVersion"])) <= 20
+    assert int(str(data["saudeUrlLen"])) < 450
+    assert int(str(data["consUrlLen"])) < 450
+
+
 def test_shared_state_store_session_reuse_and_no_clobber() -> None:
     script = """
 import assert from "node:assert/strict";

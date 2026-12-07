@@ -4706,6 +4706,27 @@ function snapshotDefaultFormValues() {
   });
 }
 
+function getDefaultFieldsMap() {
+  const map = {};
+  for (const [id, spec] of defaultFormSnapshot.entries()) {
+    map[id] = spec.value;
+  }
+  return map;
+}
+
+function resetPanelFieldsToDefaults(panelEl) {
+  if (!panelEl) return;
+  panelEl.querySelectorAll("input, select, textarea").forEach((node) => {
+    if (!node.id || !defaultFormSnapshot.has(node.id)) return;
+    const spec = defaultFormSnapshot.get(node.id);
+    if (spec.kind === "checked") {
+      node.checked = spec.value;
+    } else {
+      node.value = spec.value;
+    }
+  });
+}
+
 function captureHouseholdFromMembers() {
   if (isProgrammaticUpdate) return;
   let totalIncome = 0;
@@ -4955,6 +4976,7 @@ function buildCurrentShareUrl() {
     fields,
     members: includeMembers ? membersState : null,
     allowedFieldIds: Object.keys(fields),
+    defaultFields: getDefaultFieldsMap(),
   });
   const base = window.location.href.split("#")[0];
   return `${base}${fragment}`;
@@ -5152,6 +5174,17 @@ function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = false 
     renderSessionSyncBar(parsed.error);
     showHub({ updateHash: false, scrollTop });
     return;
+  }
+
+  const targetKey = TAB_HASH_ALIASES[parsed.tabHash] || parsed.tabHash;
+  const targetMeta = CALC_META[targetKey];
+  if (targetMeta) {
+    isProgrammaticUpdate = true;
+    try {
+      resetPanelFieldsToDefaults(el(targetMeta.panelId));
+    } finally {
+      isProgrammaticUpdate = false;
+    }
   }
 
   activateTab(parsed.tabHash, {
