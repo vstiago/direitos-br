@@ -298,3 +298,86 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
 
     assert "direitos-br-v0.23.0" in sw_js
     assert "telegram" not in html.lower()
+
+
+def _rel_luminance(hex_color: str) -> float:
+    cleaned = hex_color.lstrip("#")
+    channels = [int(cleaned[idx : idx + 2], 16) / 255.0 for idx in (0, 2, 4)]
+    linear = [ch / 12.92 if ch <= 0.03928 else ((ch + 0.055) / 1.055) ** 2.4 for ch in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast_ratio(fg: str, bg: str) -> float:
+    lum1 = _rel_luminance(fg)
+    lum2 = _rel_luminance(bg)
+    lighter, darker = (lum1, lum2) if lum1 >= lum2 else (lum2, lum1)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def test_web_css_contrast_and_dark_mode_safety() -> None:
+    index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    styles_css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+
+    assert '<meta name="color-scheme" content="light dark"' in index_html
+    assert "color-scheme: light dark;" in styles_css
+    assert "@media (prefers-color-scheme: dark)" in styles_css
+    assert '.field input[type="date"]' in styles_css
+    assert "select option" in styles_css
+
+    print_match = re.search(r"@media print\s*\{(.*)\}\s*$", styles_css, re.DOTALL)
+    assert print_match is not None
+    assert "color-scheme: light;" in print_match.group(1)
+
+    share_input_match = re.search(r"\.share-url-row input\s*\{([^}]*)\}", styles_css)
+    protocol_text_match = re.search(r"\.protocol-draft-text\s*\{([^}]*)\}", styles_css)
+    assert share_input_match is not None
+    assert protocol_text_match is not None
+    for label, block in (
+        (".share-url-row input", share_input_match.group(1)),
+        (".protocol-draft-text", protocol_text_match.group(1)),
+    ):
+        assert "var(--bg-code)" not in block, f"{label} não pode usar fundo escuro --bg-code"
+        assert "var(--bg-subtle)" in block, f"{label} deve usar var(--bg-subtle)"
+        assert "var(--ink-primary)" in block, f"{label} deve usar var(--ink-primary)"
+
+    light_root_match = re.match(r":root\s*\{([^}]*)\}", styles_css)
+    dark_root_match = re.search(
+        r"@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}",
+        styles_css,
+        re.DOTALL,
+    )
+    assert light_root_match is not None
+    assert dark_root_match is not None
+
+    for theme_name, root_body in (
+        ("light", light_root_match.group(1)),
+        ("dark", dark_root_match.group(1)),
+    ):
+        tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", root_body))
+        pairs = [
+            ("--ink-primary", "--bg-canvas"),
+            ("--ink-primary", "--bg-surface"),
+            ("--ink-primary", "--bg-subtle"),
+            ("--ink-primary", "--bg-eligible"),
+            ("--ink-secondary", "--bg-surface"),
+            ("--ink-secondary", "--bg-subtle"),
+            ("--ink-muted", "--bg-surface"),
+            ("--ink-muted", "--bg-canvas"),
+            ("--civic-green", "--bg-surface"),
+            ("--civic-green", "--civic-green-soft"),
+            ("--civic-green-ink", "--civic-green-soft"),
+            ("--civic-amber", "--civic-amber-soft"),
+            ("--civic-blue", "--civic-blue-soft"),
+            ("--civic-red", "--civic-red-soft"),
+            ("--civic-red", "--bg-surface"),
+        ]
+        for fg_tok, bg_tok in pairs:
+            ratio = _contrast_ratio(tokens[fg_tok], tokens[bg_tok])
+            assert ratio >= 4.5, f"[{theme_name}] Contraste baixo {fg_tok} em {bg_tok}: {ratio:.2f}"
+        for btn_tok in ("--civic-green-btn", "--civic-green-btn-hover"):
+            ratio = _contrast_ratio("#ffffff", tokens[btn_tok])
+            assert ratio >= 4.5, f"[{theme_name}] Contraste baixo #ffffff em {btn_tok}: {ratio:.2f}"
+        code_ratio = _contrast_ratio("#e6edf3", tokens["--bg-code"])
+        assert code_ratio >= 4.5, (
+            f"[{theme_name}] Contraste baixo #e6edf3 em --bg-code: {code_ratio:.2f}"
+        )
