@@ -1,4 +1,4 @@
-const CACHE_NAME = "direitos-br-v0.23.0-r1";
+const CACHE_NAME = "direitos-br-v0.23.0-r2";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
