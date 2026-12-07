@@ -1,4 +1,4 @@
-const CACHE_NAME = "direitos-br-v0.20.0";
+const CACHE_NAME = "direitos-br-v0.21.0";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -12,10 +12,14 @@ const PRECACHE_URLS = [
   "./engines/consumidor.js",
   "./engines/saude.js",
   "./engines/financeiro.js",
+  "./engines/tributario.js",
+  "./engines/justica.js",
   "./data/params.json",
   "./data/consumidor.json",
   "./data/saude.json",
   "./data/financeiro.json",
+  "./data/tributario.json",
+  "./data/justica.json",
   "./manifest.webmanifest",
   "./llms.txt",
   "./icons/icon.svg",
@@ -91,11 +95,15 @@ self.addEventListener("fetch", (event) => {
     p.endsWith("/engines/consumidor.js") ||
     p.endsWith("/engines/saude.js") ||
     p.endsWith("/engines/financeiro.js") ||
+    p.endsWith("/engines/tributario.js") ||
+    p.endsWith("/engines/justica.js") ||
     p.endsWith("/styles.css") ||
     p.endsWith("/data/params.json") ||
     p.endsWith("/data/consumidor.json") ||
     p.endsWith("/data/saude.json") ||
-    p.endsWith("/data/financeiro.json");
+    p.endsWith("/data/financeiro.json") ||
+    p.endsWith("/data/tributario.json") ||
+    p.endsWith("/data/justica.json");
 
   if (isNetworkFirst) {
     const canonicalKey = new URL(url.pathname, url.origin).href;

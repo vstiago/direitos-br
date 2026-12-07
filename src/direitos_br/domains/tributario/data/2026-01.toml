@@ -1,0 +1,89 @@
+[meta]
+version = "2026-01"
+effective_from = 2026-01-01
+provisional = false
+description = "Parâmetros tributários cidadãos vigentes em 2026 (Lei nº 7.713/1988, IRPF Anual com Lei nº 15.270/2025 e cronograma inicial do Cashback da Reforma Tributária LC nº 214/2025)."
+legal_sources = [
+  "Lei nº 7.713/1988, art. 6º, XIV e XXI; Lei nº 9.250/1995, art. 30 e art. 16-A, § 1º, X",
+  "CTN (Lei nº 5.172/1966), arts. 111 e 168, I; STF ADI 6.025; STJ Temas 250 e 1.037 e Súmulas 598 e 627",
+  "Lei nº 9.250/1995, arts. 8º, 10 (inc. X), 11-A e 16-A (redação da Lei nº 15.270/2025)",
+  "Lei nº 15.191/2025 e Tabela Progressiva Anual da Receita Federal (ano-calendário 2026 / exercício 2027)",
+  "Lei Complementar nº 214/2025, arts. 112–124 (redação LC nº 227/2026), Decreto nº 12.955/2026 e Resolução CGIBS nº 6/2026",
+]
+
+[ir_doenca_grave]
+prazo_restituicao_anos = 5
+prazo_restituicao_meses = 60
+jef_teto_sm = 60
+salario_minimo = "1621.00"
+doencas_rol_taxativo = [
+  "acidente_em_servico",
+  "molestia_profissional",
+  "tuberculose_ativa",
+  "alienacao_mental",
+  "esclerose_multipla",
+  "neoplasia_maligna",
+  "cegueira",
+  "hanseniase",
+  "paralisia_irreversivel",
+  "cardiopatia_grave",
+  "doenca_de_parkinson",
+  "espondiloartrose_anquilosante",
+  "nefropatia_grave",
+  "hepatopatia_grave",
+  "doenca_de_paget",
+  "contaminacao_radiacao",
+  "sida_aids",
+  "fibrose_cistica",
+]
+legal_basis = "Lei nº 7.713/1988, art. 6º, XIV e XXI; Lei nº 9.250/1995, art. 30, § 2º e art. 16-A, § 1º, X; CTN, art. 111 e art. 168, I; STF ADI 6.025; STJ Tema 250, Tema 1.037, Súmulas 598 e 627"
+
+[irpf_anual]
+ano_calendario_padrao = 2026
+faixa_1_limite = "29145.60"
+faixa_1_aliquota = "0.00"
+faixa_1_deducao = "0.00"
+faixa_2_limite = "33919.80"
+faixa_2_aliquota = "0.075"
+faixa_2_deducao = "2185.92"
+faixa_3_limite = "45012.60"
+faixa_3_aliquota = "0.15"
+faixa_3_deducao = "4729.91"
+faixa_4_limite = "55976.16"
+faixa_4_aliquota = "0.225"
+faixa_4_deducao = "8105.85"
+faixa_5_aliquota = "0.275"
+faixa_5_deducao = "10904.66"
+desconto_simplificado_pct = "0.20"
+desconto_simplificado_limite = "17640.00"
+deducao_dependente_anual = "2275.08"
+limite_educacao_anual_por_pessoa = "3561.50"
+limite_pgbl_pct_rendimentos = "0.12"
+parcela_isenta_65_anos_mensal = "1903.98"
+parcela_isenta_65_anos_anual = "22847.76"
+reducao_anual_isencao_limite = "60000.00"
+reducao_anual_isencao_teto = "2694.15"
+reducao_anual_gradual_limite = "88200.00"
+reducao_anual_gradual_constante = "8429.73"
+reducao_anual_gradual_fator = "0.095575"
+altas_rendas_piso_anual = "600000.00"
+altas_rendas_teto_anual = "1200000.00"
+altas_rendas_aliquota_max_pct = "10.00"
+legal_basis = "Lei nº 9.250/1995, arts. 8º, 10 (inc. X), 11-A e 16-A (redação Lei nº 15.270/2025); Lei nº 15.191/2025; Tabela Anual RFB (ano-calendário 2026 / exercício 2027)"
+
+[cashback_reforma]
+salario_minimo = "1621.00"
+limite_renda_per_capita_sm = "0.50"
+cbs_essenciais_devolucao_pct = "100.00"
+ibs_essenciais_devolucao_pct = "20.00"
+cbs_geral_devolucao_pct = "20.00"
+ibs_geral_devolucao_pct = "20.00"
+aliquota_ref_cbs_estimada_pct = "8.80"
+aliquota_ref_ibs_estimada_pct = "17.70"
+cashback_cbs_ativo = false
+cashback_ibs_ativo = false
+ano_inicio_cbs = 2027
+ano_inicio_ibs = 2029
+dia_pagamento_mes_seguinte = 25
+prazo_utilizacao_meses = 24
+legal_basis = "LC nº 214/2025, arts. 112–124 (redação LC nº 227/2026); Decreto nº 12.955/2026, arts. 492–509; Resolução CGIBS nº 6/2026, arts. 489–506"

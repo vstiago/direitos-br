@@ -37,7 +37,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.20.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.21.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -72,7 +72,9 @@
               "Programas com Execução Regional: CNH Social (Lei nº 15.153/2025) e Seguro-Defeso (MTE / Lei nº 15.399/2026)",
               "Direitos do Consumidor e Regulados: CDC, Passageiro Aéreo (ANAC), Energia (ANEEL), Telecom (Novo RGC ANATEL), Saúde (ANS) e JEC",
               "Saúde & SUS: Farmácia Popular (41 itens gratuitos + Dignidade Menstrual), RENAME (CBAF/CESAF/CEAF) e Falta no SUS (Ouvidoria 136, Defensoria e STF Temas 6/1.234)",
-              "Bancos, Dívidas e Golpes: Pix MED 2.0 & Serviços Essenciais, Teto do Rotativo (100%) & Margem Consignável, Superendividamento (Lei 14.181/2021) e Negativação Indevida SPC/Serasa"
+              "Bancos, Dívidas e Golpes: Pix MED 2.0 & Serviços Essenciais, Teto do Rotativo (100%) & Margem Consignável, Superendividamento (Lei 14.181/2021) e Negativação Indevida SPC/Serasa",
+          "Impostos & Reforma Tributária: Isenção de IRPF por Doença Grave (Lei 7.713/88), Comparativo IRPF Anual (Simplificado × Completa + Redutor Lei 15.270/2025) e Cashback da Reforma Tributária (CBS/IBS)",
+          "Acesso à Justiça & Pensão: Gratuidade de Justiça (CPC 98), DPU (Res. CSDPU 240/2025), JEC/JEF/JEFP e Pensão Alimentícia (Execução 3 parcelas, desconto 50%, reajuste e exoneração)"
             ]
           },
           {
@@ -121,7 +123,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.20.0 · Zero-PII</span>
+          <span class="brand-tag">v0.21.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -146,12 +148,12 @@
       <div class="container">
         <div class="hero-layout">
           <div class="hero-copy">
-            <h1>Descubra seus direitos sociais, trabalhistas, bancários, do consumidor e no SUS</h1>
+            <h1>Descubra seus direitos sociais, trabalhistas, bancários, do consumidor, no SUS, impostos e justiça</h1>
             <p class="hero-subtitle">
-              Simule grátis Bolsa Família, BPC, Salário, Rescisão, FGTS, Férias, Minha Casa Minha
-              Vida, MEI, INSS, Consumidor (CDC, voo, luz, internet, plano), Saúde/SUS (Farmácia
-              Popular e RENAME) e Bancos &amp; Dívidas (Pix MED 2.0, rotativo, consignado e
-              SPC/Serasa) — sem cadastro e sem pedir CPF ou nome.
+              Simule grátis Bolsa Família, BPC, Salário, Rescisão, FGTS, MCMV, MEI, INSS,
+              Consumidor, Saúde/SUS, Bancos &amp; Dívidas (Pix MED 2.0, rotativo), Impostos (IRPF,
+              isenção por doença grave, Cashback) e Justiça &amp; Pensão (DPU/DPE, JEC) — sem
+              cadastro e sem pedir CPF ou nome.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade e alerta contra golpes">
@@ -228,6 +230,12 @@
               <optgroup label="Bancos, Dívidas e Golpes">
                 <option value="tab-btn-financeiro">Bancos &amp; Dívidas (Pix MED, Rotativo/Consignado, Superendividamento e SPC/Serasa)</option>
               </optgroup>
+              <optgroup label="Impostos &amp; Reforma Tributária">
+                <option value="tab-btn-tributario">Impostos &amp; Reforma (IR Doença Grave, IRPF Anual e Cashback CBS/IBS)</option>
+              </optgroup>
+              <optgroup label="Acesso à Justiça &amp; Pensão">
+                <option value="tab-btn-justica">Justiça &amp; Pensão (Gratuidade/DPU/JEC e Pensão Alimentícia)</option>
+              </optgroup>
             </select>
           </label>
         </div>
@@ -262,7 +270,7 @@
         <div class="hub-header">
           <h2>O que você quer calcular hoje?</h2>
           <p class="hub-subtitle">
-            Comece pela sua situação atual abaixo ou pesquise qualquer uma das 30 ferramentas.
+            Comece pela sua situação atual abaixo ou pesquise qualquer uma das 39 ferramentas.
           </p>
         </div>
 
@@ -317,6 +325,15 @@
               <span class="triage-title">Golpe Pix, banco, dívida ou nome sujo</span>
               <span class="triage-sub">MED 2.0, teto do rotativo, consignado, superendividamento e SPC/Serasa</span>
             </button>
+            <button
+              type="button"
+              class="triage-btn"
+              data-triage="tributario_justica"
+              aria-expanded="false"
+            >
+              <span class="triage-title">Imposto de Renda, Cashback, Justiça ou Pensão</span>
+              <span class="triage-sub">IR doença grave, simplificada × completa, cashback, DPU/DPE, JEC e pensão</span>
+            </button>
           </div>
           <div id="hub-triage-panel" class="triage-panel" hidden></div>
         </div>
@@ -326,7 +343,7 @@
           <input
             id="hub-search"
             type="search"
-            placeholder="Procure pelo assunto: ex. bolsa família, Pix MED, rotativo, aposentadoria, luz, MEI…"
+            placeholder="Procure pelo assunto: ex. bolsa família, Pix MED, IR doença grave, cashback, pensão, defensoria…"
             autocomplete="off"
           />
           <button type="button" id="btn-clear-search" class="btn btn-sm" hidden>Limpar</button>
@@ -339,6 +356,7 @@
           <button type="button" class="hub-filter-chip" data-hub-filter="financeiro" aria-pressed="false">Bancos &amp; Dívidas</button>
           <button type="button" class="hub-filter-chip" data-hub-filter="consumidor" aria-pressed="false">Consumidor</button>
           <button type="button" class="hub-filter-chip" data-hub-filter="saude" aria-pressed="false">Saúde &amp; SUS</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="tributario_justica" aria-pressed="false">Tributário &amp; Justiça</button>
           <button type="button" class="hub-filter-chip" data-hub-filter="outros" aria-pressed="false">MEI, Crédito, Educação &amp; PcD</button>
         </div>
 
@@ -920,6 +938,99 @@
               <span class="hub-card-desc">
                 Baixa em 5 dias úteis após quitação, falta de notificação prévia, dívida +5 anos e
                 cabimento conforme Súmulas STJ.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-group" data-hub-cat="tributario_justica">
+          <div class="hub-group-head">
+            <h3>Impostos &amp; Reforma Tributária</h3>
+            <p>Isenção de IR por doença grave, IRPF Anual (Lei 15.270/2025) e Cashback CBS/IBS</p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-tributario"
+              data-submode-select="trib-mode"
+              data-submode-value="ir_doenca_grave"
+              data-search-terms="irpf imposto renda isencao doenca grave cancer cardiopatia lei 7713 aposentado pensao laudo oficial sumula 598 627 restituicao 5 anos"
+            >
+              <span class="hub-card-title">Isenção de IRPF por Doença Grave (Lei 7.713/88)</span>
+              <span class="hub-card-desc">
+                Verifique o rol das 18 condições, aposentadoria/pensão × ativa, Súmulas 598/627 STJ
+                e restituição de até 60 meses.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-tributario"
+              data-submode-select="trib-mode"
+              data-submode-value="irpf_anual"
+              data-search-terms="irpf anual declaracao ajuste simplificado 17640 completo deducao dependente medico educacao pgbl lei 15270 isencao 5000 altas rendas"
+            >
+              <span class="hub-card-title">Comparativo IRPF Anual (Simplificado × Completa)</span>
+              <span class="hub-card-desc">
+                Compare desconto simplificado × deduções legais já com a tabela e redutor anual da
+                Lei nº 15.270/2025.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-tributario"
+              data-submode-select="trib-mode"
+              data-submode-value="cashback_reforma"
+              data-search-terms="cashback reforma tributaria cbs ibs cadunico energia agua gas botijao telecom lc 214 lc 227 imposto devolucao"
+            >
+              <span class="hub-card-title">Cashback da Reforma Tributária (CBS/IBS)</span>
+              <span class="hub-card-desc">
+                Simule a devolução de impostos (100% CBS / 20% IBS) em energia, água, gás e
+                compras para inscritos no CadÚnico.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-group" data-hub-cat="tributario_justica">
+          <div class="hub-group-head">
+            <h3>Acesso à Justiça &amp; Pensão</h3>
+            <p>Gratuidade de Justiça (CPC), Defensoria Pública, Juizados e Pensão Alimentícia</p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-justica"
+              data-submode-select="just-mode"
+              data-submode-value="gratuidade_acesso"
+              data-search-terms="gratuidade justica defensoria publica dpu dpe jec jef juizado especial sem advogado custas cpc 98 clt 40 rgps res 240"
+            >
+              <span class="hub-card-title">Gratuidade de Justiça, DPU/DPE e Juizados</span>
+              <span class="hub-card-desc">
+                Descubra se tem direito à DPU (2 SM / 5 SM saúde), DPE, isenção de custas e se cabe
+                JEC (20/40 SM) ou JEF/JEFP (60 SM).
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-justica"
+              data-submode-select="just-mode"
+              data-submode-value="pensao_alimenticia"
+              data-search-terms="pensao alimenticia alimentos atraso prisao 3 parcelas penhora desconto folha 50 reajuste salario minimo maioridade 18 anos sumula 358 309 621"
+            >
+              <span class="hub-card-title">Pensão Alimentícia (Atraso, 50%, Reajuste e 18 Anos)</span>
+              <span class="hub-card-desc">
+                Separe rito de prisão (3 últimas) × penhora, teto de 50% em folha, reajuste, 18 anos
+                (Súmula 358 STJ) e revisional.
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
@@ -3659,6 +3770,333 @@
         </div>
       </section>
 
+      <!-- TAB: TRIBUTARIO & REFORMA -->
+      <section id="panel-tributario" class="tab-panel" aria-label="Impostos e Reforma Tributária" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Impostos &amp; Reforma Tributária</h2>
+              <div class="preset-row" aria-label="Exemplos Tributário">
+                <button type="button" class="btn btn-sm" data-tab-preset="trib-dg-aposentado">Doença Grave (Aposentado)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="trib-dg-ativa">Na Ativa (Sem Isenção)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="trib-irpf-comp">IRPF Completa + Médicas</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="trib-irpf-isento">IRPF Até R$ 60 mil</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="trib-cb-cadunico">Cashback CadÚnico 2027+</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="trib-cb-fora">Fora do CadÚnico</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="trib-mode">Tema / Simulador Tributário</label>
+                <select id="trib-mode">
+                  <option value="ir_doenca_grave" selected>Isenção de IRPF por Doença Grave (Lei nº 7.713/1988)</option>
+                  <option value="irpf_anual">Comparativo IRPF Anual (Simplificado × Completa + Lei nº 15.270/2025)</option>
+                  <option value="cashback_reforma">Cashback da Reforma Tributária (CBS/IBS · LC nº 214/2025)</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-trib-group="ir_doenca_grave">
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="trib-ir-condicao">Condição de saúde diagnosticada (art. 6º, XIV, Lei 7.713/88)</label>
+                  <select id="trib-ir-condicao">
+                    <option value="neoplasia_maligna" selected>Neoplasia maligna (câncer)</option>
+                    <option value="cardiopatia_grave">Cardiopatia grave</option>
+                    <option value="nefropatia_grave">Nefropatia grave</option>
+                    <option value="hepatopatia_grave">Hepatopatia grave</option>
+                    <option value="doenca_de_parkinson">Doença de Parkinson</option>
+                    <option value="esclerose_multipla">Esclerose múltipla</option>
+                    <option value="paralisia_irreversivel">Paralisia irreversível e incapacitante</option>
+                    <option value="cegueira">Cegueira (inclusive monocular conforme jurisprudência)</option>
+                    <option value="alienacao_mental">Alienação mental</option>
+                    <option value="sida_aids">Síndrome da imunodeficiência adquirida (SIDA/AIDS)</option>
+                    <option value="tuberculose_ativa">Tuberculose ativa</option>
+                    <option value="hanseniase">Hanseníase</option>
+                    <option value="espondiloartrose_anquilosante">Espondiloartrose anquilosante</option>
+                    <option value="doenca_de_paget">Estados avançados da doença de Paget (osteíte deformante)</option>
+                    <option value="contaminacao_radiacao">Contaminação por radiação</option>
+                    <option value="fibrose_cistica">Fibrose cística (mucoviscidose — art. 30, § 2º, Lei 9.250/95)</option>
+                    <option value="acidente_em_servico">Moléstia ou aposentadoria/reforma por acidente em serviço</option>
+                    <option value="molestia_profissional">Moléstia profissional</option>
+                    <option value="outra_nao_listada">Outra doença fora do rol taxativo da Lei nº 7.713/1988</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label for="trib-ir-rend">Natureza do rendimento percebido</label>
+                  <select id="trib-ir-rend">
+                    <option value="aposentadoria_inss_rpps" selected>Aposentadoria (INSS/RPPS) ou Reforma Militar</option>
+                    <option value="pensao_por_morte">Pensão por morte / civil / militar</option>
+                    <option value="previdencia_privada_complementar">Previdência privada complementar (benefício/resgate periódico)</option>
+                    <option value="misto_aposentadoria_e_ativa">Misto: aposentadoria/pensão + salário na ativa</option>
+                    <option value="salario_ativa">Somente salário ou pró-labore na ativa (sem inatividade)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="trib-ir-retido">IR retido médio mensal nos proventos (R$)</label>
+                  <input id="trib-ir-retido" type="text" inputmode="decimal" value="650.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-ir-meses">Meses com retenção desde o diagnóstico</label>
+                  <input id="trib-ir-meses" type="number" min="0" max="600" value="24" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="trib-ir-laudo-of" type="checkbox" checked />
+                  <span>Possuo laudo médico pericial oficial (INSS/RPPS/SUS)</span>
+                </label>
+                <label class="check-label">
+                  <input id="trib-ir-laudo-part" type="checkbox" checked />
+                  <span>Possuo laudo, biópsia ou exames particulares (Súmula 598 STJ)</span>
+                </label>
+                <label class="check-label">
+                  <input id="trib-ir-remissao" type="checkbox" />
+                  <span>Doença em remissão clínica / cura aparente sem sintomas (Súmula 627 STJ)</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-trib-group="irpf_anual" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="trib-irpf-rend">Rendimentos tributáveis anuais (R$)</label>
+                  <input id="trib-irpf-rend" type="text" inputmode="decimal" value="84000.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-irpf-prev">Previdência oficial INSS/RPPS anual (R$)</label>
+                  <input id="trib-irpf-prev" type="text" inputmode="decimal" value="9200.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-irpf-dep">Número de dependentes declarados</label>
+                  <input id="trib-irpf-dep" type="number" min="0" max="20" value="1" />
+                </div>
+                <div class="field">
+                  <label for="trib-irpf-med">Despesas médicas dedutíveis no ano (R$)</label>
+                  <input id="trib-irpf-med" type="text" inputmode="decimal" value="12000.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-irpf-edu">Despesas com educação formal no ano (R$)</label>
+                  <input id="trib-irpf-edu" type="text" inputmode="decimal" value="3561.50" />
+                </div>
+                <div class="field">
+                  <label for="trib-irpf-edu-qtd">Qtd. de pessoas com despesa de educação</label>
+                  <input id="trib-irpf-edu-qtd" type="number" min="0" max="21" value="1" />
+                </div>
+                <div class="field">
+                  <label for="trib-irpf-pgbl">Contribuições PGBL / FAPI no ano (R$)</label>
+                  <input id="trib-irpf-pgbl" type="text" inputmode="decimal" value="4000.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-irpf-pensao">Pensão alimentícia judicial paga no ano (R$)</label>
+                  <input id="trib-irpf-pensao" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-irpf-retido">IRRF já retido / carnê-leão no ano (R$)</label>
+                  <input id="trib-irpf-retido" type="text" inputmode="decimal" value="4500.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-irpf-outros">Outros rendimentos isentos/exclusivos (dividendos/aplicações · R$)</label>
+                  <input id="trib-irpf-outros" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="trib-irpf-65" type="checkbox" />
+                  <span>Contribuinte aposentado/pensionista com 65 anos ou mais</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-trib-group="cashback_reforma" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="trib-cb-renda">Renda mensal familiar total (R$)</label>
+                  <input id="trib-cb-renda" type="text" inputmode="decimal" value="1621.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-cb-membros">Número de pessoas na casa</label>
+                  <input id="trib-cb-membros" type="number" min="1" max="30" value="3" />
+                </div>
+                <div class="field">
+                  <label for="trib-cb-energia">Gasto mensal com energia elétrica (R$)</label>
+                  <input id="trib-cb-energia" type="text" inputmode="decimal" value="150.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-cb-agua">Gasto mensal com água e esgoto (R$)</label>
+                  <input id="trib-cb-agua" type="text" inputmode="decimal" value="90.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-cb-gas">Gasto mensal com gás (botijão 13 kg ou encanado · R$)</label>
+                  <input id="trib-cb-gas" type="text" inputmode="decimal" value="110.00" />
+                </div>
+                <div class="field">
+                  <label for="trib-cb-telecom">Gasto mensal com telefonia/internet (R$)</label>
+                  <input id="trib-cb-telecom" type="text" inputmode="decimal" value="80.00" />
+                </div>
+                <div class="field full">
+                  <label for="trib-cb-demais">Demais compras mensais tributadas c/ CPF na nota (exceto Cesta Básica · R$)</label>
+                  <input id="trib-cb-demais" type="text" inputmode="decimal" value="400.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="trib-cb-cadunico" type="checkbox" checked />
+                  <span>Família inscrita com CadÚnico atualizado</span>
+                </label>
+                <label class="check-label">
+                  <input id="trib-cb-cpf" type="checkbox" checked />
+                  <span>CPF regular e informado nas contas/notas fiscais</span>
+                </label>
+                <label class="check-label">
+                  <input id="trib-cb-brasil" type="checkbox" checked />
+                  <span>Reside no Brasil</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="tributario-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB: ACESSO A JUSTICA & PENSAO -->
+      <section id="panel-justica" class="tab-panel" aria-label="Acesso à Justiça e Pensão" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Acesso à Justiça &amp; Pensão Alimentícia</h2>
+              <div class="preset-row" aria-label="Exemplos Justiça e Pensão">
+                <button type="button" class="btn btn-sm" data-tab-preset="just-grat-dpu">DPU + JEF (Federal)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="just-grat-jec">JEC sem Advogado</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="just-pen-3m">Pensão 3 Parcelas (Prisão)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="just-pen-6m">6 Parcelas (Misto)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="just-pen-18a">18 Anos (Súmula 358)</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="just-mode">Tema / Análise Jurídica Gratuita</label>
+                <select id="just-mode">
+                  <option value="gratuidade_acesso" selected>Gratuidade de Justiça (CPC 98), Defensoria (DPU/DPE) e Juizados</option>
+                  <option value="pensao_alimenticia">Pensão Alimentícia (Atraso/Prisão 3 Parcelas, 50% Folha, Reajuste e 18 Anos)</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-just-group="gratuidade_acesso">
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="just-grat-causa">Tipo de demanda ou processo</label>
+                  <select id="just-grat-causa">
+                    <option value="civel_consumidor_particular" selected>Consumidor, banco, cobrança ou dano contra empresa particular</option>
+                    <option value="federal_inss_caixa_rfb">INSS, BPC, Receita Federal, Caixa ou órgão federal</option>
+                    <option value="saude_sus_federal">Saúde / medicamento contra a União (SUS Federal)</option>
+                    <option value="saude_sus_estadual_municipal">Saúde / medicamento contra Estado ou Município</option>
+                    <option value="fazenda_estadual_municipal">Dívida, tributo ou serviço contra Estado/Município</option>
+                    <option value="familia_pensao_guarda">Família (pensão alimentícia, guarda, divórcio)</option>
+                    <option value="trabalhista_clt">Reclamação trabalhista / verbas CLT</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="just-grat-valor">Valor econômico aproximado da causa (R$)</label>
+                  <input id="just-grat-valor" type="text" inputmode="decimal" value="15000.00" />
+                </div>
+                <div class="field">
+                  <label for="just-grat-renda">Renda bruta mensal do núcleo familiar (R$)</label>
+                  <input id="just-grat-renda" type="text" inputmode="decimal" value="2500.00" />
+                </div>
+                <div class="field">
+                  <label for="just-grat-gastos">Gastos mensais dedutíveis com saúde/extraordinários (R$)</label>
+                  <input id="just-grat-gastos" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="just-grat-membros">Número de pessoas na família sob mesmo teto</label>
+                  <input id="just-grat-membros" type="number" min="1" max="30" value="3" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="just-grat-bf-bpc" type="checkbox" />
+                  <span>Recebo Bolsa Família ou BPC/LOAS</span>
+                </label>
+                <label class="check-label">
+                  <input id="just-grat-idoso" type="checkbox" />
+                  <span>Pessoa idosa cuja renda decorre apenas de benefício até 1 SM</span>
+                </label>
+                <label class="check-label">
+                  <input id="just-grat-pericia" type="checkbox" />
+                  <span>Demanda exige perícia técnica complexa</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-just-group="pensao_alimenticia" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="just-pen-cenario">Situação da pensão alimentícia</label>
+                  <select id="just-pen-cenario">
+                    <option value="execucao_atraso" selected>Execução de parcelas em atraso (Prisão 3 últimas / Penhora)</option>
+                    <option value="reajuste_anual">Reajuste anual (Salário Mínimo ou Índice)</option>
+                    <option value="maioridade_exoneracao">Filho(a) completou 18 anos / Exoneração (Súmula 358 STJ)</option>
+                    <option value="revisao_valor">Revisão de valor / Fixação e desconto em folha (50%)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="just-pen-parcela">Valor mensal da pensão vigente (R$)</label>
+                  <input id="just-pen-parcela" type="text" inputmode="decimal" value="600.00" />
+                </div>
+                <div class="field">
+                  <label for="just-pen-atrasadas">Quantidade de parcelas em atraso</label>
+                  <input id="just-pen-atrasadas" type="number" min="0" max="120" value="3" />
+                </div>
+                <div class="field">
+                  <label for="just-pen-renda-liq">Ganhos líquidos mensais de quem paga (R$)</label>
+                  <input id="just-pen-renda-liq" type="text" inputmode="decimal" value="3000.00" />
+                </div>
+                <div class="field">
+                  <label for="just-pen-base-reaj">Base de reajuste no acordo/sentença</label>
+                  <select id="just-pen-base-reaj">
+                    <option value="salario_minimo" selected>Percentual do Salário Mínimo</option>
+                    <option value="percentual_indice">Índice de inflação / percentual fixo (INPC/IPCA)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="just-pen-pct-sm">Percentual sobre Salário Mínimo (%)</label>
+                  <input id="just-pen-pct-sm" type="text" inputmode="decimal" value="30.00" />
+                </div>
+                <div class="field">
+                  <label for="just-pen-indice">Índice acumulado de reajuste (%)</label>
+                  <input id="just-pen-indice" type="text" inputmode="decimal" value="4.83" />
+                </div>
+                <div class="field">
+                  <label for="just-pen-idade">Idade atual do(a) alimentando(a)</label>
+                  <input id="just-pen-idade" type="number" min="0" max="100" value="10" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="just-pen-titulo" type="checkbox" checked />
+                  <span>Há sentença, decisão liminar ou acordo homologado por juiz</span>
+                </label>
+                <label class="check-label">
+                  <input id="just-pen-estudante" type="checkbox" />
+                  <span>Alimentando maior cursa ensino técnico ou superior</span>
+                </label>
+                <label class="check-label">
+                  <input id="just-pen-renda-prop" type="checkbox" />
+                  <span>Alimentando já possui renda própria suficiente para se manter</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="justica-results"></div>
+        </div>
+      </section>
+
       <div id="print-dossier-footer" class="print-only print-dossier-footer"></div>
     </main>
 
@@ -3788,6 +4226,6 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </dialog>
 
-    <script type="module" src="./app.js?v=0.20.0"></script>
+    <script type="module" src="./app.js?v=0.21.0"></script>
   </body>
 </html>

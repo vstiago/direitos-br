@@ -16,12 +16,21 @@ export const SHARED_FIELD_LINKS = {
       "pcd-pl-renda",
       "cnh-renda",
       "saude-fp-renda-total",
+      "trib-cb-renda",
+      "just-grat-renda",
     ],
   },
   membros_familia: {
     label: "Membros da família",
     type: "int",
-    controls: ["edu-membros", "pcd-pl-membros", "cnh-membros", "saude-fp-membros"],
+    controls: [
+      "edu-membros",
+      "pcd-pl-membros",
+      "cnh-membros",
+      "saude-fp-membros",
+      "trib-cb-membros",
+      "just-grat-membros",
+    ],
   },
   cadunico: {
     label: "CadÚnico",
@@ -34,12 +43,13 @@ export const SHARED_FIELD_LINKS = {
       "cnh-cadunico",
       "defeso-cadunico",
       "saude-fp-cadunico",
+      "trib-cb-cadunico",
     ],
   },
   bolsa_familia: {
     label: "Bolsa Família / BPC",
     type: "bool",
-    controls: ["fam-recebe-bf", "acr-bolsa-familia", "mcmv-bf-bpc"],
+    controls: ["fam-recebe-bf", "acr-bolsa-familia", "mcmv-bf-bpc", "just-grat-bf-bpc"],
   },
   pcd: {
     label: "PcD",
@@ -78,7 +88,14 @@ export const SHARED_FIELD_LINKS = {
   dependentes: {
     label: "Dependentes",
     type: "int",
-    controls: ["irrf-dependentes", "clt-r-deps", "clt-f-deps", "clt-13-deps", "pj-deps"],
+    controls: [
+      "irrf-dependentes",
+      "clt-r-deps",
+      "clt-f-deps",
+      "clt-13-deps",
+      "pj-deps",
+      "trib-irpf-dep",
+    ],
   },
   saldo_fgts: {
     label: "Saldo FGTS",
@@ -93,7 +110,7 @@ export const SHARED_FIELD_LINKS = {
   renda_liquida: {
     label: "Renda líquida",
     type: "money",
-    controls: ["fin-sup-renda", "fin-consig-renda"],
+    controls: ["fin-sup-renda", "fin-consig-renda", "just-pen-renda-liq"],
   },
 };
 

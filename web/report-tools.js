@@ -354,6 +354,45 @@ function detectChannelDescriptor(calcKey, submode) {
     };
   }
 
+  if (calcKey === "tributario") {
+    if (mode === "irpf_anual") {
+      return {
+        orgao: "Receita Federal do Brasil (Meu Imposto de Renda / e-CAC)",
+        referencia: "Lei nº 9.250/1995, arts. 8º, 10 (X), 11-A e 16-A (Lei nº 15.270/2025)",
+        alvoPlaceholder: "[PREENCHER APENAS DENTRO DO PORTAL e-CAC / PGD DIRPF]",
+      };
+    }
+    if (mode === "cashback_reforma") {
+      return {
+        orgao: "CRAS / CadÚnico / Concessionária / Comitê Gestor do IBS / RFB",
+        referencia: "LC nº 214/2025 (arts. 112–124, LC nº 227/2026) e Decreto nº 12.955/2026",
+        alvoPlaceholder: "[INSIRA CRAS OU CONCESSIONÁRIA DE ENERGIA / ÁGUA / GÁS]",
+      };
+    }
+    return {
+      orgao: "Meu INSS / Órgão Pagador (RPPS) / Receita Federal (e-CAC)",
+      referencia: "Lei nº 7.713/1988, art. 6º, XIV e XXI; Súmulas 598 e 627 STJ; CTN art. 168",
+      alvoPlaceholder: "[INSIRA FONTE PAGADORA DA APOSENTADORIA / PENSÃO (INSS/RPPS)]",
+    };
+  }
+
+  if (calcKey === "justica") {
+    if (mode === "pensao_alimenticia") {
+      return {
+        orgao: "Vara de Família / Defensoria Pública Estadual (DPE) / CEJUSC",
+        referencia:
+          "CPC (arts. 523, 528, 529 § 3º e 833 § 2º), Código Civil e Súmulas 309, 358 e 621 do STJ",
+        alvoPlaceholder: "[INSIRA COMARCA / VARA DE FAMÍLIA OU NÚCLEO DA DPE]",
+      };
+    }
+    return {
+      orgao: "Defensoria Pública (DPU / DPE) / Juizado Especial (JEC, JEF ou JEFP)",
+      referencia:
+        "CPC arts. 98–102, Resolução CSDPU nº 240/2025 e Leis nº 9.099/1995, 10.259/2001 e 12.153/2009",
+      alvoPlaceholder: "[INSIRA UNIDADE DA DPU / DPE OU JUIZADO ESPECIAL]",
+    };
+  }
+
   if (calcKey === "inss") {
     return {
       orgao: "Meu INSS (gov.br/meuinss) / Central 135 / Agência da Previdência Social",
@@ -435,6 +474,14 @@ export function buildProtocolDraft({
   } else if (calcKey === "financeiro") {
     lines.push(
       "Diante dos fatos e das normas do Banco Central, do CMN e do Código de Defesa do Consumidor, solicito análise urgente, bloqueio/estorno ou adequação contratual imediata, preservação do mínimo existencial (quando aplicável) e resposta formal por escrito com número de protocolo.",
+    );
+  } else if (calcKey === "tributario") {
+    lines.push(
+      "Diante da legislação tributária vigente e da jurisprudência sumulada aplicável, solicito reconhecimento administrativo, suspensão da retenção indevida e/ou restituição/devolução dos valores apurados com comprovante formal de protocolo.",
+    );
+  } else if (calcKey === "justica") {
+    lines.push(
+      "Diante dos fatos e documentos anexados, solicito triagem/assistência jurídica gratuita com apreciação do pedido de Gratuidade de Justiça (CPC arts. 98–99) e encaminhamento ao rito competente.",
     );
   } else {
     lines.push(

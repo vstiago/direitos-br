@@ -70,6 +70,16 @@ def test_health_static_web_and_params_endpoints() -> None:
         fin_versions = fin_web_params.json()["versions"]
         assert [v["meta"]["version"] for v in fin_versions] == ["2026-01", "2026-10", "2027-01"]
 
+        trib_web_params = client.get("/data/tributario.json")
+        assert trib_web_params.status_code == 200
+        trib_versions = trib_web_params.json()["versions"]
+        assert [v["meta"]["version"] for v in trib_versions] == ["2026-01", "2026-10", "2027-01"]
+
+        just_web_params = client.get("/data/justica.json")
+        assert just_web_params.status_code == 200
+        just_versions = just_web_params.json()["versions"]
+        assert [v["meta"]["version"] for v in just_versions] == ["2026-01", "2026-10", "2027-01"]
+
         params_res = client.get("/api/v1/params?data_referencia=2026-10-15")
         assert params_res.status_code == 200
         assert params_res.headers["cache-control"] == "no-store"
@@ -839,7 +849,7 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 43
+        assert len(tool_names) == 48
         assert "checkup_direitos_familia" in tool_names
         assert "simular_paa" in tool_names
         assert "avaliar_programa_acredita" in tool_names
@@ -862,6 +872,11 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert "avaliar_rotativo_consignado" in tool_names
         assert "avaliar_superendividamento" in tool_names
         assert "avaliar_negativacao_spc_serasa" in tool_names
+        assert "avaliar_ir_doenca_grave" in tool_names
+        assert "avaliar_irpf_anual" in tool_names
+        assert "avaliar_cashback_reforma" in tool_names
+        assert "avaliar_gratuidade_acesso" in tool_names
+        assert "avaliar_pensao_alimenticia" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
         assert "simular_rescisao_clt" in tool_names
@@ -986,8 +1001,15 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/financeiro/rotativo-consignado",
             "/api/v1/financeiro/superendividamento",
             "/api/v1/financeiro/negativacao",
+            "/api/v1/tributario/params",
+            "/api/v1/tributario/ir-doenca-grave",
+            "/api/v1/tributario/irpf-anual",
+            "/api/v1/tributario/cashback",
+            "/api/v1/justica/params",
+            "/api/v1/justica/gratuidade",
+            "/api/v1/justica/pensao",
         }
-        assert len(spec["paths"]) == 49
+        assert len(spec["paths"]) == 56
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -1024,6 +1046,11 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["RotativoConsignadoInput"]["additionalProperties"] is False
         assert schemas["SuperendividamentoInput"]["additionalProperties"] is False
         assert schemas["NegativacaoInput"]["additionalProperties"] is False
+        assert schemas["IrDoencaGraveInput"]["additionalProperties"] is False
+        assert schemas["IrpfAnualInput"]["additionalProperties"] is False
+        assert schemas["CashbackReformaInput"]["additionalProperties"] is False
+        assert schemas["GratuidadeAcessoInput"]["additionalProperties"] is False
+        assert schemas["PensaoAlimenticiaInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

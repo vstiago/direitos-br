@@ -52,6 +52,17 @@ import {
   evaluateRotativoConsignado,
   evaluateSuperendividamento,
 } from "./engines/financeiro.js";
+import {
+  AVISO_LEGAL_TRIBUTARIO,
+  evaluateCashbackReforma,
+  evaluateIrDoencaGrave,
+  evaluateIrpfAnual,
+} from "./engines/tributario.js";
+import {
+  AVISO_LEGAL_JUSTICA,
+  evaluateGratuidadeAcesso,
+  evaluatePensaoAlimenticia,
+} from "./engines/justica.js";
 import { createSharedStateStore } from "./shared-state.js";
 import { createQrSvgElement } from "./qrcode.js";
 import { encodeShareFragment, parseShareFragment } from "./share-state.js";
@@ -76,11 +87,16 @@ const defaultFormSnapshot = new Map();
 
 const STATUS_LABELS = {
   eligible: "Elegível",
+  elegivel: "Elegível",
   already_receiving: "Já recebe",
   eligible_pending_cadunico: "Pendente CadÚnico",
   eligible_pending_documentation: "Pendente doc./RAIS",
   potentially_eligible_judicial: "Potencial via judicial",
   ineligible: "Não elegível",
+  nao_elegivel: "Não elegível",
+  aguardando_vigencia: "Aguardando vigência (2027)",
+  atencao_procedimento: "Atenção ao procedimento",
+  nao_aplicavel: "Não aplicável",
   direito_configurado: "Direito configurado",
   pendente_prazo_fornecedor: "Dentro do prazo / carência",
   pendente_analise_ou_prazo: "Em análise / prazo",
@@ -176,6 +192,8 @@ let paramsBundle = null;
 let consumidorBundle = null;
 let saudeBundle = null;
 let financeiroBundle = null;
+let tributarioBundle = null;
+let justicaBundle = null;
 let membersState = [];
 
 function el(id) {
@@ -2726,6 +2744,8 @@ function recomputeAll() {
   renderConsumidorResults();
   renderSaudeResults();
   renderFinanceiroResults();
+  renderTributarioResults();
+  renderJusticaResults();
   if (typeof refreshActiveReportChrome === "function") {
     refreshActiveReportChrome();
   }
@@ -3552,6 +3572,371 @@ function renderFinanceiroResults() {
   }
 }
 
+function syncTributarioGroupVisibility(mode) {
+  document.querySelectorAll("[data-trib-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.tribGroup !== mode;
+  });
+}
+
+function renderTributarioResultCard(target, title, kpisHtml, res, extraHtml = "") {
+  const prazosHtml = res.prazos.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais &amp; Prescricionais</span></div><ul class="program-sublist">${res.prazos.map((p) => `<li><strong>${esc(p.descricao)}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
+    : "";
+  const direitosHtml = res.direitos_aplicaveis.length
+    ? `<ul class="program-sublist">${res.direitos_aplicaveis.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>`
+    : "";
+  const passosHtml = res.passos_acao.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Onde e como agir (roteiro prático)</span></div><ul class="program-sublist">${res.passos_acao.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(s.acao)}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
+    : "";
+  const ressalvasHtml = res.ressalvas.length
+    ? `<ul class="program-sublist">${res.ressalvas.map((r) => `<li><strong>Ressalva:</strong> ${esc(r)}</li>`).join("")}</ul>`
+    : "";
+  const citacoesHtml = res.citacoes
+    .map((c) => `${c.norma} (${c.dispositivo})`)
+    .join(" · ");
+
+  target.innerHTML = `
+    <div class="sheet-header">
+      <h2>${esc(title)}</h2>
+      ${statusBadge(res.status)}
+    </div>
+    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
+    <div class="kpi-strip">${kpisHtml}</div>
+    ${extraHtml}
+    ${direitosHtml}
+    ${prazosHtml}
+    ${passosHtml}
+    ${ressalvasHtml}
+    <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
+    <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
+      ${esc(res.aviso_legal || AVISO_LEGAL_TRIBUTARIO)}
+    </p>
+  `;
+}
+
+function renderTributarioResults() {
+  const target = el("tributario-results");
+  if (!target || !tributarioBundle) return;
+  const mode = el("trib-mode") ? el("trib-mode").value : "ir_doenca_grave";
+  syncTributarioGroupVisibility(mode);
+
+  try {
+    const refDate = getSelectedRefDate();
+    if (mode === "ir_doenca_grave") {
+      const res = evaluateIrDoencaGrave(
+        {
+          condicao_medica: el("trib-ir-condicao").value,
+          tipo_rendimento: el("trib-ir-rend").value,
+          possui_laudo_medico_oficial: el("trib-ir-laudo-of").checked,
+          possui_laudo_medico_particular: el("trib-ir-laudo-part").checked,
+          doenca_em_remissao_sem_sintomas: el("trib-ir-remissao").checked,
+          ir_retido_mensal_medio: el("trib-ir-retido").value || "0.00",
+          meses_desde_diagnostico_com_ir: Number(el("trib-ir-meses").value || 0),
+        },
+        tributarioBundle,
+        refDate,
+      );
+      const viaTxt = !res.isencao_aplicavel
+        ? "Não aplicável"
+        : res.via_administrativa_pronta
+          ? "Admin pronta (laudo oficial)"
+          : res.via_judicial_dispensa_laudo_oficial
+            ? "Judicial (Súm. 598 STJ)"
+            : "Obter laudo";
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Isenção (Lei 7.713/88)</span>
+          <span class="kpi-value">${res.isencao_aplicavel ? (res.isencao_parcial_apenas_inatividade ? "Sim (proventos)" : "Sim (integral)") : "Não elegível"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Economia anual (13m)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.economia_anual_estimada))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Restituição (${res.meses_restituiveis}m / máx. 60m)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.restituicao_retroativa_estimada))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Via &amp; JEF (<= ${esc(formatBrlStr(res.teto_jef))})</span>
+          <span class="kpi-value">${esc(viaTxt)} · ${res.cabe_jef ? "Cabe JEF" : "Vara Fed."}</span>
+        </div>
+      `;
+      renderTributarioResultCard(
+        target,
+        "Isenção de IRPF por Doença Grave (Lei nº 7.713/1988)",
+        kpisHtml,
+        res,
+      );
+    } else if (mode === "irpf_anual") {
+      const res = evaluateIrpfAnual(
+        {
+          rendimentos_tributaveis_anuais: el("trib-irpf-rend").value || "0.00",
+          contribuicao_previdencia_oficial: el("trib-irpf-prev").value || "0.00",
+          numero_dependentes: Number(el("trib-irpf-dep").value || 0),
+          despesas_medicas_anuais: el("trib-irpf-med").value || "0.00",
+          despesas_educacao_anuais: el("trib-irpf-edu").value || "0.00",
+          qtd_pessoas_educacao: Number(el("trib-irpf-edu-qtd").value || 0),
+          contribuicao_pgbl_anual: el("trib-irpf-pgbl").value || "0.00",
+          pensao_alimenticia_judicial_anual: el("trib-irpf-pensao").value || "0.00",
+          irrf_retido_ou_carne_leao_anual: el("trib-irpf-retido").value || "0.00",
+          aposentado_65_mais: el("trib-irpf-65").checked,
+          outros_rendimentos_isentos_ou_exclusivos_anuais: el("trib-irpf-outros").value || "0.00",
+        },
+        tributarioBundle,
+        refDate,
+      );
+      const fmtSaldo = (raw) => {
+        const s = String(raw || "0.00");
+        if (s.startsWith("-")) return `Restituição ${formatBrlStr(s.slice(1))}`;
+        return `Imposto a pagar ${formatBrlStr(s)}`;
+      };
+      const modLabels = {
+        completo: "Declaração Completa",
+        simplificado: "Desconto Simplificado",
+        empate: "Empate técnico",
+      };
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Opção mais vantajosa</span>
+          <span class="kpi-value">${esc(modLabels[res.modelo_mais_vantajoso] || res.modelo_mais_vantajoso)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Economia vs. outro modelo</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.economia_escolha))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">IR Devido Simplificado</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.imposto_devido_simplificado))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">IR Devido Completa (${esc(res.aliquota_efetiva_melhor_pct)}%)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.imposto_devido_completa))}</span>
+        </div>
+      `;
+      const extraHtml = `
+        <div class="rule-row" style="border-left:4px solid var(--blue)">
+          <div class="program-head">
+            <span class="program-name">Comparativo de Bases, Redutor Lei nº 15.270/2025 &amp; Saldo na DAA</span>
+            <span class="program-amount">${res.alerta_altas_rendas ? "Alerta Altas Rendas (> R$ 600k)" : `Alíquota efetiva ${esc(res.aliquota_efetiva_melhor_pct)}%`}</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            <strong>Simplificada:</strong> desc. ${esc(formatBrlStr(res.desconto_simplificado))} · base ${esc(formatBrlStr(res.base_simplificada))} · redutor art. 11-A ${esc(formatBrlStr(res.reducao_lei_15270_simplificado))} · <strong>${esc(fmtSaldo(res.saldo_simplificado))}</strong><br/>
+            <strong>Completa:</strong> deduções ${esc(formatBrlStr(res.total_deducoes_legais))} (dep. ${esc(formatBrlStr(res.deducao_dependentes))}, edu. ${esc(formatBrlStr(res.deducao_educacao_aproveitada))}, PGBL ${esc(formatBrlStr(res.deducao_pgbl_aproveitada))}) · base ${esc(formatBrlStr(res.base_completa))} · redutor ${esc(formatBrlStr(res.reducao_lei_15270_completa))} · <strong>${esc(fmtSaldo(res.saldo_completo))}</strong>
+          </div>
+        </div>
+      `;
+      renderTributarioResultCard(
+        target,
+        "Comparativo IRPF Anual (Simplificado × Completa + Lei nº 15.270/2025)",
+        kpisHtml,
+        res,
+        extraHtml,
+      );
+    } else {
+      const res = evaluateCashbackReforma(
+        {
+          inscrito_cadunico: el("trib-cb-cadunico").checked,
+          cpf_regular: el("trib-cb-cpf").checked,
+          reside_no_brasil: el("trib-cb-brasil").checked,
+          renda_familiar_mensal: el("trib-cb-renda").value || "0.00",
+          membros_familia: Number(el("trib-cb-membros").value || 1),
+          gasto_mensal_energia: el("trib-cb-energia").value || "0.00",
+          gasto_mensal_agua_esgoto: el("trib-cb-agua").value || "0.00",
+          gasto_mensal_gas_botijao_ou_canalizado: el("trib-cb-gas").value || "0.00",
+          gasto_mensal_telecom: el("trib-cb-telecom").value || "0.00",
+          gasto_mensal_demais_itens_tributados: el("trib-cb-demais").value || "0.00",
+        },
+        tributarioBundle,
+        refDate,
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Renda per capita (teto ${esc(formatBrlStr(res.limite_renda_per_capita))})</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.renda_per_capita))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Vigente na data</span>
+          <span class="kpi-value">${res.cashback_cbs_ativo_na_data ? `${esc(formatBrlStr(res.cashback_mensal_vigente_na_data))}/mês` : "Inicia jan/2027"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Fase 2027 (CBS 100%/20%)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.cashback_mensal_fase_2027_cbs))}/mês (${esc(formatBrlStr(res.cashback_anual_fase_2027_cbs))}/ano)</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Fase Plena 2029+ (CBS+IBS)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.cashback_mensal_fase_plena_cbs_ibs))}/mês (${esc(formatBrlStr(res.cashback_anual_fase_plena_cbs_ibs))}/ano)</span>
+        </div>
+      `;
+      renderTributarioResultCard(
+        target,
+        "Cashback da Reforma Tributária (CBS/IBS · LC nº 214/2025)",
+        kpisHtml,
+        res,
+      );
+    }
+  } catch (err) {
+    renderErrorBox(target, err);
+  }
+}
+
+function syncJusticaGroupVisibility(mode) {
+  document.querySelectorAll("[data-just-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.justGroup !== mode;
+  });
+}
+
+function renderJusticaResultCard(target, title, kpisHtml, res, extraHtml = "") {
+  const prazosHtml = res.prazos.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos &amp; Prescrição</span></div><ul class="program-sublist">${res.prazos.map((p) => `<li><strong>${esc(p.descricao)}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
+    : "";
+  const direitosHtml = res.direitos_aplicaveis.length
+    ? `<ul class="program-sublist">${res.direitos_aplicaveis.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>`
+    : "";
+  const passosHtml = res.passos_acao.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Onde e como agir (roteiro prático)</span></div><ul class="program-sublist">${res.passos_acao.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(s.acao)}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
+    : "";
+  const ressalvasHtml = res.ressalvas.length
+    ? `<ul class="program-sublist">${res.ressalvas.map((r) => `<li><strong>Ressalva:</strong> ${esc(r)}</li>`).join("")}</ul>`
+    : "";
+  const citacoesHtml = res.citacoes
+    .map((c) => `${c.norma} (${c.dispositivo})`)
+    .join(" · ");
+
+  target.innerHTML = `
+    <div class="sheet-header">
+      <h2>${esc(title)}</h2>
+      ${statusBadge(res.status)}
+    </div>
+    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
+    <div class="kpi-strip">${kpisHtml}</div>
+    ${extraHtml}
+    ${direitosHtml}
+    ${prazosHtml}
+    ${passosHtml}
+    ${ressalvasHtml}
+    <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
+    <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
+      ${esc(res.aviso_legal || AVISO_LEGAL_JUSTICA)}
+    </p>
+  `;
+}
+
+function renderJusticaResults() {
+  const target = el("justica-results");
+  if (!target || !justicaBundle) return;
+  const mode = el("just-mode") ? el("just-mode").value : "gratuidade_acesso";
+  syncJusticaGroupVisibility(mode);
+
+  try {
+    const refDate = getSelectedRefDate();
+    if (mode === "gratuidade_acesso") {
+      const res = evaluateGratuidadeAcesso(
+        {
+          tipo_causa: el("just-grat-causa").value,
+          valor_causa: el("just-grat-valor").value || "0.00",
+          renda_familiar_mensal: el("just-grat-renda").value || "0.00",
+          gastos_saude_ou_extraordinarios_mensais: el("just-grat-gastos").value || "0.00",
+          membros_familia: Number(el("just-grat-membros").value || 1),
+          recebe_bolsa_familia_ou_bpc: el("just-grat-bf-bpc").checked,
+          idoso_renda_ate_1sm: el("just-grat-idoso").checked,
+          demanda_pericia_complexa: el("just-grat-pericia").checked,
+        },
+        justicaBundle,
+        refDate,
+      );
+      const tetoTxt =
+        Number(res.teto_juizado_aplicavel) > 0
+          ? formatBrlStr(res.teto_juizado_aplicavel)
+          : "Vara Comum (s/ JEC)";
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Defensoria / Assistência</span>
+          <span class="kpi-value">${esc(res.defensoria_competente)} (${res.presuncao_defensoria_atendida ? "Presunção OK" : "Avaliar vuln."})</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Sem advogado em 1ª inst.?</span>
+          <span class="kpi-value">${res.cabe_sem_advogado_1a_instancia ? "Sim (até teto)" : "Advogado / DPE-DPU"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Renda aferida / Per capita</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.renda_familiar_aferida))} / ${esc(formatBrlStr(res.renda_per_capita_aferida))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Teto ref. / CPC 98</span>
+          <span class="kpi-value">${esc(tetoTxt)} · ${res.suspensao_sucumbencia_anos}a</span>
+        </div>
+      `;
+      const extraHtml = `
+        <div class="rule-row" style="border-left:4px solid var(--blue)">
+          <div class="program-head">
+            <span class="program-name">Órgão Judicial Indicado</span>
+            <span class="program-amount">${res.gratuidade_judicial_cpc_aplicavel ? "Gratuidade CPC art. 98" : ""}</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            ${esc(res.orgao_judicial_indicado)}
+          </div>
+        </div>
+      `;
+      renderJusticaResultCard(
+        target,
+        "Gratuidade de Justiça (CPC 98), Defensoria & Juizados",
+        kpisHtml,
+        res,
+        extraHtml,
+      );
+    } else {
+      const res = evaluatePensaoAlimenticia(
+        {
+          cenario: el("just-pen-cenario").value,
+          possui_titulo_judicial_ou_acordo_homologado: el("just-pen-titulo").checked,
+          valor_parcela_mensal: el("just-pen-parcela").value || "0.00",
+          parcelas_atrasadas_total: Number(el("just-pen-atrasadas").value || 0),
+          ganhos_liquidos_alimentante: el("just-pen-renda-liq").value || "0.00",
+          base_reajuste: el("just-pen-base-reaj").value,
+          percentual_salario_minimo: el("just-pen-pct-sm").value || "0.00",
+          indice_reajuste_pct: el("just-pen-indice").value || "0.00",
+          idade_alimentando: Number(el("just-pen-idade").value || 0),
+          alimentando_estudante_tecnico_ou_superior: el("just-pen-estudante").checked,
+          alimentando_tem_renda_propria_suficiente: el("just-pen-renda-prop").checked,
+        },
+        justicaBundle,
+        refDate,
+      );
+      const difSign = Number(res.diferenca_reajuste_mensal) >= 0 ? "+" : "";
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Rito Prisão (3 últimas)</span>
+          <span class="kpi-value">${res.rito_prisao_aplicavel ? `${res.parcelas_rito_prisao}x = ${esc(formatBrlStr(res.valor_principal_rito_prisao))}` : "Não aplicável"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Penhora / Total atrasado</span>
+          <span class="kpi-value">${res.parcelas_rito_penhora}x (${esc(formatBrlStr(res.valor_principal_rito_penhora))}) · ${esc(formatBrlStr(res.valor_total_principal_atraso))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Parcela reajustada</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_parcela_reajustada))}/mês (${difSign}${esc(formatBrlStr(res.diferenca_reajuste_mensal))})</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Teto 50% em folha (CPC 529)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.teto_desconto_folha_mensal))} (margem ${esc(formatBrlStr(res.margem_adicional_atrasados_folha))})</span>
+        </div>
+      `;
+      const extraHtml = res.exoneracao_automatica_proibida
+        ? `<div class="rule-row" style="border-left:4px solid var(--blue)"><div class="program-head"><span class="program-name">Súmula 358 STJ (Maioridade Civil >= 18 anos)</span></div><div style="font-size:0.86rem;color:var(--ink-secondary)">Cancelamento automático da pensão é proibido: exige decisão judicial com contraditório.</div></div>`
+        : "";
+      renderJusticaResultCard(
+        target,
+        "Pensão Alimentícia (Execução 3 Parcelas, Desconto 50%, Reajuste e 18 Anos)",
+        kpisHtml,
+        res,
+        extraHtml,
+      );
+    }
+  } catch (err) {
+    renderErrorBox(target, err);
+  }
+}
+
 const CALC_META = {
   "tab-btn-familia": {
     panelId: "panel-familia",
@@ -3672,6 +4057,20 @@ const CALC_META = {
     title: "Bancos & Dívidas (Pix MED 2.0, Rotativo/Consignado, Superendividamento e SPC/Serasa)",
     hash: "financeiro",
   },
+  "tab-btn-tributario": {
+    panelId: "panel-tributario",
+    resultsId: "tributario-results",
+    category: "Impostos & Reforma Tributária",
+    title: "Impostos & Reforma (IR Doença Grave, IRPF Anual e Cashback CBS/IBS)",
+    hash: "tributario",
+  },
+  "tab-btn-justica": {
+    panelId: "panel-justica",
+    resultsId: "justica-results",
+    category: "Acesso à Justiça & Pensão",
+    title: "Justiça & Pensão (Gratuidade/DPU/JEC e Pensão Alimentícia)",
+    hash: "justica",
+  },
 };
 
 const TAB_HASH_ALIASES = {
@@ -3760,6 +4159,19 @@ const TAB_HASH_ALIASES = {
   spc: "tab-btn-financeiro",
   serasa: "tab-btn-financeiro",
   "nome-sujo": "tab-btn-financeiro",
+  tributario: "tab-btn-tributario",
+  "ir-doenca-grave": "tab-btn-tributario",
+  "doenca-grave": "tab-btn-tributario",
+  "irpf-anual": "tab-btn-tributario",
+  cashback: "tab-btn-tributario",
+  "cashback-reforma": "tab-btn-tributario",
+  justica: "tab-btn-justica",
+  gratuidade: "tab-btn-justica",
+  "gratuidade-justica": "tab-btn-justica",
+  dpu: "tab-btn-justica",
+  dpe: "tab-btn-justica",
+  pensao: "tab-btn-justica",
+  "pensao-alimenticia": "tab-btn-justica",
 };
 
 const TAB_CANONICAL_HASH = {
@@ -3780,6 +4192,8 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-consumidor": "consumidor",
   "tab-btn-saude": "saude",
   "tab-btn-financeiro": "financeiro",
+  "tab-btn-tributario": "tributario",
+  "tab-btn-justica": "justica",
 };
 
 const HASH_SUBMODE_MAP = {
@@ -3853,6 +4267,19 @@ const HASH_SUBMODE_MAP = {
   spc: { selectId: "fin-mode", value: "negativacao" },
   serasa: { selectId: "fin-mode", value: "negativacao" },
   "nome-sujo": { selectId: "fin-mode", value: "negativacao" },
+  tributario: { selectId: "trib-mode", value: "ir_doenca_grave" },
+  "ir-doenca-grave": { selectId: "trib-mode", value: "ir_doenca_grave" },
+  "doenca-grave": { selectId: "trib-mode", value: "ir_doenca_grave" },
+  "irpf-anual": { selectId: "trib-mode", value: "irpf_anual" },
+  cashback: { selectId: "trib-mode", value: "cashback_reforma" },
+  "cashback-reforma": { selectId: "trib-mode", value: "cashback_reforma" },
+  justica: { selectId: "just-mode", value: "gratuidade_acesso" },
+  gratuidade: { selectId: "just-mode", value: "gratuidade_acesso" },
+  "gratuidade-justica": { selectId: "just-mode", value: "gratuidade_acesso" },
+  dpu: { selectId: "just-mode", value: "gratuidade_acesso" },
+  dpe: { selectId: "just-mode", value: "gratuidade_acesso" },
+  pensao: { selectId: "just-mode", value: "pensao_alimenticia" },
+  "pensao-alimenticia": { selectId: "just-mode", value: "pensao_alimenticia" },
 };
 
 let activeCalcKey = null;
@@ -3986,6 +4413,18 @@ function activateTab(
             : submodeValue === "negativacao"
               ? "negativacao"
               : "pix-med";
+    }
+    if (targetKey === "tab-btn-tributario" && submodeValue) {
+      canonical =
+        submodeValue === "irpf_anual"
+          ? "irpf-anual"
+          : submodeValue === "cashback_reforma"
+            ? "cashback-reforma"
+            : "ir-doenca-grave";
+    }
+    if (targetKey === "tab-btn-justica" && submodeValue) {
+      canonical =
+        submodeValue === "pensao_alimenticia" ? "pensao-alimenticia" : "gratuidade-justica";
     }
     if (canonical && window.location.hash !== `#${canonical}`) {
       window.history.pushState(null, "", `#${canonical}`);
@@ -4923,6 +5362,144 @@ const TAB_PRESETS = {
     "fin-neg-pago": false,
     "fin-neg-engano": false,
   },
+  "trib-dg-aposentado": {
+    "trib-mode": "ir_doenca_grave",
+    "trib-ir-condicao": "neoplasia_maligna",
+    "trib-ir-rend": "aposentadoria_inss_rpps",
+    "trib-ir-retido": "650.00",
+    "trib-ir-meses": "24",
+    "trib-ir-laudo-of": true,
+    "trib-ir-laudo-part": true,
+    "trib-ir-remissao": false,
+  },
+  "trib-dg-ativa": {
+    "trib-mode": "ir_doenca_grave",
+    "trib-ir-condicao": "neoplasia_maligna",
+    "trib-ir-rend": "salario_ativa",
+    "trib-ir-retido": "800.00",
+    "trib-ir-meses": "12",
+    "trib-ir-laudo-of": false,
+    "trib-ir-laudo-part": true,
+    "trib-ir-remissao": false,
+  },
+  "trib-irpf-comp": {
+    "trib-mode": "irpf_anual",
+    "trib-irpf-rend": "120000.00",
+    "trib-irpf-prev": "12000.00",
+    "trib-irpf-dep": "2",
+    "trib-irpf-med": "18000.00",
+    "trib-irpf-edu": "7123.00",
+    "trib-irpf-edu-qtd": "2",
+    "trib-irpf-pgbl": "10000.00",
+    "trib-irpf-pensao": "0.00",
+    "trib-irpf-retido": "9500.00",
+    "trib-irpf-outros": "0.00",
+    "trib-irpf-65": false,
+  },
+  "trib-irpf-isento": {
+    "trib-mode": "irpf_anual",
+    "trib-irpf-rend": "58000.00",
+    "trib-irpf-prev": "6200.00",
+    "trib-irpf-dep": "0",
+    "trib-irpf-med": "0.00",
+    "trib-irpf-edu": "0.00",
+    "trib-irpf-edu-qtd": "1",
+    "trib-irpf-pgbl": "0.00",
+    "trib-irpf-pensao": "0.00",
+    "trib-irpf-retido": "0.00",
+    "trib-irpf-outros": "0.00",
+    "trib-irpf-65": false,
+  },
+  "trib-cb-cadunico": {
+    "trib-mode": "cashback_reforma",
+    "trib-cb-renda": "1621.00",
+    "trib-cb-membros": "3",
+    "trib-cb-energia": "150.00",
+    "trib-cb-agua": "90.00",
+    "trib-cb-gas": "110.00",
+    "trib-cb-telecom": "80.00",
+    "trib-cb-demais": "400.00",
+    "trib-cb-cadunico": true,
+    "trib-cb-cpf": true,
+    "trib-cb-brasil": true,
+  },
+  "trib-cb-fora": {
+    "trib-mode": "cashback_reforma",
+    "trib-cb-renda": "4500.00",
+    "trib-cb-membros": "2",
+    "trib-cb-energia": "200.00",
+    "trib-cb-agua": "110.00",
+    "trib-cb-gas": "110.00",
+    "trib-cb-telecom": "100.00",
+    "trib-cb-demais": "600.00",
+    "trib-cb-cadunico": false,
+    "trib-cb-cpf": true,
+    "trib-cb-brasil": true,
+  },
+  "just-grat-dpu": {
+    "just-mode": "gratuidade_acesso",
+    "just-grat-causa": "federal_inss_caixa_rfb",
+    "just-grat-valor": "45000.00",
+    "just-grat-renda": "2800.00",
+    "just-grat-gastos": "300.00",
+    "just-grat-membros": "3",
+    "just-grat-bf-bpc": false,
+    "just-grat-idoso": false,
+    "just-grat-pericia": false,
+  },
+  "just-grat-jec": {
+    "just-mode": "gratuidade_acesso",
+    "just-grat-causa": "civel_consumidor_particular",
+    "just-grat-valor": "18000.00",
+    "just-grat-renda": "2200.00",
+    "just-grat-gastos": "0.00",
+    "just-grat-membros": "2",
+    "just-grat-bf-bpc": false,
+    "just-grat-idoso": false,
+    "just-grat-pericia": false,
+  },
+  "just-pen-3m": {
+    "just-mode": "pensao_alimenticia",
+    "just-pen-cenario": "execucao_atraso",
+    "just-pen-parcela": "600.00",
+    "just-pen-atrasadas": "3",
+    "just-pen-renda-liq": "3000.00",
+    "just-pen-base-reaj": "salario_minimo",
+    "just-pen-pct-sm": "37.00",
+    "just-pen-indice": "0.00",
+    "just-pen-idade": "9",
+    "just-pen-titulo": true,
+    "just-pen-estudante": false,
+    "just-pen-renda-prop": false,
+  },
+  "just-pen-6m": {
+    "just-mode": "pensao_alimenticia",
+    "just-pen-cenario": "execucao_atraso",
+    "just-pen-parcela": "500.00",
+    "just-pen-atrasadas": "6",
+    "just-pen-renda-liq": "2000.00",
+    "just-pen-base-reaj": "salario_minimo",
+    "just-pen-pct-sm": "30.00",
+    "just-pen-indice": "0.00",
+    "just-pen-idade": "11",
+    "just-pen-titulo": true,
+    "just-pen-estudante": false,
+    "just-pen-renda-prop": false,
+  },
+  "just-pen-18a": {
+    "just-mode": "pensao_alimenticia",
+    "just-pen-cenario": "maioridade_exoneracao",
+    "just-pen-parcela": "700.00",
+    "just-pen-atrasadas": "0",
+    "just-pen-renda-liq": "3500.00",
+    "just-pen-base-reaj": "salario_minimo",
+    "just-pen-pct-sm": "43.00",
+    "just-pen-indice": "0.00",
+    "just-pen-idade": "19",
+    "just-pen-titulo": true,
+    "just-pen-estudante": true,
+    "just-pen-renda-prop": false,
+  },
 };
 
 function applyTabPreset(presetId) {
@@ -5086,6 +5663,43 @@ const TRIAGE_SITUATIONS = {
       tab: "tab-btn-financeiro",
       submodeSelect: "fin-mode",
       submodeValue: "negativacao",
+    },
+  ],
+  tributario_justica: [
+    {
+      title: "Isenção IRPF por Doença Grave (Lei 7.713/88)",
+      desc: "Rol das 18 doenças, aposentadoria/pensão, Súmulas 598/627 STJ e até 60 meses.",
+      tab: "tab-btn-tributario",
+      submodeSelect: "trib-mode",
+      submodeValue: "ir_doenca_grave",
+    },
+    {
+      title: "Comparativo IRPF Anual (Lei 15.270/2025)",
+      desc: "Simplificado R$ 17.640 × Completa + redutor até R$ 60 mil / R$ 88,2 mil.",
+      tab: "tab-btn-tributario",
+      submodeSelect: "trib-mode",
+      submodeValue: "irpf_anual",
+    },
+    {
+      title: "Cashback Reforma Tributária (CBS/IBS)",
+      desc: "Devolução 100% CBS / 20% IBS em luz, água, gás e compras no CadÚnico.",
+      tab: "tab-btn-tributario",
+      submodeSelect: "trib-mode",
+      submodeValue: "cashback_reforma",
+    },
+    {
+      title: "Gratuidade de Justiça, DPU/DPE & Juizados",
+      desc: "DPU (2 SM / 5 SM saúde), DPE, isenção de custas e teto JEC/JEF.",
+      tab: "tab-btn-justica",
+      submodeSelect: "just-mode",
+      submodeValue: "gratuidade_acesso",
+    },
+    {
+      title: "Pensão Alimentícia (Atraso, 50% e 18 Anos)",
+      desc: "Prisão 3 últimas × penhora, teto 50% em folha, reajuste e Súmula 358 STJ.",
+      tab: "tab-btn-justica",
+      submodeSelect: "just-mode",
+      submodeValue: "pensao_alimenticia",
     },
   ],
 };
@@ -5313,6 +5927,17 @@ function getCurrentCanonicalTabHash() {
     if (mode === "negativacao") return "negativacao";
     return "pix-med";
   }
+  if (activeCalcKey === "tab-btn-tributario") {
+    const mode = el("trib-mode")?.value;
+    if (mode === "irpf_anual") return "irpf-anual";
+    if (mode === "cashback_reforma") return "cashback-reforma";
+    return "ir-doenca-grave";
+  }
+  if (activeCalcKey === "tab-btn-justica") {
+    const mode = el("just-mode")?.value;
+    if (mode === "pensao_alimenticia") return "pensao-alimenticia";
+    return "gratuidade-justica";
+  }
   return canonicalBase;
 }
 
@@ -5320,6 +5945,8 @@ function getActiveSubmodeValue() {
   if (activeCalcKey === "tab-btn-consumidor") return el("cons-mode")?.value || "cdc";
   if (activeCalcKey === "tab-btn-saude") return el("saude-mode")?.value || "farmacia_popular";
   if (activeCalcKey === "tab-btn-financeiro") return el("fin-mode")?.value || "pix_med";
+  if (activeCalcKey === "tab-btn-tributario") return el("trib-mode")?.value || "ir_doenca_grave";
+  if (activeCalcKey === "tab-btn-justica") return el("just-mode")?.value || "gratuidade_acesso";
   if (activeCalcKey === "tab-btn-clt") return el("clt-mode")?.value || "rescisao";
   if (activeCalcKey === "tab-btn-mcmv") return el("moradia-mode")?.value || "mcmv";
   if (activeCalcKey === "tab-btn-inss") return el("inss-mode")?.value || "";
@@ -5389,6 +6016,9 @@ function getActiveCalcContext() {
   let legalNotice = AVISO_LEGAL;
   if (activeCalcKey === "tab-btn-consumidor") legalNotice = AVISO_LEGAL_CONSUMIDOR;
   if (activeCalcKey === "tab-btn-saude") legalNotice = AVISO_LEGAL_SAUDE;
+  if (activeCalcKey === "tab-btn-financeiro") legalNotice = AVISO_LEGAL_FINANCEIRO;
+  if (activeCalcKey === "tab-btn-tributario") legalNotice = AVISO_LEGAL_TRIBUTARIO;
+  if (activeCalcKey === "tab-btn-justica") legalNotice = AVISO_LEGAL_JUSTICA;
 
   return {
     calcKey: TAB_CANONICAL_HASH[activeCalcKey] || meta.hash,
@@ -6143,12 +6773,15 @@ async function init() {
   bindEvents();
   bindCitizenUxControls();
 
-  const [respSocial, respConsumidor, respSaude, respFinanceiro] = await Promise.all([
-    fetch("./data/params.json"),
-    fetch("./data/consumidor.json"),
-    fetch("./data/saude.json"),
-    fetch("./data/financeiro.json"),
-  ]);
+  const [respSocial, respConsumidor, respSaude, respFinanceiro, respTributario, respJustica] =
+    await Promise.all([
+      fetch("./data/params.json"),
+      fetch("./data/consumidor.json"),
+      fetch("./data/saude.json"),
+      fetch("./data/financeiro.json"),
+      fetch("./data/tributario.json"),
+      fetch("./data/justica.json"),
+    ]);
   if (!respSocial.ok) {
     throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${respSocial.status}).`);
   }
@@ -6161,16 +6794,27 @@ async function init() {
   if (!respFinanceiro.ok) {
     throw new Error(`Falha ao carregar parâmetros financeiros (HTTP ${respFinanceiro.status}).`);
   }
-  const [socialData, consumidorData, saudeData, financeiroData] = await Promise.all([
-    respSocial.json(),
-    respConsumidor.json(),
-    respSaude.json(),
-    respFinanceiro.json(),
-  ]);
+  if (!respTributario.ok) {
+    throw new Error(`Falha ao carregar parâmetros tributários (HTTP ${respTributario.status}).`);
+  }
+  if (!respJustica.ok) {
+    throw new Error(`Falha ao carregar parâmetros de justiça (HTTP ${respJustica.status}).`);
+  }
+  const [socialData, consumidorData, saudeData, financeiroData, tributarioData, justicaData] =
+    await Promise.all([
+      respSocial.json(),
+      respConsumidor.json(),
+      respSaude.json(),
+      respFinanceiro.json(),
+      respTributario.json(),
+      respJustica.json(),
+    ]);
   paramsBundle = socialData;
   consumidorBundle = consumidorData;
   saudeBundle = saudeData;
   financeiroBundle = financeiroData;
+  tributarioBundle = tributarioData;
+  justicaBundle = justicaData;
 
   loadDemoCase("caso1");
   renderSessionSyncBar();
@@ -6192,6 +6836,8 @@ init().catch((err) => {
   renderErrorBox(el("consumidor-results"), err);
   renderErrorBox(el("saude-results"), err);
   renderErrorBox(el("financeiro-results"), err);
+  renderErrorBox(el("tributario-results"), err);
+  renderErrorBox(el("justica-results"), err);
 });
 
 

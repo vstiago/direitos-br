@@ -268,9 +268,29 @@ const frag = encodeShareFragment({
     "chave_pix": "11999998888",
     "cvv": "999",
     "e2e_id": "E1234567890",
+    "numero_recibo_irpf": "REC1234",
+    "oab": "SP123456",
+    "numero_autos": "0001234-55.2026.8.26.0100",
+    "processo_judicial": "0001234",
+    "nome_alimentando": "Fulano",
+    "chave_nfe": "35260100000000000000550010000000011000000019",
     "campo-nao-permitido": "abc",
   },
-  allowedFieldIds: ["mcmv-renda", "mcmv-cotista", "cpf", "nis", "chave_pix", "cvv", "e2e_id"],
+  allowedFieldIds: [
+    "mcmv-renda",
+    "mcmv-cotista",
+    "cpf",
+    "nis",
+    "chave_pix",
+    "cvv",
+    "e2e_id",
+    "numero_recibo_irpf",
+    "oab",
+    "numero_autos",
+    "processo_judicial",
+    "nome_alimentando",
+    "chave_nfe",
+  ],
 });
 
 assert.ok(frag.startsWith("#mcmv&s="));
@@ -826,6 +846,28 @@ const finSupDraft = buildProtocolDraft({
 });
 assert.ok(finSupDraft.includes("CEJUSC"));
 assert.ok(finSupDraft.includes("mínimo existencial"));
+
+const tribDgDraft = buildProtocolDraft({
+  calcKey: "tributario",
+  submode: "ir_doenca_grave",
+  calcTitle: "Isenção IRPF por Doença Grave",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [{ label: "Condição", value: "Neoplasia maligna" }],
+  resultEl: mockResultEl,
+});
+assert.ok(tribDgDraft.includes("Receita Federal"));
+assert.ok(tribDgDraft.includes("7.713/1988"));
+
+const justPenDraft = buildProtocolDraft({
+  calcKey: "justica",
+  submode: "pensao_alimenticia",
+  calcTitle: "Pensão Alimentícia",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [],
+  resultEl: mockResultEl,
+});
+assert.ok(justPenDraft.includes("Vara de Família"));
+assert.ok(justPenDraft.includes("Súmulas 309"));
 
 const genDraft = buildProtocolDraft({
   calcKey: "familia",

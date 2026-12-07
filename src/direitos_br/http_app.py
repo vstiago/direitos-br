@@ -67,6 +67,14 @@ from direitos_br.domains.financeiro import (
     run_rotativo_consignado,
     run_superendividamento,
 )
+from direitos_br.domains.justica import (
+    GratuidadeAcessoInput,
+    PensaoAlimenticiaInput,
+    list_justica_parameter_versions,
+    load_justica_params,
+    run_gratuidade_acesso,
+    run_pensao_alimenticia,
+)
 from direitos_br.domains.saude import (
     AnvisaGenericosInput,
     CnesUnidadesInput,
@@ -83,6 +91,16 @@ from direitos_br.domains.saude import (
     run_falta_sus,
     run_farmacia_popular,
     run_rename_componente,
+)
+from direitos_br.domains.tributario import (
+    CashbackReformaInput,
+    IrDoencaGraveInput,
+    IrpfAnualInput,
+    list_tributario_parameter_versions,
+    load_tributario_params,
+    run_cashback_reforma,
+    run_ir_doenca_grave,
+    run_irpf_anual,
 )
 from direitos_br.engine import (
     run_abono_salarial,
@@ -1093,6 +1111,118 @@ async def _financeiro_negativacao_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _tributario_params_endpoint(request: Request) -> Response:
+    try:
+        ref_date = _parse_query_date(request)
+        active = load_tributario_params(ref_date)
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+    return JSONResponse(
+        {
+            "vigente": active.model_dump(mode="json"),
+            "versoes_disponiveis": [
+                v.model_dump(mode="json") for v in list_tributario_parameter_versions()
+            ],
+        }
+    )
+
+
+async def _tributario_ir_doenca_grave_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, IrDoencaGraveInput)
+        result = run_ir_doenca_grave(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _tributario_irpf_anual_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, IrpfAnualInput)
+        result = run_irpf_anual(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _tributario_cashback_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, CashbackReformaInput)
+        result = run_cashback_reforma(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _justica_params_endpoint(request: Request) -> Response:
+    try:
+        ref_date = _parse_query_date(request)
+        active = load_justica_params(ref_date)
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+    return JSONResponse(
+        {
+            "vigente": active.model_dump(mode="json"),
+            "versoes_disponiveis": [
+                v.model_dump(mode="json") for v in list_justica_parameter_versions()
+            ],
+        }
+    )
+
+
+async def _justica_gratuidade_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, GratuidadeAcessoInput)
+        result = run_gratuidade_acesso(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _justica_pensao_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, PensaoAlimenticiaInput)
+        result = run_pensao_alimenticia(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, Any]:
     return {
         "service": "direitos-br",
@@ -1154,6 +1284,13 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
             "financeiro_rotativo_consignado": "/api/v1/financeiro/rotativo-consignado",
             "financeiro_superendividamento": "/api/v1/financeiro/superendividamento",
             "financeiro_negativacao": "/api/v1/financeiro/negativacao",
+            "tributario_params": "/api/v1/tributario/params",
+            "tributario_ir_doenca_grave": "/api/v1/tributario/ir-doenca-grave",
+            "tributario_irpf_anual": "/api/v1/tributario/irpf-anual",
+            "tributario_cashback": "/api/v1/tributario/cashback",
+            "justica_params": "/api/v1/justica/params",
+            "justica_gratuidade": "/api/v1/justica/gratuidade",
+            "justica_pensao": "/api/v1/justica/pensao",
             "telegram_webhook": "/webhooks/telegram",
             "whatsapp_webhook": "/webhooks/whatsapp",
         },
@@ -1515,6 +1652,41 @@ def create_http_app(
         Route(
             "/api/v1/financeiro/negativacao",
             endpoint=_financeiro_negativacao_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/tributario/params",
+            endpoint=_tributario_params_endpoint,
+            methods=["GET"],
+        ),
+        Route(
+            "/api/v1/tributario/ir-doenca-grave",
+            endpoint=_tributario_ir_doenca_grave_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/tributario/irpf-anual",
+            endpoint=_tributario_irpf_anual_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/tributario/cashback",
+            endpoint=_tributario_cashback_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/justica/params",
+            endpoint=_justica_params_endpoint,
+            methods=["GET"],
+        ),
+        Route(
+            "/api/v1/justica/gratuidade",
+            endpoint=_justica_gratuidade_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/justica/pensao",
+            endpoint=_justica_pensao_endpoint,
             methods=["POST"],
         ),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),

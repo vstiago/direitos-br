@@ -55,10 +55,14 @@ def test_service_worker_precache_and_js_syntax() -> None:
     assert "./engines/consumidor.js" in urls
     assert "./engines/saude.js" in urls
     assert "./engines/financeiro.js" in urls
+    assert "./engines/tributario.js" in urls
+    assert "./engines/justica.js" in urls
     assert "./data/params.json" in urls
     assert "./data/consumidor.json" in urls
     assert "./data/saude.json" in urls
     assert "./data/financeiro.json" in urls
+    assert "./data/tributario.json" in urls
+    assert "./data/justica.json" in urls
 
     for asset in urls:
         rel = asset.removeprefix("./")
@@ -79,11 +83,15 @@ def test_service_worker_precache_and_js_syntax() -> None:
         "/engines/consumidor.js",
         "/engines/saude.js",
         "/engines/financeiro.js",
+        "/engines/tributario.js",
+        "/engines/justica.js",
         "/styles.css",
         "/data/params.json",
         "/data/consumidor.json",
         "/data/saude.json",
         "/data/financeiro.json",
+        "/data/tributario.json",
+        "/data/justica.json",
     ):
         assert network_first_asset in sw_text
 
@@ -101,6 +109,8 @@ def test_service_worker_precache_and_js_syntax() -> None:
         WEB_DIR / "engines" / "consumidor.js",
         WEB_DIR / "engines" / "saude.js",
         WEB_DIR / "engines" / "financeiro.js",
+        WEB_DIR / "engines" / "tributario.js",
+        WEB_DIR / "engines" / "justica.js",
     ):
         proc = subprocess.run(
             ["node", "--check", str(js_file)],
@@ -124,6 +134,18 @@ def test_service_worker_precache_and_js_syntax() -> None:
     ]
     fin_json = json.loads((WEB_DIR / "data" / "financeiro.json").read_text(encoding="utf-8"))
     assert [v["meta"]["version"] for v in fin_json["versions"]] == [
+        "2026-01",
+        "2026-10",
+        "2027-01",
+    ]
+    trib_json = json.loads((WEB_DIR / "data" / "tributario.json").read_text(encoding="utf-8"))
+    assert [v["meta"]["version"] for v in trib_json["versions"]] == [
+        "2026-01",
+        "2026-10",
+        "2027-01",
+    ]
+    just_json = json.loads((WEB_DIR / "data" / "justica.json").read_text(encoding="utf-8"))
+    assert [v["meta"]["version"] for v in just_json["versions"]] == [
         "2026-01",
         "2026-10",
         "2027-01",
@@ -212,10 +234,10 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
     sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
 
     hub_cards = re.findall(r'class="hub-card"', html)
-    assert len(hub_cards) >= 34, f"Esperado >= 34 cards no hub, encontrado {len(hub_cards)}"
+    assert len(hub_cards) >= 39, f"Esperado >= 39 cards no hub, encontrado {len(hub_cards)}"
 
     presets = re.findall(r'data-tab-preset="([^"]+)"', html)
-    assert len(presets) >= 68, f"Esperado >= 68 presets na UI, encontrado {len(presets)}"
+    assert len(presets) >= 79, f"Esperado >= 79 presets na UI, encontrado {len(presets)}"
     for preset in presets:
         assert f'"{preset}"' in app_js, f"Preset ausente de TAB_PRESETS: {preset}"
 
@@ -244,6 +266,12 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "tab-btn-financeiro",
         "panel-financeiro",
         "fin-mode",
+        "tab-btn-tributario",
+        "panel-tributario",
+        "trib-mode",
+        "tab-btn-justica",
+        "panel-justica",
+        "just-mode",
         "hub-category-filters",
         "session-sync-bar",
         "btn-new-session",
@@ -252,9 +280,9 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "print-dossier-footer",
         "share-modal",
         "protocol-modal",
-        "v0.20.0",
+        "v0.21.0",
     ):
         assert token in html or token in app_js
 
-    assert "direitos-br-v0.20.0" in sw_js
+    assert "direitos-br-v0.21.0" in sw_js
     assert "telegram" not in html.lower()

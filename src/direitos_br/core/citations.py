@@ -37,6 +37,22 @@ AVISO_LEGAL_FINANCEIRO = (
     "financeiro."
 )
 
+AVISO_LEGAL_TRIBUTARIO = (
+    "Resultado informativo baseado exclusivamente na legislação tributária federal vigente "
+    "(Leis nº 7.713/1988, 9.250/1995, 15.191/2025 e 15.270/2025; LC nº 214/2025 e LC nº "
+    "227/2026) e na jurisprudência sumulada do STJ/STF aplicáveis aos dados anônimos "
+    "declarados. Não substitui declaração oficial no programa da Receita Federal (DIRPF/e-CAC), "
+    "análise contábil ou parecer jurídico."
+)
+
+AVISO_LEGAL_JUSTICA = (
+    "Resultado informativo baseado exclusivamente no Código de Processo Civil, no Código Civil, "
+    "na Lei nº 9.099/1995, na Resolução CSDPU nº 240/2025 e na jurisprudência vinculante do STJ "
+    "aplicáveis aos dados anônimos declarados. Critérios locais de cada Defensoria Pública "
+    "Estadual (DPE) devem ser confirmados na unidade do domicílio; não substitui atendimento "
+    "jurídico oficial nem constitui parecer advocatício."
+)
+
 
 class LegalCitation(BaseModel):
     """Citação normativa estruturada a fonte oficial primária."""
@@ -95,7 +111,9 @@ __all__ = [
     "AVISO_LEGAL",
     "AVISO_LEGAL_CONSUMIDOR",
     "AVISO_LEGAL_FINANCEIRO",
+    "AVISO_LEGAL_JUSTICA",
     "AVISO_LEGAL_SAUDE",
+    "AVISO_LEGAL_TRIBUTARIO",
     "ActionStep",
     "LegalCitation",
     "StatutoryDeadline",

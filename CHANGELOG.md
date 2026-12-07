@@ -8,6 +8,21 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-07
+
+### Adicionado
+
+- **Domínio `tributario` (Web, CLI, MCP, REST/OpenAPI) (`#41`):**
+  - **Isenção de IRPF por Doença Grave (`ir-doenca-grave` / `avaliar_ir_doenca_grave` / `POST /api/v1/tributario/ir-doenca-grave`):** 18 condições do rol taxativo da Lei nº 7.713/1988 (art. 6º, XIV/XXI + fibrose cística do art. 30, § 2º, Lei nº 9.250/1995), distinção aposentadoria/pensão × salário na ativa, dispensa de laudo oficial via Súmula 598 STJ, irrelevância de remissão sem sintomas (Súmula 627 STJ), restituição retroativa de até 60 meses/5 anos (CTN art. 168, I) e enquadramento no JEF até 60 SM.
+  - **IRPF Anual Simplificado × Completo + Redutor Lei nº 15.270/2025 (`irpf-anual` / `avaliar_irpf_anual` / `POST /api/v1/tributario/irpf-anual`):** comparativo determinístico em `Decimal`/`BigInt` entre Desconto Simplificado (20% até R$ 17.640,00) e Deduções Legais (INSS, PGBL até 12%, dependentes R$ 2.275,08, educação R$ 3.561,50, saúde integral e pensão homologada), redutor anual da Lei nº 15.270/2025 (até R$ 60.000 e transição até R$ 88.200) e imposto mínimo de altas rendas acima de R$ 600.000/ano.
+  - **Cashback da Reforma Tributária (`cashback` / `avaliar_cashback_reforma` / `POST /api/v1/tributario/cashback`):** elegibilidade pelo CadÚnico ativo + renda familiar per capita até 0,5 SM + CPF regular + residência no Brasil, percentuais diferenciados CBS/IBS por serviço essencial (energia, água/esgoto, gás natural, botijão GLP P13, telecomunicações e cesta básica/consumo geral) e transição temporal `2026-01` → `2026-10` → `2027-01` (LC nº 214/2025, LC nº 227/2026, Decreto nº 12.955/2026 e Res. CGIBS nº 6/2026).
+- **Domínio `justica` (Web, CLI, MCP, REST/OpenAPI) (`#42`):**
+  - **Gratuidade de Justiça, DPU/DPE e Juizados (`gratuidade` / `avaliar_gratuidade_acesso` / `POST /api/v1/justica/gratuidade`):** presunção da DPU (Res. CSDPU nº 240/2025: 2 SM / 0,5 SM per capita geral e 5 SM / 1 SM per capita em saúde), referência DPE (3 SM), presunção CLT até 40% do teto RGPS (art. 790, § 3º), gratuidade judicial do CPC (arts. 98–102) e roteamento JEC (20 SM sem advogado / 40 SM com advogado), JEF/JEFP (60 SM) ou Vara Comum.
+  - **Pensão Alimentícia (`pensao` / `avaliar_pensao_alimenticia` / `POST /api/v1/justica/pensao`):** execução pelo rito da prisão civil até 3 parcelas vencidas + vincendas (CPC art. 528; Súmula 309 STJ) e penhora de parcelas anteriores, limite de desconto em folha até 50% (CPC art. 529, § 3º), cálculo proporcional por renda com teto global sugerido de 30% por alimentando, reajuste acumulado e orientação conforme Súmulas 358 e 621 do STJ.
+- **Hub UX, Cross-Calc & Qualidade (`#43`):**
+  - Integração limpa no Hub web (`v0.21.0`, **39** cards no hub, **85** presets guiados, 6º card de triagem *Imposto, IR & Justiça*, 8º chip de filtro compactado `tributario_justica`, pré-preenchimento compartilhado de renda/membros/saúde e Service Worker `direitos-br-v0.21.0`).
+  - Ampliação da camada Zero-PII (`StrictZeroPIIModel`, `FORBIDDEN_PII_KEYS`, `PII_FIELD_DENYLIST_RE`, `web/engine.js`, `web/share-state.js`) bloqueando chaves tributárias/judiciais (`numero_recibo_irpf`, `recibo_irpf`, `oab`, `numero_autos`, `processo_judicial`, `chave_nfe`, `nome_alimentando`, etc.), chegando a **7** domínios, **48** ferramentas MCP base (**50** com `saude-dados`) e **56** rotas OpenAPI.
+
 ## [0.20.0] - 2026-12-07
 
 ### Adicionado

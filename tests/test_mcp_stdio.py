@@ -61,6 +61,11 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "avaliar_rotativo_consignado",
                 "avaliar_superendividamento",
                 "avaliar_negativacao_spc_serasa",
+                "avaliar_ir_doenca_grave",
+                "avaliar_irpf_anual",
+                "avaliar_cashback_reforma",
+                "avaliar_gratuidade_acesso",
+                "avaliar_pensao_alimenticia",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -73,6 +78,8 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert "direitos://consumidor/parametros/vigente" in uris
             assert "direitos://saude/parametros/vigente" in uris
             assert "direitos://financeiro/parametros/vigente" in uris
+            assert "direitos://tributario/parametros/vigente" in uris
+            assert "direitos://justica/parametros/vigente" in uris
 
             read_res = await client.read_resource("direitos://parametros/vigente")
             assert read_res.contents
@@ -112,6 +119,26 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert fin_parsed["vigente"]["meta"]["version"] == "2026-10"
             assert len(fin_parsed["versoes_disponiveis"]) == 3
 
+            trib_res = await client.read_resource("direitos://tributario/parametros/vigente")
+            assert trib_res.contents
+            trib_content = (
+                trib_res.content[0] if hasattr(trib_res, "content") else trib_res.contents[0]
+            )
+            assert isinstance(trib_content, TextResourceContents)
+            trib_parsed = json.loads(trib_content.text)
+            assert trib_parsed["vigente"]["meta"]["version"] == "2026-10"
+            assert len(trib_parsed["versoes_disponiveis"]) == 3
+
+            just_res = await client.read_resource("direitos://justica/parametros/vigente")
+            assert just_res.contents
+            just_content = (
+                just_res.content[0] if hasattr(just_res, "content") else just_res.contents[0]
+            )
+            assert isinstance(just_content, TextResourceContents)
+            just_parsed = json.loads(just_content.text)
+            assert just_parsed["vigente"]["meta"]["version"] == "2026-10"
+            assert len(just_parsed["versoes_disponiveis"]) == 3
+
     anyio.run(_run)
 
 
@@ -123,7 +150,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 43
+            assert len(tools_res.tools) == 48
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(

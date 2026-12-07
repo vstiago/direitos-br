@@ -1,0 +1,45 @@
+[meta]
+version = "2026-01"
+effective_from = 2026-01-01
+provisional = false
+description = "Parâmetros de Acesso à Justiça e Pensão Alimentícia vigentes desde 01/01/2026 (Resolução CSDPU nº 240/2025, CPC e Súmulas STJ)."
+legal_sources = [
+  "Lei nº 13.105/2015 (CPC, arts. 98–102, 523, 528, 529 § 3º e 833 § 2º)",
+  "Lei Complementar nº 80/1994 e Resolução CSDPU nº 240/2025 (critérios DPU vigentes em 01/01/2026)",
+  "Leis nº 9.099/1995 (JEC), 10.259/2001 (JEF) e 12.153/2009 (JEFP); CLT art. 790, § 3º",
+  "Código Civil (arts. 198, 206 § 2º e 1.694–1.699), Lei nº 5.478/1968 e Súmulas 309, 358 e 621 do STJ",
+]
+
+[gratuidade_acesso]
+salario_minimo = "1621.00"
+teto_rgps = "8475.55"
+dpu_renda_familiar_max_sm = "2.00"
+dpu_renda_per_capita_max_sm = "0.50"
+dpu_saude_renda_familiar_max_sm = "5.00"
+dpu_saude_renda_per_capita_max_sm = "1.00"
+dpu_idoso_beneficio_max_sm = "1.00"
+dpu_prazo_doc_complementar_dias = 30
+dpu_prazo_recurso_indeferimento_dias = 10
+dpe_referencia_renda_familiar_sm = "3.00"
+clt_gratuidade_teto_rgps_pct = "40.00"
+cpc_suspensao_sucumbencia_anos = 5
+jec_sem_advogado_sm = 20
+jec_com_advogado_sm = 40
+jef_teto_sm = 60
+jefp_teto_sm = 60
+legal_basis = "CPC (Lei nº 13.105/2015), arts. 98–102; LC nº 80/1994; Resolução CSDPU nº 240/2025; CLT, art. 790, § 3º; Leis nº 9.099/1995 (JEC), 10.259/2001 (JEF) e 12.153/2009 (JEFP)"
+
+[pensao_alimenticia]
+salario_minimo = "1621.00"
+salario_minimo_anterior = "1518.00"
+prazo_pagamento_ou_justificativa_dias = 3
+max_parcelas_anteriores_rito_prisao = 3
+prisao_civil_min_meses = 1
+prisao_civil_max_meses = 3
+multa_rito_penhora_pct = "10.00"
+honorarios_rito_penhora_pct = "10.00"
+prazo_pagamento_rito_penhora_dias_uteis = 15
+limite_desconto_folha_pct_ganhos_liquidos = "50.00"
+prescricao_parcelas_vencidas_anos = 2
+idade_maioridade_civil = 18
+legal_basis = "CPC (Lei nº 13.105/2015), arts. 523, 528, 529 (§ 3º) e 833 (§ 2º); CC, arts. 198, 206 (§ 2º) e 1.694–1.699; Lei nº 5.478/1968; Súmulas 309, 358 e 621 do STJ"

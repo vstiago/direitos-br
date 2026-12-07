@@ -23,17 +23,18 @@ logger = logging.getLogger(__name__)
 _DEFAULT_DESCRIPTION = (
     "Motor determinístico, offline e zero-PII de elegibilidade para direitos sociais, "
     "trabalhistas, previdenciários, educacionais, habitacionais, PcD, crédito, consumidor, "
-    "financeiros/bancários e saúde/SUS no Brasil (Bolsa Família, BPC/LOAS, CLT, FGTS, INSS, MEI, "
-    "ProUni/FIES, PRONAF, PAA, Acredita, Move Brasil, PcD, Consumidor CDC..ANS, Pix MED/Bancos e "
-    "Saúde Farmácia Popular/RENAME/SUS)."
+    "financeiros/bancários, saúde/SUS, tributários e acesso à justiça no Brasil (Bolsa Família, "
+    "BPC/LOAS, CLT, FGTS, INSS, MEI, ProUni/FIES, PRONAF, PAA, Acredita, Move Brasil, PcD, "
+    "Consumidor CDC..ANS, Pix MED/Bancos, Saúde, IR Doença Grave/IRPF/Cashback e DPU/DPE/Pensão)."
 )
 
 _DEFAULT_INSTRUCTIONS = (
     "Use apenas campos anônimos (idades, rendas/valores numéricos, prazos e flags booleanas). "
     "NUNCA envie CPF, NIS, PIS/PASEP, NIT, nome, RG, endereço, CNS, prontuário, CID, número de "
     "LME/receita, reserva/PNR, UC, protocolo, carteirinha, chave_pix, conta_bancaria, "
-    "cartao_credito, cvv ou e2e_id — pedidos com PII serão rejeitados. Use `data_referencia` "
-    "(YYYY-MM-DD) para simular datas em 2026-01, 2026-10 ou o scaffold provisório 2027-01."
+    "cartao_credito, cvv, e2e_id, numero_recibo_irpf, oab ou numero_autos — pedidos com PII "
+    "serão rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, 2026-10 "
+    "ou o scaffold provisório 2027-01."
 )
 
 
@@ -49,7 +50,7 @@ def create_mcp_server(domains: Sequence[str] | str | None = None) -> MCPServer:
     all_domains = DOMAIN_REGISTRY.names()
 
     if selected == all_domains:
-        title = "Direitos Sociais, Consumidor, Financeiro e Saúde Brasil (2026/2027)"
+        title = "Direitos Sociais, Consumidor, Financeiro, Saúde, Tributário e Justiça (2026/2027)"
         description = _DEFAULT_DESCRIPTION
     else:
         domain_labels = ", ".join(selected)
@@ -65,7 +66,7 @@ def create_mcp_server(domains: Sequence[str] | str | None = None) -> MCPServer:
         title=title,
         description=description,
         instructions=_DEFAULT_INSTRUCTIONS,
-        version="0.20.0",
+        version="0.21.0",
     )
 
     for dom in selected:

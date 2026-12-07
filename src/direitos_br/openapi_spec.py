@@ -33,6 +33,13 @@ from direitos_br.domains.financeiro.models import (
     SuperendividamentoResult,
 )
 from direitos_br.domains.financeiro.params import FinanceiroParams
+from direitos_br.domains.justica.models import (
+    GratuidadeAcessoInput,
+    GratuidadeAcessoResult,
+    PensaoAlimenticiaInput,
+    PensaoAlimenticiaResult,
+)
+from direitos_br.domains.justica.params import JusticaParams
 from direitos_br.domains.saude.catalog.models import (
     AnvisaGenericosInput,
     AnvisaGenericosResult,
@@ -49,6 +56,15 @@ from direitos_br.domains.saude.models import (
     RenameResult,
 )
 from direitos_br.domains.saude.params import SaudeParams
+from direitos_br.domains.tributario.models import (
+    CashbackReformaInput,
+    CashbackReformaResult,
+    IrDoencaGraveInput,
+    IrDoencaGraveResult,
+    IrpfAnualInput,
+    IrpfAnualResult,
+)
+from direitos_br.domains.tributario.params import TributarioParams
 from direitos_br.models import (
     AbonoSalarialInput,
     AbonoSalarialResult,
@@ -144,6 +160,20 @@ class FinanceiroParamsResponse(BaseModel):
     """Tabelas normativas vigentes do domínio financeiro."""
 
     vigente: FinanceiroParams
+    versoes_disponiveis: list[ParameterVersionSummary]
+
+
+class TributarioParamsResponse(BaseModel):
+    """Tabelas normativas vigentes do domínio tributário."""
+
+    vigente: TributarioParams
+    versoes_disponiveis: list[ParameterVersionSummary]
+
+
+class JusticaParamsResponse(BaseModel):
+    """Tabelas normativas vigentes do domínio justiça."""
+
+    vigente: JusticaParams
     versoes_disponiveis: list[ParameterVersionSummary]
 
 
@@ -265,6 +295,11 @@ def build_openapi_schema(
         RotativoConsignadoInput,
         SuperendividamentoInput,
         NegativacaoInput,
+        IrDoencaGraveInput,
+        IrpfAnualInput,
+        CashbackReformaInput,
+        GratuidadeAcessoInput,
+        PensaoAlimenticiaInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
@@ -272,6 +307,8 @@ def build_openapi_schema(
         ConsumidorParamsResponse,
         SaudeParamsResponse,
         FinanceiroParamsResponse,
+        TributarioParamsResponse,
+        JusticaParamsResponse,
         SaudeCatalogStatus,
         ErrorResponse,
         CheckupReport,
@@ -317,6 +354,11 @@ def build_openapi_schema(
         RotativoConsignadoResult,
         SuperendividamentoResult,
         NegativacaoResult,
+        IrDoencaGraveResult,
+        IrpfAnualResult,
+        CashbackReformaResult,
+        GratuidadeAcessoResult,
+        PensaoAlimenticiaResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -960,6 +1002,99 @@ def build_openapi_schema(
             request_model="NegativacaoInput",
             response_model="NegativacaoResult",
         ),
+        "/api/v1/tributario/params": {
+            "get": {
+                "operationId": "getTributarioParams",
+                "summary": "Parâmetros normativos vigentes do domínio tributário",
+                "tags": ["Tributário"],
+                "parameters": [_REF_DATE_PARAM],
+                "responses": {
+                    "200": {
+                        "description": "Tabela normativa selecionada e versões tributárias.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/TributarioParamsResponse"}
+                            }
+                        },
+                    },
+                    "400": _ERROR_RESPONSES["400"],
+                },
+            }
+        },
+        "/api/v1/tributario/ir-doenca-grave": _post_operation(
+            operation_id="postTributarioIrDoencaGrave",
+            summary="Isenção de IRPF por doença grave (Lei nº 7.713/88)",
+            description=(
+                "Avalia rol taxativo (18 condições), exigência de inatividade (ADI 6.025 / Tema "
+                "1.037), laudo (Súmula 598 STJ), remissão (Súmula 627) e restituição de 5 anos."
+            ),
+            tag="Tributário",
+            request_model="IrDoencaGraveInput",
+            response_model="IrDoencaGraveResult",
+        ),
+        "/api/v1/tributario/irpf-anual": _post_operation(
+            operation_id="postTributarioIrpfAnual",
+            summary="Comparativo IRPF Anual (Simplificada x Completa + Lei nº 15.270/2025)",
+            description=(
+                "Compara Desconto Simplificado (R$ 17.640) x Deduções Legais com o redutor anual "
+                "art. 11-A (até R$ 60 mil / transição até R$ 88,2 mil) e alerta de altas rendas."
+            ),
+            tag="Tributário",
+            request_model="IrpfAnualInput",
+            response_model="IrpfAnualResult",
+        ),
+        "/api/v1/tributario/cashback": _post_operation(
+            operation_id="postTributarioCashback",
+            summary="Simulador de Cashback da Reforma Tributária (LC nº 214/2025)",
+            description=(
+                "Avalia critério CadÚnico <= 0,5 SM e calcula estimativa de devolução de 100% "
+                "CBS / 20% IBS em utilidades e gás e 20% nos demais bens (2027+ e 2029+)."
+            ),
+            tag="Tributário",
+            request_model="CashbackReformaInput",
+            response_model="CashbackReformaResult",
+        ),
+        "/api/v1/justica/params": {
+            "get": {
+                "operationId": "getJusticaParams",
+                "summary": "Parâmetros normativos vigentes do domínio justiça",
+                "tags": ["Justiça & Pensão"],
+                "parameters": [_REF_DATE_PARAM],
+                "responses": {
+                    "200": {
+                        "description": "Tabela normativa selecionada e versões do domínio justiça.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/JusticaParamsResponse"}
+                            }
+                        },
+                    },
+                    "400": _ERROR_RESPONSES["400"],
+                },
+            }
+        },
+        "/api/v1/justica/gratuidade": _post_operation(
+            operation_id="postJusticaGratuidade",
+            summary="Gratuidade de Justiça (CPC), DPU (Res. CSDPU 240/25), DPE e Juizados",
+            description=(
+                "Avalia presunção objetiva na DPU (2 SM / 5 SM saúde), referencial DPE, gratuidade "
+                "judicial do CPC (arts. 98-99) e alçada de JEC (20/40 SM), JEF e JEFP (60 SM)."
+            ),
+            tag="Justiça & Pensão",
+            request_model="GratuidadeAcessoInput",
+            response_model="GratuidadeAcessoResult",
+        ),
+        "/api/v1/justica/pensao": _post_operation(
+            operation_id="postJusticaPensao",
+            summary="Pensão Alimentícia (Execução 3 Parcelas CPC 528, Reajuste e Súmula 358)",
+            description=(
+                "Divide atrasados entre rito da prisão (até 3 parcelas) e penhora, calcula teto "
+                "de 50% em folha (art. 529 § 3º), reajuste e regras das Súmulas 309/358/621 STJ."
+            ),
+            tag="Justiça & Pensão",
+            request_model="PensaoAlimenticiaInput",
+            response_model="PensaoAlimenticiaResult",
+        ),
     }
 
     return {
@@ -975,9 +1110,10 @@ def build_openapi_schema(
                 "superior (ProUni/FIES/Pé-de-Meia Licenciaturas), habitação (MCMV e Reforma "
                 "Casa Brasil), CLT (incl. FGTS Saque-Aniversário), MEI 2026/2027, comparador "
                 "CLT x PJ, previdência INSS, PRONAF, PAA, Programa Acredita, Move Brasil, "
-                "Direitos do Consumidor (CDC, ANAC, ANEEL, ANATEL, ANS) e Saúde & SUS "
-                "(Farmácia Popular, RENAME CBAF/CESAF/CEAF e Falta no SUS). "
-                "Enforça `additionalProperties: false` sem PII."
+                "Consumidor (CDC..ANS), Saúde & SUS, Bancos & Dívidas (Pix MED, Rotativo, "
+                "Consignado, Superendividamento, SPC/Serasa), Tributário (IR Doença Grave, IRPF "
+                "Anual e Cashback Reforma) e Acesso à Justiça (Gratuidade, DPU/DPE, Juizados e "
+                "Pensão). Enforça `additionalProperties: false` sem PII."
             ),
             "license": {"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
             "contact": {"name": "direitos-br", "url": "https://github.com/vstiago/direitos-br"},

@@ -79,6 +79,23 @@ export const FORBIDDEN_PII_KEYS = new Set([
   "boletim_ocorrencia",
   "senha",
   "token",
+  "numero_recibo_irpf",
+  "recibo_irpf",
+  "titulo_eleitoral",
+  "numero_vara",
+  "oab",
+  "numero_oab",
+  "numero_autos",
+  "processo_judicial",
+  "certidao_nascimento",
+  "certidao_casamento",
+  "nome_alimentando",
+  "nome_alimentante",
+  "nome_filho",
+  "nome_ex_conjuge",
+  "laudo_numero",
+  "chave_nfe",
+  "numero_nfe",
 ]);
 
 export const AVISO_LEGAL =

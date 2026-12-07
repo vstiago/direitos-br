@@ -26,8 +26,10 @@ from direitos_br.core import (
 from direitos_br.domains import DOMAIN_REGISTRY
 from direitos_br.domains.consumidor import CONSUMIDOR_TOOL_NAMES
 from direitos_br.domains.financeiro import FINANCEIRO_TOOL_NAMES
+from direitos_br.domains.justica import JUSTICA_TOOL_NAMES
 from direitos_br.domains.saude import SAUDE_TOOL_NAMES
 from direitos_br.domains.social import SOCIAL_TOOL_NAMES, TRABALHO_TOOL_NAMES
+from direitos_br.domains.tributario import TRIBUTARIO_TOOL_NAMES
 from direitos_br.http_app import create_http_app
 from direitos_br.mcp_server import create_mcp_server, resolve_domains
 
@@ -91,7 +93,7 @@ def _http_mcp_list_tools(client: TestClient, path: str) -> set[str]:
 def test_parse_and_resolve_domains(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DIREITOS_BR_DOMAINS", raising=False)
 
-    avail = ("social", "trabalho", "consumidor", "saude", "financeiro")
+    avail = ("social", "trabalho", "consumidor", "saude", "financeiro", "tributario", "justica")
     assert DOMAIN_REGISTRY.names() == avail
     assert parse_domains_spec(None, available=avail) == avail
     assert parse_domains_spec("all", available=avail) == avail
@@ -99,13 +101,16 @@ def test_parse_and_resolve_domains(monkeypatch: pytest.MonkeyPatch) -> None:
     assert parse_domains_spec("   ", available=avail) == avail
     assert parse_domains_spec("social", available=avail) == ("social",)
     assert parse_domains_spec(
-        "SAUDE, TRABALHO, consumidor, financeiro, social, trabalho", available=avail
+        "JUSTICA, SAUDE, TRABALHO, tributario, consumidor, financeiro, social, trabalho",
+        available=avail,
     ) == (
         "social",
         "trabalho",
         "consumidor",
         "saude",
         "financeiro",
+        "tributario",
+        "justica",
     )
 
     assert resolve_domains() == avail
@@ -115,6 +120,8 @@ def test_parse_and_resolve_domains(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resolve_domains(domains="social") == ("social",)
     assert resolve_domains(domains="saude") == ("saude",)
     assert resolve_domains(domains="financeiro") == ("financeiro",)
+    assert resolve_domains(domains="tributario") == ("tributario",)
+    assert resolve_domains(domains="justica") == ("justica",)
 
     with pytest.raises(ValueError, match="Domínio\\(s\\) inválido\\(s\\)"):
         resolve_domains(domains="inexistente")
@@ -126,22 +133,40 @@ def test_domain_tool_partition_is_disjoint_and_complete() -> None:
     consumidor_set = set(CONSUMIDOR_TOOL_NAMES)
     saude_set = set(SAUDE_TOOL_NAMES)
     financeiro_set = set(FINANCEIRO_TOOL_NAMES)
+    tributario_set = set(TRIBUTARIO_TOOL_NAMES)
+    justica_set = set(JUSTICA_TOOL_NAMES)
     assert len(SOCIAL_TOOL_NAMES) == 18
     assert len(TRABALHO_TOOL_NAMES) == 13
     assert len(CONSUMIDOR_TOOL_NAMES) == 5
     assert len(SAUDE_TOOL_NAMES) == 3
     assert len(FINANCEIRO_TOOL_NAMES) == 4
+    assert len(TRIBUTARIO_TOOL_NAMES) == 3
+    assert len(JUSTICA_TOOL_NAMES) == 2
     assert social_set.isdisjoint(trabalho_set)
     assert social_set.isdisjoint(consumidor_set)
     assert social_set.isdisjoint(saude_set)
     assert social_set.isdisjoint(financeiro_set)
+    assert social_set.isdisjoint(tributario_set)
+    assert social_set.isdisjoint(justica_set)
     assert trabalho_set.isdisjoint(consumidor_set)
     assert trabalho_set.isdisjoint(saude_set)
     assert trabalho_set.isdisjoint(financeiro_set)
     assert consumidor_set.isdisjoint(saude_set)
     assert consumidor_set.isdisjoint(financeiro_set)
     assert saude_set.isdisjoint(financeiro_set)
-    assert len(social_set | trabalho_set | consumidor_set | saude_set | financeiro_set) == 43
+    assert tributario_set.isdisjoint(justica_set)
+    assert (
+        len(
+            social_set
+            | trabalho_set
+            | consumidor_set
+            | saude_set
+            | financeiro_set
+            | tributario_set
+            | justica_set
+        )
+        == 48
+    )
 
 
 def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -151,7 +176,7 @@ def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPa
         all_srv = create_mcp_server()
         async with Client(all_srv) as client_all:
             tools_all = await client_all.list_tools()
-            assert len(tools_all.tools) == 43
+            assert len(tools_all.tools) == 48
 
         social_srv = create_mcp_server(domains=["social"])
         async with Client(social_srv) as client_social:
@@ -253,6 +278,56 @@ def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPa
             assert isinstance(fp_block, TextContent)
             assert json.loads(fp_block.text)["gratuidade_percentual"] == 100
 
+        trib_srv = create_mcp_server(domains=["tributario"])
+        async with Client(trib_srv) as client_trib:
+            tools_trib = await client_trib.list_tools()
+            assert {t.name for t in tools_trib.tools} == set(TRIBUTARIO_TOOL_NAMES)
+            resources_trib = await client_trib.list_resources()
+            assert "direitos://tributario/parametros/vigente" in {
+                str(res.uri) for res in resources_trib.resources
+            }
+            call_dg = await client_trib.call_tool(
+                "avaliar_ir_doenca_grave",
+                {
+                    "perfil": {
+                        "condicao_medica": "neoplasia_maligna",
+                        "tipo_rendimento": "aposentadoria_inss_rpps",
+                        "ir_retido_mensal_medio": "500.00",
+                        "meses_desde_diagnostico_com_ir": 10,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert call_dg.is_error is False
+            dg_block = call_dg.content[0]
+            assert isinstance(dg_block, TextContent)
+            assert json.loads(dg_block.text)["isencao_aplicavel"] is True
+
+        just_srv = create_mcp_server(domains=["justica"])
+        async with Client(just_srv) as client_just:
+            tools_just = await client_just.list_tools()
+            assert {t.name for t in tools_just.tools} == set(JUSTICA_TOOL_NAMES)
+            resources_just = await client_just.list_resources()
+            assert "direitos://justica/parametros/vigente" in {
+                str(res.uri) for res in resources_just.resources
+            }
+            call_grat = await client_just.call_tool(
+                "avaliar_gratuidade_acesso",
+                {
+                    "perfil": {
+                        "tipo_causa": "federal_inss_caixa_rfb",
+                        "valor_causa": "30000.00",
+                        "renda_familiar_mensal": "2000.00",
+                        "membros_familia": 2,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert call_grat.is_error is False
+            grat_block = call_grat.content[0]
+            assert isinstance(grat_block, TextContent)
+            assert json.loads(grat_block.text)["defensoria_competente"] == "DPU"
+
     anyio.run(_run)
 
 
@@ -268,6 +343,9 @@ def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
     assert "trabalho (13 tools)" in list_proc.stdout
     assert "consumidor (5 tools)" in list_proc.stdout
     assert "saude (3 tools)" in list_proc.stdout
+    assert "financeiro (4 tools)" in list_proc.stdout
+    assert "tributario (3 tools)" in list_proc.stdout
+    assert "justica (2 tools)" in list_proc.stdout
 
     bad_proc = subprocess.run(
         [sys.executable, "-m", "direitos_br.mcp_server", "--domains", "invalido"],
@@ -321,6 +399,22 @@ def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
             tools_fin = await client_fin.list_tools()
             assert {t.name for t in tools_fin.tools} == set(FINANCEIRO_TOOL_NAMES)
 
+        tributario_params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "direitos_br.mcp_server", "--domains", "tributario"],
+        )
+        async with Client(tributario_params) as client_trib:
+            tools_trib = await client_trib.list_tools()
+            assert {t.name for t in tools_trib.tools} == set(TRIBUTARIO_TOOL_NAMES)
+
+        justica_params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "direitos_br.mcp_server", "--domains", "justica"],
+        )
+        async with Client(justica_params) as client_just:
+            tools_just = await client_just.list_tools()
+            assert {t.name for t in tools_just.tools} == set(JUSTICA_TOOL_NAMES)
+
     anyio.run(_run_subprocesses)
 
 
@@ -330,31 +424,53 @@ def test_http_app_scoped_mcp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     app_all = create_http_app(serve_web=False)
     with TestClient(app_all) as client:
         health = client.get("/health").json()
-        assert health["mcp_domains"] == ["social", "trabalho", "consumidor", "saude", "financeiro"]
+        assert health["mcp_domains"] == [
+            "social",
+            "trabalho",
+            "consumidor",
+            "saude",
+            "financeiro",
+            "tributario",
+            "justica",
+        ]
         assert health["mcp_scoped_endpoints"] == {
             "social": "/mcp/social",
             "trabalho": "/mcp/trabalho",
             "consumidor": "/mcp/consumidor",
             "saude": "/mcp/saude",
             "financeiro": "/mcp/financeiro",
+            "tributario": "/mcp/tributario",
+            "justica": "/mcp/justica",
         }
 
         root = client.get("/").json()
-        assert root["mcp_domains"] == ["social", "trabalho", "consumidor", "saude", "financeiro"]
+        assert root["mcp_domains"] == [
+            "social",
+            "trabalho",
+            "consumidor",
+            "saude",
+            "financeiro",
+            "tributario",
+            "justica",
+        ]
         assert root["mcp_scoped_endpoints"] == {
             "social": "/mcp/social",
             "trabalho": "/mcp/trabalho",
             "consumidor": "/mcp/consumidor",
             "saude": "/mcp/saude",
             "financeiro": "/mcp/financeiro",
+            "tributario": "/mcp/tributario",
+            "justica": "/mcp/justica",
         }
 
-        assert len(_http_mcp_list_tools(client, "/mcp")) == 43
+        assert len(_http_mcp_list_tools(client, "/mcp")) == 48
         assert _http_mcp_list_tools(client, "/mcp/social") == set(SOCIAL_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/trabalho") == set(TRABALHO_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/consumidor") == set(CONSUMIDOR_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/saude") == set(SAUDE_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/financeiro") == set(FINANCEIRO_TOOL_NAMES)
+        assert _http_mcp_list_tools(client, "/mcp/tributario") == set(TRIBUTARIO_TOOL_NAMES)
+        assert _http_mcp_list_tools(client, "/mcp/justica") == set(JUSTICA_TOOL_NAMES)
 
         negotiated = _http_mcp_initialize(client, "/mcp/trabalho")
         call_res = client.post(

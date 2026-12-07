@@ -79,6 +79,12 @@ jobs:
               "direitos_br/domains/financeiro/data/2026-01.toml",
               "direitos_br/domains/financeiro/data/2026-10.toml",
               "direitos_br/domains/financeiro/data/2027-01.toml",
+              "direitos_br/domains/tributario/data/2026-01.toml",
+              "direitos_br/domains/tributario/data/2026-10.toml",
+              "direitos_br/domains/tributario/data/2027-01.toml",
+              "direitos_br/domains/justica/data/2026-01.toml",
+              "direitos_br/domains/justica/data/2026-10.toml",
+              "direitos_br/domains/justica/data/2027-01.toml",
           }
           missing = required - names
           assert not missing, f"Missing files in wheel: {missing}"
