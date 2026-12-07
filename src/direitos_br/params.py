@@ -667,6 +667,82 @@ class SeguroDefesoParams(BaseModel):
     legal_basis: str
 
 
+class InquilinatoParams(BaseModel):
+    """Parametros da Lei do Inquilinato (Lei no 8.245/1991) e JEC."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    caucao_dinheiro_max_meses: int
+    max_modalidades_garantia: int
+    aviso_previo_transferencia_dias: int
+    aviso_previo_prazo_indeterminado_dias: int
+    prazo_minimo_denuncia_vazia_meses: int
+    prazo_retomada_contrato_curto_anos: int
+    prazo_acao_revisional_anos: int
+    jec_sem_advogado_sm: int
+    jec_com_advogado_sm: int
+    legal_basis: str
+
+
+class DistratoImovelParams(BaseModel):
+    """Parametros da Lei do Distrato Imobiliario (Lei no 13.786/2018)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    arrependimento_estande_dias: int
+    tolerancia_atraso_obra_dias: int
+    indenizacao_atraso_mensal_pct: Decimal
+    prazo_devolucao_culpa_incorporadora_dias: int
+    retencao_max_sem_afetacao_pct: Decimal
+    retencao_max_com_afetacao_pct: Decimal
+    prazo_devolucao_sem_afetacao_dias: int
+    prazo_devolucao_com_afetacao_pos_habitese_dias: int
+    prazo_devolucao_revenda_dias: int
+    fruicao_incorporacao_mensal_pct: Decimal
+    loteamento_retencao_max_contrato_pct: Decimal
+    loteamento_fruicao_mensal_pct: Decimal
+    loteamento_max_parcelas_devolucao: int
+    loteamento_inicio_devolucao_dias: int
+    legal_basis: str
+
+
+class EmpregadoDomesticoParams(BaseModel):
+    """Parametros do Simples Domestico e DAE eSocial (LC no 150/2015)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    inss_patronal_aliquota: Decimal
+    gilrat_aliquota: Decimal
+    fgts_mensal_aliquota: Decimal
+    fgts_reserva_indenizatoria_aliquota: Decimal
+    vale_transporte_desconto_max_pct: Decimal
+    dia_vencimento_dae: int
+    dia_pagamento_salario: int
+    dias_semana_vinculo_min: int
+    legal_basis: str
+
+
+class AdicionaisCltParams(BaseModel):
+    """Parametros de adicionais de salario, DSR e estabilidades CLT."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    hora_extra_padrao_pct: Decimal
+    hora_extra_domingo_feriado_pct: Decimal
+    adicional_noturno_urbano_pct: Decimal
+    hora_noturna_urbana_minutos: Decimal
+    adicional_noturno_rural_pct: Decimal
+    insalubridade_minimo_pct: Decimal
+    insalubridade_medio_pct: Decimal
+    insalubridade_maximo_pct: Decimal
+    periculosidade_pct: Decimal
+    estabilidade_gestante_meses_pos_parto: int
+    estabilidade_acidentaria_meses: int
+    estabilidade_cipa_meses_pos_mandato: int
+    estabilidade_sindical_meses_pos_mandato: int
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -701,6 +777,10 @@ class StatutoryParams(BaseModel):
     isencao_veiculo_pcd: IsencaoVeiculoPcdParams
     cnh_social: CnhSocialParams
     seguro_defeso: SeguroDefesoParams
+    inquilinato: InquilinatoParams
+    distrato_imovel: DistratoImovelParams
+    empregado_domestico: EmpregadoDomesticoParams
+    adicionais_clt: AdicionaisCltParams
 
 
 @lru_cache(maxsize=1)

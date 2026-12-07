@@ -23,13 +23,17 @@ from direitos_br.domains.tributario.cli import tributario_group
 from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
+    run_adicionais_clt,
     run_checkup,
     run_cnh_social,
     run_comparador_clt_pj,
     run_decimo_terceiro,
+    run_distrato_imovel,
+    run_empregado_domestico,
     run_ferias,
     run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
+    run_inquilinato,
     run_inss_retirement,
     run_isencao_veiculo_pcd,
     run_mcmv,
@@ -53,14 +57,18 @@ from direitos_br.mcp_server import resolve_domains, run_stdio
 from direitos_br.models import (
     AbonoSalarialInput,
     AcreditaInput,
+    AdicionaisCltInput,
     CheckupReport,
     CnhSocialInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
+    DistratoImovelInput,
+    EmpregadoDomesticoInput,
     FeriasInput,
     FgtsSaqueAniversarioInput,
     HouseholdProfile,
     IncapacidadeTemporariaInput,
+    InquilinatoInput,
     InssProfile,
     IsencaoVeiculoPcdInput,
     McmvInput,
@@ -2412,6 +2420,327 @@ def telegram_webhook_info(token: str, as_json: bool) -> None:
     else:
         click.echo(f"Webhook URL: {info.get('url') or '(nenhum — pronto para polling)'}")
         click.echo(f"Pendentes: {info.get('pending_update_count', 0)}")
+
+
+@main.command("inquilinato")
+@click.option(
+    "--input", "input_path", default=None, help="Arquivo JSON anônimo (ou '-' para stdin)."
+)
+@click.option(
+    "--cenario",
+    type=click.Choice(
+        [
+            "rescisao_multa_proporcional",
+            "garantia_caucao",
+            "despesas_condominio",
+            "prazo_retomada_despejo",
+        ]
+    ),
+    default="rescisao_multa_proporcional",
+    show_default=True,
+)
+@click.option("--aluguel", "aluguel_str", default="2000.00", show_default=True)
+@click.option("--prazo-meses", default=30, type=int, show_default=True)
+@click.option("--meses-cumpridos", default=10, type=int, show_default=True)
+@click.option("--multa-alugueis", default="3.00", show_default=True)
+@click.option("--prazo-indeterminado", is_flag=True)
+@click.option("--transferencia-empregador", is_flag=True)
+@click.option("--garantias", default=1, type=int, show_default=True)
+@click.option("--caucao-meses", default="3.00", show_default=True)
+@click.option(
+    "--tipo-despesa",
+    type=click.Choice(
+        [
+            "extraordinaria_obra_estrutura_fundo_reserva",
+            "ordinaria_manutencao_consumo",
+            "iptu_sem_previsao_contratual",
+            "iptu_previsto_em_contrato",
+        ]
+    ),
+    default="extraordinaria_obra_estrutura_fundo_reserva",
+    show_default=True,
+)
+@click.option("--valor-despesa", default="0.00", show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def inquilinato_cmd(
+    input_path: str | None,
+    cenario: str,
+    aluguel_str: str,
+    prazo_meses: int,
+    meses_cumpridos: int,
+    multa_alugueis: str,
+    prazo_indeterminado: bool,
+    transferencia_empregador: bool,
+    garantias: int,
+    caucao_meses: str,
+    tipo_despesa: str,
+    valor_despesa: str,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia multa proporcional, garantias, condomínio e retomada na Lei do Inquilinato."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, InquilinatoInput)
+    else:
+        try:
+            profile = InquilinatoInput.model_validate(
+                {
+                    "cenario": cenario,
+                    "valor_aluguel": Decimal(aluguel_str),
+                    "prazo_contrato_meses": prazo_meses,
+                    "meses_cumpridos": meses_cumpridos,
+                    "multa_contratual_alugueis": Decimal(multa_alugueis),
+                    "contrato_prazo_indeterminado": prazo_indeterminado,
+                    "transferencia_empregador_com_aviso_30d": transferencia_empregador,
+                    "numero_garantias_exigidas": garantias,
+                    "caucao_dinheiro_meses": Decimal(caucao_meses),
+                    "tipo_despesa": tipo_despesa,
+                    "valor_despesa_questionada": Decimal(valor_despesa),
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    res = run_inquilinato(profile, reference_date=ref_date)
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        click.echo(f"Inquilinato ({res.parameter_version}) | Status: {res.status} | {res.resumo}")
+
+
+@main.command("distrato-imovel")
+@click.option(
+    "--input", "input_path", default=None, help="Arquivo JSON anônimo (ou '-' para stdin)."
+)
+@click.option(
+    "--tipo",
+    type=click.Choice(["incorporacao_sem_afetacao", "incorporacao_com_afetacao", "loteamento"]),
+    default="incorporacao_sem_afetacao",
+    show_default=True,
+)
+@click.option(
+    "--motivo",
+    type=click.Choice(
+        ["desistencia_comprador", "arrependimento_estande_7d", "atraso_obra_construtora"]
+    ),
+    default="desistencia_comprador",
+    show_default=True,
+)
+@click.option("--valor-contrato", default="400000.00", show_default=True)
+@click.option("--valor-pago", default="100000.00", show_default=True)
+@click.option("--corretagem", default="0.00", show_default=True)
+@click.option("--multa-pct", default="25.00", show_default=True)
+@click.option("--dias-atraso", default=0, type=int, show_default=True)
+@click.option(
+    "--opcao-atraso",
+    type=click.Choice(["desfazer_contrato", "manter_contrato_indenizacao"]),
+    default="desfazer_contrato",
+    show_default=True,
+)
+@click.option("--fruicao", is_flag=True)
+@click.option("--meses-fruicao", default=0, type=int, show_default=True)
+@click.option("--revendida", is_flag=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def distrato_imovel_cmd(
+    input_path: str | None,
+    tipo: str,
+    motivo: str,
+    valor_contrato: str,
+    valor_pago: str,
+    corretagem: str,
+    multa_pct: str,
+    dias_atraso: int,
+    opcao_atraso: str,
+    fruicao: bool,
+    meses_fruicao: int,
+    revendida: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Simula Distrato Imobiliário (Lei nº 13.786/2018), tolerância 180d e loteamento."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, DistratoImovelInput)
+    else:
+        try:
+            profile = DistratoImovelInput.model_validate(
+                {
+                    "tipo_empreendimento": tipo,
+                    "motivo_rescisao": motivo,
+                    "valor_total_contrato": Decimal(valor_contrato),
+                    "valor_efetivamente_pago": Decimal(valor_pago),
+                    "comissao_corretagem_destacada": Decimal(corretagem),
+                    "percentual_multa_contratual": Decimal(multa_pct),
+                    "dias_atraso_obra": dias_atraso,
+                    "opcao_comprador_atraso": opcao_atraso,
+                    "houve_entrega_chaves_fruicao": fruicao,
+                    "meses_fruicao": meses_fruicao,
+                    "unidade_revendida": revendida,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    res = run_distrato_imovel(profile, reference_date=ref_date)
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        click.echo(
+            f"Distrato Imóvel ({res.parameter_version}) | Status: {res.status} | {res.resumo}"
+        )
+
+
+@main.command("empregado-domestico")
+@click.option(
+    "--input", "input_path", default=None, help="Arquivo JSON anônimo (ou '-' para stdin)."
+)
+@click.option("--salario", default="1621.00", show_default=True)
+@click.option("--dias-semana", default=5, type=int, show_default=True)
+@click.option("--dependentes-irrf", default=0, type=int, show_default=True)
+@click.option("--dependentes-sf", default=0, type=int, show_default=True)
+@click.option("--pensao", default="0.00", show_default=True)
+@click.option("--vt", is_flag=True)
+@click.option("--valor-vt", default="0.00", show_default=True)
+@click.option("--sem-provisao", is_flag=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def empregado_domestico_cmd(
+    input_path: str | None,
+    salario: str,
+    dias_semana: int,
+    dependentes_irrf: int,
+    dependentes_sf: int,
+    pensao: str,
+    vt: bool,
+    valor_vt: str,
+    sem_provisao: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula Guia DAE mensal do Empregado Doméstico (LC nº 150/2015) e custo total."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, EmpregadoDomesticoInput)
+    else:
+        try:
+            profile = EmpregadoDomesticoInput.model_validate(
+                {
+                    "salario_bruto": Decimal(salario),
+                    "dias_trabalhados_semana": dias_semana,
+                    "dependentes_irrf": dependentes_irrf,
+                    "dependentes_salario_familia": dependentes_sf,
+                    "pensao_alimenticia": Decimal(pensao),
+                    "recebe_vale_transporte": vt,
+                    "valor_vale_transporte_mensal": Decimal(valor_vt),
+                    "incluir_provisao_mensal_ferias_13": not sem_provisao,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    res = run_empregado_domestico(profile, reference_date=ref_date)
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        click.echo(
+            f"Empregado Doméstico ({res.parameter_version}) | Status: {res.status} | {res.resumo}"
+        )
+
+
+@main.command("adicionais-clt")
+@click.option(
+    "--input", "input_path", default=None, help="Arquivo JSON anônimo (ou '-' para stdin)."
+)
+@click.option("--salario", default="2500.00", show_default=True)
+@click.option("--divisor", default=220, type=int, show_default=True)
+@click.option("--he50", default="0.00", show_default=True)
+@click.option("--he100", default="0.00", show_default=True)
+@click.option("--horas-noturnas", default="0.00", show_default=True)
+@click.option(
+    "--regime-noturno",
+    type=click.Choice(["urbano_22h_5h", "rural_lavoura_21h_5h", "rural_pecuaria_20h_4h"]),
+    default="urbano_22h_5h",
+    show_default=True,
+)
+@click.option(
+    "--insalubridade",
+    type=click.Choice(["nenhum", "minimo_10", "medio_20", "maximo_40"]),
+    default="nenhum",
+    show_default=True,
+)
+@click.option("--periculosidade", is_flag=True)
+@click.option("--dias-uteis", default=25, type=int, show_default=True)
+@click.option("--domingos-feriados", default=5, type=int, show_default=True)
+@click.option(
+    "--estabilidade",
+    type=click.Choice(
+        [
+            "nenhuma",
+            "gestante",
+            "acidente_trabalho_b91",
+            "cipa_eleito",
+            "dirigente_sindical",
+            "pre_aposentadoria_cct",
+        ]
+    ),
+    default="nenhuma",
+    show_default=True,
+)
+@click.option("--meses-estabilidade", default=0, type=int, show_default=True)
+@click.option("--date", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def adicionais_clt_cmd(
+    input_path: str | None,
+    salario: str,
+    divisor: int,
+    he50: str,
+    he100: str,
+    horas_noturnas: str,
+    regime_noturno: str,
+    insalubridade: str,
+    periculosidade: bool,
+    dias_uteis: int,
+    domingos_feriados: int,
+    estabilidade: str,
+    meses_estabilidade: int,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Calcula horas extras, noturno, risco (Tema 17 TST), DSR e estabilidades CLT."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, AdicionaisCltInput)
+    else:
+        try:
+            profile = AdicionaisCltInput.model_validate(
+                {
+                    "salario_base": Decimal(salario),
+                    "divisor_mensal": divisor,
+                    "horas_extras_50": Decimal(he50),
+                    "horas_extras_100": Decimal(he100),
+                    "horas_noturnas_relogio": Decimal(horas_noturnas),
+                    "regime_noturno": regime_noturno,
+                    "grau_insalubridade": insalubridade,
+                    "exposto_periculosidade": periculosidade,
+                    "dias_uteis_mes": dias_uteis,
+                    "domingos_feriados_mes": domingos_feriados,
+                    "situacao_estabilidade": estabilidade,
+                    "meses_restantes_estabilidade": meses_estabilidade,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    res = run_adicionais_clt(profile, reference_date=ref_date)
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        click.echo(
+            f"Adicionais CLT ({res.parameter_version}) | Status: {res.status} | {res.resumo}"
+        )
 
 
 main.add_command(consumidor_group)

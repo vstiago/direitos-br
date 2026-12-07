@@ -96,6 +96,18 @@ export const FORBIDDEN_PII_KEYS = new Set([
   "laudo_numero",
   "chave_nfe",
   "numero_nfe",
+  "matricula_imovel",
+  "inscricao_imobiliaria",
+  "iptu_numero",
+  "nome_locador",
+  "nome_locatario",
+  "nome_fiador",
+  "creci",
+  "numero_creci",
+  "esocial_codigo",
+  "codigo_acesso_esocial",
+  "numero_dae",
+  "nis_empregado",
 ]);
 
 export const AVISO_LEGAL =
@@ -3160,7 +3172,7 @@ function percentFromCents(partCents, totalCents) {
   return fromCents(divHalfUpBigInt(partCents * 10_000n, totalCents));
 }
 
-function computeInssProgressivo(brutoCents, inssCfg) {
+export function computeInssProgressivo(brutoCents, inssCfg) {
   if (brutoCents <= 0n) {
     return { inssCents: 0n, inssAliqEfetiva: "0.00", inssNoTeto: false, inssFaixas: [] };
   }
@@ -3202,7 +3214,7 @@ function computeInssProgressivo(brutoCents, inssCfg) {
   };
 }
 
-function computeIrrf2026(
+export function computeIrrf2026(
   rendimentoCents,
   inssDedutivelCents,
   numeroDependentes,

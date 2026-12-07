@@ -37,7 +37,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.21.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.22.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -63,7 +63,9 @@
               "Tarifas Sociais de Energia (Luz do Povo), Água e Gás do Povo",
               "Pé-de-Meia, Farmácia Popular, ID Jovem, Carteira do Idoso e Isenção ENEM",
               "Minha Casa, Minha Vida (Faixas Urbanas 1–4 e Rurais 1–3) e Reforma Casa Brasil (MCID/Caixa)",
+              "Contratos Imobiliários: Lei do Inquilinato (Lei nº 8.245/1991) e Distrato na Planta / Lote (Lei nº 13.786/2018)",
               "Salário Líquido CLT, Salário-Família, Rescisão, Férias, 13º, FGTS Saque-Aniversário e IRPF 2026 (Lei nº 15.270/2025)",
+              "Trabalho Complementar: Empregado Doméstico / Guia DAE eSocial (LC nº 150/2015) e Adicionais / Estabilidades CLT",
               "MEI 2026/2027 (DAS, Teto LC 238/2026, IRPF) e Comparador CLT × PJ (Simples Fator R)",
               "Seguro-Desemprego, Abono Salarial PIS/PASEP, INSS (Transição e Benefícios), PRONAF e PAA (CAF)",
               "Programa Acredita (Primeiro Passo e ProCred 360) e Move Brasil (Frota, App, Táxi e Entregadores)",
@@ -73,8 +75,8 @@
               "Direitos do Consumidor e Regulados: CDC, Passageiro Aéreo (ANAC), Energia (ANEEL), Telecom (Novo RGC ANATEL), Saúde (ANS) e JEC",
               "Saúde & SUS: Farmácia Popular (41 itens gratuitos + Dignidade Menstrual), RENAME (CBAF/CESAF/CEAF) e Falta no SUS (Ouvidoria 136, Defensoria e STF Temas 6/1.234)",
               "Bancos, Dívidas e Golpes: Pix MED 2.0 & Serviços Essenciais, Teto do Rotativo (100%) & Margem Consignável, Superendividamento (Lei 14.181/2021) e Negativação Indevida SPC/Serasa",
-          "Impostos & Reforma Tributária: Isenção de IRPF por Doença Grave (Lei 7.713/88), Comparativo IRPF Anual (Simplificado × Completa + Redutor Lei 15.270/2025) e Cashback da Reforma Tributária (CBS/IBS)",
-          "Acesso à Justiça & Pensão: Gratuidade de Justiça (CPC 98), DPU (Res. CSDPU 240/2025), JEC/JEF/JEFP e Pensão Alimentícia (Execução 3 parcelas, desconto 50%, reajuste e exoneração)"
+              "Impostos & Reforma Tributária: Isenção de IRPF por Doença Grave (Lei 7.713/88), Comparativo IRPF Anual (Simplificado × Completa + Redutor Lei 15.270/2025) e Cashback da Reforma Tributária (CBS/IBS)",
+              "Acesso à Justiça & Pensão: Gratuidade de Justiça (CPC 98), DPU (Res. CSDPU 240/2025), JEC/JEF/JEFP e Pensão Alimentícia (Execução 3 parcelas, desconto 50%, reajuste e exoneração)"
             ]
           },
           {
@@ -123,7 +125,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.21.0 · Zero-PII</span>
+          <span class="brand-tag">v0.22.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -148,12 +150,12 @@
       <div class="container">
         <div class="hero-layout">
           <div class="hero-copy">
-            <h1>Descubra seus direitos sociais, trabalhistas, bancários, do consumidor, no SUS, impostos e justiça</h1>
+            <h1>Descubra seus direitos sociais, trabalhistas, imobiliários, bancários, do consumidor, no SUS, impostos e justiça</h1>
             <p class="hero-subtitle">
-              Simule grátis Bolsa Família, BPC, Salário, Rescisão, FGTS, MCMV, MEI, INSS,
-              Consumidor, Saúde/SUS, Bancos &amp; Dívidas (Pix MED 2.0, rotativo), Impostos (IRPF,
-              isenção por doença grave, Cashback) e Justiça &amp; Pensão (DPU/DPE, JEC) — sem
-              cadastro e sem pedir CPF ou nome.
+              Simule grátis Bolsa Família, BPC, Salário, Doméstico (DAE), Adicionais CLT,
+              Inquilinato/Distrato, MCMV, MEI, INSS, Consumidor, Saúde/SUS, Bancos &amp; Dívidas
+              (Pix MED 2.0, rotativo), Impostos (IRPF, doença grave, Cashback) e Justiça &amp; Pensão
+              (DPU/DPE, JEC) — sem cadastro e sem pedir CPF ou nome.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade e alerta contra golpes">
@@ -198,11 +200,11 @@
               <optgroup label="Família, Casa e Contas">
                 <option value="tab-btn-familia">Família (11 Programas Sociais)</option>
                 <option value="tab-btn-emprego">Assinar Carteira × Bolsa Família</option>
-                <option value="tab-btn-mcmv">Moradia: Minha Casa Minha Vida e Reforma Casa Brasil</option>
+                <option value="tab-btn-mcmv">Moradia e Imóveis: MCMV, Reforma, Inquilinato e Distrato</option>
               </optgroup>
               <optgroup label="Trabalho e Salário (CLT)">
                 <option value="tab-btn-irrf">Salário Líquido, IRPF e Salário-Família</option>
-                <option value="tab-btn-clt">Rescisão, Férias, 13º e FGTS Saque-Aniversário</option>
+                <option value="tab-btn-clt">CLT: Rescisão, Férias, 13º, FGTS, Doméstico e Adicionais</option>
                 <option value="tab-btn-seguro">Seguro-Desemprego</option>
                 <option value="tab-btn-abono">Abono Salarial (PIS/PASEP)</option>
               </optgroup>
@@ -270,7 +272,7 @@
         <div class="hub-header">
           <h2>O que você quer calcular hoje?</h2>
           <p class="hub-subtitle">
-            Comece pela sua situação atual abaixo ou pesquise qualquer uma das 39 ferramentas.
+            Comece pela sua situação atual abaixo ou pesquise qualquer uma das 43 ferramentas.
           </p>
         </div>
 
@@ -343,7 +345,7 @@
           <input
             id="hub-search"
             type="search"
-            placeholder="Procure pelo assunto: ex. bolsa família, Pix MED, IR doença grave, cashback, pensão, defensoria…"
+            placeholder="Procure pelo assunto: ex. bolsa família, aluguel, distrato, guia DAE, hora extra, Pix MED, IR doença grave…"
             autocomplete="off"
           />
           <button type="button" id="btn-clear-search" class="btn btn-sm" hidden>Limpar</button>
@@ -427,6 +429,36 @@
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-mcmv"
+              data-submode-select="moradia-mode"
+              data-submode-value="inquilinato"
+              data-search-terms="aluguel locacao inquilinato lei 8245 multa proporcional caucao garantia condominio iptu despejo denuncia vazia jec"
+            >
+              <span class="hub-card-title">Lei do Inquilinato (Aluguel)</span>
+              <span class="hub-card-desc">
+                Calcule multa proporcional na devolução antecipada, teto da caução (3 meses),
+                despesas ordinárias × extraordinárias e regra dos 30 meses.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-mcmv"
+              data-submode-select="moradia-mode"
+              data-submode-value="distrato"
+              data-search-terms="distrato imovel na planta loteamento atraso obra 180 dias tolerancia patrimonio afetacao 50 por cento arrependimento 7 dias corretagem fruicao"
+            >
+              <span class="hub-card-title">Distrato de Imóvel na Planta / Lote</span>
+              <span class="hub-card-desc">
+                Restituição na desistência (25% / 50% / 10% lote), arrependimento em 7 dias e
+                atraso de obra além de 180 dias (Lei nº 13.786/2018).
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
           </div>
         </div>
 
@@ -500,6 +532,36 @@
               <span class="hub-card-desc">
                 Veja a cota das 7 faixas, o valor retido em eventual demissão e a data de retorno ao
                 Saque-Rescisão (25º mês).
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-clt"
+              data-submode-select="clt-mode"
+              data-submode-value="empregado_domestico"
+              data-search-terms="empregado domestico domestica guia dae esocial simples domestico lc 150 diarista inss gilrat fgts reserva 3.2 provisao ferias 13"
+            >
+              <span class="hub-card-title">Empregado Doméstico &amp; Guia DAE</span>
+              <span class="hub-card-desc">
+                Calcule a guia DAE do eSocial (20% patronal + INSS + IRRF - Salário-Família),
+                custo real mensal com provisões e regra da diarista.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-clt"
+              data-submode-select="clt-mode"
+              data-submode-value="adicionais_clt"
+              data-search-terms="hora extra 50 100 adicional noturno insalubridade periculosidade dsr estabilidade gestante acidente trabalho b91 cipa dirigente sindical pre aposentadoria"
+            >
+              <span class="hub-card-title">Adicionais &amp; Estabilidades CLT</span>
+              <span class="hub-card-desc">
+                Horas extras 50%/100%, noturno urbano (52m30s) e rural, insalubridade ×
+                periculosidade sem cumulação, DSR e estabilidades no emprego.
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
@@ -1661,22 +1723,29 @@
         <div class="split-grid">
           <div class="sheet">
             <div class="sheet-header">
-              <h2>Moradia: Minha Casa Minha Vida &amp; Reforma Casa Brasil</h2>
-              <div class="preset-row" aria-label="Exemplos Moradia">
+              <h2>Moradia &amp; Imóveis: MCMV, Reforma, Inquilinato &amp; Distrato</h2>
+              <div class="preset-row" aria-label="Exemplos Moradia e Imóveis">
                 <button type="button" class="btn btn-sm" data-tab-preset="mcmv-f1">MCMV Faixa 1 (NE)</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="mcmv-f1-bf">MCMV F1 + BF</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="mcmv-f3">MCMV Faixa 3 (SE)</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="reforma-20k-72m">Reforma R$ 20 mil (72m)</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="reforma-50k-renda-alta">Reforma Teto R$ 50 mil</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="inq-multa-prop">Inquilinato: Multa Prop.</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="inq-dupla-garantia">Dupla Garantia / Caução</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="dist-afetacao-50">Distrato Afetação 50%</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="dist-atraso-obra">Atraso Obra &gt; 180d</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="dist-loteamento">Distrato Loteamento</button>
               </div>
             </div>
 
             <div class="form-grid" style="margin-bottom: 12px">
               <div class="field full">
-                <label for="moradia-mode">Calculadora de Moradia</label>
+                <label for="moradia-mode">Calculadora de Moradia e Imóveis</label>
                 <select id="moradia-mode">
                   <option value="mcmv" selected>Minha Casa, Minha Vida (Aquisição Urbano/Rural 2026/2027)</option>
                   <option value="reforma">Reforma Casa Brasil (MCID / Caixa — 0,99% a.m. até R$ 50 mil)</option>
+                  <option value="inquilinato">Lei do Inquilinato (Multa Proporcional, Caução, Condomínio e Despejo)</option>
+                  <option value="distrato">Distrato de Imóvel na Planta / Loteamento (Lei nº 13.786/2018)</option>
                 </select>
               </div>
             </div>
@@ -1813,6 +1882,129 @@
                 </label>
               </div>
             </div>
+
+            <div data-moradia-group="inquilinato" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="inq-cenario">Situação da locação urbana</label>
+                  <select id="inq-cenario">
+                    <option value="rescisao_multa_proporcional" selected>Devolução antecipada / Multa proporcional (art. 4º)</option>
+                    <option value="garantia_caucao">Garantias da locação &amp; Caução em dinheiro (art. 37/38)</option>
+                    <option value="despesas_condominio">Despesas de condomínio (ordinárias × extraordinárias) &amp; IPTU</option>
+                    <option value="prazo_retomada_despejo">Prazo contratual, prorrogação e denúncia vazia (art. 46/47)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inq-aluguel">Valor mensal do aluguel (R$)</label>
+                  <input id="inq-aluguel" type="text" inputmode="decimal" value="2000.00" />
+                </div>
+                <div class="field">
+                  <label for="inq-prazo">Prazo total do contrato (meses)</label>
+                  <input id="inq-prazo" type="number" min="1" max="240" value="30" />
+                </div>
+                <div class="field">
+                  <label for="inq-cumpridos">Meses cumpridos até a entrega</label>
+                  <input id="inq-cumpridos" type="number" min="0" max="240" value="10" />
+                </div>
+                <div class="field">
+                  <label for="inq-multa-alugueis">Multa integral contratual (em aluguéis)</label>
+                  <input id="inq-multa-alugueis" type="text" inputmode="decimal" value="3.00" />
+                </div>
+                <div class="field">
+                  <label for="inq-num-garantias">Qtde. de garantias exigidas (teto: 1)</label>
+                  <input id="inq-num-garantias" type="number" min="0" max="5" value="1" />
+                </div>
+                <div class="field">
+                  <label for="inq-caucao-meses">Caução em dinheiro exigida (meses; teto 3)</label>
+                  <input id="inq-caucao-meses" type="text" inputmode="decimal" value="3.00" />
+                </div>
+                <div class="field">
+                  <label for="inq-tipo-despesa">Natureza da despesa discutida</label>
+                  <select id="inq-tipo-despesa">
+                    <option value="extraordinaria_obra_estrutura_fundo_reserva" selected>Extraordinária / Obra estrutural / Fundo de reserva</option>
+                    <option value="ordinaria_manutencao_consumo">Ordinária (limpeza, portaria, manutenção rotineira)</option>
+                    <option value="iptu_sem_previsao_contratual">IPTU sem cláusula expressa atribuindo ao inquilino</option>
+                    <option value="iptu_previsto_em_contrato">IPTU atribuído ao inquilino no contrato</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inq-valor-despesa">Valor da despesa questionada (R$)</label>
+                  <input id="inq-valor-despesa" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="inq-indeterminado" type="checkbox" />
+                  <span>Contrato prorrogado por prazo indeterminado (aviso 30d art. 6º)</span>
+                </label>
+                <label class="check-label">
+                  <input id="inq-transferencia" type="checkbox" />
+                  <span>Transferência pelo empregador c/ aviso escrito >= 30d (art. 4º)</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-moradia-group="distrato" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="dist-tipo">Regime do empreendimento</label>
+                  <select id="dist-tipo">
+                    <option value="incorporacao_sem_afetacao" selected>Incorporação sem patrimônio de afetação (teto 25%)</option>
+                    <option value="incorporacao_com_afetacao">Incorporação com patrimônio de afetação (teto 50%)</option>
+                    <option value="loteamento">Loteamento urbano Lei nº 6.766/1979 (teto 10% contrato)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="dist-motivo">Motivo da rescisão / atraso</label>
+                  <select id="dist-motivo">
+                    <option value="desistencia_comprador" selected>Desistência / inadimplência do comprador</option>
+                    <option value="arrependimento_estande_7d">Arrependimento em estande de vendas (até 7 dias)</option>
+                    <option value="atraso_obra_construtora">Atraso na entrega pela construtora (art. 43-A)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="dist-valor-total">Valor total atualizado do contrato (R$)</label>
+                  <input id="dist-valor-total" type="text" inputmode="decimal" value="400000.00" />
+                </div>
+                <div class="field">
+                  <label for="dist-valor-pago">Valor total pago pelo comprador (R$)</label>
+                  <input id="dist-valor-pago" type="text" inputmode="decimal" value="100000.00" />
+                </div>
+                <div class="field">
+                  <label for="dist-corretagem">Corretagem destacada no contrato (R$)</label>
+                  <input id="dist-corretagem" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="dist-pct-multa">Multa prevista no contrato (%)</label>
+                  <input id="dist-pct-multa" type="text" inputmode="decimal" value="25.00" />
+                </div>
+                <div class="field">
+                  <label for="dist-dias-atraso">Dias corridos de atraso na obra</label>
+                  <input id="dist-dias-atraso" type="number" min="0" max="3650" value="0" />
+                </div>
+                <div class="field">
+                  <label for="dist-opcao-atraso">Opção se atraso &gt; 180 dias</label>
+                  <select id="dist-opcao-atraso">
+                    <option value="desfazer_contrato" selected>Desfazer contrato (100% + multa em 60d)</option>
+                    <option value="manter_contrato_indenizacao">Manter contrato + indenização 1% a.m.</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="dist-meses-fruicao">Meses de posse/fruição do imóvel/lote</label>
+                  <input id="dist-meses-fruicao" type="number" min="0" max="120" value="0" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="dist-houve-fruicao" type="checkbox" />
+                  <span>Houve entrega das chaves / disponibilização do lote (fruição)</span>
+                </label>
+                <label class="check-label">
+                  <input id="dist-unidade-revendida" type="checkbox" />
+                  <span>Unidade já revendida antes do prazo (restituição em 30 dias)</span>
+                </label>
+              </div>
+            </div>
           </div>
 
           <div class="sheet" aria-live="polite" id="mcmv-results"></div>
@@ -1874,25 +2066,31 @@
         <div class="split-grid">
           <div class="sheet">
             <div class="sheet-header">
-              <h2>Rescisão CLT, Férias, 13º &amp; FGTS Saque-Aniversário</h2>
-              <div class="preset-row" aria-label="Exemplos CLT">
+              <h2>CLT, FGTS, Doméstico (DAE) &amp; Adicionais</h2>
+              <div class="preset-row" aria-label="Exemplos CLT e Trabalho">
                 <button type="button" class="btn btn-sm" data-tab-preset="clt-rescisao-sjc">Rescisão SJC 5a</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="clt-rescisao-acordo">Acordo 484-A</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="clt-ferias-abono">Férias 20d+10d</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="clt-13-5k">13º Isento R$ 5 mil</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="fgts-10k-sjc">FGTS R$ 10 mil (SJC)</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="fgts-25k-antecipado">FGTS Bloqueado</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="clt-dom-sm">Doméstico SM + Sal.-Fam.</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="clt-dom-3500">Doméstico R$ 3.500 + VT</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="clt-adic-he-noturno">HE + Noturno + DSR</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="clt-adic-risco-gestante">Risco + Estabilidade</button>
               </div>
             </div>
 
             <div class="form-grid" style="margin-bottom: 12px">
               <div class="field full">
-                <label for="clt-mode">Calculadora CLT / FGTS</label>
+                <label for="clt-mode">Calculadora CLT / FGTS / Doméstico</label>
                 <select id="clt-mode">
                   <option value="rescisao" selected>Rescisão Trabalhista (TRCT + Aviso Prévio + FGTS)</option>
                   <option value="ferias">Férias CLT + 1/3 + Abono Pecuniário Isento</option>
                   <option value="decimo_terceiro">13º Salário (1ª e 2ª Parcelas + Tributação Exclusiva)</option>
                   <option value="fgts_saque_aniversario">Saque-Aniversário FGTS vs. Saque-Rescisão (Lei nº 8.036/1990)</option>
+                  <option value="empregado_domestico">Empregado Doméstico &amp; Guia DAE eSocial (LC nº 150/2015)</option>
+                  <option value="adicionais_clt">Adicionais (HE, Noturno, Risco), DSR &amp; Estabilidades CLT</option>
                 </select>
               </div>
             </div>
@@ -2095,6 +2293,121 @@
                 <label class="check-label">
                   <input id="fgts-simular-retorno" type="checkbox" />
                   <span>Projetar solicitação de retorno ao Saque-Rescisão (25º mês)</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-clt-group="empregado_domestico" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="clt-dom-bruto">Salário bruto mensal (R$)</label>
+                  <input id="clt-dom-bruto" type="text" inputmode="decimal" value="1621.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-dom-dias">Dias trabalhados na semana (1 a 6)</label>
+                  <input id="clt-dom-dias" type="number" min="1" max="6" value="5" />
+                  <small>3+ dias/semana exige registro e DAE (LC 150)</small>
+                </div>
+                <div class="field">
+                  <label for="clt-dom-deps">Dependentes legais (IRRF)</label>
+                  <input id="clt-dom-deps" type="number" min="0" max="20" value="0" />
+                </div>
+                <div class="field">
+                  <label for="clt-dom-deps-sf">Filhos/PcD (Salário-Família)</label>
+                  <input id="clt-dom-deps-sf" type="number" min="0" max="20" value="0" />
+                </div>
+                <div class="field">
+                  <label for="clt-dom-pensao">Pensão alimentícia dedutível (R$)</label>
+                  <input id="clt-dom-pensao" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-dom-outras-ded">Outras deduções legais IRRF (R$)</label>
+                  <input id="clt-dom-outras-ded" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-dom-vt-valor">Custo mensal das passagens de VT (R$)</label>
+                  <input id="clt-dom-vt-valor" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="clt-dom-vt" type="checkbox" />
+                  <span>Recebe vale-transporte (desconto máx. 6% do salário)</span>
+                </label>
+                <label class="check-label">
+                  <input id="clt-dom-provisao" type="checkbox" checked />
+                  <span>Incluir provisão mensal de 13º, férias + 1/3 e encargos (20%)</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-clt-group="adicionais_clt" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="clt-adic-bruto">Salário-base mensal contratual (R$)</label>
+                  <input id="clt-adic-bruto" type="text" inputmode="decimal" value="2500.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-adic-divisor">Divisor mensal (220 para 44h)</label>
+                  <input id="clt-adic-divisor" type="number" min="100" max="240" value="220" />
+                </div>
+                <div class="field">
+                  <label for="clt-adic-he50">Horas extras 50% no mês</label>
+                  <input id="clt-adic-he50" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-adic-he100">Horas extras 100% (dom./feriados)</label>
+                  <input id="clt-adic-he100" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-adic-not-horas">Horas noturnas no relógio</label>
+                  <input id="clt-adic-not-horas" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="clt-adic-not-regime">Regime do adicional noturno</label>
+                  <select id="clt-adic-not-regime">
+                    <option value="urbano_22h_5h" selected>Urbano 22h–5h (20% + hora 52m30s)</option>
+                    <option value="rural_lavoura_21h_5h">Rural Lavoura 21h–5h (25%)</option>
+                    <option value="rural_pecuaria_20h_4h">Rural Pecuária 20h–4h (25%)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="clt-adic-insal">Grau de insalubridade (sobre SM)</label>
+                  <select id="clt-adic-insal">
+                    <option value="nenhum" selected>Nenhum</option>
+                    <option value="minimo_10">Grau mínimo (10% do SM)</option>
+                    <option value="medio_20">Grau médio (20% do SM)</option>
+                    <option value="maximo_40">Grau máximo (40% do SM)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="clt-adic-dias-uteis">Dias úteis no mês (DSR)</label>
+                  <input id="clt-adic-dias-uteis" type="number" min="1" max="31" value="25" />
+                </div>
+                <div class="field">
+                  <label for="clt-adic-dom-fer">Domingos e feriados no mês (DSR)</label>
+                  <input id="clt-adic-dom-fer" type="number" min="0" max="15" value="5" />
+                </div>
+                <div class="field">
+                  <label for="clt-adic-estabilidade">Estabilidade provisória declarada</label>
+                  <select id="clt-adic-estabilidade">
+                    <option value="nenhuma" selected>Nenhuma</option>
+                    <option value="gestante">Gestante (parto + 5 meses)</option>
+                    <option value="acidente_trabalho_b91">Acidente de trabalho B91 (12 meses)</option>
+                    <option value="cipa_eleito">CIPA eleito titular/suplente (mandato + 1 ano)</option>
+                    <option value="dirigente_sindical">Dirigente sindical (mandato + 1 ano)</option>
+                    <option value="pre_aposentadoria_cct">Pré-aposentadoria (verificar CCT)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="clt-adic-estab-meses">Meses restantes da estabilidade</label>
+                  <input id="clt-adic-estab-meses" type="number" min="0" max="60" value="0" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="clt-adic-peric" type="checkbox" />
+                  <span>Exposição a periculosidade (30% sobre salário-base; não cumula)</span>
                 </label>
               </div>
             </div>
@@ -4226,6 +4539,6 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </dialog>
 
-    <script type="module" src="./app.js?v=0.21.0"></script>
+    <script type="module" src="./app.js?v=0.22.0"></script>
   </body>
 </html>

@@ -66,6 +66,10 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "avaliar_cashback_reforma",
                 "avaliar_gratuidade_acesso",
                 "avaliar_pensao_alimenticia",
+                "avaliar_inquilinato",
+                "avaliar_distrato_imovel",
+                "simular_empregado_domestico",
+                "avaliar_adicionais_clt",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -150,7 +154,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 48
+            assert len(tools_res.tools) == 52
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(

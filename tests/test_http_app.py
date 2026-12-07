@@ -849,7 +849,7 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 48
+        assert len(tool_names) == 52
         assert "checkup_direitos_familia" in tool_names
         assert "simular_paa" in tool_names
         assert "avaliar_programa_acredita" in tool_names
@@ -868,6 +868,10 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert "avaliar_farmacia_popular" in tool_names
         assert "avaliar_rename_sus" in tool_names
         assert "avaliar_falta_medicamento_sus" in tool_names
+        assert "avaliar_inquilinato" in tool_names
+        assert "avaliar_distrato_imovel" in tool_names
+        assert "simular_empregado_domestico" in tool_names
+        assert "avaliar_adicionais_clt" in tool_names
         assert "avaliar_pix_med_banco" in tool_names
         assert "avaliar_rotativo_consignado" in tool_names
         assert "avaliar_superendividamento" in tool_names
@@ -1008,8 +1012,12 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/justica/params",
             "/api/v1/justica/gratuidade",
             "/api/v1/justica/pensao",
+            "/api/v1/inquilinato",
+            "/api/v1/distrato-imovel",
+            "/api/v1/empregado-domestico",
+            "/api/v1/adicionais-clt",
         }
-        assert len(spec["paths"]) == 56
+        assert len(spec["paths"]) == 60
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -1051,6 +1059,10 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["CashbackReformaInput"]["additionalProperties"] is False
         assert schemas["GratuidadeAcessoInput"]["additionalProperties"] is False
         assert schemas["PensaoAlimenticiaInput"]["additionalProperties"] is False
+        assert schemas["InquilinatoInput"]["additionalProperties"] is False
+        assert schemas["DistratoImovelInput"]["additionalProperties"] is False
+        assert schemas["EmpregadoDomesticoInput"]["additionalProperties"] is False
+        assert schemas["AdicionaisCltInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")
@@ -1063,3 +1075,63 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert "unpkg" not in lowered
         assert "jsdelivr" not in lowered
         assert "cdnjs" not in lowered
+
+
+def test_v022_contratos_trabalho_http_endpoints_and_zero_pii() -> None:
+    app = create_http_app()
+    with TestClient(app) as client:
+        r_inq = client.post(
+            "/api/v1/inquilinato?data_referencia=2026-11-01",
+            json={
+                "cenario": "rescisao_multa_proporcional",
+                "valor_aluguel": "2500.00",
+                "prazo_contrato_meses": 30,
+                "meses_cumpridos": 12,
+            },
+        )
+        assert r_inq.status_code == 200
+        assert r_inq.json()["multa_proporcional_devida"] == "4500.00"
+
+        r_dist = client.post(
+            "/api/v1/distrato-imovel?data_referencia=2026-11-01",
+            json={
+                "tipo_empreendimento": "incorporacao_sem_afetacao",
+                "motivo_rescisao": "desistencia_comprador",
+                "valor_efetivamente_pago": "100000.00",
+                "percentual_multa_contratual": "40.00",
+            },
+        )
+        assert r_dist.status_code == 200
+        assert r_dist.json()["valor_a_restituir_estimado"] == "75000.00"
+
+        r_dom = client.post(
+            "/api/v1/empregado-domestico?data_referencia=2026-11-01",
+            json={"salario_bruto": "1621.00", "dias_trabalhados_semana": 5},
+        )
+        assert r_dom.status_code == 200
+        assert r_dom.json()["total_encargos_patronais"] == "324.20"
+
+        r_adic = client.post(
+            "/api/v1/adicionais-clt?data_referencia=2026-11-01",
+            json={
+                "salario_base": "2200.00",
+                "divisor_mensal": 220,
+                "horas_extras_50": "10.00",
+            },
+        )
+        assert r_adic.status_code == 200
+        assert r_adic.json()["valor_horas_extras_50"] == "150.00"
+
+        r_pii_imob = client.post(
+            "/api/v1/inquilinato",
+            json={"matricula_imovel": "12345"},
+        )
+        assert r_pii_imob.status_code == 422
+        assert "12345" not in r_pii_imob.text
+
+        r_pii_dom = client.post(
+            "/api/v1/empregado-domestico",
+            json={"numero_dae": "999999"},
+        )
+        assert r_pii_dom.status_code == 422
+        assert "999999" not in r_pii_dom.text

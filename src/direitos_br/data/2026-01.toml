@@ -31,6 +31,10 @@ legal_sources = [
   "Lei nº 8.989/1995, Lei nº 8.383/1991 (art. 72, IV), LC nº 227/2026, STF ADIs nº 7.779/7.790 e Convênios ICMS nº 38/2012, 147/2023 e 133/2026 (Isenção de Veículo PcD)",
   "Lei nº 15.153/2025 e CTB arts. 140, 148-A (§ 10) e 320 (CNH Social)",
   "Lei nº 10.779/2003, Lei nº 15.265/2025 (art. 37) e Lei nº 15.399/2026 (Seguro-Defeso do Pescador Artesanal)",
+  "Lei nº 8.245/1991 (Lei do Inquilinato: arts. 4º, 22, 23, 37, 38, 43, 46 e 47)",
+  "Lei nº 13.786/2018 (Lei nº 4.591/1964, arts. 43-A e 67-A; Lei nº 6.766/1979, art. 32-A — Distrato Imobiliário)",
+  "LC nº 150/2015 e Lei nº 14.438/2022 (Empregado Doméstico e Guia DAE eSocial)",
+  "CLT (arts. 59, 73, 165, 192, 193, 391-A e 543), Lei nº 5.889/1973 e Lei nº 8.213/1991 art. 118 (Adicionais e Estabilidades)",
 ]
 
 [salario_minimo]
@@ -545,3 +549,60 @@ exige_biometria = true
 exige_reap = true
 orgao_gestor = "MTE (Carteira de Trabalho Digital / Emprega Brasil)"
 legal_basis = "Lei nº 10.779/2003, Lei nº 15.265/2025 (art. 37) e Lei nº 15.399/2026"
+
+[inquilinato]
+caucao_dinheiro_max_meses = 3
+max_modalidades_garantia = 1
+aviso_previo_transferencia_dias = 30
+aviso_previo_prazo_indeterminado_dias = 30
+prazo_minimo_denuncia_vazia_meses = 30
+prazo_retomada_contrato_curto_anos = 5
+prazo_acao_revisional_anos = 3
+jec_sem_advogado_sm = 20
+jec_com_advogado_sm = 40
+legal_basis = "Lei nº 8.245/1991 (arts. 4º, 6º, 17-19, 22, 23, 37, 38, 43, 46 e 47) e Lei nº 9.099/1995"
+
+[distrato_imovel]
+arrependimento_estande_dias = 7
+tolerancia_atraso_obra_dias = 180
+indenizacao_atraso_mensal_pct = "1.00"
+prazo_devolucao_culpa_incorporadora_dias = 60
+retencao_max_sem_afetacao_pct = "25.00"
+retencao_max_com_afetacao_pct = "50.00"
+prazo_devolucao_sem_afetacao_dias = 180
+prazo_devolucao_com_afetacao_pos_habitese_dias = 30
+prazo_devolucao_revenda_dias = 30
+fruicao_incorporacao_mensal_pct = "0.50"
+loteamento_retencao_max_contrato_pct = "10.00"
+loteamento_fruicao_mensal_pct = "0.75"
+loteamento_max_parcelas_devolucao = 12
+loteamento_inicio_devolucao_dias = 180
+legal_basis = "Lei nº 13.786/2018 (Lei nº 4.591/1964, arts. 43-A e 67-A; Lei nº 6.766/1979, art. 32-A), CDC art. 53 e STJ Súmula 543 / Tema 938"
+
+[empregado_domestico]
+inss_patronal_aliquota = "0.08"
+gilrat_aliquota = "0.008"
+fgts_mensal_aliquota = "0.08"
+fgts_reserva_indenizatoria_aliquota = "0.032"
+vale_transporte_desconto_max_pct = "0.06"
+dia_vencimento_dae = 20
+dia_pagamento_salario = 7
+dias_semana_vinculo_min = 3
+legal_basis = "LC nº 150/2015 (arts. 1º, 19, 22, 34 e 35), Lei nº 14.438/2022 (vencimento DAE dia 20), Lei nº 7.418/1985, Portaria MPS/MF nº 13/2026 e Lei nº 15.270/2025"
+
+[adicionais_clt]
+hora_extra_padrao_pct = "50.00"
+hora_extra_domingo_feriado_pct = "100.00"
+adicional_noturno_urbano_pct = "20.00"
+hora_noturna_urbana_minutos = "52.50"
+adicional_noturno_rural_pct = "25.00"
+insalubridade_minimo_pct = "10.00"
+insalubridade_medio_pct = "20.00"
+insalubridade_maximo_pct = "40.00"
+periculosidade_pct = "30.00"
+estabilidade_gestante_meses_pos_parto = 5
+estabilidade_acidentaria_meses = 12
+estabilidade_cipa_meses_pos_mandato = 12
+estabilidade_sindical_meses_pos_mandato = 12
+legal_basis = "CF/88 art. 7º IX/XVI/XXIII e ADCT art. 10 II; CLT arts. 59, 73, 165, 192, 193, 391-A e 543; Lei nº 5.889/1973 art. 7º; Lei nº 8.213/1991 art. 118; TST IRR Tema 17 e Súmulas 146, 172, 244, 339 e 378"
+

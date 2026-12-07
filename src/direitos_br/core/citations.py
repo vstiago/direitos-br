@@ -53,6 +53,22 @@ AVISO_LEGAL_JUSTICA = (
     "jurídico oficial nem constitui parecer advocatício."
 )
 
+AVISO_LEGAL_IMOBILIARIO = (
+    "Resultado informativo baseado exclusivamente na Lei do Inquilinato (Lei nº 8.245/1991), na "
+    "Lei do Distrato (Lei nº 13.786/2018; Lei nº 4.591/1964 e Lei nº 6.766/1979), no CDC e na "
+    "jurisprudência consolidada do STJ (Súmula 543 / Tema 938) aplicáveis aos dados anônimos "
+    "declarados. Não substitui leitura integral de cláusulas contratuais, cálculo de atualização "
+    "monetária específica nem parecer jurídico."
+)
+
+AVISO_LEGAL_TRABALHO_COMPLEMENTAR = (
+    "Resultado informativo baseado exclusivamente na LC nº 150/2015 (Simples Doméstico / eSocial), "
+    "na Lei nº 14.438/2022, na CLT, na Lei nº 5.889/1973, na Lei nº 8.213/1991 e na "
+    "jurisprudência consolidada do TST aplicáveis aos dados anônimos declarados. Convenções ou "
+    "acordos coletivos (CCT/ACT) podem prever adicionais mais benéficos ou estabilidades próprias; "
+    "não substitui fechamento oficial no eSocial, análise contábil ou parecer jurídico."
+)
+
 
 class LegalCitation(BaseModel):
     """Citação normativa estruturada a fonte oficial primária."""
@@ -111,8 +127,10 @@ __all__ = [
     "AVISO_LEGAL",
     "AVISO_LEGAL_CONSUMIDOR",
     "AVISO_LEGAL_FINANCEIRO",
+    "AVISO_LEGAL_IMOBILIARIO",
     "AVISO_LEGAL_JUSTICA",
     "AVISO_LEGAL_SAUDE",
+    "AVISO_LEGAL_TRABALHO_COMPLEMENTAR",
     "AVISO_LEGAL_TRIBUTARIO",
     "ActionStep",
     "LegalCitation",

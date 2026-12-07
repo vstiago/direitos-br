@@ -1,4 +1,4 @@
-const CACHE_NAME = "direitos-br-v0.21.0";
+const CACHE_NAME = "direitos-br-v0.22.0";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const PRECACHE_URLS = [
   "./share-state.js",
   "./report-tools.js",
   "./engine.js",
+  "./engines/contratos_trabalho.js",
   "./engines/consumidor.js",
   "./engines/saude.js",
   "./engines/financeiro.js",

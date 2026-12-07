@@ -70,6 +70,8 @@ from direitos_br.models import (
     AbonoSalarialResult,
     AcreditaInput,
     AcreditaResult,
+    AdicionaisCltInput,
+    AdicionaisCltResult,
     BolsaFamiliaResult,
     BpcAndInclusaoResult,
     CheckupReport,
@@ -79,6 +81,10 @@ from direitos_br.models import (
     ComparadorCltPjResult,
     DecimoTerceiroInput,
     DecimoTerceiroResult,
+    DistratoImovelInput,
+    DistratoImovelResult,
+    EmpregadoDomesticoInput,
+    EmpregadoDomesticoResult,
     FeriasInput,
     FeriasResult,
     FgtsSaqueAniversarioInput,
@@ -86,6 +92,8 @@ from direitos_br.models import (
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     IncapacidadeTemporariaResult,
+    InquilinatoInput,
+    InquilinatoResult,
     InssProfile,
     InssSimulationResult,
     IsencaoVeiculoPcdInput,
@@ -300,6 +308,10 @@ def build_openapi_schema(
         CashbackReformaInput,
         GratuidadeAcessoInput,
         PensaoAlimenticiaInput,
+        InquilinatoInput,
+        DistratoImovelInput,
+        EmpregadoDomesticoInput,
+        AdicionaisCltInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
@@ -359,6 +371,10 @@ def build_openapi_schema(
         CashbackReformaResult,
         GratuidadeAcessoResult,
         PensaoAlimenticiaResult,
+        InquilinatoResult,
+        DistratoImovelResult,
+        EmpregadoDomesticoResult,
+        AdicionaisCltResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -665,6 +681,28 @@ def build_openapi_schema(
             request_model="ReformaCasaBrasilInput",
             response_model="ReformaCasaBrasilResult",
         ),
+        "/api/v1/inquilinato": _post_operation(
+            operation_id="postInquilinato",
+            summary="Lei do Inquilinato (Multa Proporcional, Garantias e Condomínio)",
+            description=(
+                "Avalia multa rescisoria proporcional (art. 4o), isencao por transferencia ou "
+                "prazo indeterminado, dupla garantia/caucao (arts. 37/38) e denuncia vazia."
+            ),
+            tag="Habitação",
+            request_model="InquilinatoInput",
+            response_model="InquilinatoResult",
+        ),
+        "/api/v1/distrato-imovel": _post_operation(
+            operation_id="postDistratoImovel",
+            summary="Distrato de Imóvel na Planta / Loteamento (Lei nº 13.786/2018)",
+            description=(
+                "Simula retencao maxima (25%/50% na incorporacao; 10% no loteamento), tolerancia "
+                "de 180 dias (art. 43-A), arrependimento 7 dias e prazos legais de restituicao."
+            ),
+            tag="Habitação",
+            request_model="DistratoImovelInput",
+            response_model="DistratoImovelResult",
+        ),
         "/api/v1/fgts-saque-aniversario": _post_operation(
             operation_id="postFgtsSaqueAniversario",
             summary="FGTS Saque-Aniversário vs. Saque-Rescisão (Lei nº 8.036/1990)",
@@ -675,6 +713,28 @@ def build_openapi_schema(
             tag="Trabalho CLT",
             request_model="FgtsSaqueAniversarioInput",
             response_model="FgtsSaqueAniversarioResult",
+        ),
+        "/api/v1/empregado-domestico": _post_operation(
+            operation_id="postEmpregadoDomestico",
+            summary="Empregado Doméstico & Guia DAE eSocial (LC nº 150/2015)",
+            description=(
+                "Calcula Guia DAE mensal (INSS patronal 8%, GILRAT 0,8%, FGTS 8%, reserva 3,2%, "
+                "INSS/IRRF empregado e Salario-Familia), VT e custo real com provisoes."
+            ),
+            tag="Trabalho CLT",
+            request_model="EmpregadoDomesticoInput",
+            response_model="EmpregadoDomesticoResult",
+        ),
+        "/api/v1/adicionais-clt": _post_operation(
+            operation_id="postAdicionaisClt",
+            summary="Adicionais, DSR e Estabilidades CLT (HE, Noturno, Risco)",
+            description=(
+                "Calcula HE 50%/100%, adicional noturno urbano (20% + 52m30s) e rural (25%), "
+                "insalubridade x periculosidade (Tema 17 TST), DSR (Sumula 172) e estabilidades."
+            ),
+            tag="Trabalho CLT",
+            request_model="AdicionaisCltInput",
+            response_model="AdicionaisCltResult",
         ),
         "/api/v1/passe-livre-pcd": _post_operation(
             operation_id="postPasseLivrePcd",

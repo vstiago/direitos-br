@@ -478,6 +478,27 @@ assert.equal(decodedInjected.members[0].idade, 25);
 assert.equal(decodedInjected.members[0].cpf, undefined);
 assert.equal(decodedInjected.members[0].unknownKey, undefined);
 
+const v22Share = encodeShareFragment({
+  tabHash: "inquilinato",
+  refDate: "2026-11-01",
+  fields: {
+    "moradia-mode": "inquilinato",
+    "inq-aluguel": "2500.00",
+    matricula_imovel: "998877",
+    numero_dae: "123456",
+    nome_locador: "Pessoa Secreta",
+    esocial_codigo: "XYZ123",
+  },
+  defaultFields: { "moradia-mode": "mcmv", "inq-aluguel": "2000.00" },
+});
+const v22Parsed = parseShareFragment(v22Share);
+assert.equal(v22Parsed.ok, true);
+assert.equal(v22Parsed.tabHash, "inquilinato");
+assert.equal(v22Parsed.fields.matricula_imovel, undefined);
+assert.equal(v22Parsed.fields.numero_dae, undefined);
+assert.equal(v22Parsed.fields.nome_locador, undefined);
+assert.equal(v22Parsed.fields.esocial_codigo, undefined);
+
 const edgeParsed = parseShareFragment(edgeFrag);
 assert.equal(edgeParsed.members.length, 3);
 assert.equal(edgeParsed.members[0].idade, 0);
@@ -877,6 +898,46 @@ const genDraft = buildProtocolDraft({
   resultEl: mockResultEl,
 });
 assert.ok(genDraft.includes("CRAS / CadÚnico"));
+
+const inqDraft = buildProtocolDraft({
+  calcKey: "mcmv",
+  submode: "inquilinato",
+  calcTitle: "Lei do Inquilinato",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [],
+  resultEl: mockResultEl,
+});
+assert.ok(inqDraft.includes("Lei nº 8.245/1991"));
+
+const distDraft = buildProtocolDraft({
+  calcKey: "mcmv",
+  submode: "distrato",
+  calcTitle: "Distrato de Imóvel",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [],
+  resultEl: mockResultEl,
+});
+assert.ok(distDraft.includes("13.786/2018"));
+
+const domDraft = buildProtocolDraft({
+  calcKey: "clt",
+  submode: "empregado_domestico",
+  calcTitle: "Empregado Doméstico & Guia DAE",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [],
+  resultEl: mockResultEl,
+});
+assert.ok(domDraft.includes("eSocial"));
+
+const adicDraft = buildProtocolDraft({
+  calcKey: "clt",
+  submode: "adicionais_clt",
+  calcTitle: "Adicionais & Estabilidades CLT",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [],
+  resultEl: mockResultEl,
+});
+assert.ok(adicDraft.includes("MTE (158)"));
 
 function makeDomNode(tag) {
   const attrs = {};

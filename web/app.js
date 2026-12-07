@@ -63,6 +63,14 @@ import {
   evaluateGratuidadeAcesso,
   evaluatePensaoAlimenticia,
 } from "./engines/justica.js";
+import {
+  AVISO_LEGAL_IMOBILIARIO,
+  AVISO_LEGAL_TRABALHO_COMPLEMENTAR,
+  evaluateAdicionaisClt,
+  evaluateDistratoImovel,
+  evaluateEmpregadoDomestico,
+  evaluateInquilinato,
+} from "./engines/contratos_trabalho.js";
 import { createSharedStateStore } from "./shared-state.js";
 import { createQrSvgElement } from "./qrcode.js";
 import { encodeShareFragment, parseShareFragment } from "./share-state.js";
@@ -107,6 +115,16 @@ const STATUS_LABELS = {
   fora_do_prazo_ou_limite: "Fora do prazo / limite",
   orientacao_preventiva: "Orientação preventiva",
   via_judicial_excepcional: "Via judicial excepcional (STF)",
+  alerta_irregularidade: "Alerta de irregularidade",
+  alerta_abusividade: "Cláusula / multa abusiva",
+  tolerancia_em_curso: "Dentro da tolerância (180d)",
+  enquadramento_domestico: "Enquadramento doméstico (DAE)",
+  alerta_diarista: "Perfil diarista (<= 2d/sem)",
+  abaixo_salario_minimo: "Abaixo do salário mínimo",
+  calculado: "Calculado",
+  estabilidade_legal: "Estabilidade provisória legal",
+  verificar_cct: "Verificar norma coletiva (CCT)",
+  informativo: "Informativo",
 };
 
 const DEMO_CASES = {
@@ -1532,6 +1550,151 @@ function renderReformaCasaBrasilResults(target) {
   }
 }
 
+function renderInquilinatoResults(target) {
+  try {
+    const res = evaluateInquilinato(
+      paramsBundle,
+      {
+        cenario: el("inq-cenario").value,
+        valor_aluguel: el("inq-aluguel").value || "0.00",
+        prazo_contrato_meses: Number(el("inq-prazo").value || 30),
+        meses_cumpridos: Number(el("inq-cumpridos").value || 0),
+        multa_contratual_alugueis: el("inq-multa-alugueis").value || "0.00",
+        contrato_prazo_indeterminado: el("inq-indeterminado").checked,
+        transferencia_empregador_com_aviso_30d: el("inq-transferencia").checked,
+        numero_garantias_exigidas: Number(el("inq-num-garantias").value || 1),
+        caucao_dinheiro_meses: el("inq-caucao-meses").value || "0.00",
+        tipo_despesa: el("inq-tipo-despesa").value,
+        valor_despesa_questionada: el("inq-valor-despesa").value || "0.00",
+      },
+      getSelectedRefDate(),
+    );
+
+    const alertasHtml = res.alertas.length
+      ? `<ul class="program-sublist">${res.alertas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+      : "";
+    const statusCls =
+      res.status === "alerta_irregularidade" ? "is-ineligible" : "is-eligible";
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Lei do Inquilinato (Lei nº 8.245/1991 · ${esc(res.parameter_version)})</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Multa proporcional</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.multa_proporcional_devida))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Teto caução (3x)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.teto_caucao_dinheiro))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Excesso na caução</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.excesso_caucao_dinheiro))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Responsável despesa</span>
+          <span class="kpi-value">${esc(res.responsavel_despesa.toUpperCase())}</span>
+        </div>
+      </div>
+      <p class="program-summary">${esc(res.resumo)}</p>
+      <div class="rule-row ${statusCls}">
+        <div class="program-head">
+          <span class="program-name">Parâmetros da Locação &amp; Competência JEC</span>
+          <span class="program-amount">Meses restantes: ${esc(res.meses_restantes)}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          <strong>Multa integral contratual:</strong> ${esc(formatBrlStr(res.multa_integral_contrato))} ·
+          <strong>Isenção art. 4º/6º:</strong> ${res.isento_multa_lei_8245 ? "Sim" : "Não"}<br />
+          <strong>Caução informada:</strong> ${esc(formatBrlStr(res.caucao_cobrada))} ·
+          <strong>Garantia irregular (art. 37/38):</strong> ${res.garantia_irregular ? "Sim" : "Não"} ·
+          <strong>Denúncia vazia (art. 46/47):</strong> ${res.denuncia_vazia_permitida ? "Permitida" : "Restrita"}<br />
+          <strong>Juizado Especial Cível:</strong>
+          ${res.cabe_jec_sem_advogado ? "Cabe sem advogado" : res.cabe_jec_com_advogado ? "Cabe com advogado" : "Vara Cível"}
+          (tetos ${esc(formatBrlStr(res.teto_jec_sem_advogado))} / ${esc(formatBrlStr(res.teto_jec_com_advogado))})
+        </div>
+      </div>
+      ${alertasHtml}
+      <div class="program-legal">${esc(res.aviso_legal || AVISO_LEGAL_IMOBILIARIO)}</div>
+    `;
+  } catch (err) {
+    renderErrorBox(target, err);
+  }
+}
+
+function renderDistratoResults(target) {
+  try {
+    const res = evaluateDistratoImovel(
+      paramsBundle,
+      {
+        tipo_empreendimento: el("dist-tipo").value,
+        motivo_rescisao: el("dist-motivo").value,
+        valor_total_contrato: el("dist-valor-total").value || "0.00",
+        valor_efetivamente_pago: el("dist-valor-pago").value || "0.00",
+        comissao_corretagem_destacada: el("dist-corretagem").value || "0.00",
+        percentual_multa_contratual: el("dist-pct-multa").value || "0.00",
+        dias_atraso_obra: Number(el("dist-dias-atraso").value || 0),
+        opcao_comprador_atraso: el("dist-opcao-atraso").value,
+        houve_entrega_chaves_fruicao: el("dist-houve-fruicao").checked,
+        meses_fruicao: Number(el("dist-meses-fruicao").value || 0),
+        unidade_revendida: el("dist-unidade-revendida").checked,
+      },
+      getSelectedRefDate(),
+    );
+
+    const alertasHtml = res.alertas.length
+      ? `<ul class="program-sublist">${res.alertas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+      : "";
+    const statusCls =
+      res.status === "alerta_abusividade" ? "is-ineligible" : "is-eligible";
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Distrato de Imóvel / Lote (Lei nº 13.786/2018 · ${esc(res.parameter_version)})</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Valor a restituir</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_a_restituir_estimado))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Retenção total est.</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.total_retido_estimado))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Teto legal da multa</span>
+          <span class="kpi-value">${esc(res.teto_retencao_legal_pct)}%</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Indenização atraso</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.indenizacao_atraso_estimada))}</span>
+        </div>
+      </div>
+      <p class="program-summary">${esc(res.resumo)}</p>
+      <div class="rule-row ${statusCls}">
+        <div class="program-head">
+          <span class="program-name">Detalhamento das Retenções &amp; Prazos</span>
+          <span class="program-amount">${res.multa_contratual_excede_teto ? "Multa contratual abusiva" : "Dentro do teto"}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          <strong>Multa retida (limitada ao teto):</strong> ${esc(formatBrlStr(res.multa_retida_teto_legal))} ·
+          <strong>Corretagem destacada:</strong> ${esc(formatBrlStr(res.corretagem_descontada))} ·
+          <strong>Fruição estimada:</strong> ${esc(formatBrlStr(res.taxa_fruicao_estimada))}<br />
+          <strong>Dias além da tolerância de 180d:</strong> ${esc(res.dias_atraso_alem_tolerancia)} dia(s)<br />
+          <strong>Prazo de devolução:</strong> ${esc(res.prazo_devolucao_descricao)}
+        </div>
+      </div>
+      ${alertasHtml}
+      <div class="program-legal">${esc(res.aviso_legal || AVISO_LEGAL_IMOBILIARIO)}</div>
+    `;
+  } catch (err) {
+    renderErrorBox(target, err);
+  }
+}
+
 function renderMcmvResults() {
   const target = el("mcmv-results");
   if (!target) return;
@@ -1541,6 +1704,14 @@ function renderMcmvResults() {
   syncMoradiaGroupVisibility(mode);
   if (mode === "reforma") {
     renderReformaCasaBrasilResults(target);
+    return;
+  }
+  if (mode === "inquilinato") {
+    renderInquilinatoResults(target);
+    return;
+  }
+  if (mode === "distrato") {
+    renderDistratoResults(target);
     return;
   }
 
@@ -1751,6 +1922,164 @@ function syncCltGroupVisibility(mode) {
   });
 }
 
+function renderEmpregadoDomesticoResults(target) {
+  try {
+    const res = evaluateEmpregadoDomestico(
+      paramsBundle,
+      {
+        salario_bruto: el("clt-dom-bruto").value || "0.00",
+        dias_trabalhados_semana: Number(el("clt-dom-dias").value || 5),
+        dependentes_irrf: Number(el("clt-dom-deps").value || 0),
+        dependentes_salario_familia: Number(el("clt-dom-deps-sf").value || 0),
+        pensao_alimenticia: el("clt-dom-pensao").value || "0.00",
+        outras_deducoes_irrf: el("clt-dom-outras-ded").value || "0.00",
+        recebe_vale_transporte: el("clt-dom-vt").checked,
+        valor_vale_transporte_mensal: el("clt-dom-vt-valor").value || "0.00",
+        incluir_provisao_mensal_ferias_13: el("clt-dom-provisao").checked,
+      },
+      getSelectedRefDate(),
+    );
+
+    const alertasHtml = res.alertas.length
+      ? `<ul class="program-sublist">${res.alertas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+      : "";
+    const statusCls =
+      res.status === "abaixo_salario_minimo" ? "is-ineligible" : "is-eligible";
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Empregado Doméstico &amp; Guia DAE (LC nº 150/2015 · ${esc(res.parameter_version)})</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Guia DAE (dia 20)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.total_guia_dae))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Líquido empregado</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.salario_liquido_empregado))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Desembolso mês</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.custo_mensal_desembolso_empregador))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Custo real c/ provisões</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.custo_mensal_real_com_provisoes))}</span>
+        </div>
+      </div>
+      <p class="program-summary">${esc(res.resumo)}</p>
+      <div class="rule-row ${statusCls}">
+        <div class="program-head">
+          <span class="program-name">Encargos Patronais (20% Simples Doméstico)</span>
+          <span class="program-amount">${esc(formatBrlStr(res.total_encargos_patronais))}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          <strong>INSS Patronal (8%):</strong> ${esc(formatBrlStr(res.inss_patronal))} ·
+          <strong>GILRAT (0,8%):</strong> ${esc(formatBrlStr(res.gilrat))} ·
+          <strong>FGTS (8%):</strong> ${esc(formatBrlStr(res.fgts_mensal))} ·
+          <strong>Reserva Rescisória (3,2%):</strong> ${esc(formatBrlStr(res.fgts_reserva_indenizatoria))}
+        </div>
+      </div>
+      <div class="rule-row">
+        <div class="program-head">
+          <span class="program-name">Contracheque, IRRF &amp; Provisões</span>
+          <span class="program-amount">${res.caracteriza_vinculo_domestico ? "Vínculo doméstico (3+ d/sem)" : "Diarista (<= 2d/sem)"}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          <strong>INSS empregado:</strong> ${esc(formatBrlStr(res.inss_empregado))} ·
+          <strong>IRRF (${esc(res.metodo_deducao_irrf)}):</strong> ${esc(formatBrlStr(res.irrf_empregado))} ·
+          <strong>Salário-Família:</strong> ${res.salario_familia_elegivel ? `+${esc(formatBrlStr(res.salario_familia_valor))}` : "R$ 0,00"}<br />
+          <strong>Desconto VT empregado:</strong> ${esc(formatBrlStr(res.desconto_vale_transporte))} ·
+          <strong>Custo VT empregador:</strong> ${esc(formatBrlStr(res.custo_vale_transporte_empregador))} ·
+          <strong>Provisão 13º + férias/1/3:</strong> ${esc(formatBrlStr(res.provisao_mensal_ferias_13_encargos))}
+        </div>
+      </div>
+      ${alertasHtml}
+      <div class="program-legal">${esc(res.aviso_legal || AVISO_LEGAL_TRABALHO_COMPLEMENTAR)}</div>
+    `;
+  } catch (err) {
+    renderErrorBox(target, err);
+  }
+}
+
+function renderAdicionaisCltResults(target) {
+  try {
+    const res = evaluateAdicionaisClt(
+      paramsBundle,
+      {
+        salario_base: el("clt-adic-bruto").value || "0.00",
+        divisor_mensal: Number(el("clt-adic-divisor").value || 220),
+        horas_extras_50: el("clt-adic-he50").value || "0.00",
+        horas_extras_100: el("clt-adic-he100").value || "0.00",
+        horas_noturnas_relogio: el("clt-adic-not-horas").value || "0.00",
+        regime_noturno: el("clt-adic-not-regime").value,
+        grau_insalubridade: el("clt-adic-insal").value,
+        exposto_periculosidade: el("clt-adic-peric").checked,
+        dias_uteis_mes: Number(el("clt-adic-dias-uteis").value || 25),
+        domingos_feriados_mes: Number(el("clt-adic-dom-fer").value || 5),
+        situacao_estabilidade: el("clt-adic-estabilidade").value,
+        meses_restantes_estabilidade: Number(el("clt-adic-estab-meses").value || 0),
+      },
+      getSelectedRefDate(),
+    );
+
+    const alertasHtml = res.alertas.length
+      ? `<ul class="program-sublist">${res.alertas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+      : "";
+
+    target.innerHTML = `
+      <div class="sheet-header">
+        <h2>Adicionais, DSR &amp; Estabilidades CLT (${esc(res.parameter_version)})</h2>
+        ${statusBadge(res.status)}
+      </div>
+      <div class="kpi-strip">
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Total adicionais</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.total_adicionais_mensal))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Remuneração bruta</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.remuneracao_bruta_estimada))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">DSR s/ variáveis</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.dsr_sobre_variaveis))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">FGTS s/ adicionais (8%)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.fgts_sobre_adicionais))}</span>
+        </div>
+      </div>
+      <p class="program-summary">${esc(res.resumo)}</p>
+      <div class="rule-row is-eligible">
+        <div class="program-head">
+          <span class="program-name">Horas Extras, Noturno &amp; Adicional de Risco</span>
+          <span class="program-amount">Hora base HE: ${esc(formatBrlStr(res.base_hora_extra_valor_hora))}</span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink-secondary);line-height:1.5">
+          <strong>Hora normal:</strong> ${esc(formatBrlStr(res.valor_hora_normal))} ·
+          <strong>HE 50%:</strong> ${esc(formatBrlStr(res.valor_horas_extras_50))} ·
+          <strong>HE 100%:</strong> ${esc(formatBrlStr(res.valor_horas_extras_100))}<br />
+          <strong>Noturno (${esc(res.adicional_noturno_percentual)}%, ${esc(res.horas_noturnas_computadas)}h comp.):</strong>
+          ${esc(formatBrlStr(res.valor_adicional_noturno))}<br />
+          <strong>Risco aplicado (${esc(res.adicional_risco_aplicado)}):</strong> ${esc(formatBrlStr(res.adicional_risco_valor))}
+          (Insalubridade: ${esc(formatBrlStr(res.adicional_insalubridade_candidato))} vs.
+          Periculosidade: ${esc(formatBrlStr(res.adicional_periculosidade_candidato))};
+          não-cumulação: ${res.regra_nao_cumulacao_aplicada ? "Sim" : "Não"})<br />
+          <strong>Estabilidade provisória legal:</strong> ${res.possui_estabilidade_legal ? "Sim" : "Não"} ·
+          <strong>Indenização est. período restante:</strong> ${esc(formatBrlStr(res.indenizacao_estabilidade_estimada))}
+        </div>
+      </div>
+      ${alertasHtml}
+      <div class="program-legal">${esc(res.aviso_legal || AVISO_LEGAL_TRABALHO_COMPLEMENTAR)}</div>
+    `;
+  } catch (err) {
+    renderErrorBox(target, err);
+  }
+}
+
 function renderCltResults() {
   const target = el("clt-results");
   const modeEl = el("clt-mode");
@@ -1760,6 +2089,14 @@ function renderCltResults() {
   syncCltGroupVisibility(mode);
 
   try {
+    if (mode === "empregado_domestico") {
+      renderEmpregadoDomesticoResults(target);
+      return;
+    }
+    if (mode === "adicionais_clt") {
+      renderAdicionaisCltResults(target);
+      return;
+    }
     if (mode === "rescisao") {
       const res = evaluateRescisaoClt(
         paramsBundle,
@@ -3956,7 +4293,7 @@ const CALC_META = {
     panelId: "panel-mcmv",
     resultsId: "mcmv-results",
     category: "Família, Casa e Contas",
-    title: "Moradia (MCMV e Reforma Casa Brasil)",
+    title: "Moradia & Imóveis (MCMV, Reforma, Inquilinato e Distrato)",
     hash: "mcmv",
   },
   "tab-btn-irrf": {
@@ -3970,7 +4307,7 @@ const CALC_META = {
     panelId: "panel-clt",
     resultsId: "clt-results",
     category: "Trabalho e Salário (CLT)",
-    title: "Rescisão, Férias, 13º e FGTS Saque-Aniversário",
+    title: "CLT (Rescisão, Férias, 13º, FGTS, Doméstico e Adicionais)",
     hash: "clt",
   },
   "tab-btn-seguro": {
@@ -4088,6 +4425,12 @@ const TAB_HASH_ALIASES = {
   fgts: "tab-btn-clt",
   "saque-aniversario": "tab-btn-clt",
   "fgts-saque-aniversario": "tab-btn-clt",
+  "empregado-domestico": "tab-btn-clt",
+  domestico: "tab-btn-clt",
+  dae: "tab-btn-clt",
+  "adicionais-clt": "tab-btn-clt",
+  "hora-extra": "tab-btn-clt",
+  "estabilidade-clt": "tab-btn-clt",
   mei: "tab-btn-mei",
   pj: "tab-btn-mei",
   simples: "tab-btn-mei",
@@ -4095,6 +4438,10 @@ const TAB_HASH_ALIASES = {
   mcmv: "tab-btn-mcmv",
   reforma: "tab-btn-mcmv",
   "reforma-casa-brasil": "tab-btn-mcmv",
+  inquilinato: "tab-btn-mcmv",
+  aluguel: "tab-btn-mcmv",
+  distrato: "tab-btn-mcmv",
+  "distrato-imovel": "tab-btn-mcmv",
   seguro: "tab-btn-seguro",
   "seguro-desemprego": "tab-btn-seguro",
   abono: "tab-btn-abono",
@@ -4200,6 +4547,10 @@ const HASH_SUBMODE_MAP = {
   mcmv: { selectId: "moradia-mode", value: "mcmv" },
   reforma: { selectId: "moradia-mode", value: "reforma" },
   "reforma-casa-brasil": { selectId: "moradia-mode", value: "reforma" },
+  inquilinato: { selectId: "moradia-mode", value: "inquilinato" },
+  aluguel: { selectId: "moradia-mode", value: "inquilinato" },
+  distrato: { selectId: "moradia-mode", value: "distrato" },
+  "distrato-imovel": { selectId: "moradia-mode", value: "distrato" },
   incapacidade: { selectId: "inss-mode", value: "incapacidade" },
   "auxilio-doenca": { selectId: "inss-mode", value: "incapacidade" },
   maternidade: { selectId: "inss-mode", value: "maternidade" },
@@ -4211,6 +4562,12 @@ const HASH_SUBMODE_MAP = {
   fgts: { selectId: "clt-mode", value: "fgts_saque_aniversario" },
   "saque-aniversario": { selectId: "clt-mode", value: "fgts_saque_aniversario" },
   "fgts-saque-aniversario": { selectId: "clt-mode", value: "fgts_saque_aniversario" },
+  "empregado-domestico": { selectId: "clt-mode", value: "empregado_domestico" },
+  domestico: { selectId: "clt-mode", value: "empregado_domestico" },
+  dae: { selectId: "clt-mode", value: "empregado_domestico" },
+  "adicionais-clt": { selectId: "clt-mode", value: "adicionais_clt" },
+  "hora-extra": { selectId: "clt-mode", value: "adicionais_clt" },
+  "estabilidade-clt": { selectId: "clt-mode", value: "adicionais_clt" },
   "clt-vs-pj": { selectId: "mei-mode", value: "clt_pj" },
   simples: { selectId: "mei-mode", value: "clt_pj" },
   pj: { selectId: "mei-mode", value: "clt_pj" },
@@ -5500,6 +5857,114 @@ const TAB_PRESETS = {
     "just-pen-estudante": true,
     "just-pen-renda-prop": false,
   },
+  "inq-multa-prop": {
+    "moradia-mode": "inquilinato",
+    "inq-cenario": "rescisao_multa_proporcional",
+    "inq-aluguel": "2500.00",
+    "inq-prazo": "30",
+    "inq-cumpridos": "12",
+    "inq-multa-alugueis": "3.00",
+    "inq-indeterminado": false,
+    "inq-transferencia": false,
+  },
+  "inq-dupla-garantia": {
+    "moradia-mode": "inquilinato",
+    "inq-cenario": "garantia_caucao",
+    "inq-aluguel": "2200.00",
+    "inq-num-garantias": "2",
+    "inq-caucao-meses": "4.00",
+  },
+  "dist-afetacao-50": {
+    "moradia-mode": "distrato",
+    "dist-tipo": "incorporacao_com_afetacao",
+    "dist-motivo": "desistencia_comprador",
+    "dist-valor-total": "450000.00",
+    "dist-valor-pago": "120000.00",
+    "dist-corretagem": "18000.00",
+    "dist-pct-multa": "50.00",
+    "dist-dias-atraso": "0",
+    "dist-houve-fruicao": false,
+    "dist-meses-fruicao": "0",
+    "dist-unidade-revendida": false,
+  },
+  "dist-atraso-obra": {
+    "moradia-mode": "distrato",
+    "dist-tipo": "incorporacao_com_afetacao",
+    "dist-motivo": "atraso_obra_construtora",
+    "dist-valor-total": "500000.00",
+    "dist-valor-pago": "180000.00",
+    "dist-corretagem": "20000.00",
+    "dist-dias-atraso": "240",
+    "dist-opcao-atraso": "desfazer_contrato",
+    "dist-houve-fruicao": false,
+    "dist-meses-fruicao": "0",
+  },
+  "dist-loteamento": {
+    "moradia-mode": "distrato",
+    "dist-tipo": "loteamento",
+    "dist-motivo": "desistencia_comprador",
+    "dist-valor-total": "150000.00",
+    "dist-valor-pago": "45000.00",
+    "dist-corretagem": "0.00",
+    "dist-pct-multa": "10.00",
+    "dist-houve-fruicao": true,
+    "dist-meses-fruicao": "6",
+    "dist-unidade-revendida": false,
+  },
+  "clt-dom-sm": {
+    "clt-mode": "empregado_domestico",
+    "clt-dom-bruto": "1621.00",
+    "clt-dom-dias": "5",
+    "clt-dom-deps": "0",
+    "clt-dom-deps-sf": "1",
+    "clt-dom-pensao": "0.00",
+    "clt-dom-outras-ded": "0.00",
+    "clt-dom-vt": false,
+    "clt-dom-vt-valor": "0.00",
+    "clt-dom-provisao": true,
+  },
+  "clt-dom-3500": {
+    "clt-mode": "empregado_domestico",
+    "clt-dom-bruto": "3500.00",
+    "clt-dom-dias": "5",
+    "clt-dom-deps": "1",
+    "clt-dom-deps-sf": "0",
+    "clt-dom-pensao": "0.00",
+    "clt-dom-outras-ded": "0.00",
+    "clt-dom-vt": true,
+    "clt-dom-vt-valor": "320.00",
+    "clt-dom-provisao": true,
+  },
+  "clt-adic-he-noturno": {
+    "clt-mode": "adicionais_clt",
+    "clt-adic-bruto": "3300.00",
+    "clt-adic-divisor": "220",
+    "clt-adic-he50": "15.00",
+    "clt-adic-he100": "6.00",
+    "clt-adic-not-horas": "21.00",
+    "clt-adic-not-regime": "urbano_22h_5h",
+    "clt-adic-insal": "nenhum",
+    "clt-adic-peric": false,
+    "clt-adic-dias-uteis": "25",
+    "clt-adic-dom-fer": "5",
+    "clt-adic-estabilidade": "nenhuma",
+    "clt-adic-estab-meses": "0",
+  },
+  "clt-adic-risco-gestante": {
+    "clt-mode": "adicionais_clt",
+    "clt-adic-bruto": "4000.00",
+    "clt-adic-divisor": "220",
+    "clt-adic-he50": "10.00",
+    "clt-adic-he100": "0.00",
+    "clt-adic-not-horas": "0.00",
+    "clt-adic-not-regime": "urbano_22h_5h",
+    "clt-adic-insal": "maximo_40",
+    "clt-adic-peric": true,
+    "clt-adic-dias-uteis": "25",
+    "clt-adic-dom-fer": "5",
+    "clt-adic-estabilidade": "gestante",
+    "clt-adic-estab-meses": "7",
+  },
 };
 
 function applyTabPreset(presetId) {
@@ -5881,10 +6346,16 @@ function getCurrentCanonicalTabHash() {
     if (mode === "fgts_saque_aniversario") return "fgts-saque-aniversario";
     if (mode === "ferias") return "ferias";
     if (mode === "decimo_terceiro") return "decimo-terceiro";
+    if (mode === "empregado_domestico") return "empregado-domestico";
+    if (mode === "adicionais_clt") return "adicionais-clt";
     return "rescisao";
   }
   if (activeCalcKey === "tab-btn-mcmv") {
-    return el("moradia-mode")?.value === "reforma" ? "reforma-casa-brasil" : "mcmv";
+    const mode = el("moradia-mode")?.value;
+    if (mode === "reforma") return "reforma-casa-brasil";
+    if (mode === "inquilinato") return "inquilinato";
+    if (mode === "distrato") return "distrato-imovel";
+    return "mcmv";
   }
   if (activeCalcKey === "tab-btn-inss") {
     const mode = el("inss-mode")?.value;
@@ -6013,16 +6484,29 @@ function getActiveCalcContext() {
     });
   }
 
+  const submode = getActiveSubmodeValue();
   let legalNotice = AVISO_LEGAL;
   if (activeCalcKey === "tab-btn-consumidor") legalNotice = AVISO_LEGAL_CONSUMIDOR;
   if (activeCalcKey === "tab-btn-saude") legalNotice = AVISO_LEGAL_SAUDE;
   if (activeCalcKey === "tab-btn-financeiro") legalNotice = AVISO_LEGAL_FINANCEIRO;
   if (activeCalcKey === "tab-btn-tributario") legalNotice = AVISO_LEGAL_TRIBUTARIO;
   if (activeCalcKey === "tab-btn-justica") legalNotice = AVISO_LEGAL_JUSTICA;
+  if (
+    activeCalcKey === "tab-btn-mcmv" &&
+    (submode === "inquilinato" || submode === "distrato")
+  ) {
+    legalNotice = AVISO_LEGAL_IMOBILIARIO;
+  }
+  if (
+    activeCalcKey === "tab-btn-clt" &&
+    (submode === "empregado_domestico" || submode === "adicionais_clt")
+  ) {
+    legalNotice = AVISO_LEGAL_TRABALHO_COMPLEMENTAR;
+  }
 
   return {
     calcKey: TAB_CANONICAL_HASH[activeCalcKey] || meta.hash,
-    submode: getActiveSubmodeValue(),
+    submode,
     canonicalHash: getCurrentCanonicalTabHash(),
     meta,
     panelEl,

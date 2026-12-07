@@ -97,6 +97,18 @@ FORBIDDEN_PII_KEYS: frozenset[str] = frozenset(
         "laudo_numero",
         "chave_nfe",
         "numero_nfe",
+        "matricula_imovel",
+        "inscricao_imobiliaria",
+        "iptu_numero",
+        "nome_locador",
+        "nome_locatario",
+        "nome_fiador",
+        "creci",
+        "numero_creci",
+        "esocial_codigo",
+        "codigo_acesso_esocial",
+        "numero_dae",
+        "nis_empregado",
     }
 )
 

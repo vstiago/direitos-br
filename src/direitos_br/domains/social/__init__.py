@@ -17,8 +17,8 @@ SOCIAL_DOMAIN_SPEC = DomainSpec(
     title="Assistência Social, Moradia, Educação, Campo, Crédito & PcD",
     description=(
         "Bolsa Família, BPC/LOAS, tarifas sociais, Gás do Povo, Pé-de-Meia, Farmácia Popular, "
-        "MCMV, Reforma Casa Brasil, ProUni/FIES, PRONAF, PAA, Acredita, Move Brasil, PcD, "
-        "CNH Social e Seguro-Defeso."
+        "MCMV, Reforma Casa Brasil, Inquilinato, Distrato Imobiliário, ProUni/FIES, PRONAF, PAA, "
+        "Acredita, Move Brasil, PcD, CNH Social e Seguro-Defeso."
     ),
     tool_names=SOCIAL_TOOL_NAMES,
     register_mcp=register_social_tools,
@@ -26,11 +26,11 @@ SOCIAL_DOMAIN_SPEC = DomainSpec(
 
 TRABALHO_DOMAIN_SPEC = DomainSpec(
     name="trabalho",
-    title="Trabalho CLT, FGTS, IRPF, MEI & Previdência INSS",
+    title="Trabalho CLT, Doméstico DAE, FGTS, IRPF, MEI & Previdência INSS",
     description=(
         "Seguro-Desemprego, Abono Salarial PIS/PASEP, INSS (aposentadoria, incapacidade, "
-        "maternidade e pensão), Salário Líquido/IRRF 2026, Rescisão CLT, Férias, 13º, MEI, "
-        "Comparador CLT vs PJ e FGTS Saque-Aniversário."
+        "maternidade e pensão), Salário Líquido/IRRF 2026, Empregado Doméstico (DAE), Adicionais "
+        "e Estabilidades CLT, Rescisão CLT, Férias, 13º, MEI, Comparador CLT vs PJ e FGTS."
     ),
     tool_names=TRABALHO_TOOL_NAMES,
     register_mcp=register_trabalho_tools,

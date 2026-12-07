@@ -8,6 +8,20 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-07
+
+### Adicionado
+
+- **Contratos Imobiliários (Web, CLI, MCP, REST/OpenAPI) (`#44`, `src/direitos_br/rules/contratos_imobiliarios.py`):**
+  - **Lei do Inquilinato (`inquilinato` / `avaliar_inquilinato` / `POST /api/v1/inquilinato`):** multa rescisória proporcional ao tempo restante (art. 4º, Lei nº 8.245/1991), isenção por transferência do empregador (aviso >= 30d) e contrato por prazo indeterminado (art. 6º), vedação à dupla garantia (art. 37, parágrafo único) e teto da caução em dinheiro de 3 meses (art. 38, § 2º), separação entre despesas condominiais ordinárias/extraordinárias e IPTU (arts. 22 e 23), regras de denúncia vazia (arts. 46 e 47) e alçadas do JEC (`20/40 SM`).
+  - **Distrato de Imóvel na Planta / Loteamento (`distrato-imovel` / `avaliar_distrato_imovel` / `POST /api/v1/distrato-imovel`):** direito de arrependimento em 7 dias no estande (art. 67-A, § 10), atraso de obra (tolerância de 180d vs. resolução 100% em 60d ou indenização de 1% a.m. pelo art. 43-A), tetos de retenção na desistência (**25%** sem afetação / **50%** patrimônio de afetação na Lei nº 13.786/2018 vs. **10%** no loteamento Lei nº 6.766/1979 art. 32-A + fruição 0,5%/0,75% a.m. e corretagem destacada Súmula 543 / Tema 938 STJ).
+- **Trabalho Complementar (Web, CLI, MCP, REST/OpenAPI) (`#45`, `src/direitos_br/rules/trabalho_complementar.py`):**
+  - **Empregado Doméstico & Guia DAE eSocial (`empregado-domestico` / `simular_empregado_domestico` / `POST /api/v1/empregado-domestico`):** distinção de diarista (<= 2 dias/semana, LC nº 150/2015 art. 1º), guia DAE única do Simples Doméstico até o dia 20 (Lei nº 14.438/2022: 8% INSS patronal + 0,8% GILRAT + 8% FGTS + 3,2% reserva indenizatória + INSS/IRRF Lei nº 15.270/2025 - Salário-Família), vale-transporte (até 6%) e provisão mensal de 13º + férias/1/3 + encargos.
+  - **Adicionais, DSR & Estabilidades CLT (`adicionais-clt` / `avaliar_adicionais_clt` / `POST /api/v1/adicionais-clt`):** horas extras 50%/100%, adicional noturno urbano (52m30s / fator 8/7 + 20%) e rural (lavoura/pecuária 25%, Lei nº 5.889/1973), regra de não-cumulação entre insalubridade (10%/20%/40% do SM) e periculosidade (30% do salário-base, CLT art. 193 § 2º / Tema 17 IRR TST), reflexo em DSR (Súmula 172 TST), FGTS 8% e estabilidades legais/CCT (gestante, acidente B91, CIPA, dirigente sindical e pré-aposentadoria).
+- **Paridade Full-Stack, Zero-PII & Experiência do Cidadão (`#46`):**
+  - Integração limpa como submodos dentro dos painéis existentes (`#panel-mcmv` -> `#moradia-mode` e `#panel-clt` -> `#clt-mode`), mantendo **8** chips de filtro e **6** cartões de triagem e expandindo o Hub para **43** cards e **94** *presets*, com Service Worker `direitos-br-v0.22.0`, rascunhos de protocolo em [`web/report-tools.js`](web/report-tools.js) e motor offline `BigInt` em [`web/engines/contratos_trabalho.js`](web/engines/contratos_trabalho.js) com paridade verificada em [`tests/test_contratos_trabalho_parity.py`](tests/test_contratos_trabalho_parity.py).
+  - Ampliação da camada Zero-PII (`+12` chaves para matrícula imobiliária, inscrição IPTU, locador/locatário/fiador, CRECI, código eSocial, guia DAE e NIS do empregado), totalizando **52** ferramentas MCP base (`20` em `social`, `15` em `trabalho`; **54** com `saude-dados`) em **7** domínios e **60** rotas OpenAPI 3.1.
+
 ## [0.21.0] - 2026-12-07
 
 ### Adicionado

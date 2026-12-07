@@ -105,13 +105,17 @@ from direitos_br.domains.tributario import (
 from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
+    run_adicionais_clt,
     run_checkup,
     run_cnh_social,
     run_comparador_clt_pj,
     run_decimo_terceiro,
+    run_distrato_imovel,
+    run_empregado_domestico,
     run_ferias,
     run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
+    run_inquilinato,
     run_inss_retirement,
     run_isencao_veiculo_pcd,
     run_mcmv,
@@ -134,13 +138,17 @@ from direitos_br.mcp_server import create_mcp_server, resolve_domains
 from direitos_br.models import (
     AbonoSalarialInput,
     AcreditaInput,
+    AdicionaisCltInput,
     CnhSocialInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
+    DistratoImovelInput,
+    EmpregadoDomesticoInput,
     FeriasInput,
     FgtsSaqueAniversarioInput,
     HouseholdProfile,
     IncapacidadeTemporariaInput,
+    InquilinatoInput,
     InssProfile,
     IsencaoVeiculoPcdInput,
     McmvInput,
@@ -765,6 +773,70 @@ async def _fgts_saque_aniversario_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _inquilinato_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, InquilinatoInput)
+        result = run_inquilinato(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _distrato_imovel_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, DistratoImovelInput)
+        result = run_distrato_imovel(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _empregado_domestico_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, EmpregadoDomesticoInput)
+        result = run_empregado_domestico(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _adicionais_clt_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, AdicionaisCltInput)
+        result = run_adicionais_clt(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 async def _passe_livre_pcd_endpoint(request: Request) -> Response:
     try:
         profile, ref_date = await _parse_model_request(request, PasseLivrePcdInput)
@@ -1250,9 +1322,13 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
             "pronaf": "/api/v1/pronaf",
             "mcmv": "/api/v1/mcmv",
             "reforma_casa_brasil": "/api/v1/reforma-casa-brasil",
+            "inquilinato": "/api/v1/inquilinato",
+            "distrato_imovel": "/api/v1/distrato-imovel",
             "salario_liquido": "/api/v1/salario-liquido",
             "rescisao_clt": "/api/v1/rescisao-clt",
             "fgts_saque_aniversario": "/api/v1/fgts-saque-aniversario",
+            "empregado_domestico": "/api/v1/empregado-domestico",
+            "adicionais_clt": "/api/v1/adicionais-clt",
             "ferias": "/api/v1/ferias",
             "decimo_terceiro": "/api/v1/decimo-terceiro",
             "mei": "/api/v1/mei",
@@ -1540,8 +1616,28 @@ def create_http_app(
             methods=["POST"],
         ),
         Route(
+            "/api/v1/inquilinato",
+            endpoint=_inquilinato_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/distrato-imovel",
+            endpoint=_distrato_imovel_endpoint,
+            methods=["POST"],
+        ),
+        Route(
             "/api/v1/fgts-saque-aniversario",
             endpoint=_fgts_saque_aniversario_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/empregado-domestico",
+            endpoint=_empregado_domestico_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/adicionais-clt",
+            endpoint=_adicionais_clt_endpoint,
             methods=["POST"],
         ),
         Route(

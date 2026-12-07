@@ -11,6 +11,8 @@ from direitos_br.models import (
     AbonoSalarialResult,
     AcreditaInput,
     AcreditaResult,
+    AdicionaisCltInput,
+    AdicionaisCltResult,
     CheckupReport,
     CnhSocialInput,
     CnhSocialResult,
@@ -18,8 +20,12 @@ from direitos_br.models import (
     ComparadorCltPjResult,
     DecimoTerceiroInput,
     DecimoTerceiroResult,
+    DistratoImovelInput,
+    DistratoImovelResult,
     EducacaoEExtrasResult,
     EligibilityStatus,
+    EmpregadoDomesticoInput,
+    EmpregadoDomesticoResult,
     FeriasInput,
     FeriasResult,
     FgtsSaqueAniversarioInput,
@@ -27,6 +33,8 @@ from direitos_br.models import (
     HouseholdProfile,
     IncapacidadeTemporariaInput,
     IncapacidadeTemporariaResult,
+    InquilinatoInput,
+    InquilinatoResult,
     InssProfile,
     InssSimulationResult,
     IsencaoVeiculoPcdInput,
@@ -77,6 +85,10 @@ from direitos_br.rules.common import (
     per_capita_display,
     quantize_brl,
 )
+from direitos_br.rules.contratos_imobiliarios import (
+    evaluate_distrato_imovel,
+    evaluate_inquilinato,
+)
 from direitos_br.rules.direitos_extras import (
     evaluate_carteira_pessoa_idoso,
     evaluate_farmacia_popular,
@@ -117,6 +129,10 @@ from direitos_br.rules.seguro_desemprego import evaluate_seguro_desemprego
 from direitos_br.rules.tarifas_sociais import (
     evaluate_tarifa_social_agua,
     evaluate_tarifa_social_energia,
+)
+from direitos_br.rules.trabalho_complementar import (
+    evaluate_adicionais_clt,
+    evaluate_empregado_domestico,
 )
 
 
@@ -404,6 +420,42 @@ def run_seguro_defeso(
         else (inp.reference_date if inp.reference_date is not None else date.today())
     )
     return evaluate_seguro_defeso(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_inquilinato(
+    inp: InquilinatoInput,
+    reference_date: date | None = None,
+) -> InquilinatoResult:
+    """Executa avaliacao deterministica pela Lei do Inquilinato (Lei no 8.245/1991)."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_inquilinato(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_distrato_imovel(
+    inp: DistratoImovelInput,
+    reference_date: date | None = None,
+) -> DistratoImovelResult:
+    """Executa simulacao deterministica de Distrato Imobiliario (Lei no 13.786/2018)."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_distrato_imovel(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_empregado_domestico(
+    inp: EmpregadoDomesticoInput,
+    reference_date: date | None = None,
+) -> EmpregadoDomesticoResult:
+    """Calcula Guia DAE eSocial e custo real do empregado domestico (LC no 150/2015)."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_empregado_domestico(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_adicionais_clt(
+    inp: AdicionaisCltInput,
+    reference_date: date | None = None,
+) -> AdicionaisCltResult:
+    """Calcula horas extras, noturno, insalubridade/periculosidade, DSR e estabilidades CLT."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_adicionais_clt(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from direitos_br.core.citations import ActionStep, LegalCitation, StatutoryDeadline
 from direitos_br.core.zero_pii import (
     FORBIDDEN_PII_KEYS as FORBIDDEN_PII_KEYS,
 )
@@ -2412,3 +2413,408 @@ class SeguroDefesoResult(BaseModel):
     proximos_passos: list[str] = Field(default_factory=list)
     audit_trail: list[str] = Field(default_factory=list)
     legal_basis: str
+
+
+class InquilinatoInput(StrictZeroPIIModel):
+    """Entrada anonima para avaliacao pela Lei do Inquilinato (Lei no 8.245/1991)."""
+
+    cenario: Literal[
+        "rescisao_multa_proporcional",
+        "garantia_caucao",
+        "despesas_condominio",
+        "prazo_retomada_despejo",
+    ] = Field(
+        default="rescisao_multa_proporcional",
+        description="Situacao principal do contrato de locacao urbana.",
+    )
+    valor_aluguel: Decimal = Field(
+        default=Decimal("2000.00"),
+        ge=Decimal("0.00"),
+        description="Valor mensal do aluguel em reais (R$).",
+    )
+    prazo_contrato_meses: int = Field(
+        default=30,
+        ge=1,
+        le=240,
+        description="Prazo total ajustado no contrato em meses.",
+    )
+    meses_cumpridos: int = Field(
+        default=10,
+        ge=0,
+        le=240,
+        description="Meses ja cumpridos do contrato ate a devolucao/analise.",
+    )
+    multa_contratual_alugueis: Decimal = Field(
+        default=Decimal("3.00"),
+        ge=Decimal("0.00"),
+        le=Decimal("24.00"),
+        description="Multa rescisoria integral pactuada (em numero de alugueis).",
+    )
+    contrato_prazo_indeterminado: bool = Field(
+        default=False,
+        description="Indica se o contrato ja foi prorrogado por prazo indeterminado (art. 6o).",
+    )
+    transferencia_empregador_com_aviso_30d: bool = Field(
+        default=False,
+        description=(
+            "Locatario transferido pelo empregador com aviso escrito >= 30d (art. 4o, par. unico)."
+        ),
+    )
+    numero_garantias_exigidas: int = Field(
+        default=1,
+        ge=0,
+        le=5,
+        description="Quantidade de garantias exigidas cumulativamente (maximo 1 pelo art. 37).",
+    )
+    caucao_dinheiro_meses: Decimal = Field(
+        default=Decimal("3.00"),
+        ge=Decimal("0.00"),
+        le=Decimal("24.00"),
+        description="Quantidade de alugueis exigidos como caucao em dinheiro (teto 3 meses).",
+    )
+    tipo_despesa: Literal[
+        "extraordinaria_obra_estrutura_fundo_reserva",
+        "ordinaria_manutencao_consumo",
+        "iptu_sem_previsao_contratual",
+        "iptu_previsto_em_contrato",
+    ] = Field(
+        default="extraordinaria_obra_estrutura_fundo_reserva",
+        description="Natureza da despesa condominial ou IPTU em discussao.",
+    )
+    valor_despesa_questionada: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor da despesa ou cobranca em discussao (R$).",
+    )
+
+
+class InquilinatoResult(BaseModel):
+    """Resultado deterministico da avaliacao pela Lei do Inquilinato (Lei no 8.245/1991)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    cenario: str
+    status: Literal["direito_configurado", "alerta_irregularidade", "informativo"]
+    meses_restantes: int
+    multa_integral_contrato: Decimal
+    multa_proporcional_devida: Decimal
+    isento_multa_lei_8245: bool
+    teto_caucao_dinheiro: Decimal
+    caucao_cobrada: Decimal
+    excesso_caucao_dinheiro: Decimal
+    garantia_irregular: bool
+    responsavel_despesa: Literal["locador", "locatario"]
+    denuncia_vazia_permitida: bool
+    cabe_jec_sem_advogado: bool
+    cabe_jec_com_advogado: bool
+    teto_jec_sem_advogado: Decimal
+    teto_jec_com_advogado: Decimal
+    resumo: str
+    alertas: list[str] = Field(default_factory=list)
+    citacoes: list[LegalCitation] = Field(default_factory=list)
+    prazos: list[StatutoryDeadline] = Field(default_factory=list)
+    proximos_passos: list[ActionStep] = Field(default_factory=list)
+    aviso_legal: str
+
+
+class DistratoImovelInput(StrictZeroPIIModel):
+    """Entrada anonima para simulacao de Distrato Imobiliario (Lei no 13.786/2018)."""
+
+    tipo_empreendimento: Literal[
+        "incorporacao_sem_afetacao",
+        "incorporacao_com_afetacao",
+        "loteamento",
+    ] = Field(
+        default="incorporacao_sem_afetacao",
+        description="Regime juridico do imovel na planta ou loteamento.",
+    )
+    motivo_rescisao: Literal[
+        "desistencia_comprador",
+        "arrependimento_estande_7d",
+        "atraso_obra_construtora",
+    ] = Field(
+        default="desistencia_comprador",
+        description="Causa do desfazimento ou atraso contratual.",
+    )
+    valor_total_contrato: Decimal = Field(
+        default=Decimal("400000.00"),
+        ge=Decimal("0.00"),
+        description="Valor total atualizado do contrato (R$).",
+    )
+    valor_efetivamente_pago: Decimal = Field(
+        default=Decimal("100000.00"),
+        ge=Decimal("0.00"),
+        description="Total atualizado efetivamente pago pelo comprador ate a data (R$).",
+    )
+    comissao_corretagem_destacada: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Comissao de corretagem destacada no contrato e incluida no pago (R$).",
+    )
+    percentual_multa_contratual: Decimal = Field(
+        default=Decimal("25.00"),
+        ge=Decimal("0.00"),
+        le=Decimal("100.00"),
+        description="Percentual de pena convencional prevista no contrato (%).",
+    )
+    dias_atraso_obra: int = Field(
+        default=0,
+        ge=0,
+        le=3650,
+        description="Dias corridos de atraso apos a data prevista de entrega.",
+    )
+    opcao_comprador_atraso: Literal[
+        "desfazer_contrato",
+        "manter_contrato_indenizacao",
+    ] = Field(
+        default="desfazer_contrato",
+        description="Opcao do adquirente caso o atraso supere 180 dias (art. 43-A).",
+    )
+    houve_entrega_chaves_fruicao: bool = Field(
+        default=False,
+        description="Indica se houve disponibilizacao/posse do imovel ou lote (fruicao).",
+    )
+    meses_fruicao: int = Field(
+        default=0,
+        ge=0,
+        le=120,
+        description="Meses de ocupacao/disponibilidade efetiva do imovel ou lote.",
+    )
+    unidade_revendida: bool = Field(
+        default=False,
+        description="Indica se a unidade ja foi revendida antes do prazo (antecipa em 30 dias).",
+    )
+
+
+class DistratoImovelResult(BaseModel):
+    """Resultado deterministico do Distrato de Imovel na Planta / Loteamento."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    tipo_empreendimento: str
+    motivo_rescisao: str
+    status: Literal["direito_configurado", "alerta_abusividade", "tolerancia_em_curso"]
+    teto_retencao_legal_pct: Decimal
+    multa_contratual_excede_teto: bool
+    multa_retida_teto_legal: Decimal
+    corretagem_descontada: Decimal
+    taxa_fruicao_estimada: Decimal
+    total_retido_estimado: Decimal
+    valor_a_restituir_estimado: Decimal
+    dias_atraso_alem_tolerancia: int
+    indenizacao_atraso_estimada: Decimal
+    prazo_devolucao_dias: int | None
+    prazo_devolucao_descricao: str
+    resumo: str
+    alertas: list[str] = Field(default_factory=list)
+    citacoes: list[LegalCitation] = Field(default_factory=list)
+    prazos: list[StatutoryDeadline] = Field(default_factory=list)
+    proximos_passos: list[ActionStep] = Field(default_factory=list)
+    aviso_legal: str
+
+
+class EmpregadoDomesticoInput(StrictZeroPIIModel):
+    """Entrada anonima para calculo da Guia DAE eSocial do Empregado Domestico (LC 150/15)."""
+
+    salario_bruto: Decimal = Field(
+        default=Decimal("1621.00"),
+        ge=Decimal("0.00"),
+        description="Salario bruto mensal contratado em reais (R$).",
+    )
+    dias_trabalhados_semana: int = Field(
+        default=5,
+        ge=1,
+        le=6,
+        description="Frequencia semanal na residencia (3+ dias caracteriza vinculo na LC 150).",
+    )
+    dependentes_irrf: int = Field(
+        default=0,
+        ge=0,
+        le=20,
+        description="Numero de dependentes para deducao de IRRF.",
+    )
+    dependentes_salario_familia: int = Field(
+        default=0,
+        ge=0,
+        le=20,
+        description="Filhos/equiparados elegiveis ao Salario-Familia.",
+    )
+    pensao_alimenticia: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Pensao alimenticia judicial descontada em folha (R$).",
+    )
+    outras_deducoes_irrf: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Outras deducoes legais mensais de IRRF (R$).",
+    )
+    recebe_vale_transporte: bool = Field(
+        default=False,
+        description="Indica se o empregado recebe vale-transporte (desconto maximo 6%).",
+    )
+    valor_vale_transporte_mensal: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Custo mensal total das passagens de vale-transporte (R$).",
+    )
+    incluir_provisao_mensal_ferias_13: bool = Field(
+        default=True,
+        description="Incluir estimativa de provisao mensal de 13o, ferias + 1/3 e encargos.",
+    )
+
+
+class EmpregadoDomesticoResult(BaseModel):
+    """Resultado deterministico do calculo de Empregado Domestico e Guia DAE."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    status: Literal["enquadramento_domestico", "alerta_diarista", "abaixo_salario_minimo"]
+    caracteriza_vinculo_domestico: bool
+    salario_bruto: Decimal
+    inss_empregado: Decimal
+    irrf_empregado: Decimal
+    metodo_deducao_irrf: str
+    salario_familia_elegivel: bool
+    salario_familia_valor: Decimal
+    desconto_vale_transporte: Decimal
+    custo_vale_transporte_empregador: Decimal
+    salario_liquido_empregado: Decimal
+    inss_patronal: Decimal
+    gilrat: Decimal
+    fgts_mensal: Decimal
+    fgts_reserva_indenizatoria: Decimal
+    total_encargos_patronais: Decimal
+    total_guia_dae: Decimal
+    custo_mensal_desembolso_empregador: Decimal
+    provisao_mensal_ferias_13_encargos: Decimal
+    custo_mensal_real_com_provisoes: Decimal
+    resumo: str
+    alertas: list[str] = Field(default_factory=list)
+    citacoes: list[LegalCitation] = Field(default_factory=list)
+    prazos: list[StatutoryDeadline] = Field(default_factory=list)
+    proximos_passos: list[ActionStep] = Field(default_factory=list)
+    aviso_legal: str
+
+
+class AdicionaisCltInput(StrictZeroPIIModel):
+    """Entrada anonima para calculo de Adicionais, DSR e Estabilidades CLT."""
+
+    salario_base: Decimal = Field(
+        default=Decimal("2500.00"),
+        ge=Decimal("0.00"),
+        description="Salario-base contratual mensal (R$).",
+    )
+    divisor_mensal: int = Field(
+        default=220,
+        ge=100,
+        le=240,
+        description="Divisor mensal da jornada (220 para 44h, 200 para 40h, 180 para 36h).",
+    )
+    horas_extras_50: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        le=Decimal("400.00"),
+        description="Quantidade de horas extras com adicional de 50%.",
+    )
+    horas_extras_100: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        le=Decimal("400.00"),
+        description="Quantidade de horas extras em domingos/feriados (100%).",
+    )
+    horas_noturnas_relogio: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        le=Decimal("400.00"),
+        description="Horas de relogio trabalhadas em horario noturno no mes.",
+    )
+    regime_noturno: Literal[
+        "urbano_22h_5h",
+        "rural_lavoura_21h_5h",
+        "rural_pecuaria_20h_4h",
+    ] = Field(
+        default="urbano_22h_5h",
+        description="Regime de trabalho noturno (urbano 20% com 52m30s ou rural 25%).",
+    )
+    grau_insalubridade: Literal["nenhum", "minimo_10", "medio_20", "maximo_40"] = Field(
+        default="nenhum",
+        description="Grau de insalubridade sobre o salario minimo (CLT art. 192).",
+    )
+    exposto_periculosidade: bool = Field(
+        default=False,
+        description="Exposicao a atividade perigosa (30% sobre salario-base, CLT art. 193).",
+    )
+    dias_uteis_mes: int = Field(
+        default=25,
+        ge=1,
+        le=31,
+        description="Dias uteis no mes para reflexo em DSR (Sumula 172 TST).",
+    )
+    domingos_feriados_mes: int = Field(
+        default=5,
+        ge=0,
+        le=15,
+        description="Domingos e feriados no mes para reflexo em DSR.",
+    )
+    situacao_estabilidade: Literal[
+        "nenhuma",
+        "gestante",
+        "acidente_trabalho_b91",
+        "cipa_eleito",
+        "dirigente_sindical",
+        "pre_aposentadoria_cct",
+    ] = Field(
+        default="nenhuma",
+        description="Hipotese de garantia provisoria de emprego / estabilidade.",
+    )
+    meses_restantes_estabilidade: int = Field(
+        default=0,
+        ge=0,
+        le=60,
+        description="Meses restantes estimados do periodo estabilitario.",
+    )
+
+
+class AdicionaisCltResult(BaseModel):
+    """Resultado deterministico de Adicionais, DSR e Estabilidades CLT."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    parameter_version: str
+    provisional: bool
+    reference_date: date
+    status: Literal["calculado", "estabilidade_legal", "verificar_cct"]
+    valor_hora_normal: Decimal
+    base_hora_extra_valor_hora: Decimal
+    adicional_insalubridade_candidato: Decimal
+    adicional_periculosidade_candidato: Decimal
+    adicional_risco_aplicado: Literal["nenhum", "insalubridade", "periculosidade"]
+    adicional_risco_valor: Decimal
+    regra_nao_cumulacao_aplicada: bool
+    valor_horas_extras_50: Decimal
+    valor_horas_extras_100: Decimal
+    horas_noturnas_computadas: Decimal
+    adicional_noturno_percentual: Decimal
+    valor_adicional_noturno: Decimal
+    dsr_sobre_variaveis: Decimal
+    total_adicionais_mensal: Decimal
+    remuneracao_bruta_estimada: Decimal
+    fgts_sobre_adicionais: Decimal
+    possui_estabilidade_legal: bool
+    indenizacao_estabilidade_estimada: Decimal
+    resumo: str
+    alertas: list[str] = Field(default_factory=list)
+    citacoes: list[LegalCitation] = Field(default_factory=list)
+    prazos: list[StatutoryDeadline] = Field(default_factory=list)
+    proximos_passos: list[ActionStep] = Field(default_factory=list)
+    aviso_legal: str

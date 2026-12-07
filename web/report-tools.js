@@ -393,6 +393,24 @@ function detectChannelDescriptor(calcKey, submode) {
     };
   }
 
+  if (calcKey === "mcmv") {
+    if (mode === "inquilinato") {
+      return {
+        orgao: "Locador / Administradora / Procon / Juizado Especial Cível (JEC)",
+        referencia: "Lei do Inquilinato (Lei nº 8.245/1991, arts. 4º, 6º, 22, 23, 37, 38, 43, 46 e 47)",
+        alvoPlaceholder: "[INSIRA NOME DA IMOBILIÁRIA / ADMINISTRADORA — SEM DADOS PESSOAIS]",
+      };
+    }
+    if (mode === "distrato") {
+      return {
+        orgao: "SAC da Incorporadora / Loteadora / Consumidor.gov.br / Procon",
+        referencia:
+          "Lei do Distrato (Lei nº 13.786/2018 — arts. 43-A e 67-A da Lei nº 4.591/64 e art. 32-A da Lei nº 6.766/79)",
+        alvoPlaceholder: "[INSIRA NOME DA INCORPORADORA / CONSTRUTORA OU LOTEADORA]",
+      };
+    }
+  }
+
   if (calcKey === "inss") {
     return {
       orgao: "Meu INSS (gov.br/meuinss) / Central 135 / Agência da Previdência Social",
@@ -402,6 +420,20 @@ function detectChannelDescriptor(calcKey, submode) {
   }
 
   if (calcKey === "seguro" || calcKey === "abono" || calcKey === "clt" || calcKey === "irrf") {
+    if (mode === "empregado_domestico") {
+      return {
+        orgao: "Portal eSocial Doméstico (gov.br) / Caixa (FGTS) / MTE (158)",
+        referencia: "LC nº 150/2015 (Simples Doméstico / DAE) e Lei nº 14.438/2022",
+        alvoPlaceholder: "[INSIRA COMPETÊNCIA DA FOLHA / GUIA DAE — SEM DADOS PESSOAIS]",
+      };
+    }
+    if (mode === "adicionais_clt") {
+      return {
+        orgao: "RH / Folha de Pagamento / Sindicato da Categoria / MTE (158)",
+        referencia: "CLT (arts. 59, 73, 165, 192, 193, 391-A e 543), Lei nº 8.213/1991 e TST",
+        alvoPlaceholder: "[INSIRA EMPRESA / SINDICATO OU COMPETÊNCIA DO CONTRACHEQUE]",
+      };
+    }
     return {
       orgao: "Carteira de Trabalho Digital / SINE / Ministério do Trabalho e Emprego (158)",
       referencia: "CLT (Decreto-Lei nº 5.452/1943) e legislação trabalhista vigente",
@@ -427,7 +459,8 @@ export function buildProtocolDraft({
   paramsSummary = [],
   resultEl = null,
 }) {
-  const channel = detectChannelDescriptor(calcKey, submode);
+  const mode = String(submode || "").toLowerCase();
+  const channel = detectChannelDescriptor(calcKey, mode);
   const paramLines = normalizeParamsLines(paramsSummary);
   const resultLines = extractResultLines(resultEl).slice(0, 12);
 
@@ -463,7 +496,19 @@ export function buildProtocolDraft({
 
   lines.push("");
   lines.push("3. PEDIDO OBJETIVO:");
-  if (calcKey === "consumidor") {
+  if (mode === "inquilinato") {
+    lines.push(
+      "Diante dos dispositivos da Lei do Inquilinato (Lei nº 8.245/1991), solicito revisão formal da cobrança/garantia, aplicação da multa proporcional ou isenção legal e resposta escrita com recibo de entrega de chaves/protocolo.",
+    );
+  } else if (mode === "distrato") {
+    lines.push(
+      "Nos termos da Lei nº 13.786/2018 e da jurisprudência do STJ, solicito formalização do distrato ou apuração de atraso com respeito ao teto legal de retenção e restituição dentro do prazo legal.",
+    );
+  } else if (mode === "empregado_domestico" || mode === "adicionais_clt") {
+    lines.push(
+      "Diante da legislação trabalhista aplicável (LC nº 150/2015 / CLT / CCT da categoria), solicito conferência da folha, recolhimento regular em DAE/FGTS ou pagamento dos adicionais e reflexos devidos.",
+    );
+  } else if (calcKey === "consumidor") {
     lines.push(
       "Diante do exposto, solicito o cumprimento imediato das obrigações legais aplicáveis, com solução definitiva e resposta formal dentro do prazo legal ou regulatório.",
     );

@@ -15,14 +15,18 @@ from pydantic import ValidationError
 from direitos_br.engine import (
     run_abono_salarial,
     run_acredita,
+    run_adicionais_clt,
     run_checkup,
     run_cnh_social,
     run_comparador_clt_pj,
     run_decimo_terceiro,
+    run_distrato_imovel,
     run_educacao_e_extras,
+    run_empregado_domestico,
     run_ferias,
     run_fgts_saque_aniversario,
     run_incapacidade_temporaria,
+    run_inquilinato,
     run_inss_retirement,
     run_isencao_veiculo_pcd,
     run_mcmv,
@@ -45,13 +49,17 @@ from direitos_br.engine import (
 from direitos_br.models import (
     AbonoSalarialInput,
     AcreditaInput,
+    AdicionaisCltInput,
     CnhSocialInput,
     ComparadorCltPjInput,
     DecimoTerceiroInput,
+    DistratoImovelInput,
+    EmpregadoDomesticoInput,
     FeriasInput,
     FgtsSaqueAniversarioInput,
     HouseholdProfile,
     IncapacidadeTemporariaInput,
+    InquilinatoInput,
     InssProfile,
     IsencaoVeiculoPcdInput,
     McmvInput,
@@ -103,6 +111,8 @@ SOCIAL_TOOL_NAMES: tuple[str, ...] = (
     "simular_isencao_veiculo_pcd",
     "avaliar_cnh_social",
     "avaliar_seguro_defeso",
+    "avaliar_inquilinato",
+    "avaliar_distrato_imovel",
 )
 
 TRABALHO_TOOL_NAMES: tuple[str, ...] = (
@@ -119,6 +129,8 @@ TRABALHO_TOOL_NAMES: tuple[str, ...] = (
     "simular_salario_maternidade",
     "simular_pensao_morte",
     "simular_saque_aniversario_fgts",
+    "simular_empregado_domestico",
+    "avaliar_adicionais_clt",
 )
 
 
@@ -434,11 +446,43 @@ def register_social_tools(server: MCPServer) -> int:
         except (ValueError, ValidationError) as exc:
             raise ToolError(str(exc)) from exc
 
+    @server.tool(
+        title="Avaliar Lei do Inquilinato (Multa Proporcional, Garantias e Condomínio)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def avaliar_inquilinato(
+        perfil: InquilinatoInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Avalia multa proporcional (art. 4o), dupla garantia/caucao e rateio na Lei 8.245/91."""
+        try:
+            ref_date = _parse_reference_date(data_referencia)
+            result = run_inquilinato(perfil, reference_date=ref_date)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(
+        title="Avaliar Distrato de Imóvel na Planta ou Loteamento (Lei nº 13.786/2018)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def avaliar_distrato_imovel(
+        perfil: DistratoImovelInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Calcula retencao maxima (25%/50%/10%), tolerancia 180d e restituicao no distrato."""
+        try:
+            ref_date = _parse_reference_date(data_referencia)
+            result = run_distrato_imovel(perfil, reference_date=ref_date)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
     return len(SOCIAL_TOOL_NAMES)
 
 
 def register_trabalho_tools(server: MCPServer) -> int:
-    """Registra as 13 ferramentas MCP do domínio `trabalho` no servidor informado."""
+    """Registra as 15 ferramentas MCP do domínio `trabalho` no servidor informado."""
 
     @server.tool(
         title="Calcular Seguro-Desemprego (CLT, Doméstico e Resgatado)",
@@ -644,6 +688,38 @@ def register_trabalho_tools(server: MCPServer) -> int:
         try:
             ref_date = _parse_reference_date(data_referencia)
             result = run_fgts_saque_aniversario(perfil, reference_date=ref_date)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(
+        title="Simular Empregado Doméstico & Guia DAE eSocial (LC nº 150/2015)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def simular_empregado_domestico(
+        perfil: EmpregadoDomesticoInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Calcula guia DAE mensal (20% patronal + INSS/IRRF), liquido e provisao 13o/ferias."""
+        try:
+            ref_date = _parse_reference_date(data_referencia)
+            result = run_empregado_domestico(perfil, reference_date=ref_date)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(
+        title="Avaliar Adicionais, DSR e Estabilidades CLT (HE, Noturno, Risco)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def avaliar_adicionais_clt(
+        perfil: AdicionaisCltInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Calcula horas extras 50%/100%, noturno, risco (Tema 17 TST), DSR e estabilidade."""
+        try:
+            ref_date = _parse_reference_date(data_referencia)
+            result = run_adicionais_clt(perfil, reference_date=ref_date)
             return result.model_dump(mode="json")
         except (ValueError, ValidationError) as exc:
             raise ToolError(str(exc)) from exc

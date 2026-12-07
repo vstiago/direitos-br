@@ -135,8 +135,8 @@ def test_domain_tool_partition_is_disjoint_and_complete() -> None:
     financeiro_set = set(FINANCEIRO_TOOL_NAMES)
     tributario_set = set(TRIBUTARIO_TOOL_NAMES)
     justica_set = set(JUSTICA_TOOL_NAMES)
-    assert len(SOCIAL_TOOL_NAMES) == 18
-    assert len(TRABALHO_TOOL_NAMES) == 13
+    assert len(SOCIAL_TOOL_NAMES) == 20
+    assert len(TRABALHO_TOOL_NAMES) == 15
     assert len(CONSUMIDOR_TOOL_NAMES) == 5
     assert len(SAUDE_TOOL_NAMES) == 3
     assert len(FINANCEIRO_TOOL_NAMES) == 4
@@ -165,7 +165,7 @@ def test_domain_tool_partition_is_disjoint_and_complete() -> None:
             | tributario_set
             | justica_set
         )
-        == 48
+        == 52
     )
 
 
@@ -176,7 +176,7 @@ def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPa
         all_srv = create_mcp_server()
         async with Client(all_srv) as client_all:
             tools_all = await client_all.list_tools()
-            assert len(tools_all.tools) == 48
+            assert len(tools_all.tools) == 52
 
         social_srv = create_mcp_server(domains=["social"])
         async with Client(social_srv) as client_social:
@@ -339,8 +339,8 @@ def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
         check=False,
     )
     assert list_proc.returncode == 0
-    assert "social (18 tools)" in list_proc.stdout
-    assert "trabalho (13 tools)" in list_proc.stdout
+    assert "social (20 tools)" in list_proc.stdout
+    assert "trabalho (15 tools)" in list_proc.stdout
     assert "consumidor (5 tools)" in list_proc.stdout
     assert "saude (3 tools)" in list_proc.stdout
     assert "financeiro (4 tools)" in list_proc.stdout
@@ -463,7 +463,7 @@ def test_http_app_scoped_mcp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
             "justica": "/mcp/justica",
         }
 
-        assert len(_http_mcp_list_tools(client, "/mcp")) == 48
+        assert len(_http_mcp_list_tools(client, "/mcp")) == 52
         assert _http_mcp_list_tools(client, "/mcp/social") == set(SOCIAL_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/trabalho") == set(TRABALHO_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/consumidor") == set(CONSUMIDOR_TOOL_NAMES)
