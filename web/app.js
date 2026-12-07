@@ -45,6 +45,13 @@ import {
   evaluateFarmaciaPopularSaude,
   evaluateRenameComponente,
 } from "./engines/saude.js";
+import {
+  AVISO_LEGAL_FINANCEIRO,
+  evaluateNegativacaoSpcSerasa,
+  evaluatePixMedBanco,
+  evaluateRotativoConsignado,
+  evaluateSuperendividamento,
+} from "./engines/financeiro.js";
 import { createSharedStateStore } from "./shared-state.js";
 import { createQrSvgElement } from "./qrcode.js";
 import { encodeShareFragment, parseShareFragment } from "./share-state.js";
@@ -76,10 +83,12 @@ const STATUS_LABELS = {
   ineligible: "Não elegível",
   direito_configurado: "Direito configurado",
   pendente_prazo_fornecedor: "Dentro do prazo / carência",
+  pendente_analise_ou_prazo: "Em análise / prazo",
   elegivel_com_ressalvas: "Elegível com ressalvas",
   prazo_expirado_ou_nao_aplicavel: "Prazo expirado / não aplicável",
   requer_documentacao: "Requer documentação / protocolo",
   fora_do_elenco_ou_criterio: "Fora do elenco / critério",
+  fora_do_prazo_ou_limite: "Fora do prazo / limite",
   orientacao_preventiva: "Orientação preventiva",
   via_judicial_excepcional: "Via judicial excepcional (STF)",
 };
@@ -166,6 +175,7 @@ const DEMO_CASES = {
 let paramsBundle = null;
 let consumidorBundle = null;
 let saudeBundle = null;
+let financeiroBundle = null;
 let membersState = [];
 
 function el(id) {
@@ -2715,6 +2725,7 @@ function recomputeAll() {
   renderRegionaisResults();
   renderConsumidorResults();
   renderSaudeResults();
+  renderFinanceiroResults();
   if (typeof refreshActiveReportChrome === "function") {
     refreshActiveReportChrome();
   }
@@ -3257,6 +3268,290 @@ function renderSaudeResults() {
   }
 }
 
+function syncFinanceiroGroupVisibility(mode) {
+  document.querySelectorAll("[data-fin-group]").forEach((groupEl) => {
+    groupEl.hidden = groupEl.dataset.finGroup !== mode;
+  });
+}
+
+function renderFinanceiroResultCard(target, title, kpisHtml, res, extraHtml = "") {
+  const prazosHtml = res.prazos.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais / Regulatórios</span></div><ul class="program-sublist">${res.prazos.map((p) => `<li><strong>${esc(p.descricao)}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
+    : "";
+  const direitosHtml = res.direitos_aplicaveis.length
+    ? `<ul class="program-sublist">${res.direitos_aplicaveis.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>`
+    : "";
+  const jec = res.juizado_especial;
+  const jecLabels = {
+    jec_sem_advogado: "JEC sem advogado (<= 20 SM)",
+    jec_com_advogado: "JEC com advogado / Defensoria (<= 40 SM)",
+    justica_comum: "Justiça Comum (> 40 SM)",
+    valor_nao_informado: "Alçada JEC informativa",
+  };
+  const jecHtml = `
+    <div class="rule-row" style="border-left:4px solid var(--blue)">
+      <div class="program-head">
+        <span class="program-name">Juizado Especial Cível (Lei nº 9.099/1995)</span>
+        <span class="program-amount">${esc(jecLabels[jec.via_recomendada] || jec.via_recomendada)}</span>
+      </div>
+      <div style="font-size:0.86rem;color:var(--ink-secondary)">
+        ${esc(jec.resumo)}
+      </div>
+    </div>
+  `;
+  const passosHtml = res.passos_acao.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Onde e como agir (roteiro prático)</span></div><ul class="program-sublist">${res.passos_acao.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(s.acao)}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
+    : "";
+  const ressalvasHtml = res.ressalvas.length
+    ? `<ul class="program-sublist">${res.ressalvas.map((r) => `<li><strong>Ressalva:</strong> ${esc(r)}</li>`).join("")}</ul>`
+    : "";
+  const citacoesHtml = res.citacoes
+    .map((c) => `${c.norma} (${c.dispositivo})`)
+    .join(" · ");
+
+  target.innerHTML = `
+    <div class="sheet-header">
+      <h2>${esc(title)}</h2>
+      ${statusBadge(res.status)}
+    </div>
+    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
+    <div class="kpi-strip">${kpisHtml}</div>
+    ${extraHtml}
+    ${direitosHtml}
+    ${prazosHtml}
+    ${jecHtml}
+    ${passosHtml}
+    ${ressalvasHtml}
+    <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
+    <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
+      ${esc(res.aviso_legal || AVISO_LEGAL_FINANCEIRO)}
+    </p>
+  `;
+}
+
+function renderFinanceiroResults() {
+  const target = el("financeiro-results");
+  if (!target || !financeiroBundle || !paramsBundle) return;
+  const mode = el("fin-mode") ? el("fin-mode").value : "pix_med";
+  syncFinanceiroGroupVisibility(mode);
+
+  try {
+    const refDate = getSelectedRefDate();
+    if (mode === "pix_med") {
+      const dataEventoVal = (el("fin-pix-data")?.value || "").trim();
+      const res = evaluatePixMedBanco(
+        financeiroBundle,
+        paramsBundle,
+        {
+          tipo_ocorrencia: el("fin-pix-tipo").value,
+          dias_desde_evento: Number(el("fin-pix-dias").value || 0),
+          valor_afetado: el("fin-pix-valor").value || "0.00",
+          contestou_no_banco: el("fin-pix-contestou").checked,
+          registrou_bo: el("fin-pix-bo").checked,
+          coacao_ou_falha_seguranca_banco: el("fin-pix-falha").checked,
+          tarifa_cobrada_em_pacote_essencial: el("fin-pix-tarifa").checked,
+          engano_justificavel: el("fin-pix-engano").checked,
+          data_evento: dataEventoVal || null,
+        },
+        refDate,
+      );
+      const medTxt =
+        res.tipo_ocorrencia === "tarifa_pacote_essencial"
+          ? "Pacote Essencial"
+          : res.med_elegivel
+            ? `Sim (até ${res.prazo_med_dias}d)`
+            : `Fora (${res.prazo_med_dias}d)`;
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Janela MED / Direito</span>
+          <span class="kpi-value">${esc(medTxt)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">MED 2.0 (multicamadas)</span>
+          <span class="kpi-value">${res.rastreamento_multicamadas_ativo ? "Ativo (26/10+)" : "1º nível (pré-26/10)"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Restituição estimada</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_restituicao_estimado))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Devolução em dobro</span>
+          <span class="kpi-value">${res.devolucao_em_dobro ? "Sim (CDC art. 42)" : "Simples / Apuração"}</span>
+        </div>
+      `;
+      renderFinanceiroResultCard(
+        target,
+        "Pix MED 2.0, Fraudes Bancárias & Serviços Essenciais",
+        kpisHtml,
+        res,
+      );
+    } else if (mode === "rotativo_consignado") {
+      const taxaRaw = (el("fin-consig-taxa")?.value || "").trim();
+      const res = evaluateRotativoConsignado(
+        financeiroBundle,
+        paramsBundle,
+        {
+          modalidade: el("fin-rc-modalidade").value,
+          valor_divida_original: el("fin-rot-orig").value || "0.00",
+          total_cobrado_com_juros: el("fin-rot-cobrado").value || "0.00",
+          ja_pagou_excesso: el("fin-rot-pago").checked,
+          perfil_consignado: el("fin-consig-perfil").value,
+          renda_liquida_base: el("fin-consig-renda").value || "0.00",
+          desconto_emprestimo_atual: el("fin-consig-emp").value || "0.00",
+          desconto_cartao_atual: el("fin-consig-cart").value || "0.00",
+          taxa_juros_mensal_cobrada_pct: taxaRaw || null,
+          desconto_nao_autorizado: el("fin-consig-nao-aut").checked,
+          dias_desde_concessao_inss: Number(el("fin-consig-dias").value || 0),
+          engano_justificavel: el("fin-rc-engano").checked,
+        },
+        refDate,
+      );
+      let kpisHtml;
+      if (res.modalidade === "rotativo_cartao") {
+        kpisHtml = `
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Teto legal (100% / 2x)</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.teto_legal_total))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Excesso cobrado</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.excesso_acima_teto))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Restituição / Abatimento</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.valor_restituicao_estimado))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Violação do teto?</span>
+            <span class="kpi-value">${res.violacao_teto_detectada ? "Sim — irregular" : "Dentro do limite"}</span>
+          </div>
+        `;
+      } else {
+        const alertaTxt = res.excede_teto_juros_inss
+          ? "Juros > Teto CNPS"
+          : Number(res.excesso_mensal_desconto) > 0
+            ? `Excesso ${formatBrlStr(res.excesso_mensal_desconto)}`
+            : "Dentro da margem";
+        kpisHtml = `
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Teto mensal total</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.limite_total_mensal))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Teto empréstimo / cartão</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.limite_emprestimo_mensal))} + ${esc(formatBrlStr(res.limite_cartao_mensal))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Margem disponível</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.margem_disponivel_total))}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Status de margem/juros</span>
+            <span class="kpi-value">${esc(alertaTxt)}</span>
+          </div>
+        `;
+      }
+      renderFinanceiroResultCard(
+        target,
+        "Rotativo do Cartão (100%) & Margem Consignável",
+        kpisHtml,
+        res,
+      );
+    } else if (mode === "superendividamento") {
+      const res = evaluateSuperendividamento(
+        financeiroBundle,
+        paramsBundle,
+        {
+          renda_mensal_liquida: el("fin-sup-renda").value || "0.00",
+          parcelas_dividas_consumo_mensais: el("fin-sup-parcelas").value || "0.00",
+          dividas_excluidas_garantia_ou_fiscais: el("fin-sup-excluidas").value || "0.00",
+          total_dividas_consumo_acumulado: el("fin-sup-total").value || "0.00",
+          inclui_emprestimo_consignado: el("fin-sup-consignado").checked,
+          ja_repactuou_nos_ultimos_2_anos: el("fin-sup-repactuou").checked,
+        },
+        refDate,
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Lei 14.181 aplicável?</span>
+          <span class="kpi-value">${res.enquadra_superendividamento ? "Sim" : "Não / Ressalva"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Comprometimento</span>
+          <span class="kpi-value">${esc(res.comprometimento_dividas_pct)}%</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Mínimo existencial</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.minimo_existencial_decreto))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Teto plano (5 anos)</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.parcela_mensal_maxima_plano_5_anos))}/mês</span>
+        </div>
+      `;
+      const extraHtml = `
+        <div class="rule-row">
+          <div class="program-head"><span class="program-name">Mínimo Existencial &amp; Parcela de Referência (60x)</span></div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            <strong>Sobra após parcelas atuais:</strong> ${esc(formatBrlStr(res.sobra_apos_parcelas))} ·
+            <strong>Déficit sobre mínimo existencial:</strong> ${esc(formatBrlStr(res.deficit_mensal_minimo_existencial))}<br/>
+            <strong>Referência em 60x sobre montante acumulado:</strong> ${esc(formatBrlStr(res.parcela_referencia_60x))}/mês
+          </div>
+        </div>
+      `;
+      renderFinanceiroResultCard(
+        target,
+        "Superendividamento & Mínimo Existencial (Lei 14.181/2021)",
+        kpisHtml,
+        res,
+        extraHtml,
+      );
+    } else {
+      const res = evaluateNegativacaoSpcSerasa(
+        financeiroBundle,
+        paramsBundle,
+        {
+          tipo_ocorrencia: el("fin-neg-tipo").value,
+          dias_uteis_apos_quitacao: Number(el("fin-neg-dias-uteis").value || 0),
+          recebeu_notificacao_previa: el("fin-neg-notif").checked,
+          anos_desde_vencimento_divida: el("fin-neg-anos").value || "0.0",
+          outra_negativacao_legitima_preexistente: el("fin-neg-outra").checked,
+          valor_cobrado_ou_pago_indevido: el("fin-neg-valor").value || "0.00",
+          ja_pagou_valor_indevido: el("fin-neg-pago").checked,
+          engano_justificavel: el("fin-neg-engano").checked,
+        },
+        refDate,
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Exclusão imediata?</span>
+          <span class="kpi-value">${res.direito_exclusao_imediata ? "Sim" : "Não / Prazo ativo"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Dano moral (STJ)</span>
+          <span class="kpi-value">${res.cabimento_dano_moral ? "Cabível em tese" : "Afastado / N/A"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Prazo baixa / cadastro</span>
+          <span class="kpi-value">${res.prazo_baixa_dias_uteis}d úteis / ${res.prazo_max_cadastro_anos}a</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Restituição estimada</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_restituicao_estimado))}</span>
+        </div>
+      `;
+      renderFinanceiroResultCard(
+        target,
+        "Negativação Indevida & Prescrição SPC/Serasa",
+        kpisHtml,
+        res,
+      );
+    }
+  } catch (err) {
+    renderErrorBox(target, err);
+  }
+}
+
 const CALC_META = {
   "tab-btn-familia": {
     panelId: "panel-familia",
@@ -3370,6 +3665,13 @@ const CALC_META = {
     title: "Saúde & SUS (Farmácia Popular, RENAME e Falta no SUS)",
     hash: "saude",
   },
+  "tab-btn-financeiro": {
+    panelId: "panel-financeiro",
+    resultsId: "financeiro-results",
+    category: "Bancos, Dívidas e Golpes",
+    title: "Bancos & Dívidas (Pix MED 2.0, Rotativo/Consignado, Superendividamento e SPC/Serasa)",
+    hash: "financeiro",
+  },
 };
 
 const TAB_HASH_ALIASES = {
@@ -3446,6 +3748,18 @@ const TAB_HASH_ALIASES = {
   "dignidade-menstrual": "tab-btn-saude",
   rename: "tab-btn-saude",
   "falta-sus": "tab-btn-saude",
+  financeiro: "tab-btn-financeiro",
+  pix: "tab-btn-financeiro",
+  "pix-med": "tab-btn-financeiro",
+  med: "tab-btn-financeiro",
+  rotativo: "tab-btn-financeiro",
+  consignado: "tab-btn-financeiro",
+  "rotativo-consignado": "tab-btn-financeiro",
+  superendividamento: "tab-btn-financeiro",
+  negativacao: "tab-btn-financeiro",
+  spc: "tab-btn-financeiro",
+  serasa: "tab-btn-financeiro",
+  "nome-sujo": "tab-btn-financeiro",
 };
 
 const TAB_CANONICAL_HASH = {
@@ -3465,6 +3779,7 @@ const TAB_CANONICAL_HASH = {
   "tab-btn-regionais": "regionais",
   "tab-btn-consumidor": "consumidor",
   "tab-btn-saude": "saude",
+  "tab-btn-financeiro": "financeiro",
 };
 
 const HASH_SUBMODE_MAP = {
@@ -3526,6 +3841,18 @@ const HASH_SUBMODE_MAP = {
   "dignidade-menstrual": { selectId: "saude-mode", value: "farmacia_popular" },
   rename: { selectId: "saude-mode", value: "rename" },
   "falta-sus": { selectId: "saude-mode", value: "falta_sus" },
+  financeiro: { selectId: "fin-mode", value: "pix_med" },
+  pix: { selectId: "fin-mode", value: "pix_med" },
+  "pix-med": { selectId: "fin-mode", value: "pix_med" },
+  med: { selectId: "fin-mode", value: "pix_med" },
+  rotativo: { selectId: "fin-mode", value: "rotativo_consignado" },
+  consignado: { selectId: "fin-mode", value: "rotativo_consignado" },
+  "rotativo-consignado": { selectId: "fin-mode", value: "rotativo_consignado" },
+  superendividamento: { selectId: "fin-mode", value: "superendividamento" },
+  negativacao: { selectId: "fin-mode", value: "negativacao" },
+  spc: { selectId: "fin-mode", value: "negativacao" },
+  serasa: { selectId: "fin-mode", value: "negativacao" },
+  "nome-sujo": { selectId: "fin-mode", value: "negativacao" },
 };
 
 let activeCalcKey = null;
@@ -3649,6 +3976,16 @@ function activateTab(
           : submodeValue === "falta_sus"
             ? "falta-sus"
             : "farmacia-popular";
+    }
+    if (targetKey === "tab-btn-financeiro" && submodeValue) {
+      canonical =
+        submodeValue === "rotativo_consignado"
+          ? "rotativo-consignado"
+          : submodeValue === "superendividamento"
+            ? "superendividamento"
+            : submodeValue === "negativacao"
+              ? "negativacao"
+              : "pix-med";
     }
     if (canonical && window.location.hash !== `#${canonical}`) {
       window.history.pushState(null, "", `#${canonical}`);
@@ -4521,6 +4858,71 @@ const TAB_PRESETS = {
     "saude-fal-anvisa-mora": false,
     "saude-fal-ag-estrang": false,
   },
+  "fin-pix-golpe": {
+    "fin-mode": "pix_med",
+    "fin-pix-tipo": "golpe_pix_vitima",
+    "fin-pix-dias": "2",
+    "fin-pix-valor": "1800.00",
+    "fin-pix-data": "",
+    "fin-pix-contestou": false,
+    "fin-pix-bo": true,
+    "fin-pix-falha": true,
+    "fin-pix-tarifa": false,
+    "fin-pix-engano": false,
+  },
+  "fin-pix-tarifa": {
+    "fin-mode": "pix_med",
+    "fin-pix-tipo": "tarifa_pacote_essencial",
+    "fin-pix-dias": "15",
+    "fin-pix-valor": "180.00",
+    "fin-pix-data": "",
+    "fin-pix-contestou": false,
+    "fin-pix-bo": false,
+    "fin-pix-falha": false,
+    "fin-pix-tarifa": true,
+    "fin-pix-engano": false,
+  },
+  "fin-rotativo-teto": {
+    "fin-mode": "rotativo_consignado",
+    "fin-rc-modalidade": "rotativo_cartao",
+    "fin-rot-orig": "1000.00",
+    "fin-rot-cobrado": "2600.00",
+    "fin-rot-pago": true,
+    "fin-consig-nao-aut": false,
+    "fin-rc-engano": false,
+  },
+  "fin-consig-inss": {
+    "fin-mode": "rotativo_consignado",
+    "fin-rc-modalidade": "margem_consignavel",
+    "fin-consig-perfil": "inss_aposentado_pensionista",
+    "fin-consig-renda": "2000.00",
+    "fin-consig-emp": "780.00",
+    "fin-consig-cart": "150.00",
+    "fin-consig-taxa": "2.10",
+    "fin-consig-dias": "120",
+    "fin-consig-nao-aut": false,
+    "fin-rc-engano": false,
+  },
+  "fin-superendiv": {
+    "fin-mode": "superendividamento",
+    "fin-sup-renda": "2500.00",
+    "fin-sup-parcelas": "2100.00",
+    "fin-sup-excluidas": "0.00",
+    "fin-sup-total": "24000.00",
+    "fin-sup-consignado": true,
+    "fin-sup-repactuou": false,
+  },
+  "fin-negativacao-paga": {
+    "fin-mode": "negativacao",
+    "fin-neg-tipo": "divida_paga_nao_baixada",
+    "fin-neg-dias-uteis": "10",
+    "fin-neg-anos": "1.0",
+    "fin-neg-valor": "450.00",
+    "fin-neg-notif": true,
+    "fin-neg-outra": false,
+    "fin-neg-pago": false,
+    "fin-neg-engano": false,
+  },
 };
 
 function applyTabPreset(presetId) {
@@ -4654,6 +5056,36 @@ const TRIAGE_SITUATIONS = {
       tab: "tab-btn-consumidor",
       submodeSelect: "cons-mode",
       submodeValue: "anatel",
+    },
+  ],
+  financeiro: [
+    {
+      title: "Golpe Pix (MED 2.0) & Conta Gratuita",
+      desc: "Prazo de 80 dias no MED, Súmula 479 STJ e Pacote Essencial.",
+      tab: "tab-btn-financeiro",
+      submodeSelect: "fin-mode",
+      submodeValue: "pix_med",
+    },
+    {
+      title: "Rotativo 100% & Margem Consignável",
+      desc: "Teto de 2x no cartão e margens INSS (45%), BPC (35%) e CLT (40%).",
+      tab: "tab-btn-financeiro",
+      submodeSelect: "fin-mode",
+      submodeValue: "rotativo_consignado",
+    },
+    {
+      title: "Superendividamento (Lei 14.181/2021)",
+      desc: "Mínimo existencial e plano de repactuação em até 5 anos.",
+      tab: "tab-btn-financeiro",
+      submodeSelect: "fin-mode",
+      submodeValue: "superendividamento",
+    },
+    {
+      title: "Nome Sujo & Prescrição SPC/Serasa",
+      desc: "Baixa em 5 dias úteis, falta de notificação e dívida +5 anos.",
+      tab: "tab-btn-financeiro",
+      submodeSelect: "fin-mode",
+      submodeValue: "negativacao",
     },
   ],
 };
@@ -4874,12 +5306,20 @@ function getCurrentCanonicalTabHash() {
     if (mode === "falta_sus") return "falta-sus";
     return "farmacia-popular";
   }
+  if (activeCalcKey === "tab-btn-financeiro") {
+    const mode = el("fin-mode")?.value;
+    if (mode === "rotativo_consignado") return "rotativo-consignado";
+    if (mode === "superendividamento") return "superendividamento";
+    if (mode === "negativacao") return "negativacao";
+    return "pix-med";
+  }
   return canonicalBase;
 }
 
 function getActiveSubmodeValue() {
   if (activeCalcKey === "tab-btn-consumidor") return el("cons-mode")?.value || "cdc";
   if (activeCalcKey === "tab-btn-saude") return el("saude-mode")?.value || "farmacia_popular";
+  if (activeCalcKey === "tab-btn-financeiro") return el("fin-mode")?.value || "pix_med";
   if (activeCalcKey === "tab-btn-clt") return el("clt-mode")?.value || "rescisao";
   if (activeCalcKey === "tab-btn-mcmv") return el("moradia-mode")?.value || "mcmv";
   if (activeCalcKey === "tab-btn-inss") return el("inss-mode")?.value || "";
@@ -5474,6 +5914,16 @@ function bindHubAndNavigation() {
   const resetSearchBtn = el("btn-reset-search");
   const emptyState = el("hub-empty");
   const groups = Array.from(document.querySelectorAll(".hub-group"));
+  const filterChips = Array.from(document.querySelectorAll(".hub-filter-chip[data-hub-filter]"));
+  let activeHubCategory = "all";
+
+  function syncCategoryChipState() {
+    filterChips.forEach((chip) => {
+      const isSelected = (chip.dataset.hubFilter || "all") === activeHubCategory;
+      chip.classList.toggle("is-active", isSelected);
+      chip.setAttribute("aria-pressed", isSelected ? "true" : "false");
+    });
+  }
 
   function filterHubCards() {
     const query = normalizeSearchText(searchInput ? searchInput.value : "");
@@ -5481,13 +5931,15 @@ function bindHubAndNavigation() {
     let visibleCount = 0;
 
     groups.forEach((group) => {
+      const groupCat = group.dataset.hubCat || "";
+      const categoryMatched = activeHubCategory === "all" || groupCat === activeHubCategory;
       const cards = Array.from(group.querySelectorAll(".hub-card"));
       let groupVisible = 0;
       cards.forEach((card) => {
         const haystack = normalizeSearchText(
           `${card.textContent || ""} ${card.dataset.searchTerms || ""}`,
         );
-        const matched = tokens.every((tok) => haystack.includes(tok));
+        const matched = categoryMatched && tokens.every((tok) => haystack.includes(tok));
         card.hidden = !matched;
         if (matched) {
           groupVisible += 1;
@@ -5506,11 +5958,24 @@ function bindHubAndNavigation() {
   }
 
   function resetSearch() {
-    if (!searchInput) return;
-    searchInput.value = "";
+    if (searchInput) {
+      searchInput.value = "";
+    }
+    activeHubCategory = "all";
+    syncCategoryChipState();
     filterHubCards();
-    searchInput.focus();
+    if (searchInput) {
+      searchInput.focus();
+    }
   }
+
+  filterChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      activeHubCategory = chip.dataset.hubFilter || "all";
+      syncCategoryChipState();
+      filterHubCards();
+    });
+  });
 
   if (searchInput) {
     searchInput.addEventListener("input", filterHubCards);
@@ -5678,10 +6143,11 @@ async function init() {
   bindEvents();
   bindCitizenUxControls();
 
-  const [respSocial, respConsumidor, respSaude] = await Promise.all([
+  const [respSocial, respConsumidor, respSaude, respFinanceiro] = await Promise.all([
     fetch("./data/params.json"),
     fetch("./data/consumidor.json"),
     fetch("./data/saude.json"),
+    fetch("./data/financeiro.json"),
   ]);
   if (!respSocial.ok) {
     throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${respSocial.status}).`);
@@ -5692,14 +6158,19 @@ async function init() {
   if (!respSaude.ok) {
     throw new Error(`Falha ao carregar parâmetros de saúde SUS (HTTP ${respSaude.status}).`);
   }
-  const [socialData, consumidorData, saudeData] = await Promise.all([
+  if (!respFinanceiro.ok) {
+    throw new Error(`Falha ao carregar parâmetros financeiros (HTTP ${respFinanceiro.status}).`);
+  }
+  const [socialData, consumidorData, saudeData, financeiroData] = await Promise.all([
     respSocial.json(),
     respConsumidor.json(),
     respSaude.json(),
+    respFinanceiro.json(),
   ]);
   paramsBundle = socialData;
   consumidorBundle = consumidorData;
   saudeBundle = saudeData;
+  financeiroBundle = financeiroData;
 
   loadDemoCase("caso1");
   renderSessionSyncBar();
@@ -5720,6 +6191,7 @@ init().catch((err) => {
   renderErrorBox(el("familia-results"), err);
   renderErrorBox(el("consumidor-results"), err);
   renderErrorBox(el("saude-results"), err);
+  renderErrorBox(el("financeiro-results"), err);
 });
 
 

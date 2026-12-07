@@ -323,6 +323,37 @@ function detectChannelDescriptor(calcKey, submode) {
     };
   }
 
+  if (calcKey === "financeiro") {
+    if (mode === "rotativo_consignado") {
+      return {
+        orgao: "SAC/Ouvidoria do Banco / Banco Central (RDR) / Procon",
+        referencia:
+          "Lei nº 14.690/2023 (teto 100% do rotativo), Res. CMN nº 5.112/2023 e Lei nº 10.820/2003 (consignado)",
+        alvoPlaceholder: "[INSIRA NOME DO BANCO OU FINANCEIRA E Nº DO CONTRATO]",
+      };
+    }
+    if (mode === "superendividamento") {
+      return {
+        orgao: "Procon / CEJUSC (Tribunal de Justiça) / Defensoria Pública",
+        referencia: "Lei nº 14.181/2021 (Superendividamento — CDC arts. 54-A, 104-A e 104-B) e Decreto nº 11.567/2023",
+        alvoPlaceholder: "[INSIRA NOME DO PROCON / CEJUSC OU DEFENSORIA DO SEU MUNICÍPIO]",
+      };
+    }
+    if (mode === "negativacao") {
+      return {
+        orgao: "Credor / SPC-Serasa / Consumidor.gov.br / Procon / JEC",
+        referencia: "CDC art. 43 e Súmulas 323, 359, 385 e 548 do STJ",
+        alvoPlaceholder: "[INSIRA NOME DA EMPRESA CREDORA E DO BIRÔ (SPC/SERASA)]",
+      };
+    }
+    return {
+      orgao: "SAC/Ouvidoria do Banco (MED Pix) / Banco Central (RDR) / Consumidor.gov.br",
+      referencia:
+        "Regulamento do Pix (Res. BCB nº 1/2020 e 493/2025 — MED 2.0), Res. CMN nº 3.919/2010 e Súmula 479 STJ",
+      alvoPlaceholder: "[INSIRA NOME DO BANCO / INSTITUIÇÃO FINANCEIRA]",
+    };
+  }
+
   if (calcKey === "inss") {
     return {
       orgao: "Meu INSS (gov.br/meuinss) / Central 135 / Agência da Previdência Social",
@@ -400,6 +431,10 @@ export function buildProtocolDraft({
   } else if (calcKey === "saude") {
     lines.push(
       "Diante da necessidade assistencial, solicito o fornecimento regular do item/tratamento pleiteado ou resposta formal com justificativa técnica e alternativa terapêutica no menor prazo possível.",
+    );
+  } else if (calcKey === "financeiro") {
+    lines.push(
+      "Diante dos fatos e das normas do Banco Central, do CMN e do Código de Defesa do Consumidor, solicito análise urgente, bloqueio/estorno ou adequação contratual imediata, preservação do mínimo existencial (quando aplicável) e resposta formal por escrito com número de protocolo.",
     );
   } else {
     lines.push(

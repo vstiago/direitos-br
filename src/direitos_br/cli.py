@@ -15,6 +15,7 @@ from pydantic import BaseModel, ValidationError
 from direitos_br.bot.engine import ChatEngine
 from direitos_br.bot.telegram import TelegramBotClient, TelegramConfig, run_telegram_polling
 from direitos_br.domains.consumidor.cli import consumidor_group
+from direitos_br.domains.financeiro.cli import financeiro_group
 from direitos_br.domains.saude.catalog.cli import data_group
 from direitos_br.domains.saude.cli import saude_group
 from direitos_br.engine import (
@@ -2413,6 +2414,7 @@ def telegram_webhook_info(token: str, as_json: bool) -> None:
 
 main.add_command(consumidor_group)
 main.add_command(data_group)
+main.add_command(financeiro_group)
 main.add_command(saude_group)
 
 

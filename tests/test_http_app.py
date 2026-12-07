@@ -65,6 +65,11 @@ def test_health_static_web_and_params_endpoints() -> None:
         saude_versions = saude_web_params.json()["versions"]
         assert [v["meta"]["version"] for v in saude_versions] == ["2026-01", "2026-10", "2027-01"]
 
+        fin_web_params = client.get("/data/financeiro.json")
+        assert fin_web_params.status_code == 200
+        fin_versions = fin_web_params.json()["versions"]
+        assert [v["meta"]["version"] for v in fin_versions] == ["2026-01", "2026-10", "2027-01"]
+
         params_res = client.get("/api/v1/params?data_referencia=2026-10-15")
         assert params_res.status_code == 200
         assert params_res.headers["cache-control"] == "no-store"
@@ -110,6 +115,17 @@ def test_root_discovery_when_serve_web_disabled() -> None:
         assert data["endpoints"]["saude_catalogo_status"] == "/api/v1/saude/catalogo/status"
         assert data["endpoints"]["saude_anvisa_genericos"] == "/api/v1/saude/anvisa/genericos"
         assert data["endpoints"]["saude_cnes_unidades"] == "/api/v1/saude/cnes/unidades"
+        assert data["endpoints"]["financeiro_params"] == "/api/v1/financeiro/params"
+        assert data["endpoints"]["financeiro_pix_med"] == "/api/v1/financeiro/pix-med"
+        assert (
+            data["endpoints"]["financeiro_rotativo_consignado"]
+            == "/api/v1/financeiro/rotativo-consignado"
+        )
+        assert (
+            data["endpoints"]["financeiro_superendividamento"]
+            == "/api/v1/financeiro/superendividamento"
+        )
+        assert data["endpoints"]["financeiro_negativacao"] == "/api/v1/financeiro/negativacao"
         assert data["endpoints"]["telegram_webhook"] == "/webhooks/telegram"
         assert data["endpoints"]["whatsapp_webhook"] == "/webhooks/whatsapp"
 
@@ -587,6 +603,51 @@ def test_rest_api_endpoints_wave1_and_wave2() -> None:
         assert r_falta.json()["requisitos_tema6_cumpridos"] == 6
         assert r_falta.json()["competencia_judicial"]["justica_competente"] == "justica_federal"
 
+        r_f_params = client.get("/api/v1/financeiro/params?data_referencia=2026-11-01")
+        assert r_f_params.status_code == 200
+        assert r_f_params.json()["vigente"]["meta"]["version"] == "2026-10"
+        assert r_f_params.json()["vigente"]["pix_med"]["rastreamento_multicamadas_ativo"] is True
+
+        r_pix = client.post(
+            "/api/v1/financeiro/pix-med?data_referencia=2026-11-01",
+            json={
+                "tipo_ocorrencia": "golpe_pix_vitima",
+                "dias_desde_evento": 2,
+                "valor_afetado": "1500.00",
+                "coacao_ou_falha_seguranca_banco": True,
+            },
+        )
+        assert r_pix.status_code == 200
+        assert r_pix.json()["med_elegivel"] is True
+
+        r_rc = client.post(
+            "/api/v1/financeiro/rotativo-consignado?data_referencia=2026-11-01",
+            json={
+                "modalidade": "rotativo_cartao",
+                "valor_divida_original": "1000.00",
+                "total_cobrado_com_juros": "2600.00",
+            },
+        )
+        assert r_rc.status_code == 200
+        assert r_rc.json()["excesso_acima_teto"] == "600.00"
+
+        r_sup = client.post(
+            "/api/v1/financeiro/superendividamento?data_referencia=2026-11-01",
+            json={
+                "renda_mensal_liquida": "2500.00",
+                "parcelas_dividas_consumo_mensais": "2100.00",
+            },
+        )
+        assert r_sup.status_code == 200
+        assert r_sup.json()["compromete_minimo_existencial"] is True
+
+        r_neg = client.post(
+            "/api/v1/financeiro/negativacao?data_referencia=2026-11-01",
+            json={"tipo_ocorrencia": "divida_paga_nao_baixada", "dias_uteis_apos_quitacao": 9},
+        )
+        assert r_neg.status_code == 200
+        assert r_neg.json()["direito_exclusao_imediata"] is True
+
 
 def test_zero_pii_sanitization_and_payload_limits() -> None:
     app = create_http_app()
@@ -630,6 +691,13 @@ def test_zero_pii_sanitization_and_payload_limits() -> None:
         )
         assert r_falta_pii.status_code == 422
         assert "PRONT-777" not in r_falta_pii.text
+
+        r_pix_pii = client.post(
+            "/api/v1/financeiro/pix-med",
+            json={"tipo_ocorrencia": "golpe_pix_vitima", "chave_pix": "PIX-SECRET-555"},
+        )
+        assert r_pix_pii.status_code == 422
+        assert "PIX-SECRET-555" not in r_pix_pii.text
 
         r_mcmv_pii = client.post(
             "/api/v1/mcmv",
@@ -771,7 +839,7 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 39
+        assert len(tool_names) == 43
         assert "checkup_direitos_familia" in tool_names
         assert "simular_paa" in tool_names
         assert "avaliar_programa_acredita" in tool_names
@@ -790,6 +858,10 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert "avaliar_farmacia_popular" in tool_names
         assert "avaliar_rename_sus" in tool_names
         assert "avaliar_falta_medicamento_sus" in tool_names
+        assert "avaliar_pix_med_banco" in tool_names
+        assert "avaliar_rotativo_consignado" in tool_names
+        assert "avaliar_superendividamento" in tool_names
+        assert "avaliar_negativacao_spc_serasa" in tool_names
         assert "simular_minha_casa_minha_vida" in tool_names
         assert "calcular_salario_liquido_irrf" in tool_names
         assert "simular_rescisao_clt" in tool_names
@@ -909,8 +981,13 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/saude/catalogo/status",
             "/api/v1/saude/anvisa/genericos",
             "/api/v1/saude/cnes/unidades",
+            "/api/v1/financeiro/params",
+            "/api/v1/financeiro/pix-med",
+            "/api/v1/financeiro/rotativo-consignado",
+            "/api/v1/financeiro/superendividamento",
+            "/api/v1/financeiro/negativacao",
         }
-        assert len(spec["paths"]) == 44
+        assert len(spec["paths"]) == 49
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -943,6 +1020,10 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["FaltaSusInput"]["additionalProperties"] is False
         assert schemas["AnvisaGenericosInput"]["additionalProperties"] is False
         assert schemas["CnesUnidadesInput"]["additionalProperties"] is False
+        assert schemas["PixMedBancoInput"]["additionalProperties"] is False
+        assert schemas["RotativoConsignadoInput"]["additionalProperties"] is False
+        assert schemas["SuperendividamentoInput"]["additionalProperties"] is False
+        assert schemas["NegativacaoInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")

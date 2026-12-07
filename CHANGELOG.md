@@ -8,6 +8,22 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
+### Adicionado
+
+- **Domínio `financeiro` Core (`#39`, WBS 17.1 — `Pix MED 2.0`, `Rotativo 100%`, `Consignado`, `Superendividamento` & `SPC/Serasa`):**
+  - Tabelas normativas versionadas em `src/direitos_br/domains/financeiro/data/` (`2026-01.toml`, `2026-10.toml` ativando rastreamento multicamadas do MED 2.0 e janela de 80 dias ao recebedor pela Res. BCB nº 493/2025 e IN BCB nº 766/2026 desde `26/10/2026`, e `2027-01.toml` provisório).
+  - Endurecimento Zero-PII financeiro em [`core/zero_pii.py`](src/direitos_br/core/zero_pii.py), [`web/engine.js`](web/engine.js) e [`web/share-state.js`](web/share-state.js) com +16 chaves bloqueadas (`chave_pix`, `pix`, `conta_bancaria`, `numero_conta`, `agencia`, `numero_cartao`, `cartao_credito`, `cvv`, `codigo_barras`, `linha_digitavel`, `e2e_id`, `id_transacao`, `numero_bo`, `boletim_ocorrencia`, `senha`, `token`).
+  - Quatro avaliadores puros em `Decimal` (`domains/financeiro/`):
+    1. **Pix MED 2.0, Fraudes & Pacote Essencial (CMN nº 3.919/2010):** janela de 80 dias (vítima e recebedor em `2026-10`), prazos BCB (72h/7d/96h), Súmula 479 STJ (fortuito interno), devolução em dobro (CDC art. 42) e cesta gratuita (4 saques/2 extratos/2 transferências).
+    2. **Teto do Rotativo (Lei nº 14.690/2023 & CMN nº 5.112/2023) & Margem Consignável:** trava de 100% (2x principal), margens INSS (`45%` — 35%+5%+5% + tetos 1,85%/2,46% a.m. + bloqueio 90d), BPC/LOAS (`35%`) e CLT Crédito do Trabalhador (`40%`, Lei nº 15.179/2025), além de desconto não autorizado.
+    3. **Superendividamento (Lei nº 14.181/2021 & Decreto nº 11.567/2023):** verificação do comprometimento frente ao mínimo existencial (R$ 600,00 com ressalva STF ADPFs 1005/1006/1097), inclusão de consignado (Rec. CNJ 125/2021), plano em até 5 anos (60x / 180d carência) e carência bienal.
+    4. **Negativação Indevida & Prescrição SPC/Serasa:** CDC art. 43 e Súmulas 323 (5 anos), 359 (notificação prévia), 385 (inscrição preexistente legítima) e 548 STJ (baixa em 5 dias úteis após quitação).
+- **Paridade Full-Stack `financeiro` & Filtros por Categoria no Hub (`#40`, WBS 17.2):**
+  - Subgrupo CLI (`direitos-br financeiro {params,pix-med,rotativo-consignado,superendividamento,negativacao}`), 4 ferramentas MCP `read_only` (`avaliar_pix_med_banco`, `avaliar_rotativo_consignado`, `avaliar_superendividamento`, `avaliar_negativacao_spc_serasa` -> **43** ferramentas base / **45** com `saude-dados` em **5** domínios + `/mcp/financeiro`), e 5 endpoints REST (`/api/v1/financeiro/*` -> **49** rotas OpenAPI 3.1).
+  - Motor JavaScript `BigInt` (`web/engines/financeiro.js`) + `web/data/financeiro.json`, novo grupo *Bancos, Dívidas e Golpes* (4 cards -> **34** no Hub), painel único `#panel-financeiro` (4 submodos + 6 *presets*), 5ª situação na triagem guiada (`Golpe Pix, banco, dívida ou nome sujo`), chips de filtro por categoria `#hub-category-filters` integrados à busca em tempo real, rascunhos de protocolo em [`web/report-tools.js`](web/report-tools.js), vínculo não-destrutivo em [`web/shared-state.js`](web/shared-state.js), cache PWA `direitos-br-v0.20.0` e suítes `tests/test_financeiro_rules.py` + `tests/test_financeiro_parity.py`.
+
 ## [0.19.0] - 2026-12-07
 
 ### Adicionado

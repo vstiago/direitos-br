@@ -25,6 +25,7 @@ from direitos_br.core import (
 )
 from direitos_br.domains import DOMAIN_REGISTRY
 from direitos_br.domains.consumidor import CONSUMIDOR_TOOL_NAMES
+from direitos_br.domains.financeiro import FINANCEIRO_TOOL_NAMES
 from direitos_br.domains.saude import SAUDE_TOOL_NAMES
 from direitos_br.domains.social import SOCIAL_TOOL_NAMES, TRABALHO_TOOL_NAMES
 from direitos_br.http_app import create_http_app
@@ -90,18 +91,21 @@ def _http_mcp_list_tools(client: TestClient, path: str) -> set[str]:
 def test_parse_and_resolve_domains(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DIREITOS_BR_DOMAINS", raising=False)
 
-    avail = ("social", "trabalho", "consumidor", "saude")
+    avail = ("social", "trabalho", "consumidor", "saude", "financeiro")
     assert DOMAIN_REGISTRY.names() == avail
     assert parse_domains_spec(None, available=avail) == avail
     assert parse_domains_spec("all", available=avail) == avail
     assert parse_domains_spec("*", available=avail) == avail
     assert parse_domains_spec("   ", available=avail) == avail
     assert parse_domains_spec("social", available=avail) == ("social",)
-    assert parse_domains_spec("SAUDE, TRABALHO, consumidor, social, trabalho", available=avail) == (
+    assert parse_domains_spec(
+        "SAUDE, TRABALHO, consumidor, financeiro, social, trabalho", available=avail
+    ) == (
         "social",
         "trabalho",
         "consumidor",
         "saude",
+        "financeiro",
     )
 
     assert resolve_domains() == avail
@@ -110,6 +114,7 @@ def test_parse_and_resolve_domains(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resolve_domains() == ("consumidor",)
     assert resolve_domains(domains="social") == ("social",)
     assert resolve_domains(domains="saude") == ("saude",)
+    assert resolve_domains(domains="financeiro") == ("financeiro",)
 
     with pytest.raises(ValueError, match="Domínio\\(s\\) inválido\\(s\\)"):
         resolve_domains(domains="inexistente")
@@ -120,17 +125,23 @@ def test_domain_tool_partition_is_disjoint_and_complete() -> None:
     trabalho_set = set(TRABALHO_TOOL_NAMES)
     consumidor_set = set(CONSUMIDOR_TOOL_NAMES)
     saude_set = set(SAUDE_TOOL_NAMES)
+    financeiro_set = set(FINANCEIRO_TOOL_NAMES)
     assert len(SOCIAL_TOOL_NAMES) == 18
     assert len(TRABALHO_TOOL_NAMES) == 13
     assert len(CONSUMIDOR_TOOL_NAMES) == 5
     assert len(SAUDE_TOOL_NAMES) == 3
+    assert len(FINANCEIRO_TOOL_NAMES) == 4
     assert social_set.isdisjoint(trabalho_set)
     assert social_set.isdisjoint(consumidor_set)
     assert social_set.isdisjoint(saude_set)
+    assert social_set.isdisjoint(financeiro_set)
     assert trabalho_set.isdisjoint(consumidor_set)
     assert trabalho_set.isdisjoint(saude_set)
+    assert trabalho_set.isdisjoint(financeiro_set)
     assert consumidor_set.isdisjoint(saude_set)
-    assert len(social_set | trabalho_set | consumidor_set | saude_set) == 39
+    assert consumidor_set.isdisjoint(financeiro_set)
+    assert saude_set.isdisjoint(financeiro_set)
+    assert len(social_set | trabalho_set | consumidor_set | saude_set | financeiro_set) == 43
 
 
 def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -140,7 +151,7 @@ def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPa
         all_srv = create_mcp_server()
         async with Client(all_srv) as client_all:
             tools_all = await client_all.list_tools()
-            assert len(tools_all.tools) == 39
+            assert len(tools_all.tools) == 43
 
         social_srv = create_mcp_server(domains=["social"])
         async with Client(social_srv) as client_social:
@@ -302,6 +313,14 @@ def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
             tools_saude = await client_saude.list_tools()
             assert {t.name for t in tools_saude.tools} == set(SAUDE_TOOL_NAMES)
 
+        financeiro_params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "direitos_br.mcp_server", "--domains", "financeiro"],
+        )
+        async with Client(financeiro_params) as client_fin:
+            tools_fin = await client_fin.list_tools()
+            assert {t.name for t in tools_fin.tools} == set(FINANCEIRO_TOOL_NAMES)
+
     anyio.run(_run_subprocesses)
 
 
@@ -311,28 +330,31 @@ def test_http_app_scoped_mcp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     app_all = create_http_app(serve_web=False)
     with TestClient(app_all) as client:
         health = client.get("/health").json()
-        assert health["mcp_domains"] == ["social", "trabalho", "consumidor", "saude"]
+        assert health["mcp_domains"] == ["social", "trabalho", "consumidor", "saude", "financeiro"]
         assert health["mcp_scoped_endpoints"] == {
             "social": "/mcp/social",
             "trabalho": "/mcp/trabalho",
             "consumidor": "/mcp/consumidor",
             "saude": "/mcp/saude",
+            "financeiro": "/mcp/financeiro",
         }
 
         root = client.get("/").json()
-        assert root["mcp_domains"] == ["social", "trabalho", "consumidor", "saude"]
+        assert root["mcp_domains"] == ["social", "trabalho", "consumidor", "saude", "financeiro"]
         assert root["mcp_scoped_endpoints"] == {
             "social": "/mcp/social",
             "trabalho": "/mcp/trabalho",
             "consumidor": "/mcp/consumidor",
             "saude": "/mcp/saude",
+            "financeiro": "/mcp/financeiro",
         }
 
-        assert len(_http_mcp_list_tools(client, "/mcp")) == 39
+        assert len(_http_mcp_list_tools(client, "/mcp")) == 43
         assert _http_mcp_list_tools(client, "/mcp/social") == set(SOCIAL_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/trabalho") == set(TRABALHO_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/consumidor") == set(CONSUMIDOR_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/saude") == set(SAUDE_TOOL_NAMES)
+        assert _http_mcp_list_tools(client, "/mcp/financeiro") == set(FINANCEIRO_TOOL_NAMES)
 
         negotiated = _http_mcp_initialize(client, "/mcp/trabalho")
         call_res = client.post(
@@ -421,6 +443,33 @@ def test_http_app_scoped_mcp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
         falta_data = json.loads(saude_payload["result"]["content"][0]["text"])
         assert falta_data["requisitos_tema6_cumpridos"] == 6
         assert falta_data["competencia_judicial"]["justica_competente"] == "justica_federal"
+
+        neg_fin = _http_mcp_initialize(client, "/mcp/financeiro")
+        call_fin = client.post(
+            "/mcp/financeiro",
+            headers=_mcp_headers(neg_fin),
+            json={
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": {
+                    "name": "avaliar_pix_med_banco",
+                    "arguments": {
+                        "perfil": {
+                            "tipo_ocorrencia": "golpe_pix_vitima",
+                            "dias_desde_evento": 2,
+                            "valor_afetado": "1500.00",
+                        },
+                        "data_referencia": "2026-11-01",
+                    },
+                },
+            },
+        )
+        assert call_fin.status_code == 200
+        fin_payload = _extract_jsonrpc_body(call_fin.text)
+        assert fin_payload["result"].get("isError", False) is False
+        fin_data = json.loads(fin_payload["result"]["content"][0]["text"])
+        assert fin_data["rastreamento_multicamadas_ativo"] is True
 
     app_social = create_http_app(serve_web=False, domains=["social"])
     with TestClient(app_social) as client_social:

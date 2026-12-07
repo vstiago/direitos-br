@@ -569,6 +569,42 @@ select {
   color: var(--civic-green);
 }
 
+.hub-category-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.hub-filter-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.hub-filter-chip:hover {
+  border-color: var(--civic-green);
+  color: var(--civic-green);
+  background: var(--civic-green-soft);
+}
+
+.hub-filter-chip.is-active {
+  background: var(--civic-green);
+  border-color: var(--civic-green);
+  color: #ffffff;
+}
+
 /* Main Workspace */
 .workspace {
   padding: 24px 0 44px;
@@ -856,6 +892,7 @@ select {
 .status-eligible_pending_documentation,
 .status-potentially_eligible_judicial,
 .status-pendente_prazo_fornecedor,
+.status-pendente_analise_ou_prazo,
 .status-elegivel_com_ressalvas,
 .status-requer_documentacao,
 .status-via_judicial_excepcional {
@@ -865,7 +902,8 @@ select {
 
 .status-ineligible,
 .status-prazo_expirado_ou_nao_aplicavel,
-.status-fora_do_elenco_ou_criterio {
+.status-fora_do_elenco_ou_criterio,
+.status-fora_do_prazo_ou_limite {
   background: var(--bg-subtle);
   color: var(--ink-secondary);
 }

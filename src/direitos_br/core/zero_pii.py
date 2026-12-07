@@ -64,6 +64,22 @@ FORBIDDEN_PII_KEYS: frozenset[str] = frozenset(
         "crm",
         "numero_processo",
         "passaporte",
+        "chave_pix",
+        "pix",
+        "conta_bancaria",
+        "numero_conta",
+        "agencia",
+        "numero_cartao",
+        "cartao_credito",
+        "cvv",
+        "codigo_barras",
+        "linha_digitavel",
+        "e2e_id",
+        "id_transacao",
+        "numero_bo",
+        "boletim_ocorrencia",
+        "senha",
+        "token",
     }
 )
 

@@ -444,7 +444,7 @@ def test_conditional_mcp_http_and_cli_with_and_without_catalog(
         all_srv = create_mcp_server()
         async with Client(all_srv) as client_all:
             tools_all = await client_all.list_tools()
-            assert len(tools_all.tools) == 41
+            assert len(tools_all.tools) == 45
 
         saude_srv = create_mcp_server(domains=["saude"])
         async with Client(saude_srv) as client_s:

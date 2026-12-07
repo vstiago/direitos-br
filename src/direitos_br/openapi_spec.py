@@ -22,6 +22,17 @@ from direitos_br.domains.consumidor.models import (
     CdcResult,
 )
 from direitos_br.domains.consumidor.params import ConsumidorParams
+from direitos_br.domains.financeiro.models import (
+    NegativacaoInput,
+    NegativacaoResult,
+    PixMedBancoInput,
+    PixMedBancoResult,
+    RotativoConsignadoInput,
+    RotativoConsignadoResult,
+    SuperendividamentoInput,
+    SuperendividamentoResult,
+)
+from direitos_br.domains.financeiro.params import FinanceiroParams
 from direitos_br.domains.saude.catalog.models import (
     AnvisaGenericosInput,
     AnvisaGenericosResult,
@@ -126,6 +137,13 @@ class SaudeParamsResponse(BaseModel):
     """Tabelas normativas vigentes do domínio saúde."""
 
     vigente: SaudeParams
+    versoes_disponiveis: list[ParameterVersionSummary]
+
+
+class FinanceiroParamsResponse(BaseModel):
+    """Tabelas normativas vigentes do domínio financeiro."""
+
+    vigente: FinanceiroParams
     versoes_disponiveis: list[ParameterVersionSummary]
 
 
@@ -243,12 +261,17 @@ def build_openapi_schema(
         FaltaSusInput,
         AnvisaGenericosInput,
         CnesUnidadesInput,
+        PixMedBancoInput,
+        RotativoConsignadoInput,
+        SuperendividamentoInput,
+        NegativacaoInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
         ParamsResponse,
         ConsumidorParamsResponse,
         SaudeParamsResponse,
+        FinanceiroParamsResponse,
         SaudeCatalogStatus,
         ErrorResponse,
         CheckupReport,
@@ -290,6 +313,10 @@ def build_openapi_schema(
         FaltaSusResult,
         AnvisaGenericosResult,
         CnesUnidadesResult,
+        PixMedBancoResult,
+        RotativoConsignadoResult,
+        SuperendividamentoResult,
+        NegativacaoResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -870,6 +897,69 @@ def build_openapi_schema(
                 },
             }
         },
+        "/api/v1/financeiro/params": {
+            "get": {
+                "operationId": "getFinanceiroParams",
+                "summary": "Parâmetros normativos vigentes do domínio financeiro",
+                "tags": ["Financeiro & Bancos"],
+                "parameters": [_REF_DATE_PARAM],
+                "responses": {
+                    "200": {
+                        "description": "Tabela normativa selecionada e versões financeiras.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/FinanceiroParamsResponse"}
+                            }
+                        },
+                    },
+                    "400": _ERROR_RESPONSES["400"],
+                },
+            }
+        },
+        "/api/v1/financeiro/pix-med": _post_operation(
+            operation_id="postFinanceiroPixMed",
+            summary="Pix MED 2.0, fraude bancária (Súmula 479 STJ) e Pacote Essencial",
+            description=(
+                "Avalia prazo do MED (80d vítima, 30d/80d contestação), rastreio multicamadas "
+                "MED 2.0, fortuito interno bancário e Serviços Essenciais gratuitos (CMN 3.919)."
+            ),
+            tag="Financeiro & Bancos",
+            request_model="PixMedBancoInput",
+            response_model="PixMedBancoResult",
+        ),
+        "/api/v1/financeiro/rotativo-consignado": _post_operation(
+            operation_id="postFinanceiroRotativoConsignado",
+            summary="Teto de 100% no rotativo e margem consignável (INSS/BPC/CLT)",
+            description=(
+                "Verifica violação do teto legal do rotativo (Lei 14.690/2023) e apura margem e "
+                "teto de juros no consignado INSS (45%), BPC (35%) e CLT (40%)."
+            ),
+            tag="Financeiro & Bancos",
+            request_model="RotativoConsignadoInput",
+            response_model="RotativoConsignadoResult",
+        ),
+        "/api/v1/financeiro/superendividamento": _post_operation(
+            operation_id="postFinanceiroSuperendividamento",
+            summary="Lei do Superendividamento (Lei 14.181/2021) e mínimo existencial",
+            description=(
+                "Calcula comprometimento da renda, déficit frente ao mínimo existencial "
+                "(Decreto 11.567/2023) e parcela máxima para repactuação em até 5 anos."
+            ),
+            tag="Financeiro & Bancos",
+            request_model="SuperendividamentoInput",
+            response_model="SuperendividamentoResult",
+        ),
+        "/api/v1/financeiro/negativacao": _post_operation(
+            operation_id="postFinanceiroNegativacao",
+            summary="Negativação indevida e prescrição (SPC/Serasa — Súmulas STJ)",
+            description=(
+                "Avalia baixa em 5 dias úteis pós-quitação (Súmula 548), ausência de notificação "
+                "prévia (Súmula 359), prazo quinquenal (Súmula 323) e Súmula 385 STJ."
+            ),
+            tag="Financeiro & Bancos",
+            request_model="NegativacaoInput",
+            response_model="NegativacaoResult",
+        ),
     }
 
     return {

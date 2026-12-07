@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from direitos_br.domains.consumidor.params import _load_all_consumidor_versions
+from direitos_br.domains.financeiro.params import _load_all_financeiro_versions
 from direitos_br.domains.saude.params import _load_all_saude_versions
 from direitos_br.params import _load_all_versions
 
@@ -16,6 +17,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = ROOT_DIR / "web" / "data" / "params.json"
 CONSUMIDOR_OUTPUT = ROOT_DIR / "web" / "data" / "consumidor.json"
 SAUDE_OUTPUT = ROOT_DIR / "web" / "data" / "saude.json"
+FINANCEIRO_OUTPUT = ROOT_DIR / "web" / "data" / "financeiro.json"
 
 
 def render_params_json() -> str:
@@ -43,6 +45,16 @@ def render_saude_params_json() -> str:
     versions = _load_all_saude_versions()
     payload = {
         "generated_from": "src/direitos_br/domains/saude/data/*.toml",
+        "versions": [item.model_dump(mode="json") for item in versions],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+
+def render_financeiro_params_json() -> str:
+    """Serializa todas as tabelas normativas TOML de `financeiro` em JSON determinístico."""
+    versions = _load_all_financeiro_versions()
+    payload = {
+        "generated_from": "src/direitos_br/domains/financeiro/data/*.toml",
         "versions": [item.model_dump(mode="json") for item in versions],
     }
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
@@ -83,7 +95,8 @@ def _sync_target(output_path: Path, expected: str, source_label: str, *, check: 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Compila tabelas normativas TOML para params.json, consumidor.json e saude.json."
+            "Compila tabelas normativas TOML para params.json, consumidor.json, saude.json e "
+            "financeiro.json."
         )
     )
     parser.add_argument(
@@ -125,7 +138,13 @@ def main(argv: list[str] | None = None) -> int:
         "src/direitos_br/domains/saude/data/*.toml",
         check=args.check,
     )
-    return 1 if (rc_social != 0 or rc_consumidor != 0 or rc_saude != 0) else 0
+    rc_financeiro = _sync_target(
+        FINANCEIRO_OUTPUT,
+        render_financeiro_params_json(),
+        "src/direitos_br/domains/financeiro/data/*.toml",
+        check=args.check,
+    )
+    return 1 if (rc_social != 0 or rc_consumidor != 0 or rc_saude != 0 or rc_financeiro != 0) else 0
 
 
 if __name__ == "__main__":

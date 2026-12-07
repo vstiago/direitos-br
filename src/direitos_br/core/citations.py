@@ -28,6 +28,15 @@ AVISO_LEGAL_SAUDE = (
     "orientação da Defensoria Pública, nem constitui parecer médico ou jurídico."
 )
 
+AVISO_LEGAL_FINANCEIRO = (
+    "Resultado informativo baseado exclusivamente no Código de Defesa do Consumidor, nas "
+    "resoluções vigentes do Banco Central (BCB) e do Conselho Monetário Nacional (CMN), na Lei "
+    "do Superendividamento e na jurisprudência vinculante do STJ/STF aplicáveis aos dados "
+    "anônimos declarados. Não substitui análise do banco, do Banco Central (RDR), do Procon, "
+    "da Defensoria Pública ou do Juizado Especial, nem constitui parecer jurídico ou "
+    "financeiro."
+)
+
 
 class LegalCitation(BaseModel):
     """Citação normativa estruturada a fonte oficial primária."""
@@ -85,6 +94,7 @@ class ActionStep(BaseModel):
 __all__ = [
     "AVISO_LEGAL",
     "AVISO_LEGAL_CONSUMIDOR",
+    "AVISO_LEGAL_FINANCEIRO",
     "AVISO_LEGAL_SAUDE",
     "ActionStep",
     "LegalCitation",

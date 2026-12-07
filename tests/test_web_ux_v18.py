@@ -265,9 +265,12 @@ const frag = encodeShareFragment({
     "cartao_sus": "999",
     "numero_lme": "LME1",
     "cid10": "A00",
+    "chave_pix": "11999998888",
+    "cvv": "999",
+    "e2e_id": "E1234567890",
     "campo-nao-permitido": "abc",
   },
-  allowedFieldIds: ["mcmv-renda", "mcmv-cotista", "cpf", "nis"],
+  allowedFieldIds: ["mcmv-renda", "mcmv-cotista", "cpf", "nis", "chave_pix", "cvv", "e2e_id"],
 });
 
 assert.ok(frag.startsWith("#mcmv&s="));
@@ -658,6 +661,34 @@ const consUrl = `${baseUrl}${consFrag}`;
 const consMatrix = encodeQrMatrix(consUrl);
 assert.ok(consUrl.length < 450, `Expected consumidor URL < 450B, got ${consUrl.length}`);
 
+const finDefaults = {
+  "fin-mode": "pix_med",
+  "fin-pix-tipo": "golpe_pix_vitima",
+  "fin-pix-dias": "1",
+  "fin-pix-valor": "1500.00",
+  "fin-pix-data": "",
+  "fin-pix-contestou": false,
+  "fin-pix-bo": false,
+  "fin-pix-falha": false,
+  "fin-pix-tarifa": false,
+  "fin-pix-engano": false,
+};
+const finFrag = encodeShareFragment({
+  tabHash: "pix-med",
+  refDate: "2026-11-01",
+  fields: {
+    ...finDefaults,
+    "fin-pix-dias": "4",
+    "fin-pix-valor": "2400.00",
+    "fin-pix-bo": true,
+    "fin-pix-falha": true,
+  },
+  defaultFields: finDefaults,
+});
+const finUrl = `${baseUrl}${finFrag}`;
+const finMatrix = encodeQrMatrix(finUrl);
+assert.ok(finUrl.length < 450, `Expected financeiro URL < 450B, got ${finUrl.length}`);
+
 console.log(
   JSON.stringify({
     qrResults,
@@ -665,6 +696,8 @@ console.log(
     saudeQr: saudeMatrix.version,
     consUrlLen: consUrl.length,
     consQr: consMatrix.version,
+    finUrlLen: finUrl.length,
+    finQr: finMatrix.version,
   }),
 );
 """
@@ -676,6 +709,7 @@ console.log(
     assert int(str(qr_results["family8"]["qrVersion"])) <= 20
     assert int(str(data["saudeUrlLen"])) < 450
     assert int(str(data["consUrlLen"])) < 450
+    assert int(str(data["finUrlLen"])) < 450
 
 
 def test_shared_state_store_session_reuse_and_no_clobber() -> None:
@@ -771,6 +805,27 @@ const susDraft = buildProtocolDraft({
   resultEl: mockResultEl,
 });
 assert.ok(susDraft.includes("Ouvidoria SUS (136)"));
+
+const finPixDraft = buildProtocolDraft({
+  calcKey: "financeiro",
+  submode: "pix_med",
+  calcTitle: "Bancos & Dívidas — Pix MED 2.0",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [{ label: "Valor contestado", value: "R$ 1.800,00" }],
+  resultEl: mockResultEl,
+});
+assert.ok(finPixDraft.includes("Banco Central (RDR)"));
+
+const finSupDraft = buildProtocolDraft({
+  calcKey: "financeiro",
+  submode: "superendividamento",
+  calcTitle: "Superendividamento",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [],
+  resultEl: mockResultEl,
+});
+assert.ok(finSupDraft.includes("CEJUSC"));
+assert.ok(finSupDraft.includes("mínimo existencial"));
 
 const genDraft = buildProtocolDraft({
   calcKey: "familia",

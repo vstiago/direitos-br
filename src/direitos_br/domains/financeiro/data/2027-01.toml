@@ -1,0 +1,66 @@
+[meta]
+version = "2027-01"
+effective_from = 2027-01-01
+provisional = true
+description = "Projeção provisória 2027 dos parâmetros financeiros e bancários (aguardando eventuais revisões do CNPS/INSS, CMN ou Decreto do mínimo existencial)."
+legal_sources = [
+  "Resolução BCB nº 1/2020, Resolução BCB nº 493/2025 (MED 2.0), Instrução Normativa BCB nº 766/2026 e Resolução BCB nº 587/2026",
+  "Resolução CMN nº 3.919/2010 (Serviços Bancários Essenciais Gratuitos)",
+  "Lei nº 14.690/2023 e Resolução CMN nº 5.112/2023 (Teto 100% no rotativo do cartão de crédito)",
+  "Lei nº 10.820/2003, Lei nº 14.601/2023 e Lei nº 15.179/2025 (Consignado INSS, BPC e CLT Crédito do Trabalhador)",
+  "Lei nº 14.181/2021 (Lei do Superendividamento) e Decreto nº 11.567/2023 (sujeito a eventual revisão por decreto ou STF)",
+  "Lei nº 8.078/1990 (CDC, art. 43) e Súmulas 323, 359, 385, 479 e 548 do STJ",
+]
+
+[jec]
+limite_sem_advogado_sm = 20
+limite_com_advogado_sm = 40
+legal_basis = "Lei nº 9.099/1995, arts. 3º, I, e 9º"
+
+[pix_med]
+prazo_vitima_dias = 80
+prazo_contestacao_recebedor_dias = 80
+bloqueio_cautelar_horas = 72
+analise_psp_dias = 7
+devolucao_apos_analise_horas = 96
+rastreamento_multicamadas_ativo = true
+prazo_judicial_cdc_anos = 5
+servicos_essenciais_saques_mes = 4
+servicos_essenciais_extratos_mes = 2
+servicos_essenciais_transferencias_mes = 2
+servicos_essenciais_folhas_cheque_mes = 10
+legal_basis = "Resolução BCB nº 493/2025 (MED 2.0) e IN BCB nº 766/2026; Resolução CMN nº 3.919/2010; Súmula 479 STJ; CDC arts. 14, 27 e 42"
+
+[rotativo_consignado]
+rotativo_teto_encargos_pct = "100.00"
+inss_margem_emprestimo_pct = "35.00"
+inss_margem_cartao_credito_pct = "5.00"
+inss_margem_cartao_beneficio_pct = "5.00"
+inss_margem_total_pct = "45.00"
+inss_teto_juros_emprestimo_am = "1.85"
+inss_teto_juros_cartao_am = "2.46"
+inss_bloqueio_inicial_dias = 90
+bpc_margem_emprestimo_pct = "30.00"
+bpc_margem_cartao_pct = "5.00"
+bpc_margem_total_pct = "35.00"
+clt_margem_emprestimo_pct = "35.00"
+clt_margem_cartao_pct = "5.00"
+clt_margem_total_pct = "40.00"
+clt_garantia_fgts_max_pct = "10.00"
+clt_garantia_multa_fgts_pct = "100.00"
+legal_basis = "Lei nº 14.690/2023 art. 28 e Res. CMN nº 5.112/2023; Lei nº 10.820/2003 (Leis 14.601/2023 e 15.179/2025); IN PRES/INSS nº 138/2022"
+
+[superendividamento]
+minimo_existencial_decreto = "600.00"
+prazo_max_plano_anos = 5
+carencia_primeira_parcela_max_dias = 180
+intervalo_nova_repactuacao_anos = 2
+comprometimento_alerta_pct = "30.00"
+legal_basis = "Lei nº 14.181/2021 (CDC arts. 54-A e 104-A a 104-C); Decreto nº 11.567/2023 (provisório 2027); STF ADPFs 1005/1006/1097"
+
+[negativacao]
+prazo_max_cadastro_anos = 5
+prazo_max_cadastro_dias = 1825
+prazo_baixa_pos_pagamento_dias_uteis = 5
+notificacao_previa_obrigatoria = true
+legal_basis = "CDC art. 43 §§ 1º e 2º; Súmulas 323, 359, 385 e 548 do STJ"

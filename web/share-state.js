@@ -6,7 +6,7 @@
 export const MAX_SHARE_PAYLOAD_CHARS = 4096;
 
 export const PII_FIELD_DENYLIST_RE =
-  /^(cpf|nis|pis|pasep|nit|cnpj|nome|name|endereco|address|rg|telefone|email|localizador|pnr|localizador_pnr|codigo_reserva|unidade_consumidora|numero_uc|numero_carteirinha|cartao_sus|numero_cns|prontuario|numero_lme|numero_receita|cid|cid10|cid11|placa)$/i;
+  /^(cpf|nis|pis|pasep|nit|cnpj|nome|name|endereco|address|rg|telefone|email|localizador|pnr|localizador_pnr|codigo_reserva|unidade_consumidora|numero_uc|numero_carteirinha|cartao_sus|numero_cns|prontuario|numero_lme|numero_receita|cid|cid10|cid11|placa|chave_pix|pix|conta_bancaria|numero_conta|agencia|numero_cartao|cartao_credito|cvv|codigo_barras|linha_digitavel|e2e_id|id_transacao|numero_bo|boletim_ocorrencia|senha|token)$/i;
 
 export const DEFAULT_MEMBER_VALUES = Object.freeze({
   idade: 30,

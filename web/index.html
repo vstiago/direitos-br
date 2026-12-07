@@ -37,7 +37,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.19.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.20.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -71,7 +71,8 @@
               "Direitos PcD: Passe Livre Interestadual Digital (Portarias 2026) e Isenção de Veículo PcD (IPI / LC nº 214/2025 + IOF)",
               "Programas com Execução Regional: CNH Social (Lei nº 15.153/2025) e Seguro-Defeso (MTE / Lei nº 15.399/2026)",
               "Direitos do Consumidor e Regulados: CDC, Passageiro Aéreo (ANAC), Energia (ANEEL), Telecom (Novo RGC ANATEL), Saúde (ANS) e JEC",
-              "Saúde & SUS: Farmácia Popular (41 itens gratuitos + Dignidade Menstrual), RENAME (CBAF/CESAF/CEAF) e Falta no SUS (Ouvidoria 136, Defensoria e STF Temas 6/1.234)"
+              "Saúde & SUS: Farmácia Popular (41 itens gratuitos + Dignidade Menstrual), RENAME (CBAF/CESAF/CEAF) e Falta no SUS (Ouvidoria 136, Defensoria e STF Temas 6/1.234)",
+              "Bancos, Dívidas e Golpes: Pix MED 2.0 & Serviços Essenciais, Teto do Rotativo (100%) & Margem Consignável, Superendividamento (Lei 14.181/2021) e Negativação Indevida SPC/Serasa"
             ]
           },
           {
@@ -120,7 +121,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.19.0 · Zero-PII</span>
+          <span class="brand-tag">v0.20.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -145,11 +146,12 @@
       <div class="container">
         <div class="hero-layout">
           <div class="hero-copy">
-            <h1>Descubra seus direitos sociais, trabalhistas, do INSS, do consumidor e no SUS</h1>
+            <h1>Descubra seus direitos sociais, trabalhistas, bancários, do consumidor e no SUS</h1>
             <p class="hero-subtitle">
               Simule grátis Bolsa Família, BPC, Salário, Rescisão, FGTS, Férias, Minha Casa Minha
-              Vida, MEI, INSS, crédito rural, Direitos do Consumidor (CDC, voo, luz, internet,
-              plano) e Saúde/SUS (Farmácia Popular e RENAME) — sem cadastro e sem pedir CPF ou nome.
+              Vida, MEI, INSS, Consumidor (CDC, voo, luz, internet, plano), Saúde/SUS (Farmácia
+              Popular e RENAME) e Bancos &amp; Dívidas (Pix MED 2.0, rotativo, consignado e
+              SPC/Serasa) — sem cadastro e sem pedir CPF ou nome.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade e alerta contra golpes">
@@ -165,7 +167,7 @@
             <label class="date-control" for="ref-date-select">
               <span>Tabela normativa:</span>
               <select id="ref-date-select" aria-label="Selecionar data normativa">
-                <option value="2026-11-01" selected>26/Out/2026+ (Vigente — Dec. 13.120 + ANAC Res. 813)</option>
+                <option value="2026-11-01" selected>26/Out/2026+ (Vigente — Dec. 13.120 + ANAC 813 + MED 2.0)</option>
                 <option value="2026-10-15">01–25/Out/2026 (Dec. 13.120 + ANAC pré-813)</option>
                 <option value="2026-06-15">Jan–Set/2026 (Piso R$ 600)</option>
                 <option value="2027-01-15">Jan/2027 [Provisório]</option>
@@ -222,6 +224,9 @@
               </optgroup>
               <optgroup label="Saúde e SUS">
                 <option value="tab-btn-saude">Saúde &amp; SUS (Farmácia Popular, RENAME e Falta no SUS)</option>
+              </optgroup>
+              <optgroup label="Bancos, Dívidas e Golpes">
+                <option value="tab-btn-financeiro">Bancos &amp; Dívidas (Pix MED, Rotativo/Consignado, Superendividamento e SPC/Serasa)</option>
               </optgroup>
             </select>
           </label>
@@ -303,6 +308,15 @@
               <span class="triage-title">Compra, voo, conta de luz ou internet</span>
               <span class="triage-sub">Direitos CDC, ANAC, ANEEL, Anatel e rascunho de protocolo</span>
             </button>
+            <button
+              type="button"
+              class="triage-btn"
+              data-triage="financeiro"
+              aria-expanded="false"
+            >
+              <span class="triage-title">Golpe Pix, banco, dívida ou nome sujo</span>
+              <span class="triage-sub">MED 2.0, teto do rotativo, consignado, superendividamento e SPC/Serasa</span>
+            </button>
           </div>
           <div id="hub-triage-panel" class="triage-panel" hidden></div>
         </div>
@@ -312,10 +326,20 @@
           <input
             id="hub-search"
             type="search"
-            placeholder="Procure pelo assunto: ex. bolsa família, férias, aposentadoria, luz, MEI, maternidade…"
+            placeholder="Procure pelo assunto: ex. bolsa família, Pix MED, rotativo, aposentadoria, luz, MEI…"
             autocomplete="off"
           />
           <button type="button" id="btn-clear-search" class="btn btn-sm" hidden>Limpar</button>
+        </div>
+
+        <div id="hub-category-filters" class="hub-category-filters" role="group" aria-label="Filtrar calculadoras por área">
+          <button type="button" class="hub-filter-chip is-active" data-hub-filter="all" aria-pressed="true">Todos</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="familia" aria-pressed="false">Família &amp; Moradia</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="trabalho" aria-pressed="false">Trabalho &amp; INSS</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="financeiro" aria-pressed="false">Bancos &amp; Dívidas</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="consumidor" aria-pressed="false">Consumidor</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="saude" aria-pressed="false">Saúde &amp; SUS</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="outros" aria-pressed="false">MEI, Crédito, Educação &amp; PcD</button>
         </div>
 
         <div id="hub-empty" class="hub-empty" hidden>
@@ -325,7 +349,7 @@
           </button>
         </div>
 
-        <div class="hub-group">
+        <div class="hub-group" data-hub-cat="familia">
           <div class="hub-group-head">
             <h3>Família, Casa e Contas</h3>
             <p>Benefícios do CadÚnico, descontos em contas e moradia</p>
@@ -388,7 +412,7 @@
           </div>
         </div>
 
-        <div class="hub-group">
+        <div class="hub-group" data-hub-cat="trabalho">
           <div class="hub-group-head">
             <h3>Trabalho e Salário (CLT)</h3>
             <p>Carteira assinada, descontos, demissão e abono</p>
@@ -464,7 +488,7 @@
           </div>
         </div>
 
-        <div class="hub-group">
+        <div class="hub-group" data-hub-cat="trabalho">
           <div class="hub-group-head">
             <h3>INSS e Previdência</h3>
             <p>Aposentadoria, afastamento por doença, maternidade e pensão</p>
@@ -503,7 +527,7 @@
           </div>
         </div>
 
-        <div class="hub-group">
+        <div class="hub-group" data-hub-cat="outros">
           <div class="hub-group-head">
             <h3>Autônomo, MEI, Crédito e Campo</h3>
             <p>Trabalho por conta própria, crédito produtivo, transporte e agricultura familiar</p>
@@ -584,7 +608,7 @@
           </div>
         </div>
 
-        <div class="hub-group">
+        <div class="hub-group" data-hub-cat="outros">
           <div class="hub-group-head">
             <h3>Educação e Faculdade</h3>
             <p>Bolsas de estudo, financiamento estudantil e incentivo para futuros professores</p>
@@ -623,7 +647,7 @@
           </div>
         </div>
 
-        <div class="hub-group">
+        <div class="hub-group" data-hub-cat="outros">
           <div class="hub-group-head">
             <h3>Direitos PcD e Programas Regionais</h3>
             <p>Passe livre interestadual, isenção veicular federal, CNH Social e Seguro-Defeso</p>
@@ -692,7 +716,7 @@
           </div>
         </div>
 
-        <div class="hub-group">
+        <div class="hub-group" data-hub-cat="consumidor">
           <div class="hub-group-head">
             <h3>Direitos do Consumidor</h3>
             <p>
@@ -779,7 +803,7 @@
           </div>
         </div>
 
-        <div class="hub-group">
+        <div class="hub-group" data-hub-cat="saude">
           <div class="hub-group-head">
             <h3>Saúde e Medicamentos no SUS</h3>
             <p>Farmácia Popular (41 itens gratuitos), RENAME (CBAF/CEAF) e protocolo por falta</p>
@@ -827,6 +851,75 @@
               <span class="hub-card-desc">
                 Veja o roteiro por falta ou negativa no SUS (OuvSUS 136, DPE/DPU, Juizados 60 SM e
                 critérios do STF Temas 6 e 1.234).
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-group" data-hub-cat="financeiro">
+          <div class="hub-group-head">
+            <h3>Bancos, Dívidas e Golpes</h3>
+            <p>Pix MED 2.0, conta gratuita, rotativo 100%, consignado, superendividamento e SPC/Serasa</p>
+          </div>
+          <div class="hub-grid">
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-financeiro"
+              data-submode-select="fin-mode"
+              data-submode-value="pix_med"
+              data-search-terms="pix med golpe fraude banco central bc bloqueio recebedor sumula 479 pacote essencial tarifa conta gratuita cmn 3919 80 dias"
+            >
+              <span class="hub-card-title">Golpes Pix (MED 2.0), Fraudes e Conta Gratuita</span>
+              <span class="hub-card-desc">
+                Prazo de 80 dias no MED, rastreamento multicamadas (26/10/2026), Súmula 479 STJ e
+                Serviços Essenciais sem tarifa.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-financeiro"
+              data-submode-select="fin-mode"
+              data-submode-value="rotativo_consignado"
+              data-search-terms="cartao credito rotativo teto 100 juros lei 14690 consignado inss bpc loas clt margem 45 35 40 desconto nao autorizado"
+            >
+              <span class="hub-card-title">Rotativo do Cartão (100%) e Margem Consignável</span>
+              <span class="hub-card-desc">
+                Audite cobrança acima do dobro (Lei 14.690/2023) e apure margens INSS (45%), BPC
+                (35%) e CLT Crédito do Trabalhador (40%).
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-financeiro"
+              data-submode-select="fin-mode"
+              data-submode-value="superendividamento"
+              data-search-terms="superendividamento dividas lei 14181 minimo existencial decreto 11567 600 plano 5 anos procon cejusc defensoria"
+            >
+              <span class="hub-card-title">Superendividamento &amp; Mínimo Existencial</span>
+              <span class="hub-card-desc">
+                Enquadramento na Lei 14.181/2021, preservação do mínimo existencial e teto sugerido
+                para plano em até 5 anos.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-financeiro"
+              data-submode-select="fin-mode"
+              data-submode-value="negativacao"
+              data-search-terms="nome sujo negativacao indevida spc serasa boa vista baixa 5 dias uteis prescricao 5 anos notificacao previa sumula 323 359 385 548"
+            >
+              <span class="hub-card-title">Negativação Indevida &amp; Prescrição SPC/Serasa</span>
+              <span class="hub-card-desc">
+                Baixa em 5 dias úteis após quitação, falta de notificação prévia, dívida +5 anos e
+                cabimento conforme Súmulas STJ.
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
@@ -3348,6 +3441,224 @@
         </div>
       </section>
 
+      <!-- TAB 17: FINANCEIRO & BANCOS -->
+      <section id="panel-financeiro" class="tab-panel" aria-label="Bancos, Dívidas e Golpes" hidden>
+        <div class="split-grid">
+          <div class="sheet">
+            <div class="sheet-header">
+              <h2>Bancos, Dívidas e Golpes</h2>
+              <div class="preset-row" aria-label="Exemplos Bancos e Dívidas">
+                <button type="button" class="btn btn-sm" data-tab-preset="fin-pix-golpe">Golpe Pix / MED 2.0</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="fin-pix-tarifa">Tarifa Pacote Essencial</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="fin-rotativo-teto">Rotativo &gt; 100%</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="fin-consig-inss">Margem Consignado INSS</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="fin-superendiv">Superendividamento</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="fin-negativacao-paga">Nome Sujo &gt; 5d / 5a</button>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 12px">
+              <div class="field full">
+                <label for="fin-mode">Assunto bancário / financeiro</label>
+                <select id="fin-mode">
+                  <option value="pix_med" selected>Golpes Pix (MED 2.0), Fraudes e Conta Gratuita (CMN 3.919)</option>
+                  <option value="rotativo_consignado">Teto do Rotativo (100%) e Margem Consignável INSS/BPC/CLT</option>
+                  <option value="superendividamento">Superendividamento e Mínimo Existencial (Lei 14.181/2021)</option>
+                  <option value="negativacao">Nome Sujo Indevido &amp; Prescrição SPC/Serasa (5 dias / 5 anos)</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-fin-group="pix_med">
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="fin-pix-tipo">Tipo de ocorrência bancária</label>
+                  <select id="fin-pix-tipo">
+                    <option value="golpe_pix_vitima" selected>Vítima de golpe/fraude no Pix (Mecanismo Especial de Devolução — MED)</option>
+                    <option value="pix_bloqueado_recebedor">Tive saldo Pix bloqueado pelo MED (contestação do recebedor)</option>
+                    <option value="fraude_conta_cartao">Invasão de conta, compra/transferência não reconhecida ou golpe</option>
+                    <option value="tarifa_pacote_essencial">Cobrança de cesta de tarifas sem autorização (Serviços Essenciais)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="fin-pix-dias">Dias corridos desde a ocorrência</label>
+                  <input id="fin-pix-dias" type="number" min="0" max="3650" value="1" />
+                </div>
+                <div class="field">
+                  <label for="fin-pix-valor">Valor afetado / contestado (R$)</label>
+                  <input id="fin-pix-valor" type="text" inputmode="decimal" value="1500.00" />
+                </div>
+                <div class="field full">
+                  <label for="fin-pix-data">Data opcional da ocorrência (p/ prazo-limite exato)</label>
+                  <input id="fin-pix-data" type="date" value="" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="fin-pix-contestou" type="checkbox" />
+                  <span>Já solicitei o MED ou contestei no banco</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-pix-bo" type="checkbox" />
+                  <span>Já registrei Boletim de Ocorrência (sem informar número)</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-pix-falha" type="checkbox" />
+                  <span>Houve invasão do app, coação ou transação atípica (Súmula 479 STJ)</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-pix-tarifa" type="checkbox" />
+                  <span>Tarifa cobrada em conta de Serviços Essenciais / sem contratação</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-pix-engano" type="checkbox" />
+                  <span>Banco comprovou engano justificável compatível com boa-fé</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-fin-group="rotativo_consignado" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="fin-rc-modalidade">O que deseja verificar?</label>
+                  <select id="fin-rc-modalidade">
+                    <option value="rotativo_cartao" selected>Teto de 100% no rotativo / parcelado do cartão (Lei 14.690/2023)</option>
+                    <option value="margem_consignavel">Margem consignável e teto de juros (INSS, BPC/LOAS e CLT)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="fin-rot-orig">Saldo original levado ao rotativo (R$)</label>
+                  <input id="fin-rot-orig" type="text" inputmode="decimal" value="1000.00" />
+                </div>
+                <div class="field">
+                  <label for="fin-rot-cobrado">Total cobrado com juros/encargos (R$)</label>
+                  <input id="fin-rot-cobrado" type="text" inputmode="decimal" value="2600.00" />
+                </div>
+                <div class="field full">
+                  <label for="fin-consig-perfil">Vínculo / benefício para consignado</label>
+                  <select id="fin-consig-perfil">
+                    <option value="inss_aposentado_pensionista" selected>INSS — Aposentado ou Pensionista (45%: 35% + 5% + 5%)</option>
+                    <option value="bpc_loas">BPC / LOAS — Benefício Assistencial (35%: 30% + 5%)</option>
+                    <option value="clt_privado">CLT Privado — Crédito do Trabalhador eSocial (40%: 35% + 5%)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="fin-consig-renda">Benefício ou salário líquido base (R$)</label>
+                  <input id="fin-consig-renda" type="text" inputmode="decimal" value="1621.00" />
+                </div>
+                <div class="field">
+                  <label for="fin-consig-emp">Desconto mensal atual — empréstimos (R$)</label>
+                  <input id="fin-consig-emp" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="fin-consig-cart">Desconto mensal — cartão consignado/benefício (R$)</label>
+                  <input id="fin-consig-cart" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="fin-consig-taxa">Taxa de juros mensal no contrato (% a.m.)</label>
+                  <input id="fin-consig-taxa" type="text" inputmode="decimal" value="" placeholder="Ex.: 1.85" />
+                </div>
+                <div class="field">
+                  <label for="fin-consig-dias">Dias desde concessão do benefício INSS/BPC</label>
+                  <input id="fin-consig-dias" type="number" min="0" max="3650" value="90" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="fin-rot-pago" type="checkbox" />
+                  <span>Já paguei valor acima do teto legal do rotativo (100%)</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-consig-nao-aut" type="checkbox" />
+                  <span>Há desconto consignado não autorizado / fraude em folha</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-rc-engano" type="checkbox" />
+                  <span>Instituição demonstrou engano justificável</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-fin-group="superendividamento" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="fin-sup-renda">Renda líquida mensal disponível (R$)</label>
+                  <input id="fin-sup-renda" type="text" inputmode="decimal" value="2500.00" />
+                </div>
+                <div class="field">
+                  <label for="fin-sup-parcelas">Parcelas mensais de dívidas de consumo (R$)</label>
+                  <input id="fin-sup-parcelas" type="text" inputmode="decimal" value="2100.00" />
+                </div>
+                <div class="field">
+                  <label for="fin-sup-excluidas">Parcelas excluídas (imóvel/veículo garantia, tributos, pensão — R$)</label>
+                  <input id="fin-sup-excluidas" type="text" inputmode="decimal" value="0.00" />
+                </div>
+                <div class="field">
+                  <label for="fin-sup-total">Total acumulado das dívidas de consumo (R$)</label>
+                  <input id="fin-sup-total" type="text" inputmode="decimal" value="18000.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="fin-sup-consignado" type="checkbox" />
+                  <span>Inclui parcelas de empréstimo consignado entre as dívidas</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-sup-repactuou" type="checkbox" />
+                  <span>Já utilizei repactuação judicial nos últimos 2 anos</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-fin-group="negativacao" hidden>
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="fin-neg-tipo">Cenário da inscrição no SPC / Serasa / SCPC</label>
+                  <select id="fin-neg-tipo">
+                    <option value="divida_paga_nao_baixada" selected>Paguei a dívida/acordo e o nome continua negativado</option>
+                    <option value="sem_notificacao_previa">Fui negativado sem receber notificação prévia por escrito</option>
+                    <option value="divida_mais_5_anos">A dívida venceu há mais de 5 anos e segue negativada</option>
+                    <option value="divida_inexistente_fraude">Dívida inexistente, já quitada anteriormente ou fraude</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="fin-neg-dias-uteis">Dias úteis após pagamento integral</label>
+                  <input id="fin-neg-dias-uteis" type="number" min="0" max="3650" value="8" />
+                </div>
+                <div class="field">
+                  <label for="fin-neg-anos">Anos desde o vencimento original da dívida</label>
+                  <input id="fin-neg-anos" type="text" inputmode="decimal" value="2.0" />
+                </div>
+                <div class="field full">
+                  <label for="fin-neg-valor">Valor cobrado ou pago indevidamente (R$)</label>
+                  <input id="fin-neg-valor" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="fin-neg-notif" type="checkbox" />
+                  <span>Recebi notificação prévia por escrito antes da inscrição</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-neg-outra" type="checkbox" />
+                  <span>Possuo outra negativação legítima ativa preexistente (Súmula 385 STJ)</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-neg-pago" type="checkbox" />
+                  <span>Já paguei quantia indevida referente a essa cobrança</span>
+                </label>
+                <label class="check-label">
+                  <input id="fin-neg-engano" type="checkbox" />
+                  <span>Credor demonstrou engano justificável</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet" aria-live="polite" id="financeiro-results"></div>
+        </div>
+      </section>
+
       <div id="print-dossier-footer" class="print-only print-dossier-footer"></div>
     </main>
 
@@ -3477,6 +3788,6 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </dialog>
 
-    <script type="module" src="./app.js?v=0.19.0"></script>
+    <script type="module" src="./app.js?v=0.20.0"></script>
   </body>
 </html>

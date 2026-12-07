@@ -55,6 +55,18 @@ from direitos_br.domains.consumidor import (
     run_ans_plano_saude,
     run_cdc,
 )
+from direitos_br.domains.financeiro import (
+    NegativacaoInput,
+    PixMedBancoInput,
+    RotativoConsignadoInput,
+    SuperendividamentoInput,
+    list_financeiro_parameter_versions,
+    load_financeiro_params,
+    run_negativacao_spc_serasa,
+    run_pix_med_banco,
+    run_rotativo_consignado,
+    run_superendividamento,
+)
 from direitos_br.domains.saude import (
     AnvisaGenericosInput,
     CnesUnidadesInput,
@@ -1001,6 +1013,86 @@ async def _saude_cnes_unidades_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _financeiro_params_endpoint(request: Request) -> Response:
+    try:
+        ref_date = _parse_query_date(request)
+        active = load_financeiro_params(ref_date)
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+    return JSONResponse(
+        {
+            "vigente": active.model_dump(mode="json"),
+            "versoes_disponiveis": [
+                v.model_dump(mode="json") for v in list_financeiro_parameter_versions()
+            ],
+        }
+    )
+
+
+async def _financeiro_pix_med_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, PixMedBancoInput)
+        result = run_pix_med_banco(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _financeiro_rotativo_consignado_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, RotativoConsignadoInput)
+        result = run_rotativo_consignado(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _financeiro_superendividamento_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, SuperendividamentoInput)
+        result = run_superendividamento(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _financeiro_negativacao_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, NegativacaoInput)
+        result = run_negativacao_spc_serasa(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
 def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, Any]:
     return {
         "service": "direitos-br",
@@ -1057,6 +1149,11 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
             "saude_catalogo_status": "/api/v1/saude/catalogo/status",
             "saude_anvisa_genericos": "/api/v1/saude/anvisa/genericos",
             "saude_cnes_unidades": "/api/v1/saude/cnes/unidades",
+            "financeiro_params": "/api/v1/financeiro/params",
+            "financeiro_pix_med": "/api/v1/financeiro/pix-med",
+            "financeiro_rotativo_consignado": "/api/v1/financeiro/rotativo-consignado",
+            "financeiro_superendividamento": "/api/v1/financeiro/superendividamento",
+            "financeiro_negativacao": "/api/v1/financeiro/negativacao",
             "telegram_webhook": "/webhooks/telegram",
             "whatsapp_webhook": "/webhooks/whatsapp",
         },
@@ -1393,6 +1490,31 @@ def create_http_app(
         Route(
             "/api/v1/saude/cnes/unidades",
             endpoint=_saude_cnes_unidades_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/financeiro/params",
+            endpoint=_financeiro_params_endpoint,
+            methods=["GET"],
+        ),
+        Route(
+            "/api/v1/financeiro/pix-med",
+            endpoint=_financeiro_pix_med_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/financeiro/rotativo-consignado",
+            endpoint=_financeiro_rotativo_consignado_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/financeiro/superendividamento",
+            endpoint=_financeiro_superendividamento_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/financeiro/negativacao",
+            endpoint=_financeiro_negativacao_endpoint,
             methods=["POST"],
         ),
         Route("/webhooks/telegram", endpoint=_telegram_webhook_endpoint, methods=["POST"]),

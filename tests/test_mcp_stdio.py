@@ -57,6 +57,10 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "avaliar_farmacia_popular",
                 "avaliar_rename_sus",
                 "avaliar_falta_medicamento_sus",
+                "avaliar_pix_med_banco",
+                "avaliar_rotativo_consignado",
+                "avaliar_superendividamento",
+                "avaliar_negativacao_spc_serasa",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -68,6 +72,7 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert "direitos://parametros/vigente" in uris
             assert "direitos://consumidor/parametros/vigente" in uris
             assert "direitos://saude/parametros/vigente" in uris
+            assert "direitos://financeiro/parametros/vigente" in uris
 
             read_res = await client.read_resource("direitos://parametros/vigente")
             assert read_res.contents
@@ -99,6 +104,14 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert saude_parsed["vigente"]["meta"]["version"] == "2026-10"
             assert len(saude_parsed["versoes_disponiveis"]) == 3
 
+            fin_res = await client.read_resource("direitos://financeiro/parametros/vigente")
+            assert fin_res.contents
+            fin_content = fin_res.content[0] if hasattr(fin_res, "content") else fin_res.contents[0]
+            assert isinstance(fin_content, TextResourceContents)
+            fin_parsed = json.loads(fin_content.text)
+            assert fin_parsed["vigente"]["meta"]["version"] == "2026-10"
+            assert len(fin_parsed["versoes_disponiveis"]) == 3
+
     anyio.run(_run)
 
 
@@ -110,7 +123,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 39
+            assert len(tools_res.tools) == 43
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -912,5 +925,64 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 {"perfil": {"tipo_solicitacao": "medicamento_continuo", "prontuario": "PRONT-9"}},
             )
             assert pii_saude.is_error is True
+
+            fin_pix_res = await client.call_tool(
+                "avaliar_pix_med_banco",
+                {
+                    "perfil": {
+                        "tipo_ocorrencia": "golpe_pix_vitima",
+                        "dias_desde_evento": 2,
+                        "valor_afetado": "1500.00",
+                    },
+                    "data_referencia": "2026-11-01",
+                },
+            )
+            assert fin_pix_res.is_error is False
+            fin_pix_block = fin_pix_res.content[0]
+            assert isinstance(fin_pix_block, TextContent)
+            assert json.loads(fin_pix_block.text)["rastreamento_multicamadas_ativo"] is True
+
+            fin_rot_res = await client.call_tool(
+                "avaliar_rotativo_consignado",
+                {
+                    "perfil": {
+                        "modalidade": "rotativo_cartao",
+                        "valor_divida_original": "1000.00",
+                        "total_cobrado_com_juros": "2600.00",
+                    },
+                    "data_referencia": "2026-11-01",
+                },
+            )
+            assert fin_rot_res.is_error is False
+
+            fin_sup_res = await client.call_tool(
+                "avaliar_superendividamento",
+                {
+                    "perfil": {
+                        "renda_mensal_liquida": "2200.00",
+                        "parcelas_dividas_consumo_mensais": "1800.00",
+                    },
+                    "data_referencia": "2026-11-01",
+                },
+            )
+            assert fin_sup_res.is_error is False
+
+            fin_neg_res = await client.call_tool(
+                "avaliar_negativacao_spc_serasa",
+                {
+                    "perfil": {
+                        "tipo_ocorrencia": "divida_paga_nao_baixada",
+                        "dias_uteis_apos_quitacao": 9,
+                    },
+                    "data_referencia": "2026-11-01",
+                },
+            )
+            assert fin_neg_res.is_error is False
+
+            pii_fin = await client.call_tool(
+                "avaliar_pix_med_banco",
+                {"perfil": {"tipo_ocorrencia": "golpe_pix_vitima", "chave_pix": "12345678900"}},
+            )
+            assert pii_fin.is_error is True
 
     anyio.run(_run)

@@ -90,6 +90,11 @@ export const SHARED_FIELD_LINKS = {
     type: "int",
     controls: ["clt-r-anos", "inss-tempo"],
   },
+  renda_liquida: {
+    label: "Renda líquida",
+    type: "money",
+    controls: ["fin-sup-renda", "fin-consig-renda"],
+  },
 };
 
 const CONTROL_TO_GROUP = new Map();

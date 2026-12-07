@@ -1,29 +1,29 @@
 # direitos-br
 
-> Deterministic, offline, zero-PII Brazilian federal social benefits, labor, pension, housing, payroll/IRRF 2026, family-farming, consumer-rights, and SUS/public-health rule engine, CLI, REST API, and MCP server (Official Python SDK v2).
+> Deterministic, offline, zero-PII Brazilian federal social benefits, labor, pension, housing, payroll/IRRF 2026, family-farming, consumer-rights, banking/financial-rights, and SUS/public-health rule engine, CLI, REST API, and MCP server (Official Python SDK v2).
 
 ## Overview
 
-- **Live Web App (100% browser-side, zero PII):** https://vstiago.github.io/direitos-br/ — static Vanilla HTML/JS/CSS PWA featuring 4-situation guided triage, session-only cross-calculator parameter reuse, `#fragment`-only offline config links + pure SVG QR Codes, A4 printable dossiers, and zero-PII protocol draft text.
+- **Live Web App (100% browser-side, zero PII):** https://vstiago.github.io/direitos-br/ — static Vanilla HTML/JS/CSS PWA featuring 5-situation guided triage, Hub category filter chips, session-only cross-calculator parameter reuse, `#fragment`-only offline config links + pure SVG QR Codes, A4 printable dossiers, and zero-PII protocol draft text.
 - **Official MCP Registry & Remote Server:** `io.github.vstiago/direitos-br` (`uvx direitos-br serve` over `stdio` or `streamable-http` at `https://direitos-br-osrkci2akq-rj.a.run.app/mcp`; optional ANVISA+CNES SQLite catalog via `direitos-br[saude-dados]` or Docker `INSTALL_SAUDE_DADOS=1` / `CLOUDRUN_ENABLE_SAUDE_CATALOG`).
 - **Source Code & Documentation:** https://github.com/vstiago/direitos-br
 - **License:** MIT
-- **Architecture:** Exact `Decimal` / BigInt cent-for-cent arithmetic backed by date-versioned TOML parameter tables (`2026-01`, `2026-10`, and provisional `2027-01`). Inputs enforce `extra="forbid"` and explicitly reject personal identifiable information (`cpf`, `cns`, `cartao_sus`, `numero_cns`, `nis`, `pis`, `pasep`, `nit`, `nome`, `endereco`, `telefone`, `email`, `rg`, `cep`, `prontuario`, `numero_lme`, `numero_receita`, `cid`, `cid10`, `cid11`).
+- **Architecture:** Exact `Decimal` / BigInt cent-for-cent arithmetic backed by date-versioned TOML parameter tables (`2026-01`, `2026-10`, and provisional `2027-01`). Inputs enforce `extra="forbid"` and explicitly reject personal identifiable information (`cpf`, `cns`, `cartao_sus`, `numero_cns`, `nis`, `pis`, `pasep`, `nit`, `nome`, `endereco`, `telefone`, `email`, `rg`, `cep`, `prontuario`, `numero_lme`, `numero_receita`, `cid`, `cid10`, `cid11`, `chave_pix`, `pix`, `conta_bancaria`, `numero_conta`, `agencia`, `numero_cartao`, `cartao_credito`, `cvv`, `codigo_barras`, `linha_digitavel`, `e2e_id`, `id_transacao`, `numero_bo`, `boletim_ocorrencia`, `senha`, `token`).
 
 ## Normative Parameter Versions
 
-- `2026-01` (`effective_from = 2026-01-01`): Minimum wage R$ 1.621,00 (Decreto nº 12.797/2025), pre-October 2026 Bolsa Família (piso R$ 600,00), Portaria Interministerial MPS/MF nº 13/2026 (INSS ceiling R$ 8.475,55), Lei nº 15.270/2025 (IRRF exemption/reduction up to R$ 5.000 / R$ 7.350), Anexo LXXVII / Portaria GM/MS nº 6.613/2025 (Farmácia Popular 41 free items), and initial 2026 MCMV caps.
-- `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00), Minha Casa, Minha Vida via Portaria MCID nº 333/2026, ANAC Res. nº 813/819-2026 (from 26/10/2026), and Farmácia Popular Anexo LXXVII-A (Portaria GM/MS nº 12.091/2026).
-- `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold across social, consumer, and SUS tables.
+- `2026-01` (`effective_from = 2026-01-01`): Minimum wage R$ 1.621,00 (Decreto nº 12.797/2025), pre-October 2026 Bolsa Família (piso R$ 600,00), Portaria Interministerial MPS/MF nº 13/2026 (INSS ceiling R$ 8.475,55), Lei nº 15.270/2025 (IRRF exemption/reduction up to R$ 5.000 / R$ 7.350), Anexo LXXVII / Portaria GM/MS nº 6.613/2025 (Farmácia Popular 41 free items), and initial 2026 MCMV & banking rules.
+- `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00), Minha Casa, Minha Vida via Portaria MCID nº 333/2026, ANAC Res. nº 813/819-2026 (from 26/10/2026), Pix MED 2.0 multi-layer tracing & 80d receiver contestation via Res. BCB nº 493/2025 & IN BCB nº 766/2026 (from 26/10/2026), and Farmácia Popular Anexo LXXVII-A (Portaria GM/MS nº 12.091/2026).
+- `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`) and provisional PLOA 2027 minimum wage scaffold across social, consumer, banking, and SUS tables.
 
-## MCP Server (39 Base Tools + 2 Optional ANVISA/CNES Catalog Tools with Domain Scoping)
+## MCP Server (43 Base Tools + 2 Optional ANVISA/CNES Catalog Tools with Domain Scoping)
 
-Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`, `saude`). Installing `direitos-br[saude-dados]` and running `direitos-br data sync saude` adds 2 local SQLite lookup tools (`41` total / `5` in `saude`):
+Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all 5 registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`, `saude`, `financeiro`). Installing `direitos-br[saude-dados]` and running `direitos-br data sync saude` adds 2 local SQLite lookup tools (`45` total / `5` in `saude`):
 
 ```bash
 uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp
 uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --list-domains
-uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --domains saude
+uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp --domains financeiro
 ```
 
 Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
@@ -67,14 +67,19 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 37. `avaliar_farmacia_popular` — Farmácia Popular (41 100%-free items across 12 clinical indications including dapagliflozin, 180d/365d Rx validity, third-party power-of-attorney rules, 60+/PcD diapers up to 40/10d) & Dignidade Menstrual (10–49y, <= R$ 218 or public school <= 0.5 SM, 180d Meu SUS Digital auth / 40 pads per 56d, <16 guardian exemption).
 38. `avaliar_rename_sus` — RENAME / SUS Medicine Component Routing: routes prescriptions across CBAF (UBS/REMUME + Farmácia Popular overlap), CESAF (MS endemic programs), CEAF (Grupos 1A/1B/2/3 with 90d LME entry & 6m validity per Portaria 13/2020), Oncology CACON/UNACON (30d/60d laws), Hospital (AIH), and Non-Incorporated (CONITEC 180+90d / STF Themes 6 & 500).
 39. `avaliar_falta_medicamento_sus` — SUS Drug Shortage & Defensoria Routing: Ouvidoria SUS Disque 136 (30+30d), CPC art. 300 urgent injunction, STF Súmula Vinculante 60 (Theme 1.234 Federal/DPU >= 210 SM/yr vs. State/DPE < 210 SM with 65%/80% onco Union reimbursement or 0% <= 7 SM), Small Claims (<= 60 SM), SV 61 (Theme 6 6 cumulative criteria), and Theme 500 (unregistered drugs).
-40. `consultar_genericos_anvisa` *(conditional — active when `saude-dados` local SQLite is synced via `direitos-br data sync saude`)* — Offline lookup in `DADOS_ABERTOS_MEDICAMENTOS` (ANVISA) by brand name or active ingredient (`rapidfuzz`/`difflib`) returning generic and similar equivalents (Lei nº 9.787/1999).
-41. `buscar_unidades_sus_cnes` *(conditional — active when `saude-dados` local SQLite is synced)* — Offline lookup in CNES/SUS facilities (UBS, UPA, CAPS, Policlínica, Farmácia) filtered by UF + municipality/IBGE or coarse `0.01°` (~1.1 km) Zero-PII grid.
+40. `avaliar_pix_med_banco` — Pix MED 2.0 (80d victim window, 80d receiver contestation & multi-layer tracking from 26/10/2026 via Res. BCB 493/2025 & IN 766/2026), 72h/7d/96h deadlines, STJ Súmula 479 bank security liability, and mandatory free Essential Banking Services (Res. CMN nº 3.919/2010: 4 withdrawals, 2 statements, 2 internal transfers/mo + CDC double refund).
+41. `avaliar_rotativo_consignado` — Revolving credit card 100% cap (Lei nº 14.690/2023 & Res. CMN nº 5.112/2023, max 2x principal) and payroll-deductible loan margins for INSS (35%+5%+5%=45%, interest cap 1.85%/2.46% a.m., 90d block), BPC/LOAS (30%+5%=35%), and CLT Crédito do Trabalhador (35%+5%=40%, Lei nº 15.179/2025), plus unauthorized deduction double refund.
+42. `avaliar_superendividamento` — Consumer Over-Indebtedness Law (Lei nº 14.181/2021 & Decreto nº 11.567/2023): R$ 600.00 existential minimum threshold check (with STF ADPFs caveat), consigned-loan inclusion (CNJ Rec. 125/2021), max 5-year global repayment plan (180d grace, 2y cooldown), and excluded secured/tax/alimony debts.
+43. `avaliar_negativacao_spc_serasa` — Credit-bureau negative listing protection (CDC art. 43 & STJ Súmulas 323, 359, 385, 548): 5-business-day removal after payoff, mandatory prior written notice, 5-year listing limit, fraudulent/non-existent debt cancellation, and Súmula 385 rule when another legitimate listing pre-exists.
+44. `consultar_genericos_anvisa` *(conditional — active when `saude-dados` local SQLite is synced via `direitos-br data sync saude`)* — Offline lookup in `DADOS_ABERTOS_MEDICAMENTOS` (ANVISA) by brand name or active ingredient (`rapidfuzz`/`difflib`) returning generic and similar equivalents (Lei nº 9.787/1999).
+45. `buscar_unidades_sus_cnes` *(conditional — active when `saude-dados` local SQLite is synced)* — Offline lookup in CNES/SUS facilities (UBS, UPA, CAPS, Policlínica, Farmácia) filtered by UF + municipality/IBGE or coarse `0.01°` (~1.1 km) Zero-PII grid.
 
 Resources:
 
 - `direitos://parametros/vigente` — Active social/labor statutory table and embedded version index (JSON).
 - `direitos://consumidor/parametros/vigente` — Active consumer rights regulatory table (`2026-01`, `2026-10`, `2027-01`) and version index (JSON).
 - `direitos://saude/parametros/vigente` — Active public health (SUS / Farmácia Popular / RENAME / STF) regulatory table (`2026-01`, `2026-10`, `2027-01`) and version index (JSON).
+- `direitos://financeiro/parametros/vigente` — Active banking/financial rights regulatory table (`2026-01`, `2026-10` MED 2.0 from 26/10/2026, `2027-01`) and version index (JSON).
 - `direitos://saude/catalogo/status` *(conditional)* — Local ANVISA/CNES SQLite snapshot metadata (tag, SHA-256, row counts, fuzzy engine).
 
 ## HTTP / REST API & Streamable HTTP MCP (Self-Hosted)
@@ -90,6 +95,7 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /mcp/trabalho` — Scoped MCP endpoint for CLT, FGTS, IRPF, MEI & INSS (`13` tools)
 - `POST /mcp/consumidor` — Scoped MCP endpoint for consumer & regulated rights: CDC, ANAC, ANEEL, ANATEL & ANS (`5` tools)
 - `POST /mcp/saude` — Scoped MCP endpoint for public health / SUS rights (`3` base tools, or `5` when `saude.sqlite` is synced)
+- `POST /mcp/financeiro` — Scoped MCP endpoint for banking, Pix MED 2.0, debt caps & SPC/Serasa (`4` tools)
 - `GET /health` — Service health & version metadata (`mcp_domains`, `mcp_scoped_endpoints`, `saude_catalog_available`)
 - `GET /openapi.json` — OpenAPI 3.1 schema (Strict Zero-PII Pydantic models)
 - `GET /docs` — Interactive API explorer (Zero-CDN HTML)
@@ -136,4 +142,9 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `GET /api/v1/saude/catalogo/status` *(self-hosted; `503` if local SQLite not synced)*
 - `POST /api/v1/saude/anvisa/genericos` *(self-hosted; `503` if local SQLite not synced)*
 - `POST /api/v1/saude/cnes/unidades` *(self-hosted; `503` if local SQLite not synced)*
+- `GET /api/v1/financeiro/params?data_referencia=YYYY-MM-DD`
+- `POST /api/v1/financeiro/pix-med`
+- `POST /api/v1/financeiro/rotativo-consignado`
+- `POST /api/v1/financeiro/superendividamento`
+- `POST /api/v1/financeiro/negativacao`
 - `POST /webhooks/telegram` & `GET|POST /webhooks/whatsapp` — Optional zero-PII messaging bots
