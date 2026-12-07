@@ -3296,6 +3296,7 @@ function recomputeAll() {
   if (typeof refreshActiveReportChrome === "function") {
     refreshActiveReportChrome();
   }
+  syncActiveCalcExtensions();
 }
 
 function syncConsumidorGroupVisibility(mode) {
@@ -4941,6 +4942,106 @@ const HASH_SUBMODE_MAP = {
 };
 
 let activeCalcKey = null;
+let webMcpController = null;
+
+function getActiveCanonicalSlug() {
+  if (!activeCalcKey) return null;
+  if (activeCalcKey === "tab-btn-familia") return "bolsa-familia";
+  if (activeCalcKey === "tab-btn-emprego") return "emprego";
+  if (activeCalcKey === "tab-btn-irrf") return "salario-liquido";
+  if (activeCalcKey === "tab-btn-seguro") return "seguro-desemprego";
+  if (activeCalcKey === "tab-btn-abono") return "abono";
+  if (activeCalcKey === "tab-btn-mcmv") {
+    const mode = el("moradia-mode")?.value || "mcmv";
+    if (mode === "reforma") return "reforma-casa-brasil";
+    if (mode === "inquilinato") return "inquilinato";
+    if (mode === "distrato") return "distrato-imovel";
+    return "mcmv";
+  }
+  if (activeCalcKey === "tab-btn-clt") {
+    const mode = el("clt-mode")?.value || "rescisao";
+    if (mode === "fgts_saque_aniversario") return "fgts-saque-aniversario";
+    if (mode === "empregado_domestico") return "empregado-domestico";
+    if (mode === "adicionais_clt") return "adicionais-clt";
+    return "rescisao";
+  }
+  if (activeCalcKey === "tab-btn-inss") {
+    const mode = el("inss-mode")?.value || "aposentadoria";
+    if (mode === "incapacidade" || mode === "maternidade" || mode === "pensao_morte") {
+      return "incapacidade";
+    }
+    return "inss";
+  }
+  if (activeCalcKey === "tab-btn-mei") return "mei";
+  if (activeCalcKey === "tab-btn-credito") {
+    const mode = el("credito-mode")?.value || "acredita";
+    return mode === "move_brasil" ? "move-brasil" : "acredita";
+  }
+  if (activeCalcKey === "tab-btn-pronaf") {
+    const mode = el("campo-mode")?.value || "pronaf";
+    return mode === "paa" ? "paa" : "pronaf";
+  }
+  if (activeCalcKey === "tab-btn-educacao") {
+    const mode = el("edu-mode")?.value || "prouni_fies";
+    return mode === "pe_de_meia_lic" ? "pe-de-meia-licenciaturas" : "prouni-fies";
+  }
+  if (activeCalcKey === "tab-btn-pcd") {
+    const mode = el("pcd-mode")?.value || "passe_livre";
+    if (mode === "veiculo_pcd") return "isencao-veiculo-pcd";
+    if (mode === "prioridades_meia_entrada") return "prioridades-meia-entrada";
+    return "passe-livre-pcd";
+  }
+  if (activeCalcKey === "tab-btn-regionais") {
+    const mode = el("regionais-mode")?.value || "cnh_social";
+    if (mode === "seguro_defeso") return "seguro-defeso";
+    if (mode === "transito_ctb") return "transito-ctb";
+    return "cnh-social";
+  }
+  if (activeCalcKey === "tab-btn-consumidor") {
+    const mode = el("cons-mode")?.value || "cdc";
+    if (mode === "antt") return "onibus-antt";
+    if (mode === "anac" || mode === "aneel" || mode === "anatel" || mode === "ans") return mode;
+    return "cdc";
+  }
+  if (activeCalcKey === "tab-btn-saude") {
+    const mode = el("saude-mode")?.value || "farmacia_popular";
+    if (mode === "rename") return "rename";
+    if (mode === "falta_sus") return "falta-sus";
+    return "farmacia-popular";
+  }
+  if (activeCalcKey === "tab-btn-financeiro") {
+    const mode = el("fin-mode")?.value || "pix_med";
+    if (mode === "rotativo_consignado") return "rotativo-consignado";
+    if (mode === "superendividamento") return "superendividamento";
+    if (mode === "negativacao") return "negativacao";
+    return "pix-med";
+  }
+  if (activeCalcKey === "tab-btn-tributario") {
+    const mode = el("trib-mode")?.value || "ir_doenca_grave";
+    if (mode === "irpf_anual") return "irpf-anual";
+    if (mode === "cashback_reforma") return "cashback-reforma";
+    return "ir-doenca-grave";
+  }
+  if (activeCalcKey === "tab-btn-justica") {
+    const mode = el("just-mode")?.value || "gratuidade_acesso";
+    return mode === "pensao_alimenticia" ? "pensao-alimenticia" : "gratuidade-justica";
+  }
+  return null;
+}
+
+function syncCalcReferenceVisibility(slug) {
+  const refCard = el("calc-reference-card");
+  if (!refCard) return;
+  refCard.hidden = !slug || refCard.dataset.refSlug !== slug;
+}
+
+function syncActiveCalcExtensions() {
+  const slug = getActiveCanonicalSlug();
+  syncCalcReferenceVisibility(slug);
+  if (webMcpController) {
+    void webMcpController.syncActiveSlug(slug);
+  }
+}
 
 function showHub({ updateHash = true, scrollTop = true } = {}) {
   activeCalcKey = null;
@@ -4968,6 +5069,7 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
   if (typeof refreshActiveReportChrome === "function") {
     refreshActiveReportChrome();
   }
+  syncActiveCalcExtensions();
 
   if (updateHash && window.history && typeof window.history.pushState === "function") {
     if (window.location.hash || window.location.pathname !== APP_BASE_URL.pathname) {
@@ -5045,6 +5147,8 @@ function activateTab(
 
   if (paramsBundle) {
     recomputeAll();
+  } else {
+    syncActiveCalcExtensions();
   }
 
   if (updateHash) {
@@ -7857,6 +7961,34 @@ async function init() {
     activateTab(initialRoute, { updateHash: false, scrollTop: false });
   } else {
     showHub({ updateHash: false, scrollTop: false });
+  }
+
+  const webMcpContext =
+    (typeof document !== "undefined" && document.modelContext) ||
+    (typeof navigator !== "undefined" && navigator.modelContext) ||
+    null;
+  if (webMcpContext && typeof webMcpContext.registerTool === "function") {
+    import(new URL("webmcp.js?v=0.23.0-r4", APP_BASE_URL))
+      .then(({ createWebMcpController }) => {
+        webMcpController = createWebMcpController({
+          modelContext: webMcpContext,
+          bundles: {
+            social: paramsBundle,
+            consumidor: consumidorBundle,
+            saude: saudeBundle,
+            financeiro: financeiroBundle,
+            tributario: tributarioBundle,
+            justica: justicaBundle,
+          },
+          openCalculator: (slug) => {
+            activateTab(slug, { updateHash: true, scrollTop: true });
+          },
+          getActiveSlug: getActiveCanonicalSlug,
+          baseUrl: APP_BASE_URL.href,
+        });
+        return webMcpController.init(getActiveCanonicalSlug());
+      })
+      .catch(() => {});
   }
 }
 

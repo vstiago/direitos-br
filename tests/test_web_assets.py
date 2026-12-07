@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 import struct
 import subprocess
@@ -104,12 +105,15 @@ def test_service_worker_precache_and_js_syntax() -> None:
     ):
         assert network_first_asset in sw_text
 
+    assert "./webmcp.js" not in urls
+    assert "/webmcp.js" in sw_text
     assert "ignoreSearch: true" in sw_text
     assert 'cache: "no-cache"' in sw_text
 
     for js_file in (
         sw_path,
         app_path,
+        WEB_DIR / "webmcp.js",
         WEB_DIR / "shared-state.js",
         WEB_DIR / "qrcode.js",
         WEB_DIR / "share-state.js",
@@ -416,6 +420,8 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
 
     root_html = (out_dir / "index.html").read_text(encoding="utf-8")
     assert "<!-- BUILD:FOOTER_DIRECTORY -->" not in root_html
+    assert "<!-- BUILD:CALC_REFERENCE -->" not in root_html
+    assert 'id="calc-reference-card"' not in root_html
     assert '<nav class="footer-directory"' in root_html
     for page in pages:
         assert f'href="./{page.slug}/"' in root_html
@@ -431,18 +437,31 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
 
         expected_url = f"https://vstiago.github.io/direitos-br/{page.slug}/"
         assert "<!-- BUILD:FOOTER_DIRECTORY -->" not in sub_html
+        assert "<!-- BUILD:CALC_REFERENCE -->" not in sub_html
         assert f'data-initial-calc="{page.slug}"' in sub_html
         assert f'<link rel="canonical" href="{expected_url}" />' in sub_html
         assert f'<meta property="og:url" content="{expected_url}" />' in sub_html
         assert f'data-open-slug="{page.slug}" aria-current="page"' in sub_html
-        assert 'href="../styles.css?v=0.23.0-r3"' in sub_html
-        assert 'src="../app.js?v=0.23.0-r3"' in sub_html
+        assert 'href="../styles.css?v=0.23.0-r4"' in sub_html
+        assert 'src="../app.js?v=0.23.0-r4"' in sub_html
         assert 'href="../manifest.webmanifest"' in sub_html
         assert 'href="../icons/icon.svg"' in sub_html
         assert 'href="../llms.txt"' in sub_html
         assert '<a href="../" class="brand" id="brand-home-link">' in sub_html
         assert '<section id="calc-hub" class="calc-hub" hidden' in sub_html
         assert f">{page.title}<" in sub_html or page.title in html.unescape(sub_html)
+
+        ref_match = re.search(
+            r'<aside id="calc-reference-card"\s[^>]*>.*?</aside>',
+            sub_html,
+            re.DOTALL,
+        )
+        assert ref_match is not None, f"Reference card ausente em /{page.slug}/"
+        ref_html = ref_match.group(0)
+        assert f'data-ref-slug="{page.slug}"' in ref_html
+        assert "Regras vigentes (2026/2027)" in ref_html
+        assert "Base legal:" in ref_html
+        assert len(ref_html.encode("utf-8")) < 3000, (page.slug, len(ref_html.encode("utf-8")))
 
         panel_match = re.search(
             rf'<section\b[^>]*\bid="{re.escape(page.spec.panel_id)}"[^>]*>',
@@ -486,3 +505,137 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         ld_data = json.loads(ld_match.group(1))
         web_app = next(e for e in ld_data["@graph"] if e.get("@type") == "WebApplication")
         assert web_app["url"] == expected_url
+
+
+def test_webmcp_controller_and_all_46_calculators() -> None:
+    from scripts.build_web_pages import CARD_ROUTE_SPECS
+
+    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'import(new URL("webmcp.js?v=0.23.0-r4"' in app_js
+    assert 'from "./webmcp.js"' not in app_js
+    assert "document.modelContext" in app_js
+
+    expected_slugs = sorted({spec.slug for spec in CARD_ROUTE_SPECS.values()})
+    assert len(expected_slugs) == 46
+
+    node_script = """
+import fs from "node:fs";
+import { createWebMcpController, WEBMCP_CATALOG, WEBMCP_SLUG_TOOLS } from "./web/webmcp.js";
+
+const expectedSlugs = JSON.parse(process.env.EXPECTED_SLUGS);
+const loadJson = (name) => JSON.parse(fs.readFileSync(`./web/data/${name}`, "utf8"));
+const bundles = {
+  social: loadJson("params.json"),
+  consumidor: loadJson("consumidor.json"),
+  saude: loadJson("saude.json"),
+  financeiro: loadJson("financeiro.json"),
+  tributario: loadJson("tributario.json"),
+  justica: loadJson("justica.json"),
+};
+
+const catalogSlugs = WEBMCP_CATALOG.map((item) => item.slug).sort();
+if (JSON.stringify(catalogSlugs) !== JSON.stringify(expectedSlugs)) {
+  throw new Error(`Slug mismatch: ${catalogSlugs.length} vs ${expectedSlugs.length}`);
+}
+
+const registered = new Map();
+const modelContext = {
+  async registerTool(toolDef, opts = {}) {
+    await new Promise((r) => setTimeout(r, 1));
+    if (opts.signal?.aborted) return;
+    registered.set(toolDef.name, toolDef);
+    if (opts.signal) {
+      opts.signal.addEventListener("abort", () => registered.delete(toolDef.name), { once: true });
+    }
+  },
+};
+
+let currentSlug = null;
+const ctrl = createWebMcpController({
+  modelContext,
+  bundles,
+  openCalculator: (slug) => {
+    currentSlug = slug;
+    void ctrl.syncActiveSlug(slug);
+  },
+  getActiveSlug: () => currentSlug,
+});
+
+await ctrl.init(null);
+if (registered.size !== 3) {
+  throw new Error(`Esperado 3 core tools no Hub, obtido ${registered.size}`);
+}
+
+const listRes = await registered.get("listar_calculadoras").execute({ busca: "voo" });
+if (!listRes.ok || listRes.total < 1) {
+  throw new Error(`Falha em listar_calculadoras: ${JSON.stringify(listRes)}`);
+}
+const listAll = await registered.get("listar_calculadoras").execute({});
+if (!listAll.ok || listAll.total !== 46) {
+  throw new Error(`Esperado 46 calculadoras no catálogo, obtido ${listAll.total}`);
+}
+
+const paramsRes = await registered.get("consultar_parametros_vigentes").execute({});
+if (!paramsRes.ok || !paramsRes.dados?.salario_minimo?.valor) {
+  throw new Error(`Falha em consultar_parametros_vigentes: ${JSON.stringify(paramsRes)}`);
+}
+
+let executedTools = 0;
+let prevCalcTools = [];
+for (const slug of expectedSlugs) {
+  const openRes = await registered.get("abrir_calculadora").execute({ slug });
+  if (!openRes.ok) {
+    throw new Error(`abrir_calculadora falhou para ${slug}: ${JSON.stringify(openRes)}`);
+  }
+  for (const oldName of prevCalcTools) {
+    if (registered.has(oldName)) {
+      throw new Error(`Tool antiga ${oldName} não foi desregistrada ao abrir ${slug}`);
+    }
+  }
+  if (registered.size < 4 || registered.size > 6) {
+    throw new Error(`Total de tools fora da faixa [4..6] em ${slug}: ${registered.size}`);
+  }
+  for (const toolName of openRes.ferramentas_ativas) {
+    const out = await registered.get(toolName).execute({});
+    if (!out.ok || !out.resultado) {
+      throw new Error(`Execução de ${toolName} (${slug}) falhou: ${JSON.stringify(out)}`);
+    }
+    JSON.stringify(out);
+    executedTools += 1;
+  }
+  prevCalcTools = openRes.ferramentas_ativas;
+}
+
+if (executedTools !== 51) {
+  throw new Error(`Esperado 51 ferramentas executadas, obtido ${executedTools}`);
+}
+
+const badSlug = await registered.get("abrir_calculadora").execute({ slug: "inexistente" });
+if (badSlug.ok || !badSlug.error) {
+  throw new Error(`Slug inexistente deveria retornar erro estruturado`);
+}
+
+const sampleTool = registered.get(prevCalcTools[0]);
+const piiCpf = await sampleTool.execute({ cpf: "123.456.789-00" });
+const piiEmail = await sampleTool.execute({ observacao: "meu@email.com" });
+if (piiCpf.ok || piiEmail.ok) {
+  throw new Error(`Política Zero-PII falhou no WebMCP`);
+}
+
+ctrl.destroy();
+if (registered.size !== 0) {
+  throw new Error(`destroy() deveria limpar todas as tools (restaram ${registered.size})`);
+}
+console.log(JSON.stringify({ slugs: expectedSlugs.length, executedTools }));
+"""
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e", node_script],
+        cwd=ROOT_DIR,
+        env={**os.environ, "EXPECTED_SLUGS": json.dumps(expected_slugs)},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, f"Erro WebMCP Node harness:\n{proc.stderr}\n{proc.stdout}"
+    summary = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert summary == {"slugs": 46, "executedTools": 51}
