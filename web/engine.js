@@ -108,6 +108,16 @@ export const FORBIDDEN_PII_KEYS = new Set([
   "codigo_acesso_esocial",
   "numero_dae",
   "nis_empregado",
+  "cnh",
+  "registro_cnh",
+  "ait",
+  "auto_infracao",
+  "numero_ait",
+  "bilhete_onibus",
+  "localizador_onibus",
+  "numero_cie",
+  "numero_ciptea",
+  "comprovante_doacao_numero",
 ]);
 
 export const AVISO_LEGAL =

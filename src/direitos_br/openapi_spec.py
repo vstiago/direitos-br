@@ -105,6 +105,8 @@ from direitos_br.models import (
     MeiResult,
     MoveBrasilInput,
     MoveBrasilResult,
+    OnibusAnttInput,
+    OnibusAnttResult,
     PaaInput,
     PaaResult,
     PasseLivrePcdInput,
@@ -113,6 +115,8 @@ from direitos_br.models import (
     PeDeMeiaLicenciaturasResult,
     PensaoMorteInput,
     PensaoMorteResult,
+    PrioridadesMeiaEntradaInput,
+    PrioridadesMeiaEntradaResult,
     PronafProfile,
     PronafResult,
     ProuniFiesInput,
@@ -129,6 +133,8 @@ from direitos_br.models import (
     SeguroDefesoResult,
     SeguroDesempregoInput,
     SeguroDesempregoResult,
+    TransitoCtbInput,
+    TransitoCtbResult,
 )
 from direitos_br.params import StatutoryParams
 
@@ -312,6 +318,9 @@ def build_openapi_schema(
         DistratoImovelInput,
         EmpregadoDomesticoInput,
         AdicionaisCltInput,
+        OnibusAnttInput,
+        TransitoCtbInput,
+        PrioridadesMeiaEntradaInput,
     ]
     serialization_models: list[type[BaseModel]] = [
         HealthResponse,
@@ -375,6 +384,9 @@ def build_openapi_schema(
         DistratoImovelResult,
         EmpregadoDomesticoResult,
         AdicionaisCltResult,
+        OnibusAnttResult,
+        TransitoCtbResult,
+        PrioridadesMeiaEntradaResult,
     ]
 
     model_specs: list[tuple[type[BaseModel], str]] = [
@@ -779,6 +791,39 @@ def build_openapi_schema(
             tag="Programas Regionais",
             request_model="SeguroDefesoInput",
             response_model="SeguroDefesoResult",
+        ),
+        "/api/v1/onibus-antt": _post_operation(
+            operation_id="postOnibusAntt",
+            summary="Passageiro de Ônibus Interestadual (ANTT Res. nº 6.033/2023)",
+            description=(
+                "Avalia gratuidade/50% (Idoso, ID Jovem, Passe Livre, crianca ate 5 anos), "
+                "cancelamento/reembolso (3h / 5% / 20% / 1 ano), atrasos (>1h / >3h) e bagagem."
+            ),
+            tag="Mobilidade & Cidadania",
+            request_model="OnibusAnttInput",
+            response_model="OnibusAnttResult",
+        ),
+        "/api/v1/transito-ctb": _post_operation(
+            operation_id="postTransitoCtb",
+            summary="Multas, Pontos CNH, SNE 40%, Art. 267 e Decadência (CTB)",
+            description=(
+                "Avalia valor e descontos (20% / 40% SNE), teto 20/30/40 pts (EAR + reciclagem "
+                "aos 30 pts), advertencia obrigatoria (art. 267), PPD e decadencia 30d/180d/360d."
+            ),
+            tag="Mobilidade & Cidadania",
+            request_model="TransitoCtbInput",
+            response_model="TransitoCtbResult",
+        ),
+        "/api/v1/prioridades-meia-entrada": _post_operation(
+            operation_id="postPrioridadesMeiaEntrada",
+            summary="Prioridades Legais (60+/80+), Meia-Entrada e Tramitação (PAPI)",
+            description=(
+                "Avalia prioridade presencial (Lei 10.048/14.626), superprioridade 80+, "
+                "meia-entrada (Lei 12.933/Estatuto), vagas CDT e CPC art. 1.048."
+            ),
+            tag="Mobilidade & Cidadania",
+            request_model="PrioridadesMeiaEntradaInput",
+            response_model="PrioridadesMeiaEntradaResult",
         ),
         "/api/v1/consumidor/params": {
             "get": {

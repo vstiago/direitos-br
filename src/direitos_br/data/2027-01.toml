@@ -614,3 +614,73 @@ estabilidade_cipa_meses_pos_mandato = 12
 estabilidade_sindical_meses_pos_mandato = 12
 legal_basis = "CF/88 art. 7º IX/XVI/XXIII e ADCT art. 10 II; CLT arts. 59, 73, 165, 192, 193, 391-A e 543; Lei nº 5.889/1973 art. 7º; Lei nº 8.213/1991 art. 118; TST IRR Tema 17 e Súmulas 146, 172, 244, 339 e 378 (SM provisório 2027)"
 
+[onibus_antt]
+# Valor UMRP mantido provisoriamente ate atualizacao anual ANTT de 2027.
+crianca_colo_idade_max_anos = 5
+idoso_idade_min_anos = 60
+idoso_renda_max_sm = "2.00"
+idoso_vagas_gratuitas = 2
+idoso_desconto_excedente_pct = "50.00"
+id_jovem_idade_min_anos = 15
+id_jovem_idade_max_anos = 29
+id_jovem_renda_familiar_max_sm = "2.00"
+id_jovem_vagas_gratuitas = 2
+id_jovem_vagas_meia = 2
+id_jovem_desconto_pct = "50.00"
+antecedencia_cancelamento_horas = 3
+antecedencia_reserva_gratuidade_horas = 3
+antecedencia_embarque_gratuidade_min = 30
+multa_cancelamento_max_pct = "5.00"
+multa_remarcacao_pos_prazo_max_pct = "20.00"
+validade_bilhete_meses = 12
+prazo_reembolso_dias = 30
+atraso_reacomodacao_horas = 1
+atraso_assistencia_alimentacao_horas = 3
+bagagem_bagageiro_max_kg = 30
+bagagem_porta_embrulhos_max_kg = 5
+bagagem_excesso_pct_tarifa_por_kg = "0.50"
+umrp_valor_brl = "0.292308"
+indenizacao_dano_parcial_umrp = 3000
+indenizacao_extravio_umrp = 10000
+prazo_indenizacao_bagagem_dias = 30
+legal_basis = "Resolução ANTT nº 6.033/2023 (Marco Regulatório TRIP), Lei nº 11.975/2009, Lei nº 10.741/2003 (art. 40), Decreto nº 8.537/2015, Resolução ANTT nº 5.063/2016, Lei nº 8.899/1994 e CDC (SM/UMRP provisório 2027)"
+
+[transito_ctb]
+multa_leve = "88.38"
+pontos_leve = 3
+multa_media = "130.16"
+pontos_media = 4
+multa_grave = "195.23"
+pontos_grave = 5
+multa_gravissima = "293.47"
+pontos_gravissima = 7
+teto_pontos_zero_gravissima = 40
+teto_pontos_uma_gravissima = 30
+teto_pontos_duas_ou_mais_gravissimas = 20
+teto_pontos_ear = 40
+reciclagem_preventiva_ear_min_pontos = 30
+reciclagem_preventiva_ear_max_pontos = 39
+desconto_pagamento_vencimento_pct = "20.00"
+desconto_sne_pct = "40.00"
+prazo_expedicao_na_dias = 30
+prazo_expedicao_np_sem_defesa_dias = 180
+prazo_expedicao_np_com_defesa_dias = 360
+prazo_minimo_defesa_e_condutor_dias = 30
+prazo_minimo_recurso_jari_dias = 30
+janela_pontos_meses = 12
+legal_basis = "Lei nº 9.503/1997 (CTB — arts. 148 § 3º, 257 § 7º, 258, 259, 261, 267, 281 II, 282 § 6º, 282-A e 284), Leis nº 14.071/2020 e nº 14.229/2021"
+
+[prioridades_meia_entrada]
+idoso_idade_min_anos = 60
+superprioridade_idade_min_anos = 80
+transporte_urbano_gratuito_federal_idade_anos = 65
+doador_sangue_validade_comprovante_dias = 120
+meia_entrada_desconto_pct = "50.00"
+meia_entrada_cota_eventos_pct = "40.00"
+id_jovem_idade_min_anos = 15
+id_jovem_idade_max_anos = 29
+id_jovem_renda_familiar_max_sm = "2.00"
+vagas_estacionamento_idoso_pct = "5.00"
+vagas_estacionamento_pcd_pct = "2.00"
+legal_basis = "Lei nº 10.048/2000 (redação Lei nº 14.626/2023), Lei nº 10.741/2003 (Estatuto da Pessoa Idosa + Lei nº 13.466/2017), Lei nº 12.933/2013, Decreto nº 8.537/2015, Lei nº 13.146/2015 (LBI), CPC art. 1.048 e Lei nº 9.784/1999 art. 69-A (SM provisório 2027)"
+

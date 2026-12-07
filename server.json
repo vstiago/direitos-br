@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.vstiago/direitos-br",
   "title": "direitos-br",
-  "description": "Zero-PII Brazilian rights: social, CLT/DAE, housing/rent, consumer, SUS, banks, tax & justice.",
-  "version": "0.22.0",
+  "description": "Zero-PII Brazilian rights: social, CLT/DAE, housing, consumer, SUS, banks, tax, justice & traffic.",
+  "version": "0.23.0",
   "websiteUrl": "https://vstiago.github.io/direitos-br/",
   "repository": {
     "url": "https://github.com/vstiago/direitos-br",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "direitos-br",
-      "version": "0.22.0",
+      "version": "0.23.0",
       "runtimeHint": "uvx",
       "packageArguments": [
         {

@@ -23,19 +23,21 @@ logger = logging.getLogger(__name__)
 _DEFAULT_DESCRIPTION = (
     "Motor determinístico, offline e zero-PII de elegibilidade para direitos sociais, "
     "trabalhistas, previdenciários, educacionais, habitacionais, PcD, crédito, consumidor, "
-    "consumidor, financeiros/bancários, saúde/SUS, tributários e acesso à justiça no Brasil "
-    "(Bolsa Família, BPC/LOAS, CLT/Adicionais/Doméstico DAE, FGTS, INSS, MEI, MCMV/Inquilinato/"
-    "Distrato, ProUni/FIES, PRONAF, PAA, Acredita, Move Brasil, PcD, Consumidor CDC..ANS, "
-    "Pix MED/Bancos, Saúde, IR Doença Grave/IRPF/Cashback e DPU/DPE/Pensão)."
+    "financeiros/bancários, saúde/SUS, tributários, acesso à justiça, mobilidade e trânsito no "
+    "Brasil (Bolsa Família, BPC/LOAS, CLT/Adicionais/Doméstico DAE, FGTS, INSS, MEI, "
+    "MCMV/Inquilinato/Distrato, ProUni/FIES, PRONAF, PAA, Acredita, Move Brasil, PcD, "
+    "Ônibus ANTT, Trânsito CTB/CNH, Prioridades/Meia-Entrada, Consumidor CDC..ANS, Pix MED/Bancos, "
+    "Saúde, IR Doença Grave/IRPF/Cashback e DPU/DPE/Pensão)."
 )
 
 _DEFAULT_INSTRUCTIONS = (
     "Use apenas campos anônimos (idades, rendas/valores numéricos, prazos e flags booleanas). "
     "NUNCA envie CPF, NIS, PIS/PASEP, NIT, nome, RG, endereço, CNS, prontuário, CID, número de "
-    "LME/receita, reserva/PNR, UC, protocolo, carteirinha, chave_pix, conta_bancaria, "
-    "cartao_credito, cvv, e2e_id, numero_recibo_irpf, oab, numero_autos, matricula_imovel ou "
-    "esocial_codigo — pedidos com PII serão rejeitados. Use `data_referencia` (YYYY-MM-DD) para "
-    "simular datas em 2026-01, 2026-10 ou o scaffold provisório 2027-01."
+    "LME/receita, reserva/PNR, UC, protocolo, carteirinha, placa/renavam/cnh/ait, bilhete_onibus, "
+    "numero_cie/ciptea, chave_pix, conta_bancaria, cartao_credito, cvv, e2e_id, "
+    "numero_recibo_irpf, oab, numero_autos, matricula_imovel ou esocial_codigo — pedidos com PII "
+    "serão rejeitados. Use `data_referencia` (YYYY-MM-DD) para simular datas em 2026-01, "
+    "2026-10 ou o scaffold provisório 2027-01."
 )
 
 
@@ -67,7 +69,7 @@ def create_mcp_server(domains: Sequence[str] | str | None = None) -> MCPServer:
         title=title,
         description=description,
         instructions=_DEFAULT_INSTRUCTIONS,
-        version="0.22.0",
+        version="0.23.0",
     )
 
     for dom in selected:

@@ -743,6 +743,90 @@ class AdicionaisCltParams(BaseModel):
     legal_basis: str
 
 
+class OnibusAnttParams(BaseModel):
+    """Parametros de transporte rodoviario interestadual (ANTT Res. 6.033/2023)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    crianca_colo_idade_max_anos: int
+    idoso_idade_min_anos: int
+    idoso_renda_max_sm: Decimal
+    idoso_vagas_gratuitas: int
+    idoso_desconto_excedente_pct: Decimal
+    id_jovem_idade_min_anos: int
+    id_jovem_idade_max_anos: int
+    id_jovem_renda_familiar_max_sm: Decimal
+    id_jovem_vagas_gratuitas: int
+    id_jovem_vagas_meia: int
+    id_jovem_desconto_pct: Decimal
+    antecedencia_cancelamento_horas: int
+    antecedencia_reserva_gratuidade_horas: int
+    antecedencia_embarque_gratuidade_min: int
+    multa_cancelamento_max_pct: Decimal
+    multa_remarcacao_pos_prazo_max_pct: Decimal
+    validade_bilhete_meses: int
+    prazo_reembolso_dias: int
+    atraso_reacomodacao_horas: int
+    atraso_assistencia_alimentacao_horas: int
+    bagagem_bagageiro_max_kg: int
+    bagagem_porta_embrulhos_max_kg: int
+    bagagem_excesso_pct_tarifa_por_kg: Decimal
+    umrp_valor_brl: Decimal
+    indenizacao_dano_parcial_umrp: int
+    indenizacao_extravio_umrp: int
+    prazo_indenizacao_bagagem_dias: int
+    legal_basis: str
+
+
+class TransitoCtbParams(BaseModel):
+    """Parametros do Codigo de Transito Brasileiro (CTB, SNE, CNH e prazos)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    multa_leve: Decimal
+    pontos_leve: int
+    multa_media: Decimal
+    pontos_media: int
+    multa_grave: Decimal
+    pontos_grave: int
+    multa_gravissima: Decimal
+    pontos_gravissima: int
+    teto_pontos_zero_gravissima: int
+    teto_pontos_uma_gravissima: int
+    teto_pontos_duas_ou_mais_gravissimas: int
+    teto_pontos_ear: int
+    reciclagem_preventiva_ear_min_pontos: int
+    reciclagem_preventiva_ear_max_pontos: int
+    desconto_pagamento_vencimento_pct: Decimal
+    desconto_sne_pct: Decimal
+    prazo_expedicao_na_dias: int
+    prazo_expedicao_np_sem_defesa_dias: int
+    prazo_expedicao_np_com_defesa_dias: int
+    prazo_minimo_defesa_e_condutor_dias: int
+    prazo_minimo_recurso_jari_dias: int
+    janela_pontos_meses: int
+    legal_basis: str
+
+
+class PrioridadesMeiaEntradaParams(BaseModel):
+    """Parametros federais de atendimento prioritario, meia-entrada e tramitacao."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    idoso_idade_min_anos: int
+    superprioridade_idade_min_anos: int
+    transporte_urbano_gratuito_federal_idade_anos: int
+    doador_sangue_validade_comprovante_dias: int
+    meia_entrada_desconto_pct: Decimal
+    meia_entrada_cota_eventos_pct: Decimal
+    id_jovem_idade_min_anos: int
+    id_jovem_idade_max_anos: int
+    id_jovem_renda_familiar_max_sm: Decimal
+    vagas_estacionamento_idoso_pct: Decimal
+    vagas_estacionamento_pcd_pct: Decimal
+    legal_basis: str
+
+
 class StatutoryParams(BaseModel):
     """Conjunto completo e versionado de parâmetros legais federais."""
 
@@ -781,6 +865,9 @@ class StatutoryParams(BaseModel):
     distrato_imovel: DistratoImovelParams
     empregado_domestico: EmpregadoDomesticoParams
     adicionais_clt: AdicionaisCltParams
+    onibus_antt: OnibusAnttParams
+    transito_ctb: TransitoCtbParams
+    prioridades_meia_entrada: PrioridadesMeiaEntradaParams
 
 
 @lru_cache(maxsize=1)

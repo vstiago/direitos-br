@@ -14,11 +14,12 @@ from direitos_br.domains.social.mcp_tools import (
 
 SOCIAL_DOMAIN_SPEC = DomainSpec(
     name="social",
-    title="Assistência Social, Moradia, Educação, Campo, Crédito & PcD",
+    title="Assistência Social, Moradia, Educação, Campo, Crédito, PcD, ANTT & Cidadania",
     description=(
         "Bolsa Família, BPC/LOAS, tarifas sociais, Gás do Povo, Pé-de-Meia, Farmácia Popular, "
         "MCMV, Reforma Casa Brasil, Inquilinato, Distrato Imobiliário, ProUni/FIES, PRONAF, PAA, "
-        "Acredita, Move Brasil, PcD, CNH Social e Seguro-Defeso."
+        "Acredita, Move Brasil, PcD, CNH Social, Seguro-Defeso, Ônibus ANTT, Trânsito CTB e "
+        "Prioridades/Meia-Entrada."
     ),
     tool_names=SOCIAL_TOOL_NAMES,
     register_mcp=register_social_tools,

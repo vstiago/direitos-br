@@ -32,10 +32,12 @@ from direitos_br.engine import (
     run_mcmv,
     run_mei,
     run_move_brasil,
+    run_onibus_antt,
     run_paa,
     run_passe_livre_pcd,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
+    run_prioridades_meia_entrada,
     run_pronaf,
     run_prouni_fies,
     run_reforma_casa_brasil,
@@ -45,6 +47,7 @@ from direitos_br.engine import (
     run_seguro_defeso,
     run_seguro_desemprego,
     run_tarifas_e_gas,
+    run_transito_ctb,
 )
 from direitos_br.models import (
     AbonoSalarialInput,
@@ -65,10 +68,12 @@ from direitos_br.models import (
     McmvInput,
     MeiInput,
     MoveBrasilInput,
+    OnibusAnttInput,
     PaaInput,
     PasseLivrePcdInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
+    PrioridadesMeiaEntradaInput,
     PronafProfile,
     ProuniFiesInput,
     ReformaCasaBrasilInput,
@@ -77,6 +82,7 @@ from direitos_br.models import (
     SalarioMaternidadeInput,
     SeguroDefesoInput,
     SeguroDesempregoInput,
+    TransitoCtbInput,
 )
 from direitos_br.params import list_parameter_versions, load_params
 from direitos_br.rules.bolsa_familia import (
@@ -113,6 +119,9 @@ SOCIAL_TOOL_NAMES: tuple[str, ...] = (
     "avaliar_seguro_defeso",
     "avaliar_inquilinato",
     "avaliar_distrato_imovel",
+    "avaliar_onibus_antt",
+    "avaliar_transito_ctb",
+    "avaliar_prioridades_meia_entrada",
 )
 
 TRABALHO_TOOL_NAMES: tuple[str, ...] = (
@@ -474,6 +483,54 @@ def register_social_tools(server: MCPServer) -> int:
         try:
             ref_date = _parse_reference_date(data_referencia)
             result = run_distrato_imovel(perfil, reference_date=ref_date)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(
+        title="Avaliar Direitos no Ônibus Interestadual (ANTT Res. nº 6.033/2023)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def avaliar_onibus_antt(
+        perfil: OnibusAnttInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Avalia gratuidade/50% idoso e ID Jovem, cancelamento 3h/5%, atraso e bagagem ANTT."""
+        try:
+            ref_date = _parse_reference_date(data_referencia)
+            result = run_onibus_antt(perfil, reference_date=ref_date)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(
+        title="Avaliar Multas, Pontos CNH, SNE 40% e Decadência (CTB)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def avaliar_transito_ctb(
+        perfil: TransitoCtbInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Avalia teto 20/30/40 pts (EAR), SNE 40%, advertência art. 267 e decadência 30d/180d."""
+        try:
+            ref_date = _parse_reference_date(data_referencia)
+            result = run_transito_ctb(perfil, reference_date=ref_date)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(
+        title="Avaliar Atendimento Prioritário, Meia-Entrada e Tramitação (60+/80+)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def avaliar_prioridades_meia_entrada(
+        perfil: PrioridadesMeiaEntradaInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Avalia prioridade presencial (10.048/14.626), meia-entrada (12.933) e CPC 1.048."""
+        try:
+            ref_date = _parse_reference_date(data_referencia)
+            result = run_prioridades_meia_entrada(perfil, reference_date=ref_date)
             return result.model_dump(mode="json")
         except (ValueError, ValidationError) as exc:
             raise ToolError(str(exc)) from exc

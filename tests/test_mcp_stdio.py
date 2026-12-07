@@ -70,6 +70,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "avaliar_distrato_imovel",
                 "simular_empregado_domestico",
                 "avaliar_adicionais_clt",
+                "avaliar_onibus_antt",
+                "avaliar_transito_ctb",
+                "avaliar_prioridades_meia_entrada",
             }
             for tool in tools_res.tools:
                 assert tool.annotations is not None
@@ -154,7 +157,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 52
+            assert len(tools_res.tools) == 55
 
             # 1) Check-up completo em 2026-10
             checkup_res = await client.call_tool(
@@ -1015,5 +1018,52 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
                 {"perfil": {"tipo_ocorrencia": "golpe_pix_vitima", "chave_pix": "12345678900"}},
             )
             assert pii_fin.is_error is True
+
+            antt_res = await client.call_tool(
+                "avaliar_onibus_antt",
+                {
+                    "perfil": {
+                        "cenario": "bagagem",
+                        "valor_tarifa": "200.00",
+                        "peso_bagageiro_kg": "35.0",
+                        "ocorrencia_bagagem": "dano_parcial",
+                    },
+                    "data_referencia": "2026-11-01",
+                },
+            )
+            assert antt_res.is_error is False
+            antt_block = antt_res.content[0]
+            assert isinstance(antt_block, TextContent)
+            assert json.loads(antt_block.text)["teto_indenizacao_bagagem_antt"] == "876.92"
+
+            ctb_res = await client.call_tool(
+                "avaliar_transito_ctb",
+                {
+                    "perfil": {"gravidade_infracao": "media", "sem_outras_infracoes_12m": True},
+                    "data_referencia": "2026-11-01",
+                },
+            )
+            assert ctb_res.is_error is False
+            ctb_block = ctb_res.content[0]
+            assert isinstance(ctb_block, TextContent)
+            assert json.loads(ctb_block.text)["elegivel_advertencia_obrigatoria_art267"] is True
+
+            prio_res = await client.call_tool(
+                "avaliar_prioridades_meia_entrada",
+                {
+                    "perfil": {"idade_anos": 82, "doenca_grave_lei_7713": True},
+                    "data_referencia": "2026-11-01",
+                },
+            )
+            assert prio_res.is_error is False
+            prio_block = prio_res.content[0]
+            assert isinstance(prio_block, TextContent)
+            assert json.loads(prio_block.text)["tem_superprioridade_80_mais"] is True
+
+            pii_ctb = await client.call_tool(
+                "avaliar_transito_ctb",
+                {"perfil": {"gravidade_infracao": "media", "cnh": "01234567890"}},
+            )
+            assert pii_ctb.is_error is True
 
     anyio.run(_run)

@@ -736,3 +736,61 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
     assert "STF" in res_saude_falta_txt.output
     assert "DPU" in res_saude_falta_txt.output
     assert "136" in res_saude_falta_txt.output
+
+    res_antt = runner.invoke(
+        main,
+        [
+            "onibus-antt",
+            "--cenario",
+            "bagagem",
+            "--tarifa",
+            "200.00",
+            "--peso-bagageiro",
+            "35.0",
+            "--ocorrencia-bagagem",
+            "dano_parcial",
+            "--data-referencia",
+            "2026-11-01",
+            "--json",
+        ],
+    )
+    assert res_antt.exit_code == 0
+    antt_json = json.loads(res_antt.output)
+    assert antt_json["excesso_bagagem_kg"] == 5
+    assert antt_json["teto_indenizacao_bagagem_antt"] == "876.92"
+
+    res_ctb = runner.invoke(
+        main,
+        [
+            "transito-ctb",
+            "--gravidade",
+            "media",
+            "--sem-outras-12m",
+            "--data-referencia",
+            "2026-11-01",
+            "--json",
+        ],
+    )
+    assert res_ctb.exit_code == 0
+    ctb_json = json.loads(res_ctb.output)
+    assert ctb_json["elegivel_advertencia_obrigatoria_art267"] is True
+    assert ctb_json["valor_com_desconto_40_sne"] == "78.10"
+
+    res_prio = runner.invoke(
+        main,
+        [
+            "prioridades-meia-entrada",
+            "--idade",
+            "82",
+            "--doenca-grave",
+            "--ingresso-inteira",
+            "120.00",
+            "--data-referencia",
+            "2026-11-01",
+            "--json",
+        ],
+    )
+    assert res_prio.exit_code == 0
+    prio_json = json.loads(res_prio.output)
+    assert prio_json["tem_superprioridade_80_mais"] is True
+    assert prio_json["valor_meia_entrada"] == "60.00"

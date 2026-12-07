@@ -135,5 +135,7 @@ def test_move_brasil_entregadores_caminhoes_and_profile_mismatch() -> None:
 
 
 def test_move_brasil_zero_pii_rejects_identifiers() -> None:
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+    with pytest.raises(ValidationError, match="zero-PII"):
         MoveBrasilInput(cnh="12345678900")  # type: ignore[call-arg]
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        MoveBrasilInput(campo_extra="12345")  # type: ignore[call-arg]

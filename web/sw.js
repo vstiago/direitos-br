@@ -1,4 +1,4 @@
-const CACHE_NAME = "direitos-br-v0.22.0";
+const CACHE_NAME = "direitos-br-v0.23.0";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const PRECACHE_URLS = [
   "./report-tools.js",
   "./engine.js",
   "./engines/contratos_trabalho.js",
+  "./engines/mobilidade_cidadania.js",
   "./engines/consumidor.js",
   "./engines/saude.js",
   "./engines/financeiro.js",
@@ -93,6 +94,8 @@ self.addEventListener("fetch", (event) => {
     p.endsWith("/share-state.js") ||
     p.endsWith("/report-tools.js") ||
     p.endsWith("/engine.js") ||
+    p.endsWith("/engines/contratos_trabalho.js") ||
+    p.endsWith("/engines/mobilidade_cidadania.js") ||
     p.endsWith("/engines/consumidor.js") ||
     p.endsWith("/engines/saude.js") ||
     p.endsWith("/engines/financeiro.js") ||

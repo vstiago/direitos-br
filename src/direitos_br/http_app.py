@@ -121,10 +121,12 @@ from direitos_br.engine import (
     run_mcmv,
     run_mei,
     run_move_brasil,
+    run_onibus_antt,
     run_paa,
     run_passe_livre_pcd,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
+    run_prioridades_meia_entrada,
     run_pronaf,
     run_prouni_fies,
     run_reforma_casa_brasil,
@@ -133,6 +135,7 @@ from direitos_br.engine import (
     run_salario_maternidade,
     run_seguro_defeso,
     run_seguro_desemprego,
+    run_transito_ctb,
 )
 from direitos_br.mcp_server import create_mcp_server, resolve_domains
 from direitos_br.models import (
@@ -154,10 +157,12 @@ from direitos_br.models import (
     McmvInput,
     MeiInput,
     MoveBrasilInput,
+    OnibusAnttInput,
     PaaInput,
     PasseLivrePcdInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
+    PrioridadesMeiaEntradaInput,
     PronafProfile,
     ProuniFiesInput,
     ReformaCasaBrasilInput,
@@ -167,6 +172,7 @@ from direitos_br.models import (
     SeguroDefesoInput,
     SeguroDesempregoInput,
     StrictZeroPIIModel,
+    TransitoCtbInput,
 )
 from direitos_br.openapi_spec import build_openapi_schema, render_docs_html
 from direitos_br.params import list_parameter_versions, load_params
@@ -889,6 +895,54 @@ async def _seguro_defeso_endpoint(request: Request) -> Response:
     try:
         profile, ref_date = await _parse_model_request(request, SeguroDefesoInput)
         result = run_seguro_defeso(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _onibus_antt_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, OnibusAnttInput)
+        result = run_onibus_antt(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _transito_ctb_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, TransitoCtbInput)
+        result = run_transito_ctb(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _prioridades_meia_entrada_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, PrioridadesMeiaEntradaInput)
+        result = run_prioridades_meia_entrada(profile, reference_date=ref_date)
         return JSONResponse(result.model_dump(mode="json"))
     except _PayloadTooLargeError as exc:
         return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
@@ -1658,6 +1712,21 @@ def create_http_app(
         Route(
             "/api/v1/seguro-defeso",
             endpoint=_seguro_defeso_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/onibus-antt",
+            endpoint=_onibus_antt_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/transito-ctb",
+            endpoint=_transito_ctb_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/prioridades-meia-entrada",
+            endpoint=_prioridades_meia_entrada_endpoint,
             methods=["POST"],
         ),
         Route(

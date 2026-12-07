@@ -58,6 +58,7 @@ def test_service_worker_precache_and_js_syntax() -> None:
     assert "./engines/tributario.js" in urls
     assert "./engines/justica.js" in urls
     assert "./engines/contratos_trabalho.js" in urls
+    assert "./engines/mobilidade_cidadania.js" in urls
     assert "./data/params.json" in urls
     assert "./data/consumidor.json" in urls
     assert "./data/saude.json" in urls
@@ -87,6 +88,7 @@ def test_service_worker_precache_and_js_syntax() -> None:
         "/engines/tributario.js",
         "/engines/justica.js",
         "/engines/contratos_trabalho.js",
+        "/engines/mobilidade_cidadania.js",
         "/styles.css",
         "/data/params.json",
         "/data/consumidor.json",
@@ -114,6 +116,7 @@ def test_service_worker_precache_and_js_syntax() -> None:
         WEB_DIR / "engines" / "tributario.js",
         WEB_DIR / "engines" / "justica.js",
         WEB_DIR / "engines" / "contratos_trabalho.js",
+        WEB_DIR / "engines" / "mobilidade_cidadania.js",
     ):
         proc = subprocess.run(
             ["node", "--check", str(js_file)],
@@ -237,10 +240,10 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
     sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
 
     hub_cards = re.findall(r'class="hub-card"', html)
-    assert len(hub_cards) >= 43, f"Esperado >= 43 cards no hub, encontrado {len(hub_cards)}"
+    assert len(hub_cards) >= 46, f"Esperado >= 46 cards no hub, encontrado {len(hub_cards)}"
 
     presets = re.findall(r'data-tab-preset="([^"]+)"', html)
-    assert len(presets) >= 94, f"Esperado >= 94 presets na UI, encontrado {len(presets)}"
+    assert len(presets) >= 103, f"Esperado >= 103 presets na UI, encontrado {len(presets)}"
     for preset in presets:
         assert f'"{preset}"' in app_js, f"Preset ausente de TAB_PRESETS: {preset}"
 
@@ -261,11 +264,14 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "panel-regionais",
         "passe-livre-pcd",
         "veiculo-pcd",
+        "prioridades-meia-entrada",
         "cnh-social",
         "seguro-defeso",
+        "transito-ctb",
         "tab-btn-consumidor",
         "panel-consumidor",
         "cons-mode",
+        "onibus-antt",
         "tab-btn-saude",
         "panel-saude",
         "saude-mode",
@@ -286,9 +292,9 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "print-dossier-footer",
         "share-modal",
         "protocol-modal",
-        "v0.22.0",
+        "v0.23.0",
     ):
         assert token in html or token in app_js
 
-    assert "direitos-br-v0.22.0" in sw_js
+    assert "direitos-br-v0.23.0" in sw_js
     assert "telegram" not in html.lower()

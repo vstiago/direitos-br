@@ -2818,3 +2818,369 @@ class AdicionaisCltResult(BaseModel):
     prazos: list[StatutoryDeadline] = Field(default_factory=list)
     proximos_passos: list[ActionStep] = Field(default_factory=list)
     aviso_legal: str
+
+
+class OnibusAnttInput(StrictZeroPIIModel):
+    """Entrada anonima para direitos no transporte rodoviario interestadual (ANTT)."""
+
+    cenario: Literal[
+        "gratuidade_desconto",
+        "cancelamento_remarcacao",
+        "atraso_interrupcao",
+        "bagagem",
+    ] = Field(
+        default="gratuidade_desconto",
+        description="Situacao principal da viagem rodoviaria interestadual.",
+    )
+    valor_tarifa: Decimal = Field(
+        default=Decimal("180.00"),
+        ge=Decimal("0.00"),
+        description="Valor da tarifa convencional da passagem em reais (R$).",
+    )
+    perfil_passageiro: Literal[
+        "geral",
+        "idoso_60_mais",
+        "id_jovem",
+        "pcd_passe_livre",
+        "crianca_ate_5",
+    ] = Field(
+        default="idoso_60_mais",
+        description="Perfil do passageiro para analise de gratuidade ou meia-passagem.",
+    )
+    idade_anos: int = Field(
+        default=65,
+        ge=0,
+        le=120,
+        description="Idade do passageiro em anos completos.",
+    )
+    renda_referencia_mensal: Decimal = Field(
+        default=Decimal("1621.00"),
+        ge=Decimal("0.00"),
+        description=(
+            "Renda mensal de referencia (individual p/ idoso, familiar p/ ID Jovem ou "
+            "per capita p/ Passe Livre PcD) em reais (R$)."
+        ),
+    )
+    cadunico_ativo: bool = Field(
+        default=True,
+        description="Inscricao ativa no CadUnico (exigida para ID Jovem / Passe Livre).",
+    )
+    servico_convencional: bool = Field(
+        default=True,
+        description="Viagem operada em veiculo do servico convencional aprovado pela ANTT.",
+    )
+    vagas_gratuitas_esgotadas: bool = Field(
+        default=False,
+        description="Indica se as 2 vagas gratuitas do veiculo ja foram preenchidas.",
+    )
+    horas_antes_embarque: Decimal = Field(
+        default=Decimal("6.0"),
+        ge=Decimal("0.0"),
+        description="Antecedencia em horas do pedido de cancelamento/remarcacao.",
+    )
+    compra_online_ate_7d: bool = Field(
+        default=False,
+        description="Compra pela internet/app realizada ha ate 7 dias (CDC art. 49).",
+    )
+    horas_atraso: Decimal = Field(
+        default=Decimal("0.0"),
+        ge=Decimal("0.0"),
+        description="Atraso ou interrupcao na partida/viagem em horas.",
+    )
+    pernoite_necessario: bool = Field(
+        default=False,
+        description="Impossibilidade de seguir viagem no mesmo dia exigindo pernoite.",
+    )
+    peso_bagageiro_kg: Decimal = Field(
+        default=Decimal("20.0"),
+        ge=Decimal("0.0"),
+        description="Peso total da bagagem despachada no bagageiro (kg).",
+    )
+    peso_porta_embrulhos_kg: Decimal = Field(
+        default=Decimal("4.0"),
+        ge=Decimal("0.0"),
+        description="Peso da bagagem de mao no porta-embrulhos (kg).",
+    )
+    ocorrencia_bagagem: Literal[
+        "nenhuma",
+        "dano_parcial",
+        "dano_integral_extravio",
+    ] = Field(
+        default="nenhuma",
+        description="Ocorrencia de dano ou extravio da bagagem despachada.",
+    )
+    valor_bagagem_declarado: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor previamente declarado pelo passageiro no despacho (R$).",
+    )
+    equipamento_locomocao_pcd: bool = Field(
+        default=False,
+        description="Inclui cadeira de rodas ou equipamento indispensavel a locomocao PcD.",
+    )
+
+
+class OnibusAnttResult(BaseModel):
+    """Resultado deterministico dos direitos de passageiro interestadual (ANTT)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    versao_parametros: str
+    data_referencia: date
+    cenario: str
+    status_enquadramento: Literal[
+        "direito_configurado",
+        "alerta_cobranca_ou_prazo",
+        "informativo",
+    ]
+    resumo: str
+    direito_gratuidade_integral: bool
+    direito_desconto_50_pct: bool
+    percentual_desconto_aplicavel: Decimal
+    valor_passagem_estimado: Decimal
+    pode_cancelar_com_reembolso: bool
+    multa_maxima_pct: Decimal
+    valor_multa_maxima: Decimal
+    valor_reembolso_estimado: Decimal
+    validade_bilhete_meses: int
+    direito_reacomodacao_ou_reembolso: bool
+    direito_alimentacao: bool
+    direito_hospedagem: bool
+    excesso_bagagem_kg: int
+    valor_excesso_bagagem: Decimal
+    teto_indenizacao_bagagem_antt: Decimal
+    valor_indenizacao_referencia: Decimal
+    teto_jec_sem_advogado: Decimal
+    teto_jec_com_advogado: Decimal
+    alertas: list[str] = Field(default_factory=list)
+    citacoes: list[LegalCitation] = Field(default_factory=list)
+    prazos: list[StatutoryDeadline] = Field(default_factory=list)
+    passos_acao: list[ActionStep] = Field(default_factory=list)
+    aviso_legal: str
+
+
+class TransitoCtbInput(StrictZeroPIIModel):
+    """Entrada anonima para simulacao de multa, pontuacao CNH, SNE e prazos (CTB)."""
+
+    gravidade_infracao: Literal["leve", "media", "grave", "gravissima"] = Field(
+        default="media",
+        description="Natureza da infracao atual segundo o art. 258 do CTB.",
+    )
+    fator_multiplicador: Literal[1, 2, 3, 5, 10, 20, 60] = Field(
+        default=1,
+        description="Fator agravante previsto no CTB (aplicavel apenas a gravissimas).",
+    )
+    infracao_autossuspensiva: bool = Field(
+        default=False,
+        description="Infracao com penalidade especifica de suspensao direta do direito de dirigir.",
+    )
+    pontos_acumulados_12m: int = Field(
+        default=12,
+        ge=0,
+        le=200,
+        description="Pontos validos ja acumulados na CNH nos ultimos 12 meses.",
+    )
+    qtd_gravissimas_12m: int = Field(
+        default=0,
+        ge=0,
+        le=50,
+        description="Quantidade de infracoes gravissimas anteriores nos ultimos 12 meses.",
+    )
+    qtd_medias_12m: int = Field(
+        default=0,
+        ge=0,
+        le=50,
+        description="Quantidade de infracoes medias anteriores nos ultimos 12 meses (PPD).",
+    )
+    exerce_atividade_remunerada_ear: bool = Field(
+        default=False,
+        description="CNH possui anotacao EAR (Exerce Atividade Remunerada, teto 40 pontos).",
+    )
+    cnh_provisoria_ppd: bool = Field(
+        default=False,
+        description="Condutor possui Permissao para Dirigir (PPD - 1o ano).",
+    )
+    sem_outras_infracoes_12m: bool = Field(
+        default=False,
+        description="Nao cometeu nenhuma outra infracao nos ultimos 12 meses (art. 267 CTB).",
+    )
+    adesao_sne_cdt: bool = Field(
+        default=True,
+        description="Condutor/proprietario aderiu ao Sistema de Notificacao Eletronica (CDT).",
+    )
+    orgao_autuador_aderente_sne: bool = Field(
+        default=True,
+        description="Orgao autuador integra o SNE habilitando desconto de 40%.",
+    )
+    dias_expedicao_na: int = Field(
+        default=15,
+        ge=0,
+        le=3650,
+        description="Dias corridos entre a infracao e a expedicao da Notificacao de Autuacao.",
+    )
+    apresentou_defesa_previa: bool = Field(
+        default=False,
+        description="Houve apresentacao de defesa previa (eleva limite NP para 360 dias).",
+    )
+    dias_expedicao_np: int | None = Field(
+        default=None,
+        ge=0,
+        le=3650,
+        description="Dias corridos ate a expedicao da Notificacao de Penalidade (opcional).",
+    )
+
+
+class TransitoCtbResult(BaseModel):
+    """Resultado deterministico da avaliacao de infracao, CNH, SNE e decadencia (CTB)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    versao_parametros: str
+    data_referencia: date
+    gravidade_infracao: str
+    fator_multiplicador_aplicado: int
+    valor_multa_cheio: Decimal
+    valor_com_desconto_20: Decimal
+    valor_com_desconto_40_sne: Decimal
+    economia_sne_40: Decimal
+    pontos_infracao_atual: int
+    pontos_apos_infracao: int
+    teto_pontos_cnh: int
+    margem_pontos_restante: int
+    risco_suspensao_cnh: bool
+    risco_perda_ppd: bool
+    elegivel_reciclagem_preventiva_ear: bool
+    elegivel_advertencia_obrigatoria_art267: bool
+    decadencia_notificacao_autuacao: bool
+    decadencia_notificacao_penalidade: bool
+    prazo_limite_np_dias: int
+    estrategia_recomendada: Literal[
+        "arquivamento_decadencia",
+        "conversao_advertencia_art267",
+        "defesa_ou_recurso_preservar_cnh",
+        "reciclagem_preventiva_ear",
+        "avaliar_sne_40_sem_recurso",
+        "pagamento_20_ou_defesa",
+    ]
+    resumo: str
+    alertas: list[str] = Field(default_factory=list)
+    citacoes: list[LegalCitation] = Field(default_factory=list)
+    prazos: list[StatutoryDeadline] = Field(default_factory=list)
+    passos_acao: list[ActionStep] = Field(default_factory=list)
+    aviso_legal: str
+
+
+class PrioridadesMeiaEntradaInput(StrictZeroPIIModel):
+    """Entrada anonima para atendimento prioritario, meia-entrada e tramitacao (PAPI)."""
+
+    idade_anos: int = Field(
+        default=65,
+        ge=0,
+        le=120,
+        description="Idade em anos completos (60+ idoso; 65+ urbano federal; 80+ superprioridade).",
+    )
+    pcd: bool = Field(
+        default=False,
+        description="Pessoa com deficiencia (Lei no 13.146/2015).",
+    )
+    tea_autismo: bool = Field(
+        default=False,
+        description="Pessoa com Transtorno do Espectro Autista (Lei no 14.626/2023).",
+    )
+    gestante: bool = Field(
+        default=False,
+        description="Gestante (Lei no 10.048/2000).",
+    )
+    lactante: bool = Field(
+        default=False,
+        description="Lactante (Lei no 10.048/2000).",
+    )
+    crianca_de_colo: bool = Field(
+        default=False,
+        description="Pessoa acompanhada por crianca de colo (Lei no 10.048/2000).",
+    )
+    obesidade: bool = Field(
+        default=False,
+        description="Pessoa obesa (Lei no 10.048/2000).",
+    )
+    mobilidade_reduzida: bool = Field(
+        default=False,
+        description="Pessoa com mobilidade reduzida (Lei no 14.626/2023).",
+    )
+    doador_sangue: bool = Field(
+        default=False,
+        description="Doador regular de sangue com comprovante.",
+    )
+    dias_desde_doacao_sangue: int = Field(
+        default=30,
+        ge=0,
+        le=3650,
+        description="Dias corridos desde a ultima doacao de sangue (validade federal: 120 dias).",
+    )
+    doenca_grave_lei_7713: bool = Field(
+        default=False,
+        description="Portador de doenca grave (CPC art. 1.048 / Lei no 9.784 art. 69-A).",
+    )
+    vitima_violencia_domestica: bool = Field(
+        default=False,
+        description="Demanda envolvendo vitima de violencia domestica/familiar (CPC art. 1.048).",
+    )
+    estudante_com_cie: bool = Field(
+        default=False,
+        description="Estudante portador de Carteira de Identificacao Estudantil (CIE).",
+    )
+    cadunico_ativo: bool = Field(
+        default=False,
+        description="Inscricao ativa no CadUnico (para ID Jovem / meia-entrada).",
+    )
+    renda_familiar_mensal: Decimal = Field(
+        default=Decimal("2000.00"),
+        ge=Decimal("0.00"),
+        description="Renda familiar bruta mensal para afericao de ID Jovem (ate 2 SM).",
+    )
+    precisa_acompanhante: bool = Field(
+        default=False,
+        description="PcD ou pessoa com TEA necessita de acompanhamento em eventos culturais.",
+    )
+    valor_ingresso_inteira: Decimal = Field(
+        default=Decimal("100.00"),
+        ge=Decimal("0.00"),
+        description="Valor integral do ingresso em reais (R$).",
+    )
+
+
+class PrioridadesMeiaEntradaResult(BaseModel):
+    """Resultado deterministico de prioridades legais, meia-entrada e tramitacao."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    versao_parametros: str
+    data_referencia: date
+    nivel_prioridade_presencial: Literal[
+        "superprioridade_80_mais",
+        "prioridade_legal_caput",
+        "prioridade_doador_sangue",
+        "fila_comum",
+    ]
+    tem_superprioridade_80_mais: bool
+    grupos_prioridade_presencial: list[str]
+    doador_sangue_comprovante_valido: bool
+    tem_prioridade_processual_judicial: bool
+    tem_prioridade_administrativa_federal: bool
+    fundamentos_tramitacao_prioritaria: list[str]
+    elegivel_meia_entrada_federal: bool
+    modalidades_meia_entrada: list[str]
+    meia_entrada_acompanhante: bool
+    sujeito_cota_40_pct: bool
+    valor_meia_entrada: Decimal
+    economia_por_ingresso: Decimal
+    valor_total_com_acompanhante: Decimal
+    direito_vaga_estacionamento_especial: bool
+    tipo_credencial_estacionamento: str
+    transporte_urbano_gratuito_federal: bool
+    resumo: str
+    alertas: list[str] = Field(default_factory=list)
+    citacoes: list[LegalCitation] = Field(default_factory=list)
+    prazos: list[StatutoryDeadline] = Field(default_factory=list)
+    passos_acao: list[ActionStep] = Field(default_factory=list)
+    aviso_legal: str

@@ -39,10 +39,12 @@ from direitos_br.engine import (
     run_mcmv,
     run_mei,
     run_move_brasil,
+    run_onibus_antt,
     run_paa,
     run_passe_livre_pcd,
     run_pe_de_meia_licenciaturas,
     run_pensao_morte,
+    run_prioridades_meia_entrada,
     run_pronaf,
     run_prouni_fies,
     run_reforma_casa_brasil,
@@ -51,6 +53,7 @@ from direitos_br.engine import (
     run_salario_maternidade,
     run_seguro_defeso,
     run_seguro_desemprego,
+    run_transito_ctb,
 )
 from direitos_br.http_app import run_http
 from direitos_br.mcp_server import resolve_domains, run_stdio
@@ -74,11 +77,13 @@ from direitos_br.models import (
     McmvInput,
     MeiInput,
     MoveBrasilInput,
+    OnibusAnttInput,
     PaaInput,
     PasseLivrePcdInput,
     PeDeMeiaLicenciaturasInput,
     PensaoMorteInput,
     PersonProfile,
+    PrioridadesMeiaEntradaInput,
     PronafProfile,
     ProuniFiesInput,
     ReformaCasaBrasilInput,
@@ -87,6 +92,7 @@ from direitos_br.models import (
     SalarioMaternidadeInput,
     SeguroDefesoInput,
     SeguroDesempregoInput,
+    TransitoCtbInput,
 )
 from direitos_br.params import list_parameter_versions, load_params
 from direitos_br.rules.bolsa_familia import simulate_bolsa_familia_job_transition
@@ -2741,6 +2747,276 @@ def adicionais_clt_cmd(
         click.echo(
             f"Adicionais CLT ({res.parameter_version}) | Status: {res.status} | {res.resumo}"
         )
+
+
+@main.command("onibus-antt")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON anônimo (ou '-' para stdin) com OnibusAnttInput.",
+)
+@click.option(
+    "--cenario",
+    type=click.Choice(
+        ["gratuidade_desconto", "cancelamento_remarcacao", "atraso_interrupcao", "bagagem"]
+    ),
+    default="gratuidade_desconto",
+)
+@click.option("--tarifa", default="180.00", help="Valor da tarifa convencional (R$).")
+@click.option(
+    "--perfil",
+    type=click.Choice(["geral", "idoso_60_mais", "id_jovem", "pcd_passe_livre", "crianca_ate_5"]),
+    default="idoso_60_mais",
+)
+@click.option("--idade", type=int, default=65, help="Idade em anos completos.")
+@click.option("--renda", default="1621.00", help="Renda mensal de referencia (R$).")
+@click.option("--sem-cadunico", is_flag=True, help="Indica ausencia de CadUnico ativo.")
+@click.option("--nao-convencional", is_flag=True, help="Linha nao e servico convencional.")
+@click.option(
+    "--vagas-gratuitas-esgotadas",
+    is_flag=True,
+    help="As 2 vagas gratuitas ja foram ocupadas.",
+)
+@click.option("--horas-antes", default="6.0", help="Antecedencia do pedido antes da partida (h).")
+@click.option("--compra-online-7d", is_flag=True, help="Compra online realizada ha ate 7 dias.")
+@click.option("--horas-atraso", default="0.0", help="Horas de atraso na partida/viagem.")
+@click.option("--pernoite", is_flag=True, help="Viagem inviabilizada no mesmo dia exige pernoite.")
+@click.option("--peso-bagageiro", default="20.0", help="Peso da bagagem despachada (kg).")
+@click.option("--peso-mao", default="4.0", help="Peso no porta-embrulhos (kg).")
+@click.option(
+    "--ocorrencia-bagagem",
+    type=click.Choice(["nenhuma", "dano_parcial", "dano_integral_extravio"]),
+    default="nenhuma",
+)
+@click.option("--valor-declarado", default="0.00", help="Valor declarado da bagagem (R$).")
+@click.option("--equipamento-pcd", is_flag=True, help="Transporta equipamento de locomocao PcD.")
+@click.option("--data-referencia", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Emite JSON estruturado.")
+def onibus_antt_cmd(
+    input_path: str | None,
+    cenario: str,
+    tarifa: str,
+    perfil: str,
+    idade: int,
+    renda: str,
+    sem_cadunico: bool,
+    nao_convencional: bool,
+    vagas_gratuitas_esgotadas: bool,
+    horas_antes: str,
+    compra_online_7d: bool,
+    horas_atraso: str,
+    pernoite: bool,
+    peso_bagageiro: str,
+    peso_mao: str,
+    ocorrencia_bagagem: str,
+    valor_declarado: str,
+    equipamento_pcd: bool,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia direitos do passageiro rodoviario interestadual (ANTT Res. 6.033/2023)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, OnibusAnttInput)
+    else:
+        try:
+            profile = OnibusAnttInput.model_validate(
+                {
+                    "cenario": cenario,
+                    "valor_tarifa": Decimal(tarifa),
+                    "perfil_passageiro": perfil,
+                    "idade_anos": idade,
+                    "renda_referencia_mensal": Decimal(renda),
+                    "cadunico_ativo": not sem_cadunico,
+                    "servico_convencional": not nao_convencional,
+                    "vagas_gratuitas_esgotadas": vagas_gratuitas_esgotadas,
+                    "horas_antes_embarque": Decimal(horas_antes),
+                    "compra_online_ate_7d": compra_online_7d,
+                    "horas_atraso": Decimal(horas_atraso),
+                    "pernoite_necessario": pernoite,
+                    "peso_bagageiro_kg": Decimal(peso_bagageiro),
+                    "peso_porta_embrulhos_kg": Decimal(peso_mao),
+                    "ocorrencia_bagagem": ocorrencia_bagagem,
+                    "valor_bagagem_declarado": Decimal(valor_declarado),
+                    "equipamento_locomocao_pcd": equipamento_pcd,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    res = run_onibus_antt(profile, reference_date=ref_date)
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        click.echo(
+            f"Onibus ANTT ({res.versao_parametros}) | {res.status_enquadramento} | {res.resumo}"
+        )
+
+
+@main.command("transito-ctb")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON anônimo (ou '-' para stdin) com TransitoCtbInput.",
+)
+@click.option(
+    "--gravidade",
+    type=click.Choice(["leve", "media", "grave", "gravissima"]),
+    default="media",
+)
+@click.option("--multiplicador", type=int, default=1, help="Fator agravante (1,2,3,5,10,20,60).")
+@click.option("--autossuspensiva", is_flag=True, help="Infracao autossuspensiva da CNH.")
+@click.option("--pontos-12m", type=int, default=12, help="Pontos ja acumulados em 12 meses.")
+@click.option("--gravissimas-12m", type=int, default=0, help="Gravissimas anteriores em 12m.")
+@click.option("--medias-12m", type=int, default=0, help="Medias anteriores em 12m (PPD).")
+@click.option("--ear", is_flag=True, help="CNH possui EAR (Exerce Atividade Remunerada).")
+@click.option("--ppd", is_flag=True, help="CNH Provisoria (PPD - 1o ano).")
+@click.option("--sem-outras-12m", is_flag=True, help="Nenhuma infracao nos 12m anteriores.")
+@click.option("--sem-sne", is_flag=True, help="Condutor nao aderiu ao SNE (CDT).")
+@click.option("--orgao-sem-sne", is_flag=True, help="Orgao autuador nao integra o SNE.")
+@click.option("--dias-na", type=int, default=15, help="Dias ate expedicao da NA.")
+@click.option("--defesa-previa", is_flag=True, help="Houve apresentacao de defesa previa.")
+@click.option("--dias-np", type=int, default=None, help="Dias ate expedicao da NP.")
+@click.option("--data-referencia", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Emite JSON estruturado.")
+def transito_ctb_cmd(
+    input_path: str | None,
+    gravidade: str,
+    multiplicador: int,
+    autossuspensiva: bool,
+    pontos_12m: int,
+    gravissimas_12m: int,
+    medias_12m: int,
+    ear: bool,
+    ppd: bool,
+    sem_outras_12m: bool,
+    sem_sne: bool,
+    orgao_sem_sne: bool,
+    dias_na: int,
+    defesa_previa: bool,
+    dias_np: int | None,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia multa CTB, SNE 40%, teto de pontos CNH 20/30/40, art. 267 e decadencia."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, TransitoCtbInput)
+    else:
+        try:
+            profile = TransitoCtbInput.model_validate(
+                {
+                    "gravidade_infracao": gravidade,
+                    "fator_multiplicador": multiplicador,
+                    "infracao_autossuspensiva": autossuspensiva,
+                    "pontos_acumulados_12m": pontos_12m,
+                    "qtd_gravissimas_12m": gravissimas_12m,
+                    "qtd_medias_12m": medias_12m,
+                    "exerce_atividade_remunerada_ear": ear,
+                    "cnh_provisoria_ppd": ppd,
+                    "sem_outras_infracoes_12m": sem_outras_12m,
+                    "adesao_sne_cdt": not sem_sne,
+                    "orgao_autuador_aderente_sne": not orgao_sem_sne,
+                    "dias_expedicao_na": dias_na,
+                    "apresentou_defesa_previa": defesa_previa,
+                    "dias_expedicao_np": dias_np,
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    res = run_transito_ctb(profile, reference_date=ref_date)
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        click.echo(f"Transito CTB ({res.versao_parametros}) | {res.resumo}")
+
+
+@main.command("prioridades-meia-entrada")
+@click.option(
+    "--input",
+    "input_path",
+    default=None,
+    help="Arquivo JSON anônimo (ou '-' para stdin) com PrioridadesMeiaEntradaInput.",
+)
+@click.option("--idade", type=int, default=65, help="Idade em anos completos.")
+@click.option("--pcd", is_flag=True, help="Pessoa com deficiencia (PcD).")
+@click.option("--tea", is_flag=True, help="Pessoa com TEA (autismo).")
+@click.option("--gestante", is_flag=True, help="Gestante.")
+@click.option("--lactante", is_flag=True, help="Lactante.")
+@click.option("--crianca-colo", is_flag=True, help="Acompanhada por crianca de colo.")
+@click.option("--obesidade", is_flag=True, help="Pessoa obesa.")
+@click.option("--mobilidade-reduzida", is_flag=True, help="Mobilidade reduzida.")
+@click.option("--doador-sangue", is_flag=True, help="Doador de sangue com comprovante.")
+@click.option("--dias-doacao", type=int, default=30, help="Dias desde a doacao de sangue.")
+@click.option("--doenca-grave", is_flag=True, help="Portador de doenca grave (CPC 1.048).")
+@click.option("--violencia-domestica", is_flag=True, help="Vitima de violencia domestica.")
+@click.option("--estudante-cie", is_flag=True, help="Estudante portador de CIE.")
+@click.option("--cadunico", is_flag=True, help="CadUnico ativo (ID Jovem).")
+@click.option("--renda-familiar", default="2000.00", help="Renda familiar bruta mensal (R$).")
+@click.option("--acompanhante", is_flag=True, help="PcD/TEA necessita de acompanhante.")
+@click.option("--ingresso-inteira", default="100.00", help="Valor do ingresso inteiro (R$).")
+@click.option("--data-referencia", "reference_date_str", default=None, help="Data YYYY-MM-DD.")
+@click.option("--json", "as_json", is_flag=True, help="Emite JSON estruturado.")
+def prioridades_meia_entrada_cmd(
+    input_path: str | None,
+    idade: int,
+    pcd: bool,
+    tea: bool,
+    gestante: bool,
+    lactante: bool,
+    crianca_colo: bool,
+    obesidade: bool,
+    mobilidade_reduzida: bool,
+    doador_sangue: bool,
+    dias_doacao: int,
+    doenca_grave: bool,
+    violencia_domestica: bool,
+    estudante_cie: bool,
+    cadunico: bool,
+    renda_familiar: str,
+    acompanhante: bool,
+    ingresso_inteira: str,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Avalia prioridade presencial, superprioridade 80+, meia-entrada e tramitacao (PAPI)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    if input_path is not None:
+        profile = _load_json_input(input_path, PrioridadesMeiaEntradaInput)
+    else:
+        try:
+            profile = PrioridadesMeiaEntradaInput.model_validate(
+                {
+                    "idade_anos": idade,
+                    "pcd": pcd,
+                    "tea_autismo": tea,
+                    "gestante": gestante,
+                    "lactante": lactante,
+                    "crianca_de_colo": crianca_colo,
+                    "obesidade": obesidade,
+                    "mobilidade_reduzida": mobilidade_reduzida,
+                    "doador_sangue": doador_sangue,
+                    "dias_desde_doacao_sangue": dias_doacao,
+                    "doenca_grave_lei_7713": doenca_grave,
+                    "vitima_violencia_domestica": violencia_domestica,
+                    "estudante_com_cie": estudante_cie,
+                    "cadunico_ativo": cadunico,
+                    "renda_familiar_mensal": Decimal(renda_familiar),
+                    "precisa_acompanhante": acompanhante,
+                    "valor_ingresso_inteira": Decimal(ingresso_inteira),
+                }
+            )
+        except Exception as exc:
+            raise click.ClickException(f"Entrada inválida: {exc}") from exc
+
+    res = run_prioridades_meia_entrada(profile, reference_date=ref_date)
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    else:
+        click.echo(f"Prioridades & Meia-Entrada ({res.versao_parametros}) | {res.resumo}")
 
 
 main.add_command(consumidor_group)

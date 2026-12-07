@@ -274,6 +274,11 @@ const frag = encodeShareFragment({
     "processo_judicial": "0001234",
     "nome_alimentando": "Fulano",
     "chave_nfe": "35260100000000000000550010000000011000000019",
+    "cnh": "01234567890",
+    "ait": "AIT-2026-999",
+    "bilhete_onibus": "BIL-887766",
+    "numero_cie": "CIE-554433",
+    "numero_ciptea": "CIPTEA-1122",
     "campo-nao-permitido": "abc",
   },
   allowedFieldIds: [
@@ -290,6 +295,11 @@ const frag = encodeShareFragment({
     "processo_judicial",
     "nome_alimentando",
     "chave_nfe",
+    "cnh",
+    "ait",
+    "bilhete_onibus",
+    "numero_cie",
+    "numero_ciptea",
   ],
 });
 
@@ -938,6 +948,36 @@ const adicDraft = buildProtocolDraft({
   resultEl: mockResultEl,
 });
 assert.ok(adicDraft.includes("MTE (158)"));
+
+const anttDraft = buildProtocolDraft({
+  calcKey: "consumidor",
+  submode: "antt",
+  calcTitle: "ANTT Ônibus Interestadual",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [],
+  resultEl: mockResultEl,
+});
+assert.ok(anttDraft.includes("Ouvidoria ANTT (166)"));
+
+const ctbDraft = buildProtocolDraft({
+  calcKey: "regionais",
+  submode: "transito_ctb",
+  calcTitle: "Trânsito (CTB)",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [],
+  resultEl: mockResultEl,
+});
+assert.ok(ctbDraft.includes("JARI"));
+
+const prioDraft = buildProtocolDraft({
+  calcKey: "pcd",
+  submode: "prioridades_meia_entrada",
+  calcTitle: "Atendimento Prioritário & Meia-Entrada",
+  refDateLabel: "2026-11-01",
+  paramsSummary: [],
+  resultEl: mockResultEl,
+});
+assert.ok(prioDraft.includes("14.626/2023"));
 
 function makeDomNode(tag) {
   const attrs = {};

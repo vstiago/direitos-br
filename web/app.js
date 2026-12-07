@@ -71,6 +71,12 @@ import {
   evaluateEmpregadoDomestico,
   evaluateInquilinato,
 } from "./engines/contratos_trabalho.js";
+import {
+  AVISO_LEGAL_MOBILIDADE_CIDADANIA,
+  evaluateOnibusAntt,
+  evaluatePrioridadesMeiaEntrada,
+  evaluateTransitoCtb,
+} from "./engines/mobilidade_cidadania.js";
 import { createSharedStateStore } from "./shared-state.js";
 import { createQrSvgElement } from "./qrcode.js";
 import { encodeShareFragment, parseShareFragment } from "./share-state.js";
@@ -125,6 +131,17 @@ const STATUS_LABELS = {
   estabilidade_legal: "Estabilidade provisória legal",
   verificar_cct: "Verificar norma coletiva (CCT)",
   informativo: "Informativo",
+  alerta_cobranca_ou_prazo: "Alerta de cobrança ou prazo",
+  arquivamento_decadencia: "Arquivamento por decadência",
+  conversao_advertencia_art267: "Conversão obrigatória (Art. 267 CTB)",
+  defesa_ou_recurso_preservar_cnh: "Defesa/recurso para preservar CNH",
+  reciclagem_preventiva_ear: "Reciclagem preventiva EAR (30–39 pts)",
+  avaliar_sne_40_sem_recurso: "Avaliar SNE 40% (sem recurso)",
+  pagamento_20_ou_defesa: "Desconto 20% ou defesa",
+  superprioridade_80_mais: "Superprioridade (80+ anos)",
+  prioridade_legal_caput: "Prioridade legal (caput)",
+  prioridade_doador_sangue: "Prioridade doador (120 dias)",
+  fila_comum: "Fila comum (prioridade ordinária)",
 };
 
 const DEMO_CASES = {
@@ -2804,7 +2821,7 @@ function renderPcdResults() {
         ${passosHtml}
         <div class="program-legal">${esc(res.legal_basis)}</div>
       `;
-    } else {
+    } else if (mode === "veiculo_pcd") {
       const mesesUltimaRaw = el("pcd-veh-meses-ultima").value.trim();
       const res = evaluateIsencaoVeiculoPcd(
         paramsBundle,
@@ -2895,10 +2912,125 @@ function renderPcdResults() {
         ${passosHtml}
         <div class="program-legal">${esc(res.legal_basis)}</div>
       `;
+    } else {
+      const res = evaluatePrioridadesMeiaEntrada(
+        paramsBundle,
+        {
+          idade_anos: Number(el("prio-idade").value || 0),
+          pcd: el("prio-pcd").checked,
+          tea_autismo: el("prio-tea").checked,
+          gestante: el("prio-gestante").checked,
+          lactante: el("prio-lactante").checked,
+          crianca_de_colo: el("prio-colo").checked,
+          obesidade: el("prio-obesidade").checked,
+          mobilidade_reduzida: el("prio-mob-red").checked,
+          doador_sangue: el("prio-doador").checked,
+          dias_desde_doacao_sangue: Number(el("prio-dias-doacao").value || 0),
+          doenca_grave_lei_7713: el("prio-doenca-grave").checked,
+          vitima_violencia_domestica: el("prio-violencia").checked,
+          estudante_com_cie: el("prio-estudante").checked,
+          cadunico_ativo: el("prio-cadunico").checked,
+          renda_familiar_mensal: el("prio-renda").value || "0.00",
+          precisa_acompanhante: el("prio-acompanhante").checked,
+          valor_ingresso_inteira: el("prio-ingresso").value || "0.00",
+        },
+        getSelectedRefDate(),
+      );
+      const prioLabels = {
+        superprioridade_80_mais: "Superprioridade 80+",
+        prioridade_legal_caput: "Prioridade Legal (Caput)",
+        prioridade_doador_sangue: "Doador (120d · após caput)",
+        fila_comum: "Fila comum",
+      };
+      const meiaValorTxt = res.elegivel_meia_entrada_federal
+        ? `${esc(formatBrlStr(res.valor_meia_entrada))}${res.meia_entrada_acompanhante ? ` (2x acomp.: ${esc(formatBrlStr(res.valor_total_com_acompanhante))})` : ""}`
+        : "Não enquadrada (federal)";
+      const cotaTxt = res.elegivel_meia_entrada_federal
+        ? res.sujeito_cota_40_pct
+          ? "Sujeita à cota de 40%"
+          : "Sem cota de 40% (Idoso 60+)"
+        : "—";
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Atendimento presencial</span>
+          <span class="kpi-value">${esc(prioLabels[res.nivel_prioridade_presencial] || res.nivel_prioridade_presencial)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Meia-entrada (50%)</span>
+          <span class="kpi-value">${meiaValorTxt} · ${cotaTxt}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Tramitação prioritária</span>
+          <span class="kpi-value">${res.tem_prioridade_processual_judicial ? (res.tem_prioridade_administrativa_federal ? "Judicial + Admin. federal" : "Judicial (CPC art. 1.048)") : "Ordinária"}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Vaga especial / Ônibus 65+</span>
+          <span class="kpi-value">${res.direito_vaga_estacionamento_especial ? esc(res.tipo_credencial_estacionamento) : "Sem credencial CDT"} · ${res.transporte_urbano_gratuito_federal ? "Urbano gratuito 65+" : "Sem gratuidade 65+"}</span>
+        </div>
+      `;
+      const blocos = [];
+      if (res.grupos_prioridade_presencial.length) {
+        blocos.push(
+          `<div><strong>Prioridade presencial (Lei 10.048 / 14.626):</strong> ${esc(res.grupos_prioridade_presencial.join(" · "))}</div>`,
+        );
+      }
+      if (res.modalidades_meia_entrada.length) {
+        blocos.push(
+          `<div><strong>Meia-entrada (economia ${esc(formatBrlStr(res.economia_por_ingresso))}/ingresso):</strong> ${esc(res.modalidades_meia_entrada.join(" · "))}</div>`,
+        );
+      }
+      if (res.fundamentos_tramitacao_prioritaria.length) {
+        blocos.push(
+          `<div><strong>Tramitação processual/adm.:</strong> ${esc(res.fundamentos_tramitacao_prioritaria.join(" · "))}</div>`,
+        );
+      }
+      const extraHtml = blocos.length
+        ? `<div class="rule-row" style="border-left:4px solid var(--blue)"><div class="program-head"><span class="program-name">Enquadramento Consolidado</span></div><div style="font-size:0.86rem;color:var(--ink-secondary)">${blocos.join("")}</div></div>`
+        : "";
+      renderMobilidadeCidadaniaCard(
+        target,
+        "Atendimento Prioritário, Meia-Entrada & Tramitação",
+        res.nivel_prioridade_presencial,
+        kpisHtml,
+        res,
+        extraHtml,
+      );
     }
   } catch (err) {
     renderErrorBox(target, err);
   }
+}
+
+function renderMobilidadeCidadaniaCard(target, title, badgeStatus, kpisHtml, res, extraHtml = "") {
+  const alertsHtml = res.alertas.length
+    ? `<ul class="program-sublist">${res.alertas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+    : "";
+  const prazosHtml = res.prazos.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais / Regulatórios</span></div><ul class="program-sublist">${res.prazos.map((p) => `<li><strong>${esc(p.descricao)}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
+    : "";
+  const passosHtml = res.passos_acao.length
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Onde e como agir (roteiro prático)</span></div><ul class="program-sublist">${res.passos_acao.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(s.acao)}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
+    : "";
+  const citacoesHtml = res.citacoes
+    .map((c) => `${c.norma} (${c.dispositivo})`)
+    .join(" · ");
+
+  target.innerHTML = `
+    <div class="sheet-header">
+      <h2>${esc(title)}</h2>
+      ${statusBadge(badgeStatus)}
+    </div>
+    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
+    <div class="kpi-strip">${kpisHtml}</div>
+    ${extraHtml}
+    ${prazosHtml}
+    ${alertsHtml}
+    ${passosHtml}
+    <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
+    <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
+      ${esc(res.aviso_legal || AVISO_LEGAL_MOBILIDADE_CIDADANIA)}
+    </p>
+  `;
 }
 
 function syncRegionaisGroupVisibility(mode) {
@@ -2982,7 +3114,7 @@ function renderRegionaisResults() {
         ${passosHtml}
         <div class="program-legal">${esc(res.legal_basis)}</div>
       `;
-    } else {
+    } else if (mode === "seguro_defeso") {
       const diasRelRaw = el("defeso-dias-rel").value.trim();
       const res = evaluateSeguroDefeso(
         paramsBundle,
@@ -3055,6 +3187,67 @@ function renderRegionaisResults() {
         ${passosHtml}
         <div class="program-legal">${esc(res.legal_basis)}</div>
       `;
+    } else {
+      const diasNpRaw = el("ctb-dias-np").value.trim();
+      const res = evaluateTransitoCtb(
+        paramsBundle,
+        {
+          gravidade_infracao: el("ctb-gravidade").value || "media",
+          fator_multiplicador: Number(el("ctb-fator").value || 1),
+          infracao_autossuspensiva: el("ctb-autossuspensiva").checked,
+          pontos_acumulados_12m: Number(el("ctb-pontos-12m").value || 0),
+          qtd_gravissimas_12m: Number(el("ctb-qtd-gravissimas").value || 0),
+          qtd_medias_12m: Number(el("ctb-qtd-medias").value || 0),
+          exerce_atividade_remunerada_ear: el("ctb-ear").checked,
+          cnh_provisoria_ppd: el("ctb-ppd").checked,
+          sem_outras_infracoes_12m: el("ctb-sem-outras").checked,
+          adesao_sne_cdt: el("ctb-sne-cdt").checked,
+          orgao_autuador_aderente_sne: el("ctb-orgao-sne").checked,
+          dias_expedicao_na: Number(el("ctb-dias-na").value || 0),
+          apresentou_defesa_previa: el("ctb-defesa-previa").checked,
+          dias_expedicao_np: diasNpRaw === "" ? null : Number(diasNpRaw),
+        },
+        getSelectedRefDate(),
+      );
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Multa cheia / 20% / SNE 40%</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_multa_cheio))} · ${esc(formatBrlStr(res.valor_com_desconto_20))} · ${esc(formatBrlStr(res.valor_com_desconto_40_sne))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Economia SNE 40%</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.economia_sne_40))}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Pontos / Teto CNH (20/30/40)</span>
+          <span class="kpi-value">${res.pontos_apos_infracao}/${res.teto_pontos_cnh} pts (margem ${res.margem_pontos_restante})</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Risco CNH / PPD / EAR</span>
+          <span class="kpi-value">${res.risco_suspensao_cnh || res.risco_perda_ppd ? (res.risco_perda_ppd ? "Risco PPD" : "Risco suspensão") : res.elegivel_reciclagem_preventiva_ear ? "Reciclagem EAR 30–39" : "Sem bloqueio"}</span>
+        </div>
+      `;
+      const extraHtml = `
+        <div class="rule-row" style="border-left:4px solid var(--blue)">
+          <div class="program-head">
+            <span class="program-name">Defesa, Art. 267 CTB &amp; Decadência</span>
+            <span class="program-amount">${res.decadencia_notificacao_autuacao || res.decadencia_notificacao_penalidade ? "Decadência configurada" : `Prazo NP: ${res.prazo_limite_np_dias}d`}</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            <strong>Art. 267 (advertência obrigatória):</strong> ${res.elegivel_advertencia_obrigatoria_art267 ? "Elegível (leve/média s/ infrações 12m)" : "Não aplicável"} ·
+            <strong>Decadência NA (>30d):</strong> ${res.decadencia_notificacao_autuacao ? "Sim (arquivamento art. 281 II)" : "No prazo"} ·
+            <strong>Decadência NP (>${res.prazo_limite_np_dias}d):</strong> ${res.decadencia_notificacao_penalidade ? "Sim (art. 282 § 6º)" : "No prazo ou sem NP"}
+          </div>
+        </div>
+      `;
+      renderMobilidadeCidadaniaCard(
+        target,
+        "Trânsito (CTB) — Multas, Pontos CNH, Art. 267 & SNE 40%",
+        res.estrategia_recomendada,
+        kpisHtml,
+        res,
+        extraHtml,
+      );
     }
   } catch (err) {
     renderErrorBox(target, err);
@@ -3339,7 +3532,7 @@ function renderConsumidorResults() {
         </div>
       `;
       renderConsumidorResultCard(target, "ANATEL — Novo RGC (Resolução nº 765/2023)", kpisHtml, res);
-    } else {
+    } else if (mode === "ans") {
       const res = evaluateAnsPlanoSaude(
         consumidorBundle,
         paramsBundle,
@@ -3379,6 +3572,76 @@ function renderConsumidorResults() {
         </div>
       `;
       renderConsumidorResultCard(target, "ANS — Planos de Saúde (RNs 566, 623 e ADI 7.265)", kpisHtml, res);
+    } else {
+      const res = evaluateOnibusAntt(
+        paramsBundle,
+        {
+          cenario: el("antt-cenario").value || "gratuidade_desconto",
+          valor_tarifa: el("antt-tarifa").value || "0.00",
+          perfil_passageiro: el("antt-perfil").value || "idoso_60_mais",
+          idade_anos: Number(el("antt-idade").value || 0),
+          renda_referencia_mensal: el("antt-renda").value || "0.00",
+          cadunico_ativo: el("antt-cadunico").checked,
+          servico_convencional: el("antt-convencional").checked,
+          vagas_gratuitas_esgotadas: el("antt-vagas-esgotadas").checked,
+          horas_antes_embarque: el("antt-horas-antes").value || "0.0",
+          compra_online_ate_7d: el("antt-compra-online-7d").checked,
+          horas_atraso: el("antt-horas-atraso").value || "0.0",
+          pernoite_necessario: el("antt-pernoite").checked,
+          peso_bagageiro_kg: el("antt-peso-bagageiro").value || "0.0",
+          peso_porta_embrulhos_kg: el("antt-peso-mao").value || "0.0",
+          ocorrencia_bagagem: el("antt-ocorrencia-bagagem").value || "nenhuma",
+          valor_bagagem_declarado: el("antt-valor-declarado").value || "0.00",
+          equipamento_locomocao_pcd: el("antt-equip-pcd").checked,
+        },
+        getSelectedRefDate(),
+      );
+      const atrasoTxt = res.direito_alimentacao
+        ? res.direito_hospedagem
+          ? "Reac. >1h + Alim. >3h + Pernoite"
+          : "Reacomodação >1h + Alim. >3h"
+        : res.direito_reacomodacao_ou_reembolso
+          ? "Reacomodação ou reembolso (>1h)"
+          : "Sem gatilho de atraso";
+      const kpisHtml = `
+        <div class="kpi-box highlight">
+          <span class="kpi-label">Passagem / Desconto</span>
+          <span class="kpi-value">${esc(formatBrlStr(res.valor_passagem_estimado))} (${esc(res.percentual_desconto_aplicavel)}%)</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Reembolso / Multa / Validade</span>
+          <span class="kpi-value">${res.pode_cancelar_com_reembolso ? esc(formatBrlStr(res.valor_reembolso_estimado)) : "Sem reembolso (<3h)"} · máx ${esc(res.multa_maxima_pct)}% · ${res.validade_bilhete_meses}m</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Atraso / Assistência TRIP</span>
+          <span class="kpi-value">${esc(atrasoTxt)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Bagagem / Indenização UMRP</span>
+          <span class="kpi-value">${res.excesso_bagagem_kg} kg (${esc(formatBrlStr(res.valor_excesso_bagagem))}) · ref ${esc(formatBrlStr(res.valor_indenizacao_referencia))}</span>
+        </div>
+      `;
+      const extraHtml = `
+        <div class="rule-row" style="border-left:4px solid var(--blue)">
+          <div class="program-head">
+            <span class="program-name">Teto ANTT (UMRP) &amp; Juizado Especial Cível (JEC)</span>
+            <span class="program-amount">${res.direito_gratuidade_integral ? "Gratuidade 100%" : res.direito_desconto_50_pct ? "Desconto 50%" : "Regra geral"}</span>
+          </div>
+          <div style="font-size:0.86rem;color:var(--ink-secondary)">
+            <strong>Teto indenização bagagem (ANTT):</strong> ${esc(formatBrlStr(res.teto_indenizacao_bagagem_antt))} ·
+            <strong>JEC sem advogado (20 SM):</strong> até ${esc(formatBrlStr(res.teto_jec_sem_advogado))} ·
+            <strong>Com advogado (40 SM):</strong> até ${esc(formatBrlStr(res.teto_jec_com_advogado))}
+          </div>
+        </div>
+      `;
+      renderMobilidadeCidadaniaCard(
+        target,
+        "ANTT — Ônibus Interestadual (Res. nº 6.033/2023 & Lei nº 11.975/2009)",
+        res.status_enquadramento,
+        kpisHtml,
+        res,
+        extraHtml,
+      );
     }
   } catch (err) {
     renderErrorBox(target, err);
@@ -4362,22 +4625,22 @@ const CALC_META = {
   "tab-btn-pcd": {
     panelId: "panel-pcd",
     resultsId: "pcd-results",
-    category: "Direitos PcD e Programas Regionais",
-    title: "Direitos PcD (Passe Livre Digital e Veículo PcD)",
+    category: "Direitos PcD, Trânsito e Programas Regionais",
+    title: "Direitos PcD & Cidadania (Passe Livre, Veículo PcD e Prioridades/Meia)",
     hash: "pcd",
   },
   "tab-btn-regionais": {
     panelId: "panel-regionais",
     resultsId: "regionais-results",
-    category: "Direitos PcD e Programas Regionais",
-    title: "Programas Regionais (CNH Social e Seguro-Defeso)",
+    category: "Direitos PcD, Trânsito e Programas Regionais",
+    title: "Trânsito (CTB) e Programas Regionais (CNH Social e Seguro-Defeso)",
     hash: "regionais",
   },
   "tab-btn-consumidor": {
     panelId: "panel-consumidor",
     resultsId: "consumidor-results",
     category: "Direitos do Consumidor",
-    title: "Direitos do Consumidor (CDC, ANAC, ANEEL, ANATEL e ANS)",
+    title: "Direitos do Consumidor (CDC, ANAC, ANTT, ANEEL, ANATEL e ANS)",
     hash: "consumidor",
   },
   "tab-btn-saude": {
@@ -4475,10 +4738,17 @@ const TAB_HASH_ALIASES = {
   "veiculo-pcd": "tab-btn-pcd",
   "isencao-veiculo-pcd": "tab-btn-pcd",
   "ipi-pcd": "tab-btn-pcd",
+  "prioridades-meia-entrada": "tab-btn-pcd",
+  "meia-entrada": "tab-btn-pcd",
+  "atendimento-prioritario": "tab-btn-pcd",
   regionais: "tab-btn-regionais",
   "cnh-social": "tab-btn-regionais",
   "seguro-defeso": "tab-btn-regionais",
   defeso: "tab-btn-regionais",
+  "transito-ctb": "tab-btn-regionais",
+  transito: "tab-btn-regionais",
+  ctb: "tab-btn-regionais",
+  multa: "tab-btn-regionais",
   consumidor: "tab-btn-consumidor",
   cdc: "tab-btn-consumidor",
   anac: "tab-btn-consumidor",
@@ -4488,6 +4758,9 @@ const TAB_HASH_ALIASES = {
   anatel: "tab-btn-consumidor",
   telecom: "tab-btn-consumidor",
   ans: "tab-btn-consumidor",
+  antt: "tab-btn-consumidor",
+  "onibus-antt": "tab-btn-consumidor",
+  onibus: "tab-btn-consumidor",
   "plano-saude": "tab-btn-consumidor",
   saude: "tab-btn-saude",
   "farmacia-popular": "tab-btn-saude",
@@ -4593,10 +4866,17 @@ const HASH_SUBMODE_MAP = {
   "veiculo-pcd": { selectId: "pcd-mode", value: "veiculo_pcd" },
   "isencao-veiculo-pcd": { selectId: "pcd-mode", value: "veiculo_pcd" },
   "ipi-pcd": { selectId: "pcd-mode", value: "veiculo_pcd" },
+  "prioridades-meia-entrada": { selectId: "pcd-mode", value: "prioridades_meia_entrada" },
+  "meia-entrada": { selectId: "pcd-mode", value: "prioridades_meia_entrada" },
+  "atendimento-prioritario": { selectId: "pcd-mode", value: "prioridades_meia_entrada" },
   regionais: { selectId: "regionais-mode", value: "cnh_social" },
   "cnh-social": { selectId: "regionais-mode", value: "cnh_social" },
   "seguro-defeso": { selectId: "regionais-mode", value: "seguro_defeso" },
   defeso: { selectId: "regionais-mode", value: "seguro_defeso" },
+  "transito-ctb": { selectId: "regionais-mode", value: "transito_ctb" },
+  transito: { selectId: "regionais-mode", value: "transito_ctb" },
+  ctb: { selectId: "regionais-mode", value: "transito_ctb" },
+  multa: { selectId: "regionais-mode", value: "transito_ctb" },
   consumidor: { selectId: "cons-mode", value: "cdc" },
   cdc: { selectId: "cons-mode", value: "cdc" },
   anac: { selectId: "cons-mode", value: "anac" },
@@ -4607,6 +4887,9 @@ const HASH_SUBMODE_MAP = {
   telecom: { selectId: "cons-mode", value: "anatel" },
   ans: { selectId: "cons-mode", value: "ans" },
   "plano-saude": { selectId: "cons-mode", value: "ans" },
+  antt: { selectId: "cons-mode", value: "antt" },
+  "onibus-antt": { selectId: "cons-mode", value: "antt" },
+  onibus: { selectId: "cons-mode", value: "antt" },
   saude: { selectId: "saude-mode", value: "farmacia_popular" },
   "farmacia-popular": { selectId: "saude-mode", value: "farmacia_popular" },
   "dignidade-menstrual": { selectId: "saude-mode", value: "farmacia_popular" },
@@ -4748,10 +5031,14 @@ function activateTab(
     if (submodeValue === "move_brasil") canonical = "move-brasil";
     if (submodeValue === "passe_livre") canonical = "passe-livre-pcd";
     if (submodeValue === "veiculo_pcd") canonical = "veiculo-pcd";
+    if (submodeValue === "prioridades_meia_entrada") canonical = "prioridades-meia-entrada";
     if (submodeValue === "cnh_social") canonical = "cnh-social";
     if (submodeValue === "seguro_defeso") canonical = "seguro-defeso";
+    if (submodeValue === "transito_ctb") canonical = "transito-ctb";
     if (targetKey === "tab-btn-consumidor" && submodeValue) {
-      canonical = submodeValue === "cdc" ? "cdc" : submodeValue;
+      if (submodeValue === "cdc") canonical = "cdc";
+      else if (submodeValue === "antt") canonical = "onibus-antt";
+      else canonical = submodeValue;
     }
     if (targetKey === "tab-btn-saude" && submodeValue) {
       canonical =
@@ -5965,6 +6252,177 @@ const TAB_PRESETS = {
     "clt-adic-estabilidade": "gestante",
     "clt-adic-estab-meses": "7",
   },
+  "cons-antt-idoso": {
+    "cons-mode": "antt",
+    "antt-cenario": "gratuidade_desconto",
+    "antt-perfil": "idoso_60_mais",
+    "antt-tarifa": "220.00",
+    "antt-idade": "67",
+    "antt-renda": "1621.00",
+    "antt-horas-antes": "8.0",
+    "antt-horas-atraso": "0.0",
+    "antt-peso-bagageiro": "20.0",
+    "antt-peso-mao": "4.0",
+    "antt-ocorrencia-bagagem": "nenhuma",
+    "antt-valor-declarado": "0.00",
+    "antt-cadunico": true,
+    "antt-convencional": true,
+    "antt-vagas-esgotadas": false,
+    "antt-compra-online-7d": false,
+    "antt-pernoite": false,
+    "antt-equip-pcd": false,
+  },
+  "cons-antt-cancelamento": {
+    "cons-mode": "antt",
+    "antt-cenario": "cancelamento_remarcacao",
+    "antt-perfil": "geral",
+    "antt-tarifa": "300.00",
+    "antt-idade": "34",
+    "antt-renda": "3500.00",
+    "antt-horas-antes": "5.0",
+    "antt-horas-atraso": "0.0",
+    "antt-peso-bagageiro": "18.0",
+    "antt-peso-mao": "3.0",
+    "antt-ocorrencia-bagagem": "nenhuma",
+    "antt-valor-declarado": "0.00",
+    "antt-cadunico": false,
+    "antt-convencional": true,
+    "antt-vagas-esgotadas": false,
+    "antt-compra-online-7d": false,
+    "antt-pernoite": false,
+    "antt-equip-pcd": false,
+  },
+  "cons-antt-bagagem": {
+    "cons-mode": "antt",
+    "antt-cenario": "bagagem",
+    "antt-perfil": "geral",
+    "antt-tarifa": "200.00",
+    "antt-idade": "30",
+    "antt-renda": "3000.00",
+    "antt-horas-antes": "6.0",
+    "antt-horas-atraso": "0.0",
+    "antt-peso-bagageiro": "36.0",
+    "antt-peso-mao": "5.0",
+    "antt-ocorrencia-bagagem": "dano_integral_extravio",
+    "antt-valor-declarado": "0.00",
+    "antt-cadunico": false,
+    "antt-convencional": true,
+    "antt-vagas-esgotadas": false,
+    "antt-compra-online-7d": false,
+    "antt-pernoite": false,
+    "antt-equip-pcd": false,
+  },
+  "reg-ctb-sne-alerta": {
+    "regionais-mode": "transito_ctb",
+    "ctb-gravidade": "gravissima",
+    "ctb-fator": "1",
+    "ctb-pontos-12m": "14",
+    "ctb-qtd-gravissimas": "1",
+    "ctb-qtd-medias": "0",
+    "ctb-dias-na": "15",
+    "ctb-dias-np": "",
+    "ctb-autossuspensiva": false,
+    "ctb-ear": false,
+    "ctb-ppd": false,
+    "ctb-sem-outras": false,
+    "ctb-sne-cdt": true,
+    "ctb-orgao-sne": true,
+    "ctb-defesa-previa": false,
+  },
+  "reg-ctb-art267": {
+    "regionais-mode": "transito_ctb",
+    "ctb-gravidade": "media",
+    "ctb-fator": "1",
+    "ctb-pontos-12m": "0",
+    "ctb-qtd-gravissimas": "0",
+    "ctb-qtd-medias": "0",
+    "ctb-dias-na": "12",
+    "ctb-dias-np": "",
+    "ctb-autossuspensiva": false,
+    "ctb-ear": false,
+    "ctb-ppd": false,
+    "ctb-sem-outras": true,
+    "ctb-sne-cdt": true,
+    "ctb-orgao-sne": true,
+    "ctb-defesa-previa": false,
+  },
+  "reg-ctb-decadencia": {
+    "regionais-mode": "transito_ctb",
+    "ctb-gravidade": "grave",
+    "ctb-fator": "1",
+    "ctb-pontos-12m": "10",
+    "ctb-qtd-gravissimas": "0",
+    "ctb-qtd-medias": "0",
+    "ctb-dias-na": "45",
+    "ctb-dias-np": "210",
+    "ctb-autossuspensiva": false,
+    "ctb-ear": false,
+    "ctb-ppd": false,
+    "ctb-sem-outras": false,
+    "ctb-sne-cdt": true,
+    "ctb-orgao-sne": true,
+    "ctb-defesa-previa": false,
+  },
+  "pcd-prio-80-super": {
+    "pcd-mode": "prioridades_meia_entrada",
+    "prio-idade": "82",
+    "prio-dias-doacao": "30",
+    "prio-renda": "2000.00",
+    "prio-ingresso": "120.00",
+    "prio-pcd": false,
+    "prio-tea": false,
+    "prio-gestante": false,
+    "prio-lactante": false,
+    "prio-colo": false,
+    "prio-obesidade": false,
+    "prio-mob-red": false,
+    "prio-doador": false,
+    "prio-doenca-grave": true,
+    "prio-violencia": false,
+    "prio-estudante": false,
+    "prio-cadunico": false,
+    "prio-acompanhante": false,
+  },
+  "pcd-prio-tea-acomp": {
+    "pcd-mode": "prioridades_meia_entrada",
+    "prio-idade": "12",
+    "prio-dias-doacao": "30",
+    "prio-renda": "2500.00",
+    "prio-ingresso": "100.00",
+    "prio-pcd": true,
+    "prio-tea": true,
+    "prio-gestante": false,
+    "prio-lactante": false,
+    "prio-colo": false,
+    "prio-obesidade": false,
+    "prio-mob-red": false,
+    "prio-doador": false,
+    "prio-doenca-grave": false,
+    "prio-violencia": false,
+    "prio-estudante": false,
+    "prio-cadunico": false,
+    "prio-acompanhante": true,
+  },
+  "pcd-prio-estudante-doador": {
+    "pcd-mode": "prioridades_meia_entrada",
+    "prio-idade": "23",
+    "prio-dias-doacao": "40",
+    "prio-renda": "1800.00",
+    "prio-ingresso": "80.00",
+    "prio-pcd": false,
+    "prio-tea": false,
+    "prio-gestante": false,
+    "prio-lactante": false,
+    "prio-colo": false,
+    "prio-obesidade": false,
+    "prio-mob-red": false,
+    "prio-doador": true,
+    "prio-doenca-grave": false,
+    "prio-violencia": false,
+    "prio-estudante": true,
+    "prio-cadunico": true,
+    "prio-acompanhante": false,
+  },
 };
 
 function applyTabPreset(presetId) {
@@ -6377,13 +6835,20 @@ function getCurrentCanonicalTabHash() {
     return el("edu-mode")?.value === "pe_de_meia_lic" ? "licenciaturas" : "prouni-fies";
   }
   if (activeCalcKey === "tab-btn-pcd") {
-    return el("pcd-mode")?.value === "veiculo_pcd" ? "veiculo-pcd" : "passe-livre-pcd";
+    const pcdMode = el("pcd-mode")?.value;
+    if (pcdMode === "veiculo_pcd") return "veiculo-pcd";
+    if (pcdMode === "prioridades_meia_entrada") return "prioridades-meia-entrada";
+    return "passe-livre-pcd";
   }
   if (activeCalcKey === "tab-btn-regionais") {
-    return el("regionais-mode")?.value === "seguro_defeso" ? "seguro-defeso" : "cnh-social";
+    const regMode = el("regionais-mode")?.value;
+    if (regMode === "seguro_defeso") return "seguro-defeso";
+    if (regMode === "transito_ctb") return "transito-ctb";
+    return "cnh-social";
   }
   if (activeCalcKey === "tab-btn-consumidor") {
-    return el("cons-mode")?.value || "cdc";
+    const consMode = el("cons-mode")?.value || "cdc";
+    return consMode === "antt" ? "onibus-antt" : consMode;
   }
   if (activeCalcKey === "tab-btn-saude") {
     const mode = el("saude-mode")?.value;
@@ -6420,6 +6885,8 @@ function getActiveSubmodeValue() {
   if (activeCalcKey === "tab-btn-justica") return el("just-mode")?.value || "gratuidade_acesso";
   if (activeCalcKey === "tab-btn-clt") return el("clt-mode")?.value || "rescisao";
   if (activeCalcKey === "tab-btn-mcmv") return el("moradia-mode")?.value || "mcmv";
+  if (activeCalcKey === "tab-btn-pcd") return el("pcd-mode")?.value || "passe_livre";
+  if (activeCalcKey === "tab-btn-regionais") return el("regionais-mode")?.value || "cnh_social";
   if (activeCalcKey === "tab-btn-inss") return el("inss-mode")?.value || "";
   if (activeCalcKey === "tab-btn-educacao") return el("edu-mode")?.value || "";
   return "";
@@ -6502,6 +6969,13 @@ function getActiveCalcContext() {
     (submode === "empregado_domestico" || submode === "adicionais_clt")
   ) {
     legalNotice = AVISO_LEGAL_TRABALHO_COMPLEMENTAR;
+  }
+  if (
+    submode === "antt" ||
+    submode === "transito_ctb" ||
+    submode === "prioridades_meia_entrada"
+  ) {
+    legalNotice = AVISO_LEGAL_MOBILIDADE_CIDADANIA;
   }
 
   return {

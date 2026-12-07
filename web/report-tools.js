@@ -294,6 +294,15 @@ function detectChannelDescriptor(calcKey, submode) {
         alvoPlaceholder: "[INSIRA NOME DA OPERADORA DO PLANO DE SAÚDE]",
       };
     }
+    if (mode === "antt") {
+      return {
+        orgao: "Guichê/SAC da Viação / Ouvidoria ANTT (166) / Consumidor.gov.br / Procon",
+        referencia:
+          "Resolução ANTT nº 6.033/2023 (Marco Regulatório TRIP), Lei nº 11.975/2009 e CDC",
+        alvoPlaceholder:
+          "[INSIRA NOME DA VIAÇÃO / LINHA INTERESTADUAL — SEM LOCALIZADOR OU DADOS PESSOAIS]",
+      };
+    }
     return {
       orgao: "Consumidor.gov.br / Procon / Juizado Especial Cível",
       referencia: "Código de Defesa do Consumidor (Lei nº 8.078/1990)",
@@ -441,6 +450,24 @@ function detectChannelDescriptor(calcKey, submode) {
     };
   }
 
+  if (calcKey === "regionais" && mode === "transito_ctb") {
+    return {
+      orgao: "Carteira Digital de Trânsito (CDT) / Órgão Autuador / JARI / Detran",
+      referencia:
+        "Código de Trânsito Brasileiro (Lei nº 9.503/1997, arts. 257 § 7º, 261, 267, 281 II, 282 § 6º e 284)",
+      alvoPlaceholder: "[INSIRA ÓRGÃO AUTUADOR / DETRAN — SEM PLACA, CNH OU Nº DE AIT]",
+    };
+  }
+
+  if (calcKey === "pcd" && mode === "prioridades_meia_entrada") {
+    return {
+      orgao: "Atendimento Presencial / Bilheteria / Procon / Secretaria da Vara ou Órgão Público",
+      referencia:
+        "Lei nº 10.048/2000 (redação Lei nº 14.626/2023), Estatuto da Pessoa Idosa (Lei nº 10.741/2003), Lei nº 12.933/2013, CPC art. 1.048 e Lei nº 9.784/1999 art. 69-A",
+      alvoPlaceholder: "[INSIRA ESTABELECIMENTO, BILHETERIA OU ÓRGÃO PÚBLICO]",
+    };
+  }
+
   return {
     orgao: "CRAS / CadÚnico / Central de Atendimento do Órgão Competente",
     referencia: "Normativas vigentes do programa consultado",
@@ -507,6 +534,18 @@ export function buildProtocolDraft({
   } else if (mode === "empregado_domestico" || mode === "adicionais_clt") {
     lines.push(
       "Diante da legislação trabalhista aplicável (LC nº 150/2015 / CLT / CCT da categoria), solicito conferência da folha, recolhimento regular em DAE/FGTS ou pagamento dos adicionais e reflexos devidos.",
+    );
+  } else if (mode === "antt") {
+    lines.push(
+      "Diante da Resolução ANTT nº 6.033/2023 e da Lei nº 11.975/2009, solicito o cumprimento imediato do direito de gratuidade/desconto, cancelamento/reembolso no prazo legal ou assistência e reparação de bagagem, sob pena de registro na Ouvidoria ANTT (166), Procon e JEC.",
+    );
+  } else if (mode === "transito_ctb") {
+    lines.push(
+      "Diante do Código de Trânsito Brasileiro (Lei nº 9.503/1997, arts. 267, 281 II, 282 § 6º e 284), solicito análise formal da defesa prévia/recurso, arquivamento por decadência ou conversão obrigatória em advertência por escrito, ou guia com desconto SNE aplicável.",
+    );
+  } else if (mode === "prioridades_meia_entrada") {
+    lines.push(
+      "Diante da Lei nº 10.048/2000 (redação Lei nº 14.626/2023), do Estatuto da Pessoa Idosa (Lei nº 10.741/2003), da Lei nº 12.933/2013, do CPC art. 1.048 e da Lei nº 9.784/1999 art. 69-A, solicito cumprimento imediato do atendimento prioritário, meia-entrada ou tramitação prioritária.",
     );
   } else if (calcKey === "consumidor") {
     lines.push(

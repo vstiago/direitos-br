@@ -37,7 +37,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.22.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.23.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -70,9 +70,9 @@
               "Seguro-Desemprego, Abono Salarial PIS/PASEP, INSS (Transição e Benefícios), PRONAF e PAA (CAF)",
               "Programa Acredita (Primeiro Passo e ProCred 360) e Move Brasil (Frota, App, Táxi e Entregadores)",
               "Educação Superior: ProUni (100%/50%), FIES / FIES Social e Pé-de-Meia Licenciaturas (CAPES)",
-              "Direitos PcD: Passe Livre Interestadual Digital (Portarias 2026) e Isenção de Veículo PcD (IPI / LC nº 214/2025 + IOF)",
-              "Programas com Execução Regional: CNH Social (Lei nº 15.153/2025) e Seguro-Defeso (MTE / Lei nº 15.399/2026)",
-              "Direitos do Consumidor e Regulados: CDC, Passageiro Aéreo (ANAC), Energia (ANEEL), Telecom (Novo RGC ANATEL), Saúde (ANS) e JEC",
+              "Direitos PcD & Cidadania: Passe Livre Digital (Portarias 2026), Isenção Veicular PcD (IPI / LC nº 214/2025 + IOF) e Atendimento Prioritário / Meia-Entrada (Lei nº 14.626/2023)",
+              "Trânsito (CTB) e Programas Regionais: Multas/SNE 40%/CNH 20-30-40/Art. 267/Decadência (CTB), CNH Social (Lei nº 15.153/2025) e Seguro-Defeso (MTE / Lei nº 15.399/2026)",
+              "Direitos do Consumidor e Regulados: CDC, Passageiro Aéreo (ANAC), Ônibus Interestadual (ANTT Res. 6.033/2023), Energia (ANEEL), Telecom (Novo RGC ANATEL), Saúde (ANS) e JEC",
               "Saúde & SUS: Farmácia Popular (41 itens gratuitos + Dignidade Menstrual), RENAME (CBAF/CESAF/CEAF) e Falta no SUS (Ouvidoria 136, Defensoria e STF Temas 6/1.234)",
               "Bancos, Dívidas e Golpes: Pix MED 2.0 & Serviços Essenciais, Teto do Rotativo (100%) & Margem Consignável, Superendividamento (Lei 14.181/2021) e Negativação Indevida SPC/Serasa",
               "Impostos & Reforma Tributária: Isenção de IRPF por Doença Grave (Lei 7.713/88), Comparativo IRPF Anual (Simplificado × Completa + Redutor Lei 15.270/2025) e Cashback da Reforma Tributária (CBS/IBS)",
@@ -125,7 +125,7 @@
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.22.0 · Zero-PII</span>
+          <span class="brand-tag">v0.23.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -272,7 +272,7 @@
         <div class="hub-header">
           <h2>O que você quer calcular hoje?</h2>
           <p class="hub-subtitle">
-            Comece pela sua situação atual abaixo ou pesquise qualquer uma das 43 ferramentas.
+            Comece pela sua situação atual abaixo ou pesquise qualquer uma das 46 ferramentas.
           </p>
         </div>
 
@@ -729,7 +729,7 @@
 
         <div class="hub-group" data-hub-cat="outros">
           <div class="hub-group-head">
-            <h3>Direitos PcD e Programas Regionais</h3>
+            <h3>Direitos PcD, Trânsito e Programas Regionais</h3>
             <p>Passe livre interestadual, isenção veicular federal, CNH Social e Seguro-Defeso</p>
           </div>
           <div class="hub-grid">
@@ -790,6 +790,36 @@
               <span class="hub-card-desc">
                 Avalie RGP, CadÚnico sem teto de renda, teto de 5 parcelas de 1 SM e janela de
                 pedido conforme o defeso local.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-regionais"
+              data-submode-select="regionais-mode"
+              data-submode-value="transito_ctb"
+              data-search-terms="trânsito multa cnh pontos sne 40 advertencia 267 decadencia ppd ear ctb"
+            >
+              <span class="hub-badge">Trânsito (CTB)</span>
+              <strong>Multas, Pontos CNH &amp; SNE 40%</strong>
+              <span class="hub-card-desc">
+                Teto 20/30/40 pts, desconto SNE 40% × recurso, advertência art. 267, PPD e decadência.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-pcd"
+              data-submode-select="pcd-mode"
+              data-submode-value="prioridades_meia_entrada"
+              data-search-terms="atendimento prioritario superprioridade 80 meia entrada cie id jovem tea autismo doador sangue tramitacao"
+            >
+              <span class="hub-badge">Prioridades &amp; Meia</span>
+              <strong>Atendimento Prioritário &amp; Meia-Entrada</strong>
+              <span class="hub-card-desc">
+                Filas 60+/80+/TEA/doador 120d, meia-entrada 50% (cota 40%), CDT e tramitação prioritária.
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
@@ -877,6 +907,21 @@
               <span class="hub-card-desc">
                 Compare prazos máximos em dias úteis (0 a 21d), negativa no Rol, 5 requisitos do STF
                 (ADI 7.265) e reembolso em até 30 dias.
+              </span>
+              <span class="hub-card-cta">Abrir cálculo →</span>
+            </button>
+            <button
+              type="button"
+              class="hub-card"
+              data-open-calc="tab-btn-consumidor"
+              data-submode-select="cons-mode"
+              data-submode-value="antt"
+              data-search-terms="ônibus antt interestadual passagem gratuidade idoso id jovem passe livre cancelamento 5 atraso 1h 3h bagagem 30 kg extravio"
+            >
+              <span class="hub-badge">Transporte (ANTT)</span>
+              <strong>Ônibus Interestadual (ANTT)</strong>
+              <span class="hub-card-desc">
+                Gratuidade/50% (Idoso, ID Jovem, PcD), cancelamento 5%, atraso &gt;1h/&gt;3h e bagagem 30+5 kg.
               </span>
               <span class="hub-card-cta">Abrir cálculo →</span>
             </button>
@@ -2874,12 +2919,15 @@
         <div class="split-grid">
           <div class="sheet">
             <div class="sheet-header">
-              <h2>Direitos PcD (Passe Livre Digital &amp; Veículo PcD)</h2>
+              <h2>Direitos PcD, Atendimento Prioritário &amp; Meia-Entrada</h2>
               <div class="preset-row" aria-label="Exemplos Direitos PcD">
                 <button type="button" class="btn btn-sm" data-tab-preset="pcd-passe-elegivel">Passe Livre Elegível</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="pcd-passe-acompanhante">Passe + Acompanhante</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="pcd-veiculo-ipi-2026">Veículo IPI 2026</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="pcd-veiculo-lc214-2027">Veículo LC 214 (2027)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="pcd-prio-80-super">Superprioridade 80+</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="pcd-prio-tea-acomp">TEA + Acompanhante</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="pcd-prio-estudante-doador">Estudante + Doador 120d</button>
               </div>
             </div>
 
@@ -2889,6 +2937,7 @@
                 <select id="pcd-mode">
                   <option value="passe_livre" selected>Passe Livre Interestadual Digital (Portarias 2026)</option>
                   <option value="veiculo_pcd">Isenção de Veículo PcD (IPI / LC nº 214/2025 + IOF × ICMS UF)</option>
+                  <option value="prioridades_meia_entrada">Atendimento Prioritário, Meia-Entrada &amp; Tramitação (Lei nº 14.626/2023)</option>
                 </select>
               </div>
             </div>
@@ -3016,6 +3065,81 @@
                 </label>
               </div>
             </div>
+
+            <div data-pcd-group="prioridades_meia_entrada" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="prio-idade">Idade (anos · 60+ / 65+ / 80+)</label>
+                  <input id="prio-idade" type="number" min="0" max="130" value="65" />
+                </div>
+                <div class="field">
+                  <label for="prio-dias-doacao">Dias desde doação de sangue (validade 120d)</label>
+                  <input id="prio-dias-doacao" type="number" min="0" max="3650" value="30" />
+                </div>
+                <div class="field">
+                  <label for="prio-renda">Renda familiar mensal (R$ · ID Jovem &lt;= 2 SM)</label>
+                  <input id="prio-renda" type="text" inputmode="decimal" value="2000.00" />
+                </div>
+                <div class="field">
+                  <label for="prio-ingresso">Valor do ingresso inteira (R$)</label>
+                  <input id="prio-ingresso" type="text" inputmode="decimal" value="100.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="prio-pcd" type="checkbox" />
+                  <span>Pessoa com deficiência (PcD — LBI / Lei nº 10.048/2000)</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-tea" type="checkbox" />
+                  <span>Transtorno do Espectro Autista — TEA (CIPTEA / Lei 14.626)</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-gestante" type="checkbox" />
+                  <span>Gestante</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-lactante" type="checkbox" />
+                  <span>Lactante</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-colo" type="checkbox" />
+                  <span>Pessoa com criança de colo</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-obesidade" type="checkbox" />
+                  <span>Pessoa obesa</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-mob-red" type="checkbox" />
+                  <span>Pessoa com mobilidade reduzida (Lei nº 14.626/2023)</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-doador" type="checkbox" />
+                  <span>Doador de sangue com comprovante (até 120 dias)</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-doenca-grave" type="checkbox" />
+                  <span>Doença grave (prioridade processual CPC 1.048 / Lei 9.784)</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-violencia" type="checkbox" />
+                  <span>Vítima de violência doméstica (prioridade judicial CPC 1.048 III)</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-estudante" type="checkbox" />
+                  <span>Estudante com CIE (meia-entrada 50% sujeita à cota de 40%)</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-cadunico" type="checkbox" />
+                  <span>CadÚnico ativo (ID Jovem 15–29 anos até 2 SM)</span>
+                </label>
+                <label class="check-label">
+                  <input id="prio-acompanhante" type="checkbox" />
+                  <span>Necessita acompanhante em eventos (PcD / TEA)</span>
+                </label>
+              </div>
+            </div>
           </div>
 
           <div class="sheet" aria-live="polite" id="pcd-results"></div>
@@ -3027,21 +3151,25 @@
         <div class="split-grid">
           <div class="sheet">
             <div class="sheet-header">
-              <h2>Programas Federais com Execução Estadual/Regional</h2>
+              <h2>Trânsito (CTB) e Programas com Execução Regional</h2>
               <div class="preset-row" aria-label="Exemplos Programas Regionais">
                 <button type="button" class="btn btn-sm" data-tab-preset="cnh-social-edital-pendente">CNH Social (Sem Edital)</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="cnh-social-edital-aberto">CNH Social (Com Edital)</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="defeso-elegivel-mte">Defeso Elegível (MTE)</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="defeso-sem-calendario-uf">Defeso Sem Portaria UF</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="reg-ctb-sne-alerta">SNE 40% × Risco CNH</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="reg-ctb-art267">Advertência Art. 267</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="reg-ctb-decadencia">Decadência NA/NP</button>
               </div>
             </div>
 
             <div class="form-grid" style="margin-bottom: 12px">
               <div class="field full">
-                <label for="regionais-mode">Programa com Execução Regional</label>
+                <label for="regionais-mode">Programa / Área de Trânsito e Execução Regional</label>
                 <select id="regionais-mode">
                   <option value="cnh_social" selected>CNH Social — Critério Federal (Lei nº 15.153/2025)</option>
                   <option value="seguro_defeso">Seguro-Defeso — Pescador Artesanal (MTE / Lei nº 15.399/2026)</option>
+                  <option value="transito_ctb">Trânsito, Multas, Pontos CNH &amp; SNE 40% (CTB)</option>
                 </select>
               </div>
             </div>
@@ -3150,6 +3278,82 @@
                 </label>
               </div>
             </div>
+
+            <div data-regionais-group="transito_ctb" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="ctb-gravidade">Natureza / Gravidade da infração (CTB art. 258)</label>
+                  <select id="ctb-gravidade">
+                    <option value="leve">Leve (3 pontos · R$ 88,38)</option>
+                    <option value="media" selected>Média (4 pontos · R$ 130,16)</option>
+                    <option value="grave">Grave (5 pontos · R$ 195,23)</option>
+                    <option value="gravissima">Gravíssima (7 pontos · R$ 293,47 × fator)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ctb-fator">Fator multiplicador (apenas gravíssima: 1x a 60x)</label>
+                  <select id="ctb-fator">
+                    <option value="1" selected>1x (padrão / demais gravidades)</option>
+                    <option value="2">2x</option>
+                    <option value="3">3x (ultrapassagem contramão / faixa contínua)</option>
+                    <option value="5">5x (forçar passagem / racha inicial)</option>
+                    <option value="10">10x (lei seca / embriaguez / recusa bafômetro)</option>
+                    <option value="20">20x (usar veículo para interromper via)</option>
+                    <option value="60">60x (organizar bloqueio completo da via)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ctb-pontos-12m">Pontos já acumulados nos últimos 12 meses</label>
+                  <input id="ctb-pontos-12m" type="number" min="0" max="200" value="12" />
+                </div>
+                <div class="field">
+                  <label for="ctb-qtd-gravissimas">Gravíssimas anteriores nos últimos 12 meses</label>
+                  <input id="ctb-qtd-gravissimas" type="number" min="0" max="50" value="0" />
+                </div>
+                <div class="field">
+                  <label for="ctb-qtd-medias">Médias anteriores nos últimos 12 meses (PPD)</label>
+                  <input id="ctb-qtd-medias" type="number" min="0" max="50" value="0" />
+                </div>
+                <div class="field">
+                  <label for="ctb-dias-na">Dias até expedição da Notificação de Autuação (NA)</label>
+                  <input id="ctb-dias-na" type="number" min="0" max="3650" value="15" />
+                </div>
+                <div class="field full">
+                  <label for="ctb-dias-np">Dias até expedição da Notificação de Penalidade (NP · vazio se sem NP)</label>
+                  <input id="ctb-dias-np" type="number" min="0" max="3650" value="" placeholder="Opcional (deixe vazio se ainda sem NP)" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="ctb-autossuspensiva" type="checkbox" />
+                  <span>Infração autossuspensiva (ex.: art. 165, 218 III &gt;50%)</span>
+                </label>
+                <label class="check-label">
+                  <input id="ctb-ear" type="checkbox" />
+                  <span>Exerce Atividade Remunerada (EAR — teto 40 pts + reciclagem 30–39)</span>
+                </label>
+                <label class="check-label">
+                  <input id="ctb-ppd" type="checkbox" />
+                  <span>CNH Provisória (PPD — primeiro ano; art. 148 § 3º)</span>
+                </label>
+                <label class="check-label">
+                  <input id="ctb-sem-outras" type="checkbox" />
+                  <span>Sem nenhuma outra infração nos últimos 12 meses (Art. 267 CTB)</span>
+                </label>
+                <label class="check-label">
+                  <input id="ctb-sne-cdt" type="checkbox" checked />
+                  <span>Condutor com adesão ativa ao SNE (Carteira Digital de Trânsito)</span>
+                </label>
+                <label class="check-label">
+                  <input id="ctb-orgao-sne" type="checkbox" checked />
+                  <span>Órgão autuador aderente ao SNE (40% sem recurso)</span>
+                </label>
+                <label class="check-label">
+                  <input id="ctb-defesa-previa" type="checkbox" />
+                  <span>Apresentou defesa prévia / indicação no prazo (NP em 360d)</span>
+                </label>
+              </div>
+            </div>
           </div>
 
           <div class="sheet" aria-live="polite" id="regionais-results"></div>
@@ -3174,6 +3378,9 @@
                 <button type="button" class="btn btn-sm" data-tab-preset="cons-anatel-contestacao">Fatura Telecom 30d</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="cons-anatel-cancelamento">Cancelar Telecom</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="cons-ans-prazo">Plano Saúde RN 566</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-antt-idoso">Ônibus ANTT Idoso</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-antt-cancelamento">Cancelamento ANTT 5%</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-antt-bagagem">Bagagem / Extravio ANTT</button>
               </div>
             </div>
 
@@ -3186,6 +3393,7 @@
                   <option value="aneel">ANEEL — Energia Elétrica (REN nº 1.000/2021 / PID)</option>
                   <option value="anatel">ANATEL — Internet, Celular e TV (Novo RGC Res. 765)</option>
                   <option value="ans">ANS — Planos de Saúde (RN 566/623 e ADI 7.265/STF)</option>
+                  <option value="antt">ANTT — Ônibus Interestadual (Gratuidade, Reembolso &amp; Bagagem)</option>
                 </select>
               </div>
             </div>
@@ -3559,6 +3767,96 @@
                 <label class="check-label">
                   <input id="cons-ans-pedido-previo" type="checkbox" checked />
                   <span>Já houve pedido prévio à operadora</span>
+                </label>
+              </div>
+            </div>
+
+            <div data-cons-group="antt" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="antt-cenario">Cenário principal ANTT</label>
+                  <select id="antt-cenario">
+                    <option value="gratuidade_desconto" selected>Gratuidade / Desconto 50% (Idoso, ID Jovem, PcD, Criança)</option>
+                    <option value="cancelamento_remarcacao">Cancelamento, Reembolso (5%) e Remarcação (12 meses)</option>
+                    <option value="atraso_interrupcao">Atraso / Interrupção de Viagem (&gt;1h / &gt;3h)</option>
+                    <option value="bagagem">Bagagem (30+5 kg), Excesso e Indenização (UMRP)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="antt-perfil">Perfil do passageiro</label>
+                  <select id="antt-perfil">
+                    <option value="idoso_60_mais" selected>Idoso 60+ (até 2 SM — art. 40 Estatuto)</option>
+                    <option value="id_jovem">ID Jovem (15–29 anos, CadÚnico até 2 SM)</option>
+                    <option value="pcd_passe_livre">Passe Livre PcD Federal (até 1 SM per capita)</option>
+                    <option value="crianca_ate_5">Criança até 5 anos no colo (6 incompletos)</option>
+                    <option value="geral">Passageiro geral / pagante</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="antt-tarifa">Tarifa base da passagem (R$)</label>
+                  <input id="antt-tarifa" type="text" inputmode="decimal" value="180.00" />
+                </div>
+                <div class="field">
+                  <label for="antt-idade">Idade (anos)</label>
+                  <input id="antt-idade" type="number" min="0" max="130" value="65" />
+                </div>
+                <div class="field">
+                  <label for="antt-renda">Renda de referência (R$)</label>
+                  <input id="antt-renda" type="text" inputmode="decimal" value="1621.00" />
+                </div>
+                <div class="field">
+                  <label for="antt-horas-antes">Horas antes do embarque</label>
+                  <input id="antt-horas-antes" type="number" min="0" step="0.5" value="6.0" />
+                </div>
+                <div class="field">
+                  <label for="antt-horas-atraso">Horas de atraso / interrupção</label>
+                  <input id="antt-horas-atraso" type="number" min="0" step="0.5" value="0.0" />
+                </div>
+                <div class="field">
+                  <label for="antt-peso-bagageiro">Bagageiro (kg · limite 30 kg)</label>
+                  <input id="antt-peso-bagageiro" type="number" min="0" step="0.5" value="20.0" />
+                </div>
+                <div class="field">
+                  <label for="antt-peso-mao">Porta-embrulhos (kg · limite 5 kg)</label>
+                  <input id="antt-peso-mao" type="number" min="0" step="0.5" value="4.0" />
+                </div>
+                <div class="field">
+                  <label for="antt-ocorrencia-bagagem">Ocorrência de bagagem</label>
+                  <select id="antt-ocorrencia-bagagem">
+                    <option value="nenhuma" selected>Nenhuma</option>
+                    <option value="dano_parcial">Dano parcial (teto 3.000 UMRP)</option>
+                    <option value="dano_integral_extravio">Dano integral / extravio (10.000 UMRP)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="antt-valor-declarado">Valor declarado prévio (R$ · opcional)</label>
+                  <input id="antt-valor-declarado" type="text" inputmode="decimal" value="0.00" />
+                </div>
+              </div>
+              <div class="checks-grid">
+                <label class="check-label">
+                  <input id="antt-cadunico" type="checkbox" checked />
+                  <span>CadÚnico ativo (ID Jovem / Passe Livre)</span>
+                </label>
+                <label class="check-label">
+                  <input id="antt-convencional" type="checkbox" checked />
+                  <span>Serviço convencional interestadual</span>
+                </label>
+                <label class="check-label">
+                  <input id="antt-vagas-esgotadas" type="checkbox" />
+                  <span>2 vagas gratuitas já esgotadas</span>
+                </label>
+                <label class="check-label">
+                  <input id="antt-compra-online-7d" type="checkbox" />
+                  <span>Compra fora da agência há até 7 dias (CDC art. 49)</span>
+                </label>
+                <label class="check-label">
+                  <input id="antt-pernoite" type="checkbox" />
+                  <span>Atraso com necessidade de pernoite</span>
+                </label>
+                <label class="check-label">
+                  <input id="antt-equip-pcd" type="checkbox" />
+                  <span>Cadeira de rodas / equipamento de locomoção PcD</span>
                 </label>
               </div>
             </div>
@@ -4539,6 +4837,6 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </dialog>
 
-    <script type="module" src="./app.js?v=0.22.0"></script>
+    <script type="module" src="./app.js?v=0.23.0"></script>
   </body>
 </html>

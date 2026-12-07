@@ -849,7 +849,7 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 52
+        assert len(tool_names) == 55
         assert "checkup_direitos_familia" in tool_names
         assert "simular_paa" in tool_names
         assert "avaliar_programa_acredita" in tool_names
@@ -872,6 +872,9 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert "avaliar_distrato_imovel" in tool_names
         assert "simular_empregado_domestico" in tool_names
         assert "avaliar_adicionais_clt" in tool_names
+        assert "avaliar_onibus_antt" in tool_names
+        assert "avaliar_transito_ctb" in tool_names
+        assert "avaliar_prioridades_meia_entrada" in tool_names
         assert "avaliar_pix_med_banco" in tool_names
         assert "avaliar_rotativo_consignado" in tool_names
         assert "avaliar_superendividamento" in tool_names
@@ -1016,8 +1019,11 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/distrato-imovel",
             "/api/v1/empregado-domestico",
             "/api/v1/adicionais-clt",
+            "/api/v1/onibus-antt",
+            "/api/v1/transito-ctb",
+            "/api/v1/prioridades-meia-entrada",
         }
-        assert len(spec["paths"]) == 60
+        assert len(spec["paths"]) == 63
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -1063,6 +1069,9 @@ def test_openapi_schema_and_docs_endpoints() -> None:
         assert schemas["DistratoImovelInput"]["additionalProperties"] is False
         assert schemas["EmpregadoDomesticoInput"]["additionalProperties"] is False
         assert schemas["AdicionaisCltInput"]["additionalProperties"] is False
+        assert schemas["OnibusAnttInput"]["additionalProperties"] is False
+        assert schemas["TransitoCtbInput"]["additionalProperties"] is False
+        assert schemas["PrioridadesMeiaEntradaInput"]["additionalProperties"] is False
         assert schemas["HouseholdProfile"]["additionalProperties"] is False
 
         docs_resp = client.get("/docs")
@@ -1135,3 +1144,61 @@ def test_v022_contratos_trabalho_http_endpoints_and_zero_pii() -> None:
         )
         assert r_pii_dom.status_code == 422
         assert "999999" not in r_pii_dom.text
+
+
+def test_v023_mobilidade_cidadania_http_endpoints_and_zero_pii() -> None:
+    app = create_http_app()
+    with TestClient(app) as client:
+        r_antt = client.post(
+            "/api/v1/onibus-antt?data_referencia=2026-11-01",
+            json={
+                "cenario": "bagagem",
+                "valor_tarifa": "200.00",
+                "peso_bagageiro_kg": "35.0",
+                "ocorrencia_bagagem": "dano_parcial",
+            },
+        )
+        assert r_antt.status_code == 200
+        assert r_antt.json()["excesso_bagagem_kg"] == 5
+        assert r_antt.json()["teto_indenizacao_bagagem_antt"] == "876.92"
+
+        r_ctb = client.post(
+            "/api/v1/transito-ctb?data_referencia=2026-11-01",
+            json={"gravidade_infracao": "media", "sem_outras_infracoes_12m": True},
+        )
+        assert r_ctb.status_code == 200
+        assert r_ctb.json()["elegivel_advertencia_obrigatoria_art267"] is True
+        assert r_ctb.json()["valor_com_desconto_40_sne"] == "78.10"
+
+        r_prio = client.post(
+            "/api/v1/prioridades-meia-entrada?data_referencia=2026-11-01",
+            json={
+                "idade_anos": 82,
+                "doenca_grave_lei_7713": True,
+                "valor_ingresso_inteira": "120.00",
+            },
+        )
+        assert r_prio.status_code == 200
+        assert r_prio.json()["tem_superprioridade_80_mais"] is True
+        assert r_prio.json()["valor_meia_entrada"] == "60.00"
+
+        r_pii_ctb = client.post(
+            "/api/v1/transito-ctb",
+            json={"cnh": "01234567890"},
+        )
+        assert r_pii_ctb.status_code == 422
+        assert "01234567890" not in r_pii_ctb.text
+
+        r_pii_antt = client.post(
+            "/api/v1/onibus-antt",
+            json={"bilhete_onibus": "BIL-SECRET"},
+        )
+        assert r_pii_antt.status_code == 422
+        assert "BIL-SECRET" not in r_pii_antt.text
+
+        r_pii_prio = client.post(
+            "/api/v1/prioridades-meia-entrada",
+            json={"numero_ciptea": "CIP-SECRET"},
+        )
+        assert r_pii_prio.status_code == 422
+        assert "CIP-SECRET" not in r_pii_prio.text

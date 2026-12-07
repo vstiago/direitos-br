@@ -4,21 +4,21 @@
 
 ## Overview
 
-- **Live Web App (100% browser-side, zero PII):** https://vstiago.github.io/direitos-br/ — static Vanilla HTML/JS/CSS PWA featuring 6-situation guided triage, 43-card Hub with category filter chips (94 guided presets), session-only cross-calculator parameter reuse, `#fragment`-only offline config links + pure SVG QR Codes, A4 printable dossiers, and zero-PII protocol draft text.
+- **Live Web App (100% browser-side, zero PII):** https://vstiago.github.io/direitos-br/ — static Vanilla HTML/JS/CSS PWA featuring 6-situation guided triage, 46-card Hub with 8 category filter chips (103 guided presets), session-only cross-calculator parameter reuse, `#fragment`-only offline config links + pure SVG QR Codes, A4 printable dossiers, and zero-PII protocol draft text.
 - **Official MCP Registry & Remote Server:** `io.github.vstiago/direitos-br` (`uvx direitos-br serve` over `stdio` or `streamable-http` at `https://direitos-br-osrkci2akq-rj.a.run.app/mcp`; optional ANVISA+CNES SQLite catalog via `direitos-br[saude-dados]` or Docker `INSTALL_SAUDE_DADOS=1` / `CLOUDRUN_ENABLE_SAUDE_CATALOG`).
 - **Source Code & Documentation:** https://github.com/vstiago/direitos-br
 - **License:** MIT
-- **Architecture:** Exact `Decimal` / BigInt cent-for-cent arithmetic backed by date-versioned TOML parameter tables (`2026-01`, `2026-10`, and provisional `2027-01`). Inputs enforce `extra="forbid"` and explicitly reject personal identifiable information (`cpf`, `cns`, `cartao_sus`, `numero_cns`, `nis`, `pis`, `pasep`, `nit`, `nome`, `endereco`, `telefone`, `email`, `rg`, `cep`, `prontuario`, `numero_lme`, `numero_receita`, `cid`, `cid10`, `cid11`, `chave_pix`, `pix`, `conta_bancaria`, `numero_conta`, `agencia`, `numero_cartao`, `cartao_credito`, `cvv`, `codigo_barras`, `linha_digitavel`, `e2e_id`, `id_transacao`, `numero_bo`, `boletim_ocorrencia`, `numero_recibo_irpf`, `recibo_irpf`, `titulo_eleitoral`, `oab`, `numero_oab`, `numero_autos`, `processo_judicial`, `numero_vara`, `certidao_nascimento`, `certidao_casamento`, `nome_alimentando`, `laudo_numero`, `chave_nfe`, `numero_nfe`, `matricula_imovel`, `inscricao_imobiliaria`, `iptu_numero`, `nome_locador`, `nome_locatario`, `nome_fiador`, `creci`, `numero_creci`, `esocial_codigo`, `codigo_acesso_esocial`, `numero_dae`, `nis_empregado`, `senha`, `token`).
+- **Architecture:** Exact `Decimal` / BigInt cent-for-cent arithmetic backed by date-versioned TOML parameter tables (`2026-01`, `2026-10`, and provisional `2027-01`). Inputs enforce `extra="forbid"` and explicitly reject personal identifiable information (`cpf`, `cns`, `cartao_sus`, `numero_cns`, `nis`, `pis`, `pasep`, `nit`, `nome`, `endereco`, `telefone`, `email`, `rg`, `cep`, `prontuario`, `numero_lme`, `numero_receita`, `cid`, `cid10`, `cid11`, `chave_pix`, `pix`, `conta_bancaria`, `numero_conta`, `agencia`, `numero_cartao`, `cartao_credito`, `cvv`, `codigo_barras`, `linha_digitavel`, `e2e_id`, `id_transacao`, `numero_bo`, `boletim_ocorrencia`, `numero_recibo_irpf`, `recibo_irpf`, `titulo_eleitoral`, `oab`, `numero_oab`, `numero_autos`, `processo_judicial`, `numero_vara`, `certidao_nascimento`, `certidao_casamento`, `nome_alimentando`, `laudo_numero`, `chave_nfe`, `numero_nfe`, `matricula_imovel`, `inscricao_imobiliaria`, `iptu_numero`, `nome_locador`, `nome_locatario`, `nome_fiador`, `creci`, `numero_creci`, `esocial_codigo`, `codigo_acesso_esocial`, `numero_dae`, `nis_empregado`, `cnh`, `registro_cnh`, `ait`, `auto_infracao`, `numero_ait`, `bilhete_onibus`, `localizador_onibus`, `numero_cie`, `numero_ciptea`, `comprovante_doacao_numero`, `senha`, `token`).
 
 ## Normative Parameter Versions
 
-- `2026-01` (`effective_from = 2026-01-01`): Minimum wage R$ 1.621,00 (Decreto nº 12.797/2025), pre-October 2026 Bolsa Família (piso R$ 600,00), Portaria Interministerial MPS/MF nº 13/2026 (INSS ceiling R$ 8.475,55), Lei nº 15.270/2025 (IRRF exemption/reduction up to R$ 5.000 / R$ 7.350 and annual R$ 60k/88.2k reducer), Lei nº 7.713/1988 serious illness IRPF exemption, Resolução CSDPU nº 240/2025, Anexo LXXVII / Portaria GM/MS nº 6.613/2025 (Farmácia Popular 41 free items), and initial 2026 MCMV, tenancy/distrato, domestic-worker DAE, & banking rules.
+- `2026-01` (`effective_from = 2026-01-01`): Minimum wage R$ 1.621,00 (Decreto nº 12.797/2025), pre-October 2026 Bolsa Família (piso R$ 600,00), Portaria Interministerial MPS/MF nº 13/2026 (INSS ceiling R$ 8.475,55), Lei nº 15.270/2025 (IRRF exemption/reduction up to R$ 5.000 / R$ 7.350 and annual R$ 60k/88.2k reducer), Lei nº 7.713/1988 serious illness IRPF exemption, Resolução CSDPU nº 240/2025, Anexo LXXVII / Portaria GM/MS nº 6.613/2025 (Farmácia Popular 41 free items), and initial 2026 MCMV, tenancy/distrato, domestic-worker DAE, mobility/traffic/priorities, & banking rules.
 - `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00), Minha Casa, Minha Vida via Portaria MCID nº 333/2026, ANAC Res. nº 813/819-2026 (from 26/10/2026), Pix MED 2.0 multi-layer tracing & 80d receiver contestation via Res. BCB nº 493/2025 & IN BCB nº 766/2026 (from 26/10/2026), and Farmácia Popular Anexo LXXVII-A (Portaria GM/MS nº 12.091/2026).
-- `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`), Tax Reform Cashback CBS/IBS transition schedule (LC nº 214/2025 / LC nº 227/2026), and provisional PLOA 2027 minimum wage scaffold across social, housing/real-estate, labor/DAE, consumer, banking, SUS, tax, and justice tables.
+- `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`), Tax Reform Cashback CBS/IBS transition schedule (LC nº 214/2025 / LC nº 227/2026), and provisional PLOA 2027 minimum wage scaffold across social, mobility/priorities, housing/real-estate, labor/DAE, consumer, banking, SUS, tax, and justice tables.
 
-## MCP Server (52 Base Tools + 2 Optional ANVISA/CNES Catalog Tools with Domain Scoping)
+## MCP Server (55 Base Tools + 2 Optional ANVISA/CNES Catalog Tools with Domain Scoping)
 
-Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all 7 registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`, `saude`, `financeiro`, `tributario`, `justica`). Installing `direitos-br[saude-dados]` and running `direitos-br data sync saude` adds 2 local SQLite lookup tools (`54` total / `5` in `saude`):
+Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all 7 registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`, `saude`, `financeiro`, `tributario`, `justica`). Installing `direitos-br[saude-dados]` and running `direitos-br data sync saude` adds 2 local SQLite lookup tools (`57` total / `5` in `saude`):
 
 ```bash
 uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp
@@ -80,8 +80,11 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 50. `avaliar_distrato_imovel` — Real-estate off-plan/lot cancellation (Lei nº 13.786/2018 & Lei nº 6.766/1979): 7-day sales-stand withdrawal (100% refund), builder delay (> 180d tolerance -> 100% refund in 60d or 1%/mo indemnity, art. 43-A), retention caps (25% without / 50% with patrimônio de afetação; 10% allotment), fruição, and STJ Tema 938 / Súmula 543 brokerage rules.
 51. `simular_empregado_domestico` — Domestic worker & eSocial DAE guide (LC nº 150/2015 & Lei nº 14.438/2022): day-laborer (<= 2d/wk) vs. formal domestic boundary, monthly DAE (8% INSS + 0.8% GILRAT + 8% FGTS + 3.2% severance reserve + employee INSS/IRRF 2026 - Salário-Família), VT (up to 6%), and 13th/vacation monthly provisions.
 52. `avaliar_adicionais_clt` — CLT Overtime, Night Shift, Risk & Job Stability: 50%/100% overtime, urban (52m30s / 8/7 factor + 20%) & rural (+25%) night shift, non-cumulation rule choosing greater between insalubridade (10%/20%/40% SM) and periculosidade (30% base salary, TST Tema 17 IRR), DSR reflection (Súmula 172 TST), 8% FGTS, and statutory/CCT job protections (pregnancy, B91 work injury, CIPA, union).
-53. `consultar_genericos_anvisa` *(conditional — active when `saude-dados` local SQLite is synced via `direitos-br data sync saude`)* — Offline lookup in `DADOS_ABERTOS_MEDICAMENTOS` (ANVISA) by brand name or active ingredient (`rapidfuzz`/`difflib`) returning generic and similar equivalents (Lei nº 9.787/1999).
-54. `buscar_unidades_sus_cnes` *(conditional — active when `saude-dados` local SQLite is synced)* — Offline lookup in CNES/SUS facilities (UBS, UPA, CAPS, Policlínica, Farmácia) filtered by UF + municipality/IBGE or coarse `0.01°` (~1.1 km) Zero-PII grid.
+53. `avaliar_onibus_antt` — Interstate Bus Rights (Res. ANTT nº 6.033/2023, Lei nº 11.975/2009, Idoso 60+, ID Jovem Dec. 8.537, Passe Livre PcD): 2 free seats + 50% discount, >= 3h cancellation max 5% penalty (0% online <= 7d), 12m ticket validity (max 20% rebooking), >1h/>3h delay assistance & overnight lodging, 30+5 kg baggage allowance (0.5%/kg excess) & 3,000/10,000 UMRP indemnity ceilings (`R$ 876.92` / `R$ 2,923.08`), and JEC routing (20/40 SM).
+54. `avaliar_transito_ctb` — Traffic Fines, CNH Points & SNE 40% (CTB Lei nº 9.503/1997, Leis nº 14.071/2020 & 14.229/2021): fine tiers (1x–60x), 20% due-date & 40% SNE discounts (with defense waiver alert), 40/30/20 points ceiling & 40-pt EAR preventive course (30–39 pts), PPD rules (art. 148 § 3º), mandatory art. 267 written warning conversion (light/medium clean 12m), and NA (30d) / NP (180d/360d) forfeiture.
+55. `avaliar_prioridades_meia_entrada` — Federal Priority Service, Half-Price Tickets & Fast-Track Proceedings (Lei nº 10.048/2000 / 14.626/2023, Estatuto da Pessoa Idosa / Lei 13.466/2017, Lei nº 12.933/2013, CPC art. 1.048 & Lei 9.784 art. 69-A): 80+ superpriority, caput priority + 120d blood donor, 50% half-price (40% cap for CIE/ID Jovem/PcD+companion vs. uncapped 60+), judicial/admin fast-track, CDT special parking (5%/2%), and 65+ federal urban transit.
+56. `consultar_genericos_anvisa` *(conditional — active when `saude-dados` local SQLite is synced via `direitos-br data sync saude`)* — Offline lookup in `DADOS_ABERTOS_MEDICAMENTOS` (ANVISA) by brand name or active ingredient (`rapidfuzz`/`difflib`) returning generic and similar equivalents (Lei nº 9.787/1999).
+57. `buscar_unidades_sus_cnes` *(conditional — active when `saude-dados` local SQLite is synced)* — Offline lookup in CNES/SUS facilities (UBS, UPA, CAPS, Policlínica, Farmácia) filtered by UF + municipality/IBGE or coarse `0.01°` (~1.1 km) Zero-PII grid.
 
 Resources:
 
@@ -102,7 +105,7 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 ```
 
 - `POST /mcp` — Stateless Streamable HTTP MCP endpoint (all active domains; default `all`)
-- `POST /mcp/social` — Scoped MCP endpoint for social assistance, housing, real-estate contracts, education, rural, credit & PcD (`20` tools)
+- `POST /mcp/social` — Scoped MCP endpoint for social assistance, mobility/traffic/priorities, housing, real-estate contracts, education, rural, credit & PcD (`23` tools)
 - `POST /mcp/trabalho` — Scoped MCP endpoint for CLT, domestic worker DAE, overtime/risk, FGTS, IRPF, MEI & INSS (`15` tools)
 - `POST /mcp/consumidor` — Scoped MCP endpoint for consumer & regulated rights: CDC, ANAC, ANEEL, ANATEL & ANS (`5` tools)
 - `POST /mcp/saude` — Scoped MCP endpoint for public health / SUS rights (`3` base tools, or `5` when `saude.sqlite` is synced)
@@ -110,7 +113,7 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /mcp/tributario` — Scoped MCP endpoint for IRPF Serious Illness, Annual IRPF & Tax Reform Cashback (`3` tools)
 - `POST /mcp/justica` — Scoped MCP endpoint for Free Court Access / DPU / Juizados & Alimony (`2` tools)
 - `GET /health` — Service health & version metadata (`mcp_domains`, `mcp_scoped_endpoints`, `saude_catalog_available`)
-- `GET /openapi.json` — OpenAPI 3.1 schema (Strict Zero-PII Pydantic models, 60 routes)
+- `GET /openapi.json` — OpenAPI 3.1 schema (Strict Zero-PII Pydantic models, 63 routes)
 - `GET /docs` — Interactive API explorer (Zero-CDN HTML)
 - `GET /api/v1/params?data_referencia=YYYY-MM-DD` — Statutory tables JSON
 - `POST /api/v1/checkup`
@@ -146,6 +149,9 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/isencao-veiculo-pcd`
 - `POST /api/v1/cnh-social`
 - `POST /api/v1/seguro-defeso`
+- `POST /api/v1/onibus-antt`
+- `POST /api/v1/transito-ctb`
+- `POST /api/v1/prioridades-meia-entrada`
 - `GET /api/v1/consumidor/params?data_referencia=YYYY-MM-DD`
 - `POST /api/v1/consumidor/cdc`
 - `POST /api/v1/consumidor/anac`

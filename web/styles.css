@@ -878,14 +878,20 @@ select {
 
 .status-eligible,
 .status-elegivel,
-.status-direito_configurado {
+.status-direito_configurado,
+.status-superprioridade_80_mais,
+.status-prioridade_legal_caput,
+.status-conversao_advertencia_art267,
+.status-arquivamento_decadencia {
   background: var(--civic-green-soft);
   color: var(--civic-green);
 }
 
 .status-already_receiving,
 .status-orientacao_preventiva,
-.status-aguardando_vigencia {
+.status-aguardando_vigencia,
+.status-prioridade_doador_sangue,
+.status-avaliar_sne_40_sem_recurso {
   background: var(--civic-blue-soft);
   color: var(--civic-blue);
 }
@@ -898,7 +904,10 @@ select {
 .status-elegivel_com_ressalvas,
 .status-atencao_procedimento,
 .status-requer_documentacao,
-.status-via_judicial_excepcional {
+.status-via_judicial_excepcional,
+.status-alerta_cobranca_ou_prazo,
+.status-defesa_ou_recurso_preservar_cnh,
+.status-reciclagem_preventiva_ear {
   background: var(--civic-amber-soft);
   color: var(--civic-amber);
 }
@@ -908,7 +917,9 @@ select {
 .status-nao_aplicavel,
 .status-prazo_expirado_ou_nao_aplicavel,
 .status-fora_do_elenco_ou_criterio,
-.status-fora_do_prazo_ou_limite {
+.status-fora_do_prazo_ou_limite,
+.status-pagamento_20_ou_defesa,
+.status-fila_comum {
   background: var(--bg-subtle);
   color: var(--ink-secondary);
 }

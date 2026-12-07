@@ -45,6 +45,8 @@ from direitos_br.models import (
     MeiResult,
     MoveBrasilInput,
     MoveBrasilResult,
+    OnibusAnttInput,
+    OnibusAnttResult,
     PaaInput,
     PaaResult,
     PasseLivrePcdInput,
@@ -53,6 +55,8 @@ from direitos_br.models import (
     PeDeMeiaLicenciaturasResult,
     PensaoMorteInput,
     PensaoMorteResult,
+    PrioridadesMeiaEntradaInput,
+    PrioridadesMeiaEntradaResult,
     ProgramResult,
     PronafProfile,
     PronafResult,
@@ -71,6 +75,8 @@ from direitos_br.models import (
     SeguroDesempregoInput,
     SeguroDesempregoResult,
     TarifasEGasResult,
+    TransitoCtbInput,
+    TransitoCtbResult,
 )
 from direitos_br.params import load_params
 from direitos_br.rules.abono_salarial import evaluate_abono_salarial
@@ -118,6 +124,11 @@ from direitos_br.rules.inss_beneficios import (
 from direitos_br.rules.irpf_clt import evaluate_salario_liquido
 from direitos_br.rules.mcmv import evaluate_mcmv
 from direitos_br.rules.mei_clt_pj import evaluate_comparador_clt_pj, evaluate_mei
+from direitos_br.rules.mobilidade_cidadania import (
+    evaluate_onibus_antt,
+    evaluate_prioridades_meia_entrada,
+    evaluate_transito_ctb,
+)
 from direitos_br.rules.move_brasil import evaluate_move_brasil
 from direitos_br.rules.paa import evaluate_paa
 from direitos_br.rules.pe_de_meia import evaluate_pe_de_meia
@@ -456,6 +467,33 @@ def run_adicionais_clt(
     """Calcula horas extras, noturno, insalubridade/periculosidade, DSR e estabilidades CLT."""
     ref_date = reference_date if reference_date is not None else date.today()
     return evaluate_adicionais_clt(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_onibus_antt(
+    inp: OnibusAnttInput,
+    reference_date: date | None = None,
+) -> OnibusAnttResult:
+    """Avalia gratuidade/desconto, cancelamento, atraso e bagagem ANTT (Res. 6.033/2023)."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_onibus_antt(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_transito_ctb(
+    inp: TransitoCtbInput,
+    reference_date: date | None = None,
+) -> TransitoCtbResult:
+    """Avalia multa, desconto 20%/40% SNE, teto CNH 20/30/40, art. 267 e decadencia CTB."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_transito_ctb(inp, load_params(ref_date), reference_date=ref_date)
+
+
+def run_prioridades_meia_entrada(
+    inp: PrioridadesMeiaEntradaInput,
+    reference_date: date | None = None,
+) -> PrioridadesMeiaEntradaResult:
+    """Avalia atendimento prioritario, superprioridade 80+, meia-entrada e tramitacao."""
+    ref_date = reference_date if reference_date is not None else date.today()
+    return evaluate_prioridades_meia_entrada(inp, load_params(ref_date), reference_date=ref_date)
 
 
 def run_checkup(

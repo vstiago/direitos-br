@@ -69,6 +69,17 @@ AVISO_LEGAL_TRABALHO_COMPLEMENTAR = (
     "não substitui fechamento oficial no eSocial, análise contábil ou parecer jurídico."
 )
 
+AVISO_LEGAL_MOBILIDADE_CIDADANIA = (
+    "Resultado informativo baseado exclusivamente nas normas federais vigentes da ANTT "
+    "(Resolução nº 6.033/2023 e Lei nº 11.975/2009), do CTB (Lei nº 9.503/1997, Leis nº "
+    "14.071/2020 e nº 14.229/2021), da Lei nº 10.048/2000 (redação Lei nº 14.626/2023), da "
+    "Lei nº 12.933/2013, do Estatuto da Pessoa Idosa (Lei nº 10.741/2003 e Lei nº 13.466/2017), "
+    "do CPC art. 1.048 e da Lei nº 9.784/1999 art. 69-A aplicáveis aos dados anônimos declarados. "
+    "Regras estaduais/municipais (transporte intermunicipal/urbano, meia-entrada local de "
+    "doadores ou professores) e notificações concretas devem ser confirmadas no Detran/JARI, "
+    "ANTT, Procon ou Defensoria Pública; não substitui análise oficial nem parecer jurídico."
+)
+
 
 class LegalCitation(BaseModel):
     """Citação normativa estruturada a fonte oficial primária."""
@@ -129,6 +140,7 @@ __all__ = [
     "AVISO_LEGAL_FINANCEIRO",
     "AVISO_LEGAL_IMOBILIARIO",
     "AVISO_LEGAL_JUSTICA",
+    "AVISO_LEGAL_MOBILIDADE_CIDADANIA",
     "AVISO_LEGAL_SAUDE",
     "AVISO_LEGAL_TRABALHO_COMPLEMENTAR",
     "AVISO_LEGAL_TRIBUTARIO",
