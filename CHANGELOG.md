@@ -8,6 +8,27 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-08
+
+### Adicionado & Otimizado
+
+- **Arquitetura *Single-Panel*, Minificação em Build & Lazy-Loading Web (`web/`, `scripts/build_web_pages.py`):**
+  - Cada uma das **46 páginas canônicas** (`/<slug>/index.html`) agora é compilada em modo *single-panel* (`data-page-mode="single"`): o Hub (`#calc-hub`) e os outros 18 painéis são podados no build, com minificação segura de HTML, CSS (`styles.css`), JSON-LD e `data/*.json` em `_site/`, reduzindo o HTML por calculadora de ~274 KB (~48,8 KB gzip) para **~27–46 KB (~8,8–13,1 KB gzip)** e o pacote completo `_site/` de ~14,6 MiB para **~3,04 MiB**.
+  - [`web/app.js`](web/app.js) passou a carregar sob demanda (*dynamic `import()`* + `fetch()`) os 7 módulos de cálculo por domínio (`web/engines/*.js`) e os 5 JSONs complementares (`consumidor.json`, `saude.json`, `financeiro.json`, `tributario.json`, `justica.json`), executando `recomputeAll()` apenas no painel ativo — zerando requisições extras no carregamento inicial do Hub e das calculadoras de `engine.js`.
+  - Redirecionamento automático entre páginas *single-panel* (`showHub()`, `activateTab()`, links com `#s=...`) e *fallbacks* seguros para cálculo autônomo em `/emprego/`.
+- **Páginas Canônicas para Search (47 URLs) & Cards de Referência 2026/2027:**
+  - URLs estáticas individuais para todas as 46 calculadoras com `<link rel="canonical">`, OpenGraph/Twitter/JSON-LD por calculadora, diretório no rodapé e [`web/sitemap.xml`](web/sitemap.xml) sincronizado (`47` URLs).
+  - Cards estáticos concisos (`#calc-reference-card`) gerados em build diretamente dos JSONs normativos com valores 2026/2027 e base legal por calculadora para indexação em Google Search / AI Mode, mantendo zero bytes extras na raiz (`/`).
+- **WebMCP Zero-PII Sob Demanda (`web/webmcp.js`):**
+  - Carregamento *lazy* via `document.modelContext.registerTool` + `AbortSignal` apenas quando o navegador expõe a API WebMCP (**0 bytes** baixados em navegadores comuns; excluído do precache do Service Worker), registrando 3 ferramentas fixas de navegação/triagem + 1–3 ferramentas da calculadora ativa (**51** ferramentas no total em **46** slugs, com proteção Zero-PII).
+- **Bot Telegram & WhatsApp Expandido (`53` comandos `/` em `8` categorias + Auto-Sync no Startup):**
+  - Adicionados **43** novos fluxos conversacionais declarativos e menu principal em 8 áreas cobrindo todos os 7 domínios normativos (`src/direitos_br/bot/engine.py`).
+  - Auto-sync não bloqueante de `setMyCommands` no `lifespan` ASGI (`http_app.py`, configurável via `TELEGRAM_SYNC_COMMANDS_ON_STARTUP`) e novo subcomando seguro `direitos-br telegram set-commands` para atualizar o menu `/` sem tocar no webhook ou no segredo.
+- **Acessibilidade Dark Mode, Ecossistema & Empacotamento:**
+  - Correção de contraste WCAG >= 4.5:1 em caixas de texto dos modais de compartilhamento/protocolo e suporte completo a `prefers-color-scheme: dark` (`web/styles.css`).
+  - Links recíprocos para o projeto irmão [`vstiago/mei-br`](https://vstiago.github.io/mei-br/) no topo, painel MEI (`.sister-callout`), rodapé, `web/llms.txt` e `README.md`.
+  - `pyproject.toml` com `[tool.hatch.build.targets.sdist]` enxuto (excluindo `web/` e `docs/` do `.tar.gz` do PyPI) e retenção de 7 dias para artefatos temporários de build no GitHub Actions.
+
 ## [0.23.0] - 2026-12-07
 
 ### Adicionado

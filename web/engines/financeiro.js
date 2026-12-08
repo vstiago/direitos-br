@@ -10,13 +10,13 @@
 
 import {
   assertZeroPii,
+  evaluateJecRouting,
   formatBrlFromCents,
   fromCents,
   loadParams,
   parseDecimalParts,
   toCents,
 } from "../engine.js";
-import { evaluateJecRouting } from "./consumidor.js";
 
 export const AVISO_LEGAL_FINANCEIRO =
   "Resultado informativo baseado exclusivamente no Código de Defesa do Consumidor, nas " +

@@ -31,52 +31,6 @@ import {
   runCheckup,
   simulateBolsaFamiliaJobTransition,
 } from "./engine.js";
-import {
-  AVISO_LEGAL_CONSUMIDOR,
-  evaluateAnacVoo,
-  evaluateAnatelTelecom,
-  evaluateAneelEnergia,
-  evaluateAnsPlanoSaude,
-  evaluateCdc,
-} from "./engines/consumidor.js";
-import {
-  AVISO_LEGAL_SAUDE,
-  evaluateFaltaSus,
-  evaluateFarmaciaPopularSaude,
-  evaluateRenameComponente,
-} from "./engines/saude.js";
-import {
-  AVISO_LEGAL_FINANCEIRO,
-  evaluateNegativacaoSpcSerasa,
-  evaluatePixMedBanco,
-  evaluateRotativoConsignado,
-  evaluateSuperendividamento,
-} from "./engines/financeiro.js";
-import {
-  AVISO_LEGAL_TRIBUTARIO,
-  evaluateCashbackReforma,
-  evaluateIrDoencaGrave,
-  evaluateIrpfAnual,
-} from "./engines/tributario.js";
-import {
-  AVISO_LEGAL_JUSTICA,
-  evaluateGratuidadeAcesso,
-  evaluatePensaoAlimenticia,
-} from "./engines/justica.js";
-import {
-  AVISO_LEGAL_IMOBILIARIO,
-  AVISO_LEGAL_TRABALHO_COMPLEMENTAR,
-  evaluateAdicionaisClt,
-  evaluateDistratoImovel,
-  evaluateEmpregadoDomestico,
-  evaluateInquilinato,
-} from "./engines/contratos_trabalho.js";
-import {
-  AVISO_LEGAL_MOBILIDADE_CIDADANIA,
-  evaluateOnibusAntt,
-  evaluatePrioridadesMeiaEntrada,
-  evaluateTransitoCtb,
-} from "./engines/mobilidade_cidadania.js";
 import { createSharedStateStore } from "./shared-state.js";
 import { createQrSvgElement } from "./qrcode.js";
 import { encodeShareFragment, parseShareFragment } from "./share-state.js";
@@ -100,6 +54,142 @@ let includeQrOnPrint = true;
 const defaultFormSnapshot = new Map();
 
 const APP_BASE_URL = new URL("./", import.meta.url);
+
+const domainEngineCache = new Map();
+const domainEnginePromises = new Map();
+const domainBundlePromises = new Map();
+
+const BUNDLE_ERROR_LABELS = {
+  consumidor: "parâmetros de consumidor",
+  saude: "parâmetros de saúde SUS",
+  financeiro: "parâmetros financeiros",
+  tributario: "parâmetros tributários",
+  justica: "parâmetros de justiça",
+};
+
+function loadDomainEngine(filename) {
+  if (domainEngineCache.has(filename)) {
+    return Promise.resolve(domainEngineCache.get(filename));
+  }
+  if (!domainEnginePromises.has(filename)) {
+    const promise = import(new URL(`engines/${filename}`, APP_BASE_URL))
+      .then((mod) => {
+        domainEngineCache.set(filename, mod);
+        return mod;
+      })
+      .catch((err) => {
+        domainEnginePromises.delete(filename);
+        throw err;
+      });
+    domainEnginePromises.set(filename, promise);
+  }
+  return domainEnginePromises.get(filename);
+}
+
+function getDomainEngine(filename) {
+  const mod = domainEngineCache.get(filename);
+  if (!mod) {
+    throw new Error(`Módulo '${filename}' ainda não carregado.`);
+  }
+  return mod;
+}
+
+function getCachedBundle(name) {
+  if (name === "consumidor") return consumidorBundle;
+  if (name === "saude") return saudeBundle;
+  if (name === "financeiro") return financeiroBundle;
+  if (name === "tributario") return tributarioBundle;
+  if (name === "justica") return justicaBundle;
+  return null;
+}
+
+function setCachedBundle(name, data) {
+  if (name === "consumidor") consumidorBundle = data;
+  else if (name === "saude") saudeBundle = data;
+  else if (name === "financeiro") financeiroBundle = data;
+  else if (name === "tributario") tributarioBundle = data;
+  else if (name === "justica") justicaBundle = data;
+}
+
+function loadDomainBundle(name) {
+  const existing = getCachedBundle(name);
+  if (existing) return Promise.resolve(existing);
+  if (!domainBundlePromises.has(name)) {
+    const promise = fetch(new URL(`data/${name}.json`, APP_BASE_URL))
+      .then((resp) => {
+        if (!resp.ok) {
+          throw new Error(
+            `Falha ao carregar ${BUNDLE_ERROR_LABELS[name] || name} (HTTP ${resp.status}).`,
+          );
+        }
+        return resp.json();
+      })
+      .then((data) => {
+        setCachedBundle(name, data);
+        return data;
+      })
+      .catch((err) => {
+        domainBundlePromises.delete(name);
+        throw err;
+      });
+    domainBundlePromises.set(name, promise);
+  }
+  return domainBundlePromises.get(name);
+}
+
+function getRequiredResourcesForCalc(calcKey, submodeValue) {
+  const sub = String(submodeValue || "");
+  if (calcKey === "tab-btn-mcmv" && (sub === "inquilinato" || sub === "distrato")) {
+    return { engines: ["contratos_trabalho.js"], bundles: [] };
+  }
+  if (
+    calcKey === "tab-btn-clt" &&
+    (sub === "empregado_domestico" || sub === "adicionais_clt")
+  ) {
+    return { engines: ["contratos_trabalho.js"], bundles: [] };
+  }
+  if (calcKey === "tab-btn-pcd" && sub === "prioridades_meia_entrada") {
+    return { engines: ["mobilidade_cidadania.js"], bundles: [] };
+  }
+  if (calcKey === "tab-btn-regionais" && sub === "transito_ctb") {
+    return { engines: ["mobilidade_cidadania.js"], bundles: [] };
+  }
+  if (calcKey === "tab-btn-consumidor") {
+    if (sub === "antt") {
+      return { engines: ["mobilidade_cidadania.js"], bundles: [] };
+    }
+    return { engines: ["consumidor.js"], bundles: ["consumidor"] };
+  }
+  if (calcKey === "tab-btn-saude") {
+    return { engines: ["saude.js"], bundles: ["saude"] };
+  }
+  if (calcKey === "tab-btn-financeiro") {
+    return { engines: ["financeiro.js"], bundles: ["financeiro"] };
+  }
+  if (calcKey === "tab-btn-tributario") {
+    return { engines: ["tributario.js"], bundles: ["tributario"] };
+  }
+  if (calcKey === "tab-btn-justica") {
+    return { engines: ["justica.js"], bundles: ["justica"] };
+  }
+  return { engines: [], bundles: [] };
+}
+
+function hasRequiredResources(req) {
+  return (
+    req.engines.every((file) => domainEngineCache.has(file)) &&
+    req.bundles.every((name) => Boolean(getCachedBundle(name)))
+  );
+}
+
+function ensureResources(req) {
+  const tasks = [
+    ...req.engines.map((file) => loadDomainEngine(file)),
+    ...req.bundles.map((name) => loadDomainBundle(name)),
+  ];
+  return tasks.length ? Promise.all(tasks) : Promise.resolve([]);
+}
+
 const DEFAULT_PAGE_TITLE = "direitos-br — Calculadora de Direitos Sociais";
 const DEFAULT_HERO_H1 =
   "Descubra seus direitos sociais, trabalhistas, imobiliários, bancários, do consumidor, no SUS, impostos e justiça";
@@ -247,6 +337,7 @@ let financeiroBundle = null;
 let tributarioBundle = null;
 let justicaBundle = null;
 let membersState = [];
+let householdFallback = DEMO_CASES.caso1;
 
 function el(id) {
   return document.getElementById(id);
@@ -278,11 +369,12 @@ function statusBadge(status) {
 }
 
 function getSelectedRefDate() {
-  return el("ref-date-select").value || "2026-11-01";
+  return el("ref-date-select")?.value || "2026-11-01";
 }
 
 function renderParamBanner() {
-  if (!paramsBundle) return;
+  const banner = el("param-banner");
+  if (!paramsBundle || !banner) return;
   const { params } = loadParams(paramsBundle, getSelectedRefDate());
   const sm = params.salario_minimo;
   const bf = params.bolsa_familia;
@@ -290,7 +382,7 @@ function renderParamBanner() {
     ? `<span class="param-pill is-provisional">Tabela PROVISÓRIA (${esc(params.meta.version)})</span>`
     : `<span class="param-pill">Vigência: <strong>${esc(params.meta.version)}</strong> (desde ${esc(params.meta.effective_from)})</span>`;
 
-  el("param-banner").innerHTML = `
+  banner.innerHTML = `
     ${provBadge}
     <span class="param-pill">SM: <strong class="mono">${esc(formatBrlStr(sm.valor))}</strong></span>
     <span class="param-pill">1/4 SM (BPC): <strong class="mono">${esc(formatBrlStr(sm.um_quarto))}</strong></span>
@@ -326,23 +418,32 @@ function createDefaultMember() {
 function loadDemoCase(caseKey) {
   const src = DEMO_CASES[caseKey];
   if (!src) return;
+  householdFallback = src;
+  const setVal = (id, val) => {
+    const node = el(id);
+    if (node) node.value = val;
+  };
+  const setChk = (id, val) => {
+    const node = el(id);
+    if (node) node.checked = Boolean(val);
+  };
   const prevProgrammatic = isProgrammaticUpdate;
   isProgrammaticUpdate = true;
   try {
-    el("fam-cad-inscrito").checked = src.cadunico_inscrito;
-    el("fam-meses-cad").value = src.cadunico_meses_desde_atualizacao;
-    el("fam-cad-averiguacao").checked = src.cadunico_em_averiguacao;
-    el("fam-cpf-resp").checked = src.cpf_responsavel_regular;
-    el("fam-indigena-quilombola").checked = src.indigena_ou_quilombola;
-    el("fam-recebe-bf").checked = src.recebe_bolsa_familia_atualmente;
-    el("fam-bf-atual").value = src.bolsa_familia_valor_atual;
-    el("fam-coorte-bf").value = src.bolsa_familia_coorte_protecao;
-    el("fam-meses-prot").value = src.meses_em_regra_protecao;
-    el("fam-saiu-bf").value = src.saiu_bolsa_familia_ha_meses ?? "";
-    el("fam-despesas-medicas").value = src.despesas_medicas_continuas_nao_supridas;
-    el("fam-kwh").value = src.consumo_energia_kwh_mes ?? "";
-    el("fam-m3").value = src.consumo_agua_m3_mes ?? "";
-    el("fam-situacao-rua").checked = src.situacao_rua;
+    setChk("fam-cad-inscrito", src.cadunico_inscrito);
+    setVal("fam-meses-cad", src.cadunico_meses_desde_atualizacao);
+    setChk("fam-cad-averiguacao", src.cadunico_em_averiguacao);
+    setChk("fam-cpf-resp", src.cpf_responsavel_regular);
+    setChk("fam-indigena-quilombola", src.indigena_ou_quilombola);
+    setChk("fam-recebe-bf", src.recebe_bolsa_familia_atualmente);
+    setVal("fam-bf-atual", src.bolsa_familia_valor_atual);
+    setVal("fam-coorte-bf", src.bolsa_familia_coorte_protecao);
+    setVal("fam-meses-prot", src.meses_em_regra_protecao);
+    setVal("fam-saiu-bf", src.saiu_bolsa_familia_ha_meses ?? "");
+    setVal("fam-despesas-medicas", src.despesas_medicas_continuas_nao_supridas);
+    setVal("fam-kwh", src.consumo_energia_kwh_mes ?? "");
+    setVal("fam-m3", src.consumo_agua_m3_mes ?? "");
+    setChk("fam-situacao-rua", src.situacao_rua);
 
     membersState = src.membros.map((m) => ({ ...createDefaultMember(), ...m }));
     renderMembersEditor();
@@ -354,6 +455,7 @@ function loadDemoCase(caseKey) {
 
 function renderMembersEditor() {
   const container = el("members-container");
+  if (!container) return;
   container.innerHTML = membersState
     .map((m, idx) => {
       const idadeMesesVal = m.idade_meses !== null && m.idade_meses !== undefined ? m.idade_meses : "";
@@ -449,37 +551,70 @@ function renderMembersEditor() {
 }
 
 function readHouseholdFromDom() {
+  const membersSource = membersState.length ? membersState : householdFallback.membros || [];
+  const mappedMembers = membersSource.map((m) => ({
+    idade: Number(m.idade) || 0,
+    idade_meses: m.idade_meses === "" || m.idade_meses === null || m.idade_meses === undefined ? null : Number(m.idade_meses),
+    renda_mensal: m.renda_mensal || "0.00",
+    renda_aprendiz_ou_estagio: m.renda_aprendiz_ou_estagio || "0.00",
+    recebe_bpc: Boolean(m.recebe_bpc),
+    recebe_aposentadoria_ate_1sm: Boolean(m.recebe_aposentadoria_ate_1sm),
+    recebe_auxilio_inclusao: Boolean(m.recebe_auxilio_inclusao),
+    pcd: Boolean(m.pcd),
+    gestante: Boolean(m.gestante),
+    nutriz: Boolean(m.nutriz),
+    estudante_ensino_medio_publico: Boolean(m.estudante_ensino_medio_publico),
+    modalidade_ensino_medio: m.modalidade_ensino_medio || "nenhuma",
+    ano_ensino_medio:
+      m.ano_ensino_medio === "" || m.ano_ensino_medio === null || m.ano_ensino_medio === undefined
+        ? null
+        : Number(m.ano_ensino_medio),
+    frequencia_escolar_adequada:
+      m.frequencia_escolar_adequada === undefined ? true : Boolean(m.frequencia_escolar_adequada),
+    doador_medula_ossea: Boolean(m.doador_medula_ossea),
+    pessoa_que_menstrua: Boolean(m.pessoa_que_menstrua),
+    usa_aparelho_medico_eletrico: Boolean(m.usa_aparelho_medico_eletrico),
+    proposta_emprego_formal_salario:
+      m.proposta_emprego_formal_salario === "" ||
+      m.proposta_emprego_formal_salario === null ||
+      m.proposta_emprego_formal_salario === undefined
+        ? null
+        : m.proposta_emprego_formal_salario,
+    cpf_regular: m.cpf_regular === undefined ? true : Boolean(m.cpf_regular),
+  }));
+
+  const cadInscritoEl = el("fam-cad-inscrito");
+  if (!cadInscritoEl) {
+    return {
+      membros: mappedMembers,
+      cadunico_inscrito: Boolean(householdFallback.cadunico_inscrito),
+      cadunico_meses_desde_atualizacao: Number(
+        householdFallback.cadunico_meses_desde_atualizacao || 0,
+      ),
+      cadunico_em_averiguacao: Boolean(householdFallback.cadunico_em_averiguacao),
+      cpf_responsavel_regular: Boolean(householdFallback.cpf_responsavel_regular),
+      indigena_ou_quilombola: Boolean(householdFallback.indigena_ou_quilombola),
+      recebe_bolsa_familia_atualmente: Boolean(householdFallback.recebe_bolsa_familia_atualmente),
+      bolsa_familia_valor_atual: householdFallback.bolsa_familia_valor_atual || "0.00",
+      bolsa_familia_coorte_protecao:
+        householdFallback.bolsa_familia_coorte_protecao || "post_2025_07",
+      meses_em_regra_protecao: Number(householdFallback.meses_em_regra_protecao || 0),
+      saiu_bolsa_familia_ha_meses: householdFallback.saiu_bolsa_familia_ha_meses ?? null,
+      despesas_medicas_continuas_nao_supridas:
+        householdFallback.despesas_medicas_continuas_nao_supridas || "0.00",
+      consumo_energia_kwh_mes: householdFallback.consumo_energia_kwh_mes ?? null,
+      consumo_agua_m3_mes: householdFallback.consumo_agua_m3_mes ?? null,
+      situacao_rua: Boolean(householdFallback.situacao_rua),
+    };
+  }
+
   const saiuRaw = el("fam-saiu-bf").value.trim();
   const kwhRaw = el("fam-kwh").value.trim();
   const m3Raw = el("fam-m3").value.trim();
 
   return {
-    membros: membersState.map((m) => ({
-      idade: Number(m.idade) || 0,
-      idade_meses: m.idade_meses === "" || m.idade_meses === null ? null : Number(m.idade_meses),
-      renda_mensal: m.renda_mensal || "0.00",
-      renda_aprendiz_ou_estagio: m.renda_aprendiz_ou_estagio || "0.00",
-      recebe_bpc: Boolean(m.recebe_bpc),
-      recebe_aposentadoria_ate_1sm: Boolean(m.recebe_aposentadoria_ate_1sm),
-      recebe_auxilio_inclusao: Boolean(m.recebe_auxilio_inclusao),
-      pcd: Boolean(m.pcd),
-      gestante: Boolean(m.gestante),
-      nutriz: Boolean(m.nutriz),
-      estudante_ensino_medio_publico: Boolean(m.estudante_ensino_medio_publico),
-      modalidade_ensino_medio: m.modalidade_ensino_medio || "nenhuma",
-      ano_ensino_medio:
-        m.ano_ensino_medio === "" || m.ano_ensino_medio === null ? null : Number(m.ano_ensino_medio),
-      frequencia_escolar_adequada: Boolean(m.frequencia_escolar_adequada),
-      doador_medula_ossea: Boolean(m.doador_medula_ossea),
-      pessoa_que_menstrua: Boolean(m.pessoa_que_menstrua),
-      usa_aparelho_medico_eletrico: Boolean(m.usa_aparelho_medico_eletrico),
-      proposta_emprego_formal_salario:
-        m.proposta_emprego_formal_salario === "" || m.proposta_emprego_formal_salario === null
-          ? null
-          : m.proposta_emprego_formal_salario,
-      cpf_regular: Boolean(m.cpf_regular),
-    })),
-    cadunico_inscrito: el("fam-cad-inscrito").checked,
+    membros: mappedMembers,
+    cadunico_inscrito: cadInscritoEl.checked,
     cadunico_meses_desde_atualizacao: Number(el("fam-meses-cad").value || 0),
     cadunico_em_averiguacao: el("fam-cad-averiguacao").checked,
     cpf_responsavel_regular: el("fam-cpf-resp").checked,
@@ -498,6 +633,7 @@ function readHouseholdFromDom() {
 
 function renderFamiliaResults() {
   const target = el("familia-results");
+  if (!target) return;
   try {
     const profile = readHouseholdFromDom();
     const refDate = getSelectedRefDate();
@@ -598,6 +734,7 @@ function renderFamiliaResults() {
 
 function renderEmpregoResults() {
   const target = el("emprego-results");
+  if (!target) return;
   try {
     const profile = readHouseholdFromDom();
     const refDate = getSelectedRefDate();
@@ -673,6 +810,7 @@ function renderEmpregoResults() {
 
 function renderSeguroResults() {
   const target = el("seguro-results");
+  if (!target) return;
   try {
     const res = evaluateSeguroDesemprego(
       paramsBundle,
@@ -720,6 +858,7 @@ function renderSeguroResults() {
 
 function renderAbonoResults() {
   const target = el("abono-results");
+  if (!target) return;
   try {
     const res = evaluateAbonoSalarial(
       paramsBundle,
@@ -1586,6 +1725,7 @@ function renderReformaCasaBrasilResults(target) {
 
 function renderInquilinatoResults(target) {
   try {
+    const { evaluateInquilinato } = getDomainEngine("contratos_trabalho.js");
     const res = evaluateInquilinato(
       paramsBundle,
       {
@@ -1651,7 +1791,7 @@ function renderInquilinatoResults(target) {
         </div>
       </div>
       ${alertasHtml}
-      <div class="program-legal">${esc(res.aviso_legal || AVISO_LEGAL_IMOBILIARIO)}</div>
+      <div class="program-legal">${esc(res.aviso_legal || domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_IMOBILIARIO || AVISO_LEGAL)}</div>
     `;
   } catch (err) {
     renderErrorBox(target, err);
@@ -1660,6 +1800,7 @@ function renderInquilinatoResults(target) {
 
 function renderDistratoResults(target) {
   try {
+    const { evaluateDistratoImovel } = getDomainEngine("contratos_trabalho.js");
     const res = evaluateDistratoImovel(
       paramsBundle,
       {
@@ -1722,7 +1863,7 @@ function renderDistratoResults(target) {
         </div>
       </div>
       ${alertasHtml}
-      <div class="program-legal">${esc(res.aviso_legal || AVISO_LEGAL_IMOBILIARIO)}</div>
+      <div class="program-legal">${esc(res.aviso_legal || domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_IMOBILIARIO || AVISO_LEGAL)}</div>
     `;
   } catch (err) {
     renderErrorBox(target, err);
@@ -1958,6 +2099,7 @@ function syncCltGroupVisibility(mode) {
 
 function renderEmpregadoDomesticoResults(target) {
   try {
+    const { evaluateEmpregadoDomestico } = getDomainEngine("contratos_trabalho.js");
     const res = evaluateEmpregadoDomestico(
       paramsBundle,
       {
@@ -2031,7 +2173,7 @@ function renderEmpregadoDomesticoResults(target) {
         </div>
       </div>
       ${alertasHtml}
-      <div class="program-legal">${esc(res.aviso_legal || AVISO_LEGAL_TRABALHO_COMPLEMENTAR)}</div>
+      <div class="program-legal">${esc(res.aviso_legal || domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_TRABALHO_COMPLEMENTAR || AVISO_LEGAL)}</div>
     `;
   } catch (err) {
     renderErrorBox(target, err);
@@ -2040,6 +2182,7 @@ function renderEmpregadoDomesticoResults(target) {
 
 function renderAdicionaisCltResults(target) {
   try {
+    const { evaluateAdicionaisClt } = getDomainEngine("contratos_trabalho.js");
     const res = evaluateAdicionaisClt(
       paramsBundle,
       {
@@ -2107,7 +2250,7 @@ function renderAdicionaisCltResults(target) {
         </div>
       </div>
       ${alertasHtml}
-      <div class="program-legal">${esc(res.aviso_legal || AVISO_LEGAL_TRABALHO_COMPLEMENTAR)}</div>
+      <div class="program-legal">${esc(res.aviso_legal || domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_TRABALHO_COMPLEMENTAR || AVISO_LEGAL)}</div>
     `;
   } catch (err) {
     renderErrorBox(target, err);
@@ -2930,6 +3073,7 @@ function renderPcdResults() {
         <div class="program-legal">${esc(res.legal_basis)}</div>
       `;
     } else {
+      const { evaluatePrioridadesMeiaEntrada } = getDomainEngine("mobilidade_cidadania.js");
       const res = evaluatePrioridadesMeiaEntrada(
         paramsBundle,
         {
@@ -3045,7 +3189,7 @@ function renderMobilidadeCidadaniaCard(target, title, badgeStatus, kpisHtml, res
     ${passosHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || AVISO_LEGAL_MOBILIDADE_CIDADANIA)}
+      ${esc(res.aviso_legal || domainEngineCache.get("mobilidade_cidadania.js")?.AVISO_LEGAL_MOBILIDADE_CIDADANIA || AVISO_LEGAL)}
     </p>
   `;
 }
@@ -3205,6 +3349,7 @@ function renderRegionaisResults() {
         <div class="program-legal">${esc(res.legal_basis)}</div>
       `;
     } else {
+      const { evaluateTransitoCtb } = getDomainEngine("mobilidade_cidadania.js");
       const diasNpRaw = el("ctb-dias-np").value.trim();
       const res = evaluateTransitoCtb(
         paramsBundle,
@@ -3271,28 +3416,93 @@ function renderRegionaisResults() {
   }
 }
 
+const PANEL_RENDERERS = {
+  "tab-btn-familia": renderFamiliaResults,
+  "tab-btn-emprego": renderEmpregoResults,
+  "tab-btn-irrf": renderIrrfResults,
+  "tab-btn-clt": renderCltResults,
+  "tab-btn-mei": renderMeiPjResults,
+  "tab-btn-mcmv": renderMcmvResults,
+  "tab-btn-seguro": renderSeguroResults,
+  "tab-btn-abono": renderAbonoResults,
+  "tab-btn-inss": renderInssResults,
+  "tab-btn-pronaf": renderPronafResults,
+  "tab-btn-educacao": renderEducacaoResults,
+  "tab-btn-credito": renderCreditoResults,
+  "tab-btn-pcd": renderPcdResults,
+  "tab-btn-regionais": renderRegionaisResults,
+  "tab-btn-consumidor": renderConsumidorResults,
+  "tab-btn-saude": renderSaudeResults,
+  "tab-btn-financeiro": renderFinanceiroResults,
+  "tab-btn-tributario": renderTributarioResults,
+  "tab-btn-justica": renderJusticaResults,
+};
+
+function syncGroupVisibilityForCalc(calcKey, submode) {
+  if (calcKey === "tab-btn-inss") syncInssGroupVisibility(submode);
+  else if (calcKey === "tab-btn-pronaf") syncCampoGroupVisibility(submode);
+  else if (calcKey === "tab-btn-credito") syncCreditoGroupVisibility(submode);
+  else if (calcKey === "tab-btn-mcmv") syncMoradiaGroupVisibility(submode);
+  else if (calcKey === "tab-btn-clt") syncCltGroupVisibility(submode);
+  else if (calcKey === "tab-btn-mei") syncMeiGroupVisibility(submode);
+  else if (calcKey === "tab-btn-educacao") syncEduGroupVisibility(submode);
+  else if (calcKey === "tab-btn-pcd") syncPcdGroupVisibility(submode);
+  else if (calcKey === "tab-btn-regionais") syncRegionaisGroupVisibility(submode);
+  else if (calcKey === "tab-btn-consumidor") syncConsumidorGroupVisibility(submode);
+  else if (calcKey === "tab-btn-saude") syncSaudeGroupVisibility(submode);
+  else if (calcKey === "tab-btn-financeiro") syncFinanceiroGroupVisibility(submode);
+  else if (calcKey === "tab-btn-tributario") syncTributarioGroupVisibility(submode);
+  else if (calcKey === "tab-btn-justica") syncJusticaGroupVisibility(submode);
+}
+
+let recomputeToken = 0;
+
 function recomputeAll() {
   if (!paramsBundle) return;
   renderParamBanner();
-  renderFamiliaResults();
-  renderEmpregoResults();
-  renderIrrfResults();
-  renderCltResults();
-  renderMeiPjResults();
-  renderMcmvResults();
-  renderSeguroResults();
-  renderAbonoResults();
-  renderInssResults();
-  renderPronafResults();
-  renderEducacaoResults();
-  renderCreditoResults();
-  renderPcdResults();
-  renderRegionaisResults();
-  renderConsumidorResults();
-  renderSaudeResults();
-  renderFinanceiroResults();
-  renderTributarioResults();
-  renderJusticaResults();
+
+  if (!activeCalcKey || !CALC_META[activeCalcKey]) {
+    if (typeof refreshActiveReportChrome === "function") {
+      refreshActiveReportChrome();
+    }
+    syncActiveCalcExtensions();
+    return;
+  }
+
+  const calcKey = activeCalcKey;
+  const submode = getSubmodeValueForCalc(calcKey);
+  syncGroupVisibilityForCalc(calcKey, submode);
+
+  const req = getRequiredResourcesForCalc(calcKey, submode);
+  if (!hasRequiredResources(req)) {
+    const token = ++recomputeToken;
+    const target = el(CALC_META[calcKey].resultsId);
+    if (target && !target.children.length) {
+      target.innerHTML = `<p style="color:var(--ink-muted);margin:8px 0">Carregando módulo...</p>`;
+    }
+    ensureResources(req)
+      .then(() => {
+        if (
+          token === recomputeToken &&
+          activeCalcKey === calcKey &&
+          getSubmodeValueForCalc(calcKey) === submode
+        ) {
+          recomputeAll();
+        }
+      })
+      .catch((err) => {
+        if (token === recomputeToken) {
+          renderErrorBox(el(CALC_META[calcKey]?.resultsId), err);
+        }
+      });
+    syncActiveCalcExtensions();
+    return;
+  }
+
+  const renderer = PANEL_RENDERERS[calcKey];
+  if (renderer) {
+    renderer();
+  }
   if (typeof refreshActiveReportChrome === "function") {
     refreshActiveReportChrome();
   }
@@ -3365,19 +3575,27 @@ function renderConsumidorResultCard(target, title, kpisHtml, res) {
     ${ressalvasHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || AVISO_LEGAL_CONSUMIDOR)}
+      ${esc(res.aviso_legal || domainEngineCache.get("consumidor.js")?.AVISO_LEGAL_CONSUMIDOR || AVISO_LEGAL)}
     </p>
   `;
 }
 
 function renderConsumidorResults() {
   const target = el("consumidor-results");
-  if (!target || !consumidorBundle || !paramsBundle) return;
+  if (!target || !paramsBundle) return;
   const mode = el("cons-mode") ? el("cons-mode").value : "cdc";
   syncConsumidorGroupVisibility(mode);
+  if (mode !== "antt" && !consumidorBundle) return;
 
   try {
     const refDate = getSelectedRefDate();
+    const {
+      evaluateCdc,
+      evaluateAnacVoo,
+      evaluateAneelEnergia,
+      evaluateAnatelTelecom,
+      evaluateAnsPlanoSaude,
+    } = mode === "antt" ? {} : getDomainEngine("consumidor.js");
     if (mode === "cdc") {
       const res = evaluateCdc(
         consumidorBundle,
@@ -3591,6 +3809,7 @@ function renderConsumidorResults() {
       `;
       renderConsumidorResultCard(target, "ANS — Planos de Saúde (RNs 566, 623 e ADI 7.265)", kpisHtml, res);
     } else {
+      const { evaluateOnibusAntt } = getDomainEngine("mobilidade_cidadania.js");
       const res = evaluateOnibusAntt(
         paramsBundle,
         {
@@ -3709,7 +3928,7 @@ function renderSaudeResultCard(target, title, kpisHtml, res, extraHtml = "") {
     ${passosHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || AVISO_LEGAL_SAUDE)}
+      ${esc(res.aviso_legal || domainEngineCache.get("saude.js")?.AVISO_LEGAL_SAUDE || AVISO_LEGAL)}
     </p>
   `;
 }
@@ -3721,6 +3940,8 @@ function renderSaudeResults() {
   syncSaudeGroupVisibility(mode);
 
   try {
+    const { evaluateFarmaciaPopularSaude, evaluateRenameComponente, evaluateFaltaSus } =
+      getDomainEngine("saude.js");
     const refDate = getSelectedRefDate();
     if (mode === "farmacia_popular") {
       const res = evaluateFarmaciaPopularSaude(
@@ -3962,7 +4183,7 @@ function renderFinanceiroResultCard(target, title, kpisHtml, res, extraHtml = ""
     ${ressalvasHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || AVISO_LEGAL_FINANCEIRO)}
+      ${esc(res.aviso_legal || domainEngineCache.get("financeiro.js")?.AVISO_LEGAL_FINANCEIRO || AVISO_LEGAL)}
     </p>
   `;
 }
@@ -3974,6 +4195,12 @@ function renderFinanceiroResults() {
   syncFinanceiroGroupVisibility(mode);
 
   try {
+    const {
+      evaluatePixMedBanco,
+      evaluateRotativoConsignado,
+      evaluateSuperendividamento,
+      evaluateNegativacaoSpcSerasa,
+    } = getDomainEngine("financeiro.js");
     const refDate = getSelectedRefDate();
     if (mode === "pix_med") {
       const dataEventoVal = (el("fin-pix-data")?.value || "").trim();
@@ -4227,7 +4454,7 @@ function renderTributarioResultCard(target, title, kpisHtml, res, extraHtml = ""
     ${ressalvasHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || AVISO_LEGAL_TRIBUTARIO)}
+      ${esc(res.aviso_legal || domainEngineCache.get("tributario.js")?.AVISO_LEGAL_TRIBUTARIO || AVISO_LEGAL)}
     </p>
   `;
 }
@@ -4239,6 +4466,8 @@ function renderTributarioResults() {
   syncTributarioGroupVisibility(mode);
 
   try {
+    const { evaluateIrDoencaGrave, evaluateIrpfAnual, evaluateCashbackReforma } =
+      getDomainEngine("tributario.js");
     const refDate = getSelectedRefDate();
     if (mode === "ir_doenca_grave") {
       const res = evaluateIrDoencaGrave(
@@ -4434,7 +4663,7 @@ function renderJusticaResultCard(target, title, kpisHtml, res, extraHtml = "") {
     ${ressalvasHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || AVISO_LEGAL_JUSTICA)}
+      ${esc(res.aviso_legal || domainEngineCache.get("justica.js")?.AVISO_LEGAL_JUSTICA || AVISO_LEGAL)}
     </p>
   `;
 }
@@ -4446,6 +4675,7 @@ function renderJusticaResults() {
   syncJusticaGroupVisibility(mode);
 
   try {
+    const { evaluateGratuidadeAcesso, evaluatePensaoAlimenticia } = getDomainEngine("justica.js");
     const refDate = getSelectedRefDate();
     if (mode === "gratuidade_acesso") {
       const res = evaluateGratuidadeAcesso(
@@ -4944,89 +5174,92 @@ const HASH_SUBMODE_MAP = {
 let activeCalcKey = null;
 let webMcpController = null;
 
-function getActiveCanonicalSlug() {
-  if (!activeCalcKey) return null;
-  if (activeCalcKey === "tab-btn-familia") return "bolsa-familia";
-  if (activeCalcKey === "tab-btn-emprego") return "emprego";
-  if (activeCalcKey === "tab-btn-irrf") return "salario-liquido";
-  if (activeCalcKey === "tab-btn-seguro") return "seguro-desemprego";
-  if (activeCalcKey === "tab-btn-abono") return "abono";
-  if (activeCalcKey === "tab-btn-mcmv") {
-    const mode = el("moradia-mode")?.value || "mcmv";
-    if (mode === "reforma") return "reforma-casa-brasil";
-    if (mode === "inquilinato") return "inquilinato";
-    if (mode === "distrato") return "distrato-imovel";
+function resolveCanonicalSlugForTarget(calcKey, submodeValue = "") {
+  if (!calcKey) return null;
+  if (calcKey === "tab-btn-familia") return "bolsa-familia";
+  if (calcKey === "tab-btn-emprego") return "emprego";
+  if (calcKey === "tab-btn-irrf") return "salario-liquido";
+  if (calcKey === "tab-btn-seguro") return "seguro-desemprego";
+  if (calcKey === "tab-btn-abono") return "abono";
+  if (calcKey === "tab-btn-mei") return "mei";
+  if (calcKey === "tab-btn-mcmv") {
+    if (submodeValue === "reforma") return "reforma-casa-brasil";
+    if (submodeValue === "inquilinato") return "inquilinato";
+    if (submodeValue === "distrato") return "distrato-imovel";
     return "mcmv";
   }
-  if (activeCalcKey === "tab-btn-clt") {
-    const mode = el("clt-mode")?.value || "rescisao";
-    if (mode === "fgts_saque_aniversario") return "fgts-saque-aniversario";
-    if (mode === "empregado_domestico") return "empregado-domestico";
-    if (mode === "adicionais_clt") return "adicionais-clt";
+  if (calcKey === "tab-btn-clt") {
+    if (submodeValue === "fgts_saque_aniversario") return "fgts-saque-aniversario";
+    if (submodeValue === "empregado_domestico") return "empregado-domestico";
+    if (submodeValue === "adicionais_clt") return "adicionais-clt";
     return "rescisao";
   }
-  if (activeCalcKey === "tab-btn-inss") {
-    const mode = el("inss-mode")?.value || "aposentadoria";
-    if (mode === "incapacidade" || mode === "maternidade" || mode === "pensao_morte") {
+  if (calcKey === "tab-btn-inss") {
+    if (
+      submodeValue === "incapacidade" ||
+      submodeValue === "maternidade" ||
+      submodeValue === "pensao_morte"
+    ) {
       return "incapacidade";
     }
     return "inss";
   }
-  if (activeCalcKey === "tab-btn-mei") return "mei";
-  if (activeCalcKey === "tab-btn-credito") {
-    const mode = el("credito-mode")?.value || "acredita";
-    return mode === "move_brasil" ? "move-brasil" : "acredita";
+  if (calcKey === "tab-btn-credito") {
+    return submodeValue === "move_brasil" ? "move-brasil" : "acredita";
   }
-  if (activeCalcKey === "tab-btn-pronaf") {
-    const mode = el("campo-mode")?.value || "pronaf";
-    return mode === "paa" ? "paa" : "pronaf";
+  if (calcKey === "tab-btn-pronaf") {
+    return submodeValue === "paa" ? "paa" : "pronaf";
   }
-  if (activeCalcKey === "tab-btn-educacao") {
-    const mode = el("edu-mode")?.value || "prouni_fies";
-    return mode === "pe_de_meia_lic" ? "pe-de-meia-licenciaturas" : "prouni-fies";
+  if (calcKey === "tab-btn-educacao") {
+    return submodeValue === "pe_de_meia_lic" ? "pe-de-meia-licenciaturas" : "prouni-fies";
   }
-  if (activeCalcKey === "tab-btn-pcd") {
-    const mode = el("pcd-mode")?.value || "passe_livre";
-    if (mode === "veiculo_pcd") return "isencao-veiculo-pcd";
-    if (mode === "prioridades_meia_entrada") return "prioridades-meia-entrada";
+  if (calcKey === "tab-btn-pcd") {
+    if (submodeValue === "veiculo_pcd") return "isencao-veiculo-pcd";
+    if (submodeValue === "prioridades_meia_entrada") return "prioridades-meia-entrada";
     return "passe-livre-pcd";
   }
-  if (activeCalcKey === "tab-btn-regionais") {
-    const mode = el("regionais-mode")?.value || "cnh_social";
-    if (mode === "seguro_defeso") return "seguro-defeso";
-    if (mode === "transito_ctb") return "transito-ctb";
+  if (calcKey === "tab-btn-regionais") {
+    if (submodeValue === "seguro_defeso") return "seguro-defeso";
+    if (submodeValue === "transito_ctb") return "transito-ctb";
     return "cnh-social";
   }
-  if (activeCalcKey === "tab-btn-consumidor") {
-    const mode = el("cons-mode")?.value || "cdc";
-    if (mode === "antt") return "onibus-antt";
-    if (mode === "anac" || mode === "aneel" || mode === "anatel" || mode === "ans") return mode;
+  if (calcKey === "tab-btn-consumidor") {
+    if (submodeValue === "antt") return "onibus-antt";
+    if (
+      submodeValue === "anac" ||
+      submodeValue === "aneel" ||
+      submodeValue === "anatel" ||
+      submodeValue === "ans"
+    ) {
+      return submodeValue;
+    }
     return "cdc";
   }
-  if (activeCalcKey === "tab-btn-saude") {
-    const mode = el("saude-mode")?.value || "farmacia_popular";
-    if (mode === "rename") return "rename";
-    if (mode === "falta_sus") return "falta-sus";
+  if (calcKey === "tab-btn-saude") {
+    if (submodeValue === "rename") return "rename";
+    if (submodeValue === "falta_sus") return "falta-sus";
     return "farmacia-popular";
   }
-  if (activeCalcKey === "tab-btn-financeiro") {
-    const mode = el("fin-mode")?.value || "pix_med";
-    if (mode === "rotativo_consignado") return "rotativo-consignado";
-    if (mode === "superendividamento") return "superendividamento";
-    if (mode === "negativacao") return "negativacao";
+  if (calcKey === "tab-btn-financeiro") {
+    if (submodeValue === "rotativo_consignado") return "rotativo-consignado";
+    if (submodeValue === "superendividamento") return "superendividamento";
+    if (submodeValue === "negativacao") return "negativacao";
     return "pix-med";
   }
-  if (activeCalcKey === "tab-btn-tributario") {
-    const mode = el("trib-mode")?.value || "ir_doenca_grave";
-    if (mode === "irpf_anual") return "irpf-anual";
-    if (mode === "cashback_reforma") return "cashback-reforma";
+  if (calcKey === "tab-btn-tributario") {
+    if (submodeValue === "irpf_anual") return "irpf-anual";
+    if (submodeValue === "cashback_reforma") return "cashback-reforma";
     return "ir-doenca-grave";
   }
-  if (activeCalcKey === "tab-btn-justica") {
-    const mode = el("just-mode")?.value || "gratuidade_acesso";
-    return mode === "pensao_alimenticia" ? "pensao-alimenticia" : "gratuidade-justica";
+  if (calcKey === "tab-btn-justica") {
+    return submodeValue === "pensao_alimenticia" ? "pensao-alimenticia" : "gratuidade-justica";
   }
   return null;
+}
+
+function getActiveCanonicalSlug() {
+  if (!activeCalcKey) return null;
+  return resolveCanonicalSlugForTarget(activeCalcKey, getActiveSubmodeValue());
 }
 
 function syncCalcReferenceVisibility(slug) {
@@ -5044,9 +5277,16 @@ function syncActiveCalcExtensions() {
 }
 
 function showHub({ updateHash = true, scrollTop = true } = {}) {
-  activeCalcKey = null;
   const hub = el("calc-hub");
-  if (hub) hub.hidden = false;
+  if (!hub) {
+    if (typeof window !== "undefined" && window.location) {
+      window.location.assign(APP_BASE_URL.href);
+    }
+    return;
+  }
+
+  activeCalcKey = null;
+  hub.hidden = false;
 
   const activeBar = el("active-calc-bar");
   if (activeBar) activeBar.hidden = true;
@@ -5109,7 +5349,16 @@ function activateTab(
     submodeSelect && submodeValue
       ? { selectId: submodeSelect, value: submodeValue }
       : HASH_SUBMODE_MAP[normalized];
-  const effectiveSubmode = submode?.value || submodeValue;
+  const effectiveSubmode = submode?.value || submodeValue || "";
+
+  if (!el(meta.panelId)) {
+    const targetSlug = resolveCanonicalSlugForTarget(targetKey, effectiveSubmode);
+    if (targetSlug && typeof window !== "undefined" && window.location) {
+      window.location.assign(new URL(`${targetSlug}/`, APP_BASE_URL).href);
+    }
+    return;
+  }
+
   if (submode) {
     const modeNode = el(submode.selectId);
     if (modeNode) {
@@ -7020,19 +7269,26 @@ function getCurrentCanonicalTabHash() {
   return canonicalBase;
 }
 
-function getActiveSubmodeValue() {
-  if (activeCalcKey === "tab-btn-consumidor") return el("cons-mode")?.value || "cdc";
-  if (activeCalcKey === "tab-btn-saude") return el("saude-mode")?.value || "farmacia_popular";
-  if (activeCalcKey === "tab-btn-financeiro") return el("fin-mode")?.value || "pix_med";
-  if (activeCalcKey === "tab-btn-tributario") return el("trib-mode")?.value || "ir_doenca_grave";
-  if (activeCalcKey === "tab-btn-justica") return el("just-mode")?.value || "gratuidade_acesso";
-  if (activeCalcKey === "tab-btn-clt") return el("clt-mode")?.value || "rescisao";
-  if (activeCalcKey === "tab-btn-mcmv") return el("moradia-mode")?.value || "mcmv";
-  if (activeCalcKey === "tab-btn-pcd") return el("pcd-mode")?.value || "passe_livre";
-  if (activeCalcKey === "tab-btn-regionais") return el("regionais-mode")?.value || "cnh_social";
-  if (activeCalcKey === "tab-btn-inss") return el("inss-mode")?.value || "";
-  if (activeCalcKey === "tab-btn-educacao") return el("edu-mode")?.value || "";
+function getSubmodeValueForCalc(calcKey) {
+  if (calcKey === "tab-btn-consumidor") return el("cons-mode")?.value || "cdc";
+  if (calcKey === "tab-btn-saude") return el("saude-mode")?.value || "farmacia_popular";
+  if (calcKey === "tab-btn-financeiro") return el("fin-mode")?.value || "pix_med";
+  if (calcKey === "tab-btn-tributario") return el("trib-mode")?.value || "ir_doenca_grave";
+  if (calcKey === "tab-btn-justica") return el("just-mode")?.value || "gratuidade_acesso";
+  if (calcKey === "tab-btn-clt") return el("clt-mode")?.value || "rescisao";
+  if (calcKey === "tab-btn-mcmv") return el("moradia-mode")?.value || "mcmv";
+  if (calcKey === "tab-btn-pcd") return el("pcd-mode")?.value || "passe_livre";
+  if (calcKey === "tab-btn-regionais") return el("regionais-mode")?.value || "cnh_social";
+  if (calcKey === "tab-btn-mei") return el("mei-mode")?.value || "mei";
+  if (calcKey === "tab-btn-credito") return el("credito-mode")?.value || "acredita";
+  if (calcKey === "tab-btn-pronaf") return el("campo-mode")?.value || "pronaf";
+  if (calcKey === "tab-btn-inss") return el("inss-mode")?.value || "aposentadoria";
+  if (calcKey === "tab-btn-educacao") return el("edu-mode")?.value || "prouni_fies";
   return "";
+}
+
+function getActiveSubmodeValue() {
+  return getSubmodeValueForCalc(activeCalcKey);
 }
 
 function isControlHiddenInside(node, stopAt) {
@@ -7096,29 +7352,44 @@ function getActiveCalcContext() {
 
   const submode = getActiveSubmodeValue();
   let legalNotice = AVISO_LEGAL;
-  if (activeCalcKey === "tab-btn-consumidor") legalNotice = AVISO_LEGAL_CONSUMIDOR;
-  if (activeCalcKey === "tab-btn-saude") legalNotice = AVISO_LEGAL_SAUDE;
-  if (activeCalcKey === "tab-btn-financeiro") legalNotice = AVISO_LEGAL_FINANCEIRO;
-  if (activeCalcKey === "tab-btn-tributario") legalNotice = AVISO_LEGAL_TRIBUTARIO;
-  if (activeCalcKey === "tab-btn-justica") legalNotice = AVISO_LEGAL_JUSTICA;
+  if (activeCalcKey === "tab-btn-consumidor") {
+    legalNotice = domainEngineCache.get("consumidor.js")?.AVISO_LEGAL_CONSUMIDOR || AVISO_LEGAL;
+  }
+  if (activeCalcKey === "tab-btn-saude") {
+    legalNotice = domainEngineCache.get("saude.js")?.AVISO_LEGAL_SAUDE || AVISO_LEGAL;
+  }
+  if (activeCalcKey === "tab-btn-financeiro") {
+    legalNotice = domainEngineCache.get("financeiro.js")?.AVISO_LEGAL_FINANCEIRO || AVISO_LEGAL;
+  }
+  if (activeCalcKey === "tab-btn-tributario") {
+    legalNotice = domainEngineCache.get("tributario.js")?.AVISO_LEGAL_TRIBUTARIO || AVISO_LEGAL;
+  }
+  if (activeCalcKey === "tab-btn-justica") {
+    legalNotice = domainEngineCache.get("justica.js")?.AVISO_LEGAL_JUSTICA || AVISO_LEGAL;
+  }
   if (
     activeCalcKey === "tab-btn-mcmv" &&
     (submode === "inquilinato" || submode === "distrato")
   ) {
-    legalNotice = AVISO_LEGAL_IMOBILIARIO;
+    legalNotice =
+      domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_IMOBILIARIO || AVISO_LEGAL;
   }
   if (
     activeCalcKey === "tab-btn-clt" &&
     (submode === "empregado_domestico" || submode === "adicionais_clt")
   ) {
-    legalNotice = AVISO_LEGAL_TRABALHO_COMPLEMENTAR;
+    legalNotice =
+      domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_TRABALHO_COMPLEMENTAR ||
+      AVISO_LEGAL;
   }
   if (
     submode === "antt" ||
     submode === "transito_ctb" ||
     submode === "prioridades_meia_entrada"
   ) {
-    legalNotice = AVISO_LEGAL_MOBILIDADE_CIDADANIA;
+    legalNotice =
+      domainEngineCache.get("mobilidade_cidadania.js")?.AVISO_LEGAL_MOBILIDADE_CIDADANIA ||
+      AVISO_LEGAL;
   }
 
   return {
@@ -7334,11 +7605,30 @@ function refreshActiveReportChrome() {
 }
 
 function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = false } = {}) {
-  const parsed = parseShareFragment(rawHash, {
+  const hashClean = String(rawHash || "").trim();
+  const rawMatch = hashClean.match(/^#?([a-z0-9-]+)&s=/i);
+  if (rawMatch) {
+    const rawSlug = rawMatch[1].toLowerCase();
+    const mappedKey = CALC_META[rawSlug] ? rawSlug : TAB_HASH_ALIASES[rawSlug] || null;
+    const mappedMeta = mappedKey ? CALC_META[mappedKey] : null;
+    if (mappedMeta && !el(mappedMeta.panelId) && typeof window !== "undefined") {
+      const targetSlug = resolveCanonicalSlugForTarget(
+        mappedKey,
+        HASH_SUBMODE_MAP[rawSlug]?.value || "",
+      );
+      if (targetSlug) {
+        const frag = hashClean.startsWith("#") ? hashClean : `#${hashClean}`;
+        window.location.assign(new URL(`${targetSlug}/${frag}`, APP_BASE_URL).href);
+        return;
+      }
+    }
+  }
+
+  const parsed = parseShareFragment(hashClean, {
     allowedFieldIdsByTab: getAllowedFieldIdsByTab(),
   });
   if (!parsed) {
-    activateTab(rawHash, { updateHash, scrollTop });
+    activateTab(hashClean, { updateHash, scrollTop });
     return;
   }
   if (!parsed.ok) {
@@ -7763,16 +8053,43 @@ function bindHubAndNavigation() {
   window.addEventListener("popstate", syncFromHash);
 }
 
+function inferInitialTarget(initialHash, initialRoute) {
+  const hashClean = String(initialHash || "").trim();
+  if (
+    hashClean &&
+    hashClean.toLowerCase() !== "#inicio" &&
+    hashClean.toLowerCase() !== "#hub"
+  ) {
+    const firstPart = hashClean.replace(/^#/, "").split("&", 1)[0].trim().toLowerCase();
+    const targetKey = CALC_META[firstPart] ? firstPart : TAB_HASH_ALIASES[firstPart] || null;
+    if (targetKey && CALC_META[targetKey]) {
+      const sub = HASH_SUBMODE_MAP[firstPart];
+      const submodeVal = sub ? sub.value : getSubmodeValueForCalc(targetKey);
+      return { calcKey: targetKey, submode: submodeVal };
+    }
+  }
+  if (initialRoute && TAB_HASH_ALIASES[initialRoute]) {
+    const targetKey = TAB_HASH_ALIASES[initialRoute];
+    const sub = HASH_SUBMODE_MAP[initialRoute];
+    const submodeVal = sub ? sub.value : getSubmodeValueForCalc(targetKey);
+    return { calcKey: targetKey, submode: submodeVal };
+  }
+  return { calcKey: null, submode: "" };
+}
+
 function bindEvents() {
-  el("ref-date-select").addEventListener("change", recomputeAll);
+  const refSelectEl = el("ref-date-select");
+  if (refSelectEl) {
+    refSelectEl.addEventListener("change", recomputeAll);
+  }
   const topPrintBtn = el("btn-print-report");
   if (topPrintBtn) {
     topPrintBtn.addEventListener("click", triggerPrintDossier);
   }
 
-  el("preset-caso-1").addEventListener("click", () => loadDemoCase("caso1"));
-  el("preset-caso-2").addEventListener("click", () => loadDemoCase("caso2"));
-  el("preset-caso-3").addEventListener("click", () => loadDemoCase("caso3"));
+  el("preset-caso-1")?.addEventListener("click", () => loadDemoCase("caso1"));
+  el("preset-caso-2")?.addEventListener("click", () => loadDemoCase("caso2"));
+  el("preset-caso-3")?.addEventListener("click", () => loadDemoCase("caso3"));
 
   document.querySelectorAll("[data-tab-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -7780,64 +8097,67 @@ function bindEvents() {
     });
   });
 
-  el("btn-add-member").addEventListener("click", () => {
+  el("btn-add-member")?.addEventListener("click", () => {
     membersState.push(createDefaultMember());
     renderMembersEditor();
     captureHouseholdFromMembers();
     recomputeAll();
   });
 
-  el("members-container").addEventListener("click", (event) => {
-    const removeBtn = event.target.closest("[data-remove-member]");
-    if (!removeBtn) return;
-    const idx = Number(removeBtn.dataset.removeMember);
-    if (membersState.length > 1) {
-      membersState.splice(idx, 1);
-      renderMembersEditor();
-      captureHouseholdFromMembers();
-      recomputeAll();
-    }
-  });
+  const membersContainer = el("members-container");
+  if (membersContainer) {
+    membersContainer.addEventListener("click", (event) => {
+      const removeBtn = event.target.closest("[data-remove-member]");
+      if (!removeBtn) return;
+      const idx = Number(removeBtn.dataset.removeMember);
+      if (membersState.length > 1) {
+        membersState.splice(idx, 1);
+        renderMembersEditor();
+        captureHouseholdFromMembers();
+        recomputeAll();
+      }
+    });
 
-  el("members-container").addEventListener("input", (event) => {
-    const target = event.target;
-    const idx = Number(target.dataset.idx);
-    if (Number.isNaN(idx) || !membersState[idx]) return;
-    if (target.dataset.mfield) {
-      const key = target.dataset.mfield;
-      membersState[idx][key] = target.value;
-      captureHouseholdFromMembers();
-      renderFamiliaResults();
-      renderEmpregoResults();
-      refreshActiveReportChrome();
-    } else if (target.dataset.mcheck) {
-      const key = target.dataset.mcheck;
-      membersState[idx][key] = target.checked;
-      captureHouseholdFromMembers();
-      renderFamiliaResults();
-      renderEmpregoResults();
-      refreshActiveReportChrome();
-    }
-  });
+    membersContainer.addEventListener("input", (event) => {
+      const target = event.target;
+      const idx = Number(target.dataset.idx);
+      if (Number.isNaN(idx) || !membersState[idx]) return;
+      if (target.dataset.mfield) {
+        const key = target.dataset.mfield;
+        membersState[idx][key] = target.value;
+        captureHouseholdFromMembers();
+        renderFamiliaResults();
+        renderEmpregoResults();
+        refreshActiveReportChrome();
+      } else if (target.dataset.mcheck) {
+        const key = target.dataset.mcheck;
+        membersState[idx][key] = target.checked;
+        captureHouseholdFromMembers();
+        renderFamiliaResults();
+        renderEmpregoResults();
+        refreshActiveReportChrome();
+      }
+    });
 
-  el("members-container").addEventListener("change", (event) => {
-    const target = event.target;
-    const idx = Number(target.dataset.idx);
-    if (Number.isNaN(idx) || !membersState[idx]) return;
-    if (target.dataset.mfield) {
-      membersState[idx][target.dataset.mfield] = target.value;
-      captureHouseholdFromMembers();
-      renderFamiliaResults();
-      renderEmpregoResults();
-      refreshActiveReportChrome();
-    } else if (target.dataset.mcheck) {
-      membersState[idx][target.dataset.mcheck] = target.checked;
-      captureHouseholdFromMembers();
-      renderFamiliaResults();
-      renderEmpregoResults();
-      refreshActiveReportChrome();
-    }
-  });
+    membersContainer.addEventListener("change", (event) => {
+      const target = event.target;
+      const idx = Number(target.dataset.idx);
+      if (Number.isNaN(idx) || !membersState[idx]) return;
+      if (target.dataset.mfield) {
+        membersState[idx][target.dataset.mfield] = target.value;
+        captureHouseholdFromMembers();
+        renderFamiliaResults();
+        renderEmpregoResults();
+        refreshActiveReportChrome();
+      } else if (target.dataset.mcheck) {
+        membersState[idx][target.dataset.mcheck] = target.checked;
+        captureHouseholdFromMembers();
+        renderFamiliaResults();
+        renderEmpregoResults();
+        refreshActiveReportChrome();
+      }
+    });
+  }
 
   document.querySelectorAll("main input, main select").forEach((inputEl) => {
     if (
@@ -7886,14 +8206,17 @@ function registerServiceWorker() {
 }
 
 async function init() {
-  el("footer-disclaimer").textContent = AVISO_LEGAL;
+  const footerDisclaimer = el("footer-disclaimer");
+  if (footerDisclaimer) {
+    footerDisclaimer.textContent = AVISO_LEGAL;
+  }
   registerServiceWorker();
 
   // Quando servido pelo próprio Cloud Run, mostra a URL ativa nos exemplos de API/MCP
   const host = window.location.hostname.toLowerCase();
   const isGithubPages = host === "github.io" || host.endsWith(".github.io");
-  if (!isGithubPages && window.location.protocol.startsWith("http")) {
-    const cloudEl = el("snippet-cloudrun");
+  const cloudEl = el("snippet-cloudrun");
+  if (cloudEl && !isGithubPages && window.location.protocol.startsWith("http")) {
     cloudEl.textContent = cloudEl.textContent.replaceAll("<URL_CLOUD_RUN>", window.location.origin);
   }
 
@@ -7903,54 +8226,27 @@ async function init() {
   bindEvents();
   bindCitizenUxControls();
 
-  const [respSocial, respConsumidor, respSaude, respFinanceiro, respTributario, respJustica] =
-    await Promise.all([
-      fetch(new URL("data/params.json", APP_BASE_URL)),
-      fetch(new URL("data/consumidor.json", APP_BASE_URL)),
-      fetch(new URL("data/saude.json", APP_BASE_URL)),
-      fetch(new URL("data/financeiro.json", APP_BASE_URL)),
-      fetch(new URL("data/tributario.json", APP_BASE_URL)),
-      fetch(new URL("data/justica.json", APP_BASE_URL)),
-    ]);
-  if (!respSocial.ok) {
-    throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${respSocial.status}).`);
-  }
-  if (!respConsumidor.ok) {
-    throw new Error(`Falha ao carregar parâmetros de consumidor (HTTP ${respConsumidor.status}).`);
-  }
-  if (!respSaude.ok) {
-    throw new Error(`Falha ao carregar parâmetros de saúde SUS (HTTP ${respSaude.status}).`);
-  }
-  if (!respFinanceiro.ok) {
-    throw new Error(`Falha ao carregar parâmetros financeiros (HTTP ${respFinanceiro.status}).`);
-  }
-  if (!respTributario.ok) {
-    throw new Error(`Falha ao carregar parâmetros tributários (HTTP ${respTributario.status}).`);
-  }
-  if (!respJustica.ok) {
-    throw new Error(`Falha ao carregar parâmetros de justiça (HTTP ${respJustica.status}).`);
-  }
-  const [socialData, consumidorData, saudeData, financeiroData, tributarioData, justicaData] =
-    await Promise.all([
-      respSocial.json(),
-      respConsumidor.json(),
-      respSaude.json(),
-      respFinanceiro.json(),
-      respTributario.json(),
-      respJustica.json(),
-    ]);
+  const initialHash = String(window.location.hash || "").trim();
+  const initialRoute = document.body?.dataset?.initialCalc || getPathnameSlug();
+  const initialTarget = inferInitialTarget(initialHash, initialRoute);
+  const initialReq = initialTarget.calcKey
+    ? getRequiredResourcesForCalc(initialTarget.calcKey, initialTarget.submode)
+    : { engines: [], bundles: [] };
+
+  const [socialData] = await Promise.all([
+    fetch(new URL("data/params.json", APP_BASE_URL)).then((resp) => {
+      if (!resp.ok) {
+        throw new Error(`Falha ao carregar parâmetros normativos (HTTP ${resp.status}).`);
+      }
+      return resp.json();
+    }),
+    ensureResources(initialReq),
+  ]);
   paramsBundle = socialData;
-  consumidorBundle = consumidorData;
-  saudeBundle = saudeData;
-  financeiroBundle = financeiroData;
-  tributarioBundle = tributarioData;
-  justicaBundle = justicaData;
 
   loadDemoCase("caso1");
   renderSessionSyncBar();
 
-  const initialHash = String(window.location.hash || "").trim();
-  const initialRoute = document.body?.dataset?.initialCalc || getPathnameSlug();
   if (
     initialHash &&
     initialHash.toLowerCase() !== "#inicio" &&
@@ -7968,17 +8264,20 @@ async function init() {
     (typeof navigator !== "undefined" && navigator.modelContext) ||
     null;
   if (webMcpContext && typeof webMcpContext.registerTool === "function") {
-    import(new URL("webmcp.js?v=0.23.0-r5", APP_BASE_URL))
-      .then(({ createWebMcpController }) => {
+    Promise.all([
+      import(new URL("webmcp.js?v=0.24.0", APP_BASE_URL)),
+      ...["consumidor", "saude", "financeiro", "tributario", "justica"].map(loadDomainBundle),
+    ])
+      .then(([{ createWebMcpController }, consData, sauData, finData, tribData, justData]) => {
         webMcpController = createWebMcpController({
           modelContext: webMcpContext,
           bundles: {
             social: paramsBundle,
-            consumidor: consumidorBundle,
-            saude: saudeBundle,
-            financeiro: financeiroBundle,
-            tributario: tributarioBundle,
-            justica: justicaBundle,
+            consumidor: consData,
+            saude: sauData,
+            financeiro: finData,
+            tributario: tribData,
+            justica: justData,
           },
           openCalculator: (slug) => {
             activateTab(slug, { updateHash: true, scrollTop: true });
@@ -8000,5 +8299,3 @@ init().catch((err) => {
   renderErrorBox(el("tributario-results"), err);
   renderErrorBox(el("justica-results"), err);
 });
-
-

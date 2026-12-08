@@ -1279,6 +1279,75 @@ def build_reference_card_html(
     )
 
 
+_PROTECTED_HTML_RE = re.compile(
+    r"(<pre\b[^>]*>.*?</pre>|<textarea\b[^>]*>.*?</textarea>|"
+    r"<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>)",
+    re.DOTALL | re.IGNORECASE,
+)
+_JSONLD_SCRIPT_RE = re.compile(
+    r'^(<script\s+type="application/ld\+json"[^>]*>)(.*?)(</script>)$',
+    re.DOTALL | re.IGNORECASE,
+)
+_BLOCK_BOUNDARY_WS_RE = re.compile(
+    r">\s+<(?=(/?(?:html|head|body|meta|link|title|script|header|section|footer|nav|aside|"
+    r"main|div|ul|ol|li|p|h[1-6]|details|summary|dialog|form|select|option|table|thead|"
+    r"tbody|tr|td|th)\b))",
+    re.IGNORECASE,
+)
+
+
+def _compact_jsonld_block(block: str) -> str:
+    match = _JSONLD_SCRIPT_RE.match(block)
+    if match is None:
+        return block
+    data = json.loads(match.group(2))
+    compact = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    return f"{match.group(1)}{compact}{match.group(3)}"
+
+
+def _minify_html(html_text: str) -> str:
+    """Remove comentários e espaços estruturais preservando pre/textarea/script/style."""
+    protected: list[str] = []
+
+    def _stash(match: re.Match[str]) -> str:
+        idx = len(protected)
+        protected.append(_compact_jsonld_block(match.group(1)))
+        return f"__DIREITOS_BR_KEEP_{idx}__"
+
+    cleaned = _PROTECTED_HTML_RE.sub(_stash, html_text)
+    cleaned = re.sub(r"<!--.*?-->", "", cleaned, flags=re.DOTALL)
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    cleaned = _BLOCK_BOUNDARY_WS_RE.sub("><", cleaned)
+    cleaned = cleaned.strip()
+
+    for idx, original in enumerate(protected):
+        cleaned = cleaned.replace(f"__DIREITOS_BR_KEEP_{idx}__", original, 1)
+    return cleaned + "\n"
+
+
+def _minify_css(css_text: str) -> str:
+    """Compacta CSS removendo comentários e espaços supérfluos sem alterar seletores."""
+    out = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
+    out = re.sub(r"\s+", " ", out).strip()
+    out = re.sub(r"\s*\{\s*", "{", out)
+    out = re.sub(r"\s*\}\s*", "}", out)
+    out = re.sub(r"\s*;\s*", ";", out)
+    out = re.sub(r";\}", "}", out)
+    out = re.sub(r",\s+", ",", out)
+    out = re.sub(r":\s+", ":", out)
+    return out + "\n"
+
+
+def _compact_json_files(data_dir: Path) -> None:
+    """Compacta arquivos JSON estáticos em `_site/data/` removendo indentação."""
+    if not data_dir.is_dir():
+        return
+    for json_file in sorted(data_dir.glob("*.json")):
+        payload = json.loads(json_file.read_text(encoding="utf-8"))
+        compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        json_file.write_text(compact, encoding="utf-8")
+
+
 def render_root_html(base_html: str, pages: list[CalculatorPage]) -> str:
     """Injeta o diretório de links no index.html raiz mantendo caminhos relativos `./`."""
     if FOOTER_DIRECTORY_MARKER not in base_html:
@@ -1287,7 +1356,8 @@ def render_root_html(base_html: str, pages: list[CalculatorPage]) -> str:
         raise ValueError(f"Marcador ausente em web/index.html: {CALC_REFERENCE_MARKER}")
     directory_html = render_footer_directory(pages, prefix="./", current_slug=None)
     out = base_html.replace(FOOTER_DIRECTORY_MARKER, directory_html, 1)
-    return out.replace(CALC_REFERENCE_MARKER, "", 1)
+    out = out.replace(CALC_REFERENCE_MARKER, "", 1)
+    return _minify_html(out)
 
 
 def _rewrite_jsonld(html_text: str, page: CalculatorPage, page_url: str, page_desc: str) -> str:
@@ -1310,14 +1380,12 @@ def _rewrite_jsonld(html_text: str, page: CalculatorPage, page_url: str, page_de
             break
     if not updated:
         raise ValueError("Entrada WebApplication ausente no JSON-LD.")
-    dumped = json.dumps(data, ensure_ascii=False, indent=2)
-    indented = "\n".join("      " + line if line else line for line in dumped.splitlines())
+    dumped = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return (
         html_text[: match.start()]
         + match.group(1)
-        + "\n"
-        + indented
-        + "\n    </script>"
+        + dumped
+        + "</script>"
         + html_text[match.end() :]
     )
 
@@ -1329,7 +1397,7 @@ def render_calculator_html(
     *,
     bundles: dict[str, dict[str, Any]] | None = None,
 ) -> str:
-    """Renderiza uma página full-shell para `/<slug>/index.html`."""
+    """Renderiza página single-panel otimizada para `/<slug>/index.html`."""
     if FOOTER_DIRECTORY_MARKER not in base_html:
         raise ValueError(f"Marcador ausente em web/index.html: {FOOTER_DIRECTORY_MARKER}")
     if CALC_REFERENCE_MARKER not in base_html:
@@ -1387,7 +1455,7 @@ def render_calculator_html(
     )
     out = _sub_once(
         r'<meta\s+name="description"\s+content="[^"]*"\s*/>',
-        f'<meta\n      name="description"\n      content="{esc_page_desc}"\n    />',
+        f'<meta name="description" content="{esc_page_desc}" />',
         out,
         'meta[name="description"]',
         flags=re.DOTALL,
@@ -1400,7 +1468,7 @@ def render_calculator_html(
     )
     out = _sub_once(
         r'<meta\s+property="og:description"\s+content="[^"]*"\s*/>',
-        f'<meta\n      property="og:description"\n      content="{esc_page_desc}"\n    />',
+        f'<meta property="og:description" content="{esc_page_desc}" />',
         out,
         'meta[property="og:description"]',
         flags=re.DOTALL,
@@ -1419,7 +1487,7 @@ def render_calculator_html(
     )
     out = _sub_once(
         r'<meta\s+name="twitter:description"\s+content="[^"]*"\s*/>',
-        f'<meta\n      name="twitter:description"\n      content="{esc_page_desc}"\n    />',
+        f'<meta name="twitter:description" content="{esc_page_desc}" />',
         out,
         'meta[name="twitter:description"]',
         flags=re.DOTALL,
@@ -1432,8 +1500,13 @@ def render_calculator_html(
     )
     out = _rewrite_jsonld(out, page, canonical_url, page_desc)
 
-    # Estado inicial do body, Hero compacto, Barra ativa e Hub oculto
-    out = _sub_once(r"<body>", f'<body data-initial-calc="{esc_slug}">', out, "<body>")
+    # Estado inicial single-panel, Hero compacto, Barra ativa e remoção do Hub
+    out = _sub_once(
+        r"<body>",
+        f'<body data-initial-calc="{esc_slug}" data-page-mode="single">',
+        out,
+        "<body>",
+    )
     out = _sub_once(
         r'<section class="hero" id="hero-section">',
         '<section class="hero is-compact" id="hero-section">',
@@ -1461,23 +1534,33 @@ def render_calculator_html(
         out,
         "active-calc-breadcrumb",
     )
-    out = _sub_once(
-        r'<section id="calc-hub" class="calc-hub"',
-        '<section id="calc-hub" class="calc-hub" hidden',
+    out, hub_removed = re.subn(
+        r'<section\b[^>]*\bid="calc-hub"[^>]*>.*?</section>',
+        "",
         out,
-        "calc-hub",
+        count=1,
+        flags=re.DOTALL,
     )
+    if hub_removed != 1:
+        raise ValueError("Seção #calc-hub não encontrada para poda em subpágina.")
 
-    # Exibe o painel alvo removendo hidden da tag <section id="...">
-    panel_re = re.compile(
-        rf'(<section\b[^>]*\bid="{re.escape(page.spec.panel_id)}"[^>]*)(>)',
+    # Mantém apenas o painel alvo (sem `hidden`) e remove os outros 18 painéis não utilizados
+    kept_panels: list[str] = []
+    panel_section_re = re.compile(
+        r'(<section\b[^>]*\bid="(panel-[^"]+)"[^>]*>)(.*?</section>)',
         re.DOTALL,
     )
-    panel_match = panel_re.search(out)
-    if panel_match is None:
-        raise ValueError(f"Painel alvo não encontrado: {page.spec.panel_id}")
-    panel_open = re.sub(r"\s+hidden\b", "", panel_match.group(1))
-    out = out[: panel_match.start()] + panel_open + panel_match.group(2) + out[panel_match.end() :]
+
+    def _prune_or_open_panel(match: re.Match[str]) -> str:
+        open_tag, pid, rest = match.group(1), match.group(2), match.group(3)
+        if pid != page.spec.panel_id:
+            return ""
+        kept_panels.append(pid)
+        return re.sub(r"\s+hidden\b", "", open_tag) + rest
+
+    out = panel_section_re.sub(_prune_or_open_panel, out)
+    if kept_panels != [page.spec.panel_id]:
+        raise ValueError(f"Painel alvo esperado '{page.spec.panel_id}', mantidos: {kept_panels}")
 
     # Exibe somente o submodo alvo e marca a option correspondente no select
     if page.spec.group_attr and page.spec.submode_select and page.spec.submode_value:
@@ -1518,11 +1601,11 @@ def render_calculator_html(
             + out[sel_match.end() :]
         )
 
-    return out
+    return _minify_html(out)
 
 
 def build_site(web_dir: Path, output_dir: Path) -> list[CalculatorPage]:
-    """Copia web/ para output_dir e gera raiz + 46 páginas full-shell + sitemap.xml."""
+    """Copia web/ para output_dir, compacta ativos e gera raiz + 46 páginas + sitemap."""
     base_html = (web_dir / "index.html").read_text(encoding="utf-8")
     pages = extract_calculator_pages(base_html)
     bundles = _load_reference_bundles(web_dir)
@@ -1530,6 +1613,11 @@ def build_site(web_dir: Path, output_dir: Path) -> list[CalculatorPage]:
     if output_dir.exists():
         shutil.rmtree(output_dir)
     shutil.copytree(web_dir, output_dir)
+
+    _compact_json_files(output_dir / "data")
+    css_out = output_dir / "styles.css"
+    if css_out.is_file():
+        css_out.write_text(_minify_css(css_out.read_text(encoding="utf-8")), encoding="utf-8")
 
     (output_dir / "index.html").write_text(render_root_html(base_html, pages), encoding="utf-8")
     for page in pages:

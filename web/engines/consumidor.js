@@ -12,6 +12,7 @@
 
 import {
   assertZeroPii,
+  evaluateJecRouting,
   formatBrlFromCents,
   fromCents,
   loadParams,
@@ -133,53 +134,10 @@ export function loadConsumidorParams(consumidorBundle, referenceDateIso = null) 
 }
 
 // ---------------------------------------------------------------------------
-// Juizados Especiais Cíveis (Lei nº 9.099/1995)
+// Juizados Especiais Cíveis (Lei nº 9.099/1995) — re-export de ../engine.js
 // ---------------------------------------------------------------------------
 
-export function evaluateJecRouting(valorCausaRaw, salarioMinimoRaw, jecParams) {
-  const smCents = toCents(salarioMinimoRaw);
-  const limiteSemCents = smCents * BigInt(jecParams.limite_sem_advogado_sm);
-  const limiteComCents = smCents * BigInt(jecParams.limite_com_advogado_sm);
-  const refCents =
-    valorCausaRaw !== null && valorCausaRaw !== undefined ? toCents(valorCausaRaw) : null;
-
-  let via;
-  let resumo;
-  if (refCents === null || refCents <= 0n) {
-    via = "valor_nao_informado";
-    resumo =
-      `Sem valor econômico informado: causas de até ${formatBrlFromCents(limiteSemCents)} ` +
-      `(20 SM) tramitam no JEC sem advogado; até ${formatBrlFromCents(limiteComCents)} (40 SM) ` +
-      "no JEC com advogado/Defensoria Pública.";
-  } else if (refCents <= limiteSemCents) {
-    via = "jec_sem_advogado";
-    resumo =
-      `Valor de referência (${formatBrlFromCents(refCents)}) dentro da alçada de até 20 SM ` +
-      `(${formatBrlFromCents(limiteSemCents)}): cabe ação gratuita no Juizado Especial Cível sem ` +
-      "advogado em 1º grau (ou via Defensoria Pública).";
-  } else if (refCents <= limiteComCents) {
-    via = "jec_com_advogado";
-    resumo =
-      `Valor de referência (${formatBrlFromCents(refCents)}) entre 20 SM e 40 SM ` +
-      `(${formatBrlFromCents(limiteComCents)}): cabe Juizado Especial Cível com assistência ` +
-      "obrigatória de advogado ou Defensoria Pública.";
-  } else {
-    via = "justica_comum";
-    resumo =
-      `Valor de referência (${formatBrlFromCents(refCents)}) supera 40 SM ` +
-      `(${formatBrlFromCents(limiteComCents)}): exige Justiça Comum com advogado ou ` +
-      "Defensoria Pública (salvo renúncia expressa ao excedente no JEC).";
-  }
-
-  return {
-    valor_causa_referencia: refCents === null ? null : fromCents(refCents),
-    salario_minimo_referencia: fromCents(smCents),
-    limite_jec_sem_advogado: fromCents(limiteSemCents),
-    limite_jec_com_advogado: fromCents(limiteComCents),
-    via_recomendada: via,
-    resumo,
-  };
-}
+export { evaluateJecRouting };
 
 // ---------------------------------------------------------------------------
 // 1. CDC (Lei nº 8.078/1990)

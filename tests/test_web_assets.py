@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import html
 import json
 import os
@@ -304,11 +305,11 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "print-dossier-footer",
         "share-modal",
         "protocol-modal",
-        "v0.23.0",
+        "v0.24.0",
     ):
         assert token in html or token in app_js
 
-    assert "direitos-br-v0.23.0" in sw_js
+    assert "direitos-br-v0.24.0" in sw_js
     assert "telegram" not in html.lower()
 
 
@@ -430,6 +431,16 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         assert f'href="./{page.slug}/"' in root_html
 
     assert (out_dir / "sitemap.xml").read_text(encoding="utf-8") == sitemap_text
+
+    built_params_bytes = (out_dir / "data" / "params.json").read_bytes()
+    assert len(gzip.compress(built_params_bytes)) < 14_000
+
+    src_css_bytes = (WEB_DIR / "styles.css").read_bytes()
+    built_css = (out_dir / "styles.css").read_text(encoding="utf-8")
+    assert len(built_css.encode("utf-8")) < len(src_css_bytes)
+    assert "@media print" in built_css
+    assert "prefers-color-scheme:dark" in built_css
+
     app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
 
     for page in pages:
@@ -437,22 +448,30 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         sub_file = out_dir / page.slug / "index.html"
         assert sub_file.is_file(), f"Página ausente para calculadora '{page.slug}'"
         sub_html = sub_file.read_text(encoding="utf-8")
+        sub_bytes = sub_html.encode("utf-8")
+        sub_gz = gzip.compress(sub_bytes)
 
         expected_url = f"https://vstiago.github.io/direitos-br/{page.slug}/"
         assert "<!-- BUILD:FOOTER_DIRECTORY -->" not in sub_html
         assert "<!-- BUILD:CALC_REFERENCE -->" not in sub_html
+        assert 'data-page-mode="single"' in sub_html
+        assert 'id="calc-hub"' not in sub_html
         assert f'data-initial-calc="{page.slug}"' in sub_html
         assert f'<link rel="canonical" href="{expected_url}" />' in sub_html
         assert f'<meta property="og:url" content="{expected_url}" />' in sub_html
         assert f'data-open-slug="{page.slug}" aria-current="page"' in sub_html
-        assert 'href="../styles.css?v=0.23.0-r5"' in sub_html
-        assert 'src="../app.js?v=0.23.0-r5"' in sub_html
+        assert 'href="../styles.css?v=0.24.0"' in sub_html
+        assert 'src="../app.js?v=0.24.0"' in sub_html
         assert 'href="../manifest.webmanifest"' in sub_html
         assert 'href="../icons/icon.svg"' in sub_html
         assert 'href="../llms.txt"' in sub_html
         assert '<a href="../" class="brand" id="brand-home-link">' in sub_html
-        assert '<section id="calc-hub" class="calc-hub" hidden' in sub_html
         assert f">{page.title}<" in sub_html or page.title in html.unescape(sub_html)
+        assert re.findall(r'<section\b[^>]*\bid="(panel-[^"]+)"[^>]*>', sub_html) == [
+            page.spec.panel_id
+        ]
+        assert len(sub_bytes) < 65_000, (page.slug, len(sub_bytes))
+        assert len(sub_gz) < 16_000, (page.slug, len(sub_gz))
 
         ref_match = re.search(
             r'<aside id="calc-reference-card"\s[^>]*>.*?</aside>',
@@ -514,8 +533,9 @@ def test_webmcp_controller_and_all_46_calculators() -> None:
     from scripts.build_web_pages import CARD_ROUTE_SPECS
 
     app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
-    assert 'import(new URL("webmcp.js?v=0.23.0-r5"' in app_js
+    assert 'import(new URL("webmcp.js?v=0.24.0"' in app_js
     assert 'from "./webmcp.js"' not in app_js
+    assert 'from "./engines/' not in app_js
     assert "document.modelContext" in app_js
 
     expected_slugs = sorted({spec.slug for spec in CARD_ROUTE_SPECS.values()})
