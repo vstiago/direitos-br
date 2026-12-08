@@ -1725,6 +1725,29 @@ select option {
   line-height: 1.45;
 }
 
+.sister-callout {
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: var(--civic-green-soft);
+  border: 1px solid var(--civic-green-border);
+  border-left: 4px solid var(--civic-green);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--civic-green-ink);
+}
+
+.sister-callout strong {
+  display: block;
+  margin-bottom: 3px;
+  font-weight: 700;
+}
+
+.sister-callout a {
+  color: var(--civic-green);
+  font-weight: 700;
+}
+
 /* Printable Dossier Containers (screen hidden, A4 visible) */
 .print-only {
   display: none;

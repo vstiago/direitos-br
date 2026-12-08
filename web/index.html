@@ -38,7 +38,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.23.0-r4" />
+    <link rel="stylesheet" href="./styles.css?v=0.23.0-r5" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -135,6 +135,14 @@
             <button type="button" class="btn btn-sm font-btn" id="btn-font-reset" aria-label="Tamanho padrão da letra">A</button>
             <button type="button" class="btn btn-sm font-btn" id="btn-font-inc" aria-label="Aumentar tamanho da letra">A+</button>
           </div>
+          <a
+            href="https://vstiago.github.io/mei-br/"
+            class="topbar-link"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            mei-br (MEI/ME) ↗
+          </a>
           <a
             href="https://github.com/vstiago/direitos-br"
             class="topbar-link"
@@ -2557,6 +2565,15 @@
                 <span>Incluir depósito anual de FGTS (8% + 13º/férias) na equivalência CLT</span>
               </label>
             </div>
+
+            <aside class="sister-callout no-print" aria-label="Hub dedicado ao MEI e transição para ME">
+              <strong>Precisa de ferramentas operacionais de MEI / ME?</strong>
+              Conheça o projeto irmão
+              <a href="https://vstiago.github.io/mei-br/" target="_blank" rel="noopener noreferrer">mei-br ↗</a>
+              — 100% offline e zero-PII, com buscador das 471 ocupações do Anexo XI (CNAE),
+              termômetro de desenquadramento, perdão de dívidas (LC 238/2026), custo de 1–2
+              funcionários, formação de preço/NFS-e e compras públicas (Contrata+Brasil).
+            </aside>
           </div>
 
           <div class="sheet" aria-live="polite" id="mei-results"></div>
@@ -4767,7 +4784,11 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
           Código aberto sob licença MIT em
           <a href="https://github.com/vstiago/direitos-br" target="_blank" rel="noopener noreferrer"
             >vstiago/direitos-br</a
-          >. Parâmetros compilados de <code>src/direitos_br/**/data/*.toml</code>.
+          >. Parâmetros compilados de <code>src/direitos_br/**/data/*.toml</code>. Projeto irmão
+          para empreendedores:
+          <a href="https://vstiago.github.io/mei-br/" target="_blank" rel="noopener noreferrer"
+            >mei-br (MEI &amp; ME)</a
+          >.
         </p>
         <!-- BUILD:FOOTER_DIRECTORY -->
       </div>
@@ -4837,6 +4858,6 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </dialog>
 
-    <script type="module" src="./app.js?v=0.23.0-r4"></script>
+    <script type="module" src="./app.js?v=0.23.0-r5"></script>
   </body>
 </html>

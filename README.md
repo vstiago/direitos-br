@@ -8,6 +8,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 ### Acesso Rápido
 
 - **Calculadora Web Gratuita (100% no navegador, Zero-PII):** https://vstiago.github.io/direitos-br/
+- **Projeto Irmão para Empreendedores (`mei-br`, MEI & transição para ME):** [Web App](https://vstiago.github.io/mei-br/) · [GitHub (`vstiago/mei-br`)](https://github.com/vstiago/mei-br) — buscador de 471 ocupações Anexo XI (CNAE), desenquadramento LC 238/2026, perdão de dívidas, custo de 1–2 funcionários, preço/NFS-e e compras públicas (`Contrata+Brasil`)
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
 - **Official MCP Registry & Diretórios (`io.github.vstiago/direitos-br`):** [Registry](https://registry.modelcontextprotocol.io/?search=io.github.vstiago/direitos-br) · [`server.json`](server.json) (`uvx` PyPI `stdio` + remoto `streamable-http`) · [`glama.json`](glama.json) · [Guia de publicação](docs/MCP_REGISTRY.md)
 - **Servidor MCP Local (55 ferramentas base / 57 com catálogo opcional ANVISA+CNES, custo zero):** `uvx direitos-br serve` *(ou direto do Git: `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp`; extra dados: `pip install "direitos-br[saude-dados]"`)*

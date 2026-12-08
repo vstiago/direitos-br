@@ -229,6 +229,9 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
     assert '<details class="dev-details" open' not in index_html
     assert 'aria-labelledby="tab-btn-' not in index_html
     assert "telegram" not in index_html.lower()
+    assert index_html.count("https://vstiago.github.io/mei-br/") >= 3
+    llms_txt = (WEB_DIR / "llms.txt").read_text(encoding="utf-8")
+    assert "https://vstiago.github.io/mei-br/" in llms_txt
 
     assert "[hidden]" in styles_css
     assert "display: none !important;" in styles_css
@@ -442,8 +445,8 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         assert f'<link rel="canonical" href="{expected_url}" />' in sub_html
         assert f'<meta property="og:url" content="{expected_url}" />' in sub_html
         assert f'data-open-slug="{page.slug}" aria-current="page"' in sub_html
-        assert 'href="../styles.css?v=0.23.0-r4"' in sub_html
-        assert 'src="../app.js?v=0.23.0-r4"' in sub_html
+        assert 'href="../styles.css?v=0.23.0-r5"' in sub_html
+        assert 'src="../app.js?v=0.23.0-r5"' in sub_html
         assert 'href="../manifest.webmanifest"' in sub_html
         assert 'href="../icons/icon.svg"' in sub_html
         assert 'href="../llms.txt"' in sub_html
@@ -511,7 +514,7 @@ def test_webmcp_controller_and_all_46_calculators() -> None:
     from scripts.build_web_pages import CARD_ROUTE_SPECS
 
     app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
-    assert 'import(new URL("webmcp.js?v=0.23.0-r4"' in app_js
+    assert 'import(new URL("webmcp.js?v=0.23.0-r5"' in app_js
     assert 'from "./webmcp.js"' not in app_js
     assert "document.modelContext" in app_js
 

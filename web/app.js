@@ -7968,7 +7968,7 @@ async function init() {
     (typeof navigator !== "undefined" && navigator.modelContext) ||
     null;
   if (webMcpContext && typeof webMcpContext.registerTool === "function") {
-    import(new URL("webmcp.js?v=0.23.0-r4", APP_BASE_URL))
+    import(new URL("webmcp.js?v=0.23.0-r5", APP_BASE_URL))
       .then(({ createWebMcpController }) => {
         webMcpController = createWebMcpController({
           modelContext: webMcpContext,
