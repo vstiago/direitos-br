@@ -15,7 +15,7 @@ Estrutura Analítica do Projeto e backlog oficial rastreado no GitHub (`vstiago/
   - **Direitos Tributários Cidadãos (`tributario`):** `Isenção IRPF por Doença Grave` (Lei nº 7.713/1988 art. 6º XIV/XXI + fibrose cística art. 30 § 2º Lei nº 9.250/1995 em 18 condições, Súmulas 598 e 627 STJ, retroativo 60 meses/5 anos CTN art. 168 I e JEF até 60 SM), `Comparativo IRPF Anual` (Simplificado 20% até R$ 17.640,00 × Completo com deduções legais + Redutor Lei nº 15.270/2025 até R$ 60 mil / R$ 88,2 mil + imposto mínimo de altas rendas acima de R$ 600 mil) e `Cashback da Reforma Tributária` (LC nº 214/2025, LC nº 227/2026, Decreto nº 12.955/2026, Res. CGIBS nº 6/2026 com transição `2026-01` → `2026-10` → `2027-01`).
   - **Acesso à Justiça & Pensão Alimentícia (`justica`):** `Gratuidade de Justiça, DPU/DPE & Juizados` (CPC arts. 98–102, Res. CSDPU nº 240/2025 2 SM / 0,5 SM per capita geral e 5 SM / 1 SM per capita em saúde, referência DPE 3 SM, presunção CLT 40% RGPS e roteamento JEC 20/40 SM / JEF-JEFP 60 SM) e `Pensão Alimentícia` (execução rito prisão civil 3 parcelas CPC art. 528 / Súmula 309 STJ vs. penhora art. 523/528 § 8º, limite de desconto 50% CPC art. 529 § 3º, reajuste acumulado e Súmulas 358 e 621 STJ).
 - **Interfaces e operação em produção:**
-  - PyPI publicado (`direitos-br==0.24.0`, `sdist` enxuto), Official MCP Registry (`io.github.vstiago/direitos-br` publicado automaticamente via GitHub OIDC + Cosign com `packages` PyPI e `remotes` Streamable HTTP), [`glama.json`](../glama.json), CLI (`direitos-br` + `consumidor` + `saude` + `financeiro` + `tributario` + `justica` + `data`), MCP SDK v2 `stdio` (`direitos-br-mcp --domains`, padrão `all`), ASGI HTTP/REST + Streamable HTTP no Google Cloud Run (`--max-instances=2`, WIF restrito a `main`/`v*`, catálogo Saúde opt-in `CLOUDRUN_ENABLE_SAUDE_CATALOG` / `INSTALL_SAUDE_DADOS` e limpeza automática de revisões/imagens), OpenAPI 3.1 (`63` rotas em `/openapi.json`, `/docs`), Bot Telegram/WhatsApp Zero-PII (`ChatEngine` com **53** comandos `/` em 8 categorias e auto-sync `setMyCommands` no startup + `telegram set-commands`), e PWA Offline-First `v0.24.0` no [GitHub Pages](https://vstiago.github.io/direitos-br/) com **47** URLs canônicas em `sitemap.xml`, páginas *single-panel* podadas e minificadas em build (`build_web_pages.py`), carregamento sob demanda (*lazy-loading*) dos 7 motores `BigInt` (`engines/*.js`) e JSONs por domínio, cards de referência 2026/2027 por página para Google Search, WebMCP sob demanda (`web/webmcp.js`, **51** ferramentas em 46 slugs), link `#fragmento` + QR SVG offline, dossiê A4 imprimível, texto de protocolo, contraste WCAG dark mode e [`web/llms.txt`](../web/llms.txt).
+  - PyPI publicado (`direitos-br==0.24.0`, `sdist` enxuto), Official MCP Registry (`io.github.vstiago/direitos-br` publicado automaticamente via GitHub OIDC + Cosign com `packages` PyPI e `remotes` Streamable HTTP), [`glama.json`](../glama.json), CLI (`direitos-br` + `consumidor` + `saude` + `financeiro` + `tributario` + `justica` + `data`), MCP SDK v2 `stdio` (`direitos-br-mcp --domains`, padrão `all`), ASGI HTTP/REST + Streamable HTTP no Google Cloud Run (`--max-instances=2`, WIF restrito a `main`/`v*`, catálogo Saúde opt-in `CLOUDRUN_ENABLE_SAUDE_CATALOG` / `INSTALL_SAUDE_DADOS` e limpeza automática de revisões/imagens), OpenAPI 3.1 (`63` rotas em `/openapi.json`, `/docs`), Bot Telegram/WhatsApp Zero-PII (`ChatEngine` com **53** comandos `/` em 8 categorias e auto-sync `setMyCommands` no startup + `telegram set-commands`), e PWA Offline-First `v0.24.0` no [GitHub Pages](https://vstiago.github.io/direitos-br/) com **47** URLs canônicas em `sitemap.xml`, páginas *single-panel* podadas e minificadas em build (`build_web_pages.py`), carregamento sob demanda (*lazy-loading*) dos 7 motores `BigInt` (`engines/*.js`) e JSONs por domínio, cards de referência 2026/2027 por página para Google Search, WebMCP sob demanda (`web/webmcp.js`, **51** ferramentas em 46 slugs), link `#fragmento` + QR SVG offline, dossiê A4 imprimível, texto de protocolo, contraste WCAG dark mode, [`web/llms.txt`](../web/llms.txt) e links recíprocos para os projetos irmãos [`vstiago/mei-br`](https://vstiago.github.io/mei-br/) e [`vstiago/estudante-br`](https://vstiago.github.io/estudante-br/).
 
 ---
 
@@ -45,6 +45,7 @@ flowchart TD
   WP19["WP19 — v0.21.0 ✅: Tributário (IR Doença Grave, IRPF, Cashback Reforma) & Justiça (Gratuidade, Pensão) (#41–#43)"]
   WP20["WP20 — v0.22.0 ✅: Contratos Imobiliários (Inquilinato, Distrato) & Trabalho (Doméstico DAE, Adicionais CLT) (#44–#46)"]
   WP21["WP21 — v0.23.0 ✅: Mobilidade (ANTT), Trânsito (CTB) & Prioridades/Meia-Entrada/PAPI (#47, #48)"]
+  WP22["WP22 — v0.25.0: Cards OG em Build (47), SEO Estruturado, 404/Relacionadas & UX/Acessibilidade (#49–#52)"]
 
   BASE --> WP1
   BASE --> WP2
@@ -68,6 +69,7 @@ flowchart TD
   WP18 --> WP19
   WP19 --> WP20
   WP20 --> WP21
+  WP21 --> WP22
 ```
 
 ---
@@ -96,10 +98,11 @@ flowchart TD
 | **`v0.21.0`** ✅ | **Tributário & Justiça:** Isenção IRPF por Doença Grave (Lei 7.713/88), IRPF Anual, Cashback Reforma Tributária (LC 214/2025), Gratuidade de Justiça (DPE/DPU/JEC/JEF) e Pensão Alimentícia | `#41` ✅, `#42` ✅, `#43` ✅ | [Milestone #18](https://github.com/vstiago/direitos-br/milestone/18) |
 | **`v0.22.0`** ✅ | **Contratos & Trabalho Complementar:** Lei do Inquilinato (Lei 8.245/91), Distrato Imobiliário (Lei 13.786/18), Empregado Doméstico (LC 150/2015 DAE) e Adicionais/Estabilidades CLT | `#44` ✅, `#45` ✅, `#46` ✅ | [Milestone #19](https://github.com/vstiago/direitos-br/milestone/19) |
 | **`v0.23.0`** ✅ | **Mobilidade, Trânsito & Cidadania:** Ônibus Interestadual (ANTT), Multas/Pontos CNH/SNE (CTB) e Prioridades/Meia-Entrada/PAPI | `#47` ✅, `#48` ✅ | [Milestone #20](https://github.com/vstiago/direitos-br/milestone/20) |
+| **`v0.25.0`** | **Cards Open Graph em Build, SEO Estruturado & UX/Acessibilidade:** 47 cards OG quantizados sem binários extras no Git, `BreadcrumbList`/`FAQPage` contextual, *"Calculadoras relacionadas"*, `404.html` PT-BR e fine-tuning UX/A11y | `#49`, `#50`, `#51`, `#52` | [Milestone #21](https://github.com/vstiago/direitos-br/milestone/21) |
 
 ---
 
-## 4. Estrutura Analítica (WBS 1.1 – 20.2)
+## 4. Estrutura Analítica (WBS 1.1 – 21.4)
 
 | WBS ID | Pacote / Tarefa | Milestone | Prioridade | Área | Issue | Dependências | Entregáveis Principais |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -150,6 +153,10 @@ flowchart TD
 | **19.3** | **Paridade Full-Stack Contratos & Trabalho Complementar** (submodos integrados no Hub) | `v0.22.0` ✅ | Média | `area:web`, `area:api-mcp` | [#46](https://github.com/vstiago/direitos-br/issues/46) ✅ | `#44`, `#45` | Integração limpa em `#panel-mcmv` (`moradia-mode`) e `#panel-clt` (`clt-mode`), CLI, MCP (`52`/`54`), REST/OpenAPI (`60`), `web/engines/contratos_trabalho.js` e paridade Python×Node (`v0.22.0`). |
 | **20.1** | **Mobilidade & Cidadania:** Ônibus Interestadual (ANTT), Pontos/Multas CNH (CTB) & Prioridades/Meia-Entrada/PAPI | `v0.23.0` ✅ | Média | `area:rules` | [#47](https://github.com/vstiago/direitos-br/issues/47) ✅ | — | Gratuidade/50% idoso e ID Jovem ANTT, remarcação 3h/5%, atraso/bagagem rodoviária; teto 20/30/40 CTB, SNE 20%/40%, art. 267, decadência 30d; atendimento prioritário/meia-entrada/PAPI (`v0.23.0`). |
 | **20.2** | **Paridade Full-Stack Mobilidade, Trânsito & Prioridades** (submodos integrados no Hub) | `v0.23.0` ✅ | Média | `area:web`, `area:api-mcp` | [#48](https://github.com/vstiago/direitos-br/issues/48) ✅ | `#47` | Integração limpa em `#panel-consumidor` (`cons-mode=antt`), `#panel-regionais` (`regionais-mode=transito_ctb`) e `#panel-pcd` (`pcd-mode=prioridades_meia_entrada`), CLI, MCP (`55`/`57`), REST/OpenAPI (`63`), `web/engines/mobilidade_cidadania.js` e paridade Python×Node (`v0.23.0`). |
+| **21.1** | **Cards Open Graph (1200×630) por sub-ferramenta em build** & correção do card raiz | `v0.25.0` | Alta | `area:web`, `area:release` | [#49](https://github.com/vstiago/direitos-br/issues/49) | — | `scripts/generate_og_cards.py` (Pillow quantizado 64 cores, ~12–20 KB/card), card raiz `web/og-image.png` corrigido, 46 PNGs `og/<slug>.png` gerados só em `_site` no build (`build_web_pages.py` + `pages.yml`), reescrita de `og:image`/`twitter:image`/`*:alt` e testes. |
+| **21.2** | **SEO estruturado por subpágina** (`BreadcrumbList`, `FAQPage` contextual, metadados & `sitemap.xml`) | `v0.25.0` | Alta | `area:web` | [#50](https://github.com/vstiago/direitos-br/issues/50) | Coordena com `#49` | Remoção do `FAQPage` duplicado/enxugamento de `featureList` nas subpáginas, injeção de `BreadcrumbList`, atualização de `<title>`/`description`/OG/`manifest.webmanifest`, `og:locale`/`og:site_name`/`theme-color` claro+escuro e `SITEMAP_LASTMOD`. |
+| **21.3** | Bloco **"Calculadoras relacionadas"** nas subpáginas & página **`web/404.html`** PT-BR | `v0.25.0` | Média | `area:web` | [#51](https://github.com/vstiago/direitos-br/issues/51) | — | 3–4 links contextuais de jornadas vizinhas em todas as 46 páginas *single-panel* (dentro dos limites `< 65 KB` raw / `< 16 KB` gzip), `web/404.html` Zero-PII/dark-mode com atalhos para o Hub e validação automatizada. |
+| **21.4** | **Fine-tuning UX & Acessibilidade** (`#quick-calc-select` 46, breadcrumb clicável, busca `/` & `.skip-link`) | `v0.25.0` | Média | `area:web`, `accessibility` | [#52](https://github.com/vstiago/direitos-br/issues/52) | Coordena com `#50` | Seletor `#quick-calc-select` completo por área, `<a href="../">Início</a>` clicável, `.skip-link` + landmarks `<nav>`, atalho `/` e contador `aria-live` (`Exibindo X de 46`), validação Chrome headless mobile/desktop e avaliação de card PNG via `<canvas>`. |
 
 ---
 
