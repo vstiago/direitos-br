@@ -231,8 +231,29 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
     assert 'aria-labelledby="tab-btn-' not in index_html
     assert "telegram" not in index_html.lower()
     assert index_html.count("https://vstiago.github.io/mei-br/") >= 3
+    assert index_html.count("https://vstiago.github.io/estudante-br/") >= 3
     llms_txt = (WEB_DIR / "llms.txt").read_text(encoding="utf-8")
     assert "https://vstiago.github.io/mei-br/" in llms_txt
+    assert "https://vstiago.github.io/estudante-br/" in llms_txt
+    for est_slug in (
+        "sisu",
+        "cotas",
+        "fies",
+        "bolsas",
+        "tecnico",
+        "catalogo-tecnico",
+        "eja",
+        "frequencia",
+        "basica",
+        "escolas",
+        "material-escolar",
+        "estagio",
+        "aprendiz",
+        "meia-entrada",
+    ):
+        est_url = f"https://vstiago.github.io/estudante-br/{est_slug}/"
+        assert est_url in index_html, f"URL {est_url} ausente em web/index.html"
+        assert est_url in llms_txt, f"URL {est_url} ausente em web/llms.txt"
 
     assert "[hidden]" in styles_css
     assert "display: none !important;" in styles_css
@@ -309,7 +330,7 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
     ):
         assert token in html or token in app_js
 
-    assert "direitos-br-v0.24.0" in sw_js
+    assert "direitos-br-v0.24.0-r1" in sw_js
     assert "telegram" not in html.lower()
 
 
@@ -442,6 +463,44 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
     assert "prefers-color-scheme:dark" in built_css
 
     app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    expected_estudante_links: dict[str, tuple[str, ...]] = {
+        "prouni-fies": (
+            "",
+            "sisu/",
+            "cotas/",
+            "fies/",
+            "bolsas/",
+            "tecnico/",
+            "catalogo-tecnico/",
+        ),
+        "pe-de-meia-licenciaturas": ("sisu/", "bolsas/", "estagio/"),
+        "bolsa-familia": (
+            "",
+            "frequencia/",
+            "eja/",
+            "basica/",
+            "escolas/",
+            "tecnico/",
+            "aprendiz/",
+            "bolsas/",
+        ),
+        "emprego": ("aprendiz/", "estagio/", "bolsas/"),
+        "salario-liquido": ("estagio/", "aprendiz/"),
+        "rescisao": ("estagio/", "aprendiz/"),
+        "prioridades-meia-entrada": ("meia-entrada/",),
+        "passe-livre-pcd": ("basica/", "escolas/", "meia-entrada/"),
+        "cdc": ("material-escolar/",),
+        "pensao-alimenticia": (
+            "",
+            "sisu/",
+            "cotas/",
+            "fies/",
+            "bolsas/",
+            "tecnico/",
+            "catalogo-tecnico/",
+            "estagio/",
+        ),
+    }
 
     for page in pages:
         assert f'"{page.slug}"' in app_js or f"{page.slug}:" in app_js
@@ -472,6 +531,11 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         ]
         assert len(sub_bytes) < 65_000, (page.slug, len(sub_bytes))
         assert len(sub_gz) < 16_000, (page.slug, len(sub_gz))
+        for est_subpath in expected_estudante_links.get(page.slug, ()):
+            assert f"https://vstiago.github.io/estudante-br/{est_subpath}" in sub_html, (
+                page.slug,
+                est_subpath,
+            )
 
         ref_match = re.search(
             r'<aside id="calc-reference-card"\s[^>]*>.*?</aside>',
