@@ -38,6 +38,7 @@ import {
   buildPlainTextSummary,
   buildProtocolDraft,
   collectPanelParameters,
+  downloadSummaryCardPng,
   mountReportToolbar,
   populatePrintDossier,
 } from "./report-tools.js";
@@ -5268,9 +5269,28 @@ function syncCalcReferenceVisibility(slug) {
   refCard.hidden = !slug || refCard.dataset.refSlug !== slug;
 }
 
+function syncCalcRelatedVisibility(slug) {
+  const relatedCard = el("calc-related-card");
+  if (!relatedCard) return;
+  relatedCard.hidden = !slug || relatedCard.dataset.relatedSlug !== slug;
+}
+
+function syncQuickSelectValue(slug) {
+  const quickSelect = el("quick-calc-select");
+  if (!quickSelect || !slug) return;
+  if (
+    quickSelect.value !== slug &&
+    Array.from(quickSelect.options).some((opt) => opt.value === slug)
+  ) {
+    quickSelect.value = slug;
+  }
+}
+
 function syncActiveCalcExtensions() {
   const slug = getActiveCanonicalSlug();
   syncCalcReferenceVisibility(slug);
+  syncCalcRelatedVisibility(slug);
+  syncQuickSelectValue(slug);
   if (webMcpController) {
     void webMcpController.syncActiveSlug(slug);
   }
@@ -5351,10 +5371,14 @@ function activateTab(
       : HASH_SUBMODE_MAP[normalized];
   const effectiveSubmode = submode?.value || submodeValue || "";
 
-  if (!el(meta.panelId)) {
-    const targetSlug = resolveCanonicalSlugForTarget(targetKey, effectiveSubmode);
-    if (targetSlug && typeof window !== "undefined" && window.location) {
-      window.location.assign(new URL(`${targetSlug}/`, APP_BASE_URL).href);
+  const canonicalTargetSlug = resolveCanonicalSlugForTarget(targetKey, effectiveSubmode);
+  const singleModeDiffSlug =
+    document.body?.dataset?.pageMode === "single" &&
+    canonicalTargetSlug &&
+    canonicalTargetSlug !== document.body.dataset.initialCalc;
+  if (!el(meta.panelId) || singleModeDiffSlug) {
+    if (canonicalTargetSlug && typeof window !== "undefined" && window.location) {
+      window.location.assign(new URL(`${canonicalTargetSlug}/`, APP_BASE_URL).href);
     }
     return;
   }
@@ -5378,13 +5402,26 @@ function activateTab(
 
   const breadcrumb = el("active-calc-breadcrumb");
   if (breadcrumb) {
-    breadcrumb.textContent = `Início › ${meta.category} › ${meta.title}`;
+    const homeLink = document.createElement("a");
+    homeLink.href = APP_BASE_URL.href;
+    homeLink.className = "breadcrumb-home";
+    homeLink.textContent = "Início";
+    homeLink.addEventListener("click", (event) => {
+      if (el("calc-hub")) {
+        event.preventDefault();
+        showHub({ updateHash: true, scrollTop: true });
+      }
+    });
+    const strongTitle = document.createElement("strong");
+    strongTitle.textContent = meta.title;
+    breadcrumb.replaceChildren(
+      homeLink,
+      document.createTextNode(` › ${meta.category} › `),
+      strongTitle,
+    );
   }
 
-  const quickSelect = el("quick-calc-select");
-  if (quickSelect && quickSelect.value !== targetKey) {
-    quickSelect.value = targetKey;
-  }
+  syncQuickSelectValue(canonicalTargetSlug);
 
   document.querySelectorAll(".tab-panel").forEach((panel) => {
     panel.hidden = panel.id !== meta.panelId;
@@ -7611,12 +7648,16 @@ function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = false 
     const rawSlug = rawMatch[1].toLowerCase();
     const mappedKey = CALC_META[rawSlug] ? rawSlug : TAB_HASH_ALIASES[rawSlug] || null;
     const mappedMeta = mappedKey ? CALC_META[mappedKey] : null;
-    if (mappedMeta && !el(mappedMeta.panelId) && typeof window !== "undefined") {
+    if (mappedMeta && typeof window !== "undefined") {
       const targetSlug = resolveCanonicalSlugForTarget(
         mappedKey,
         HASH_SUBMODE_MAP[rawSlug]?.value || "",
       );
-      if (targetSlug) {
+      const isSingleDiff =
+        document.body?.dataset?.pageMode === "single" &&
+        targetSlug &&
+        targetSlug !== document.body.dataset.initialCalc;
+      if ((!el(mappedMeta.panelId) || isSingleDiff) && targetSlug) {
         const frag = hashClean.startsWith("#") ? hashClean : `#${hashClean}`;
         window.location.assign(new URL(`${targetSlug}/${frag}`, APP_BASE_URL).href);
         return;
@@ -7755,6 +7796,7 @@ function bindCitizenUxControls() {
   const shareModal = el("share-modal");
   const closeShare = el("btn-close-share-modal");
   const copyShare = el("btn-copy-share-url");
+  const downloadCardBtn = el("btn-download-share-card");
   if (closeShare) {
     closeShare.addEventListener("click", () => closeModalDialog(shareModal));
   }
@@ -7767,6 +7809,25 @@ function bindCitizenUxControls() {
     copyShare.addEventListener("click", async () => {
       const val = el("share-url-input")?.value || "";
       if (val) await copyTextToClipboard(val, copyShare, "Link copiado ✓");
+    });
+  }
+  if (downloadCardBtn) {
+    downloadCardBtn.addEventListener("click", () => {
+      const ctx = getActiveCalcContext();
+      if (!ctx) return;
+      const slug = getActiveCanonicalSlug() || ctx.canonicalHash || "resumo";
+      const ok = downloadSummaryCardPng(document, {
+        calcTitle: ctx.meta.title,
+        refDateLabel: ctx.refDateLabel,
+        resultEl: ctx.resultEl,
+        slug,
+      });
+      if (ok) {
+        downloadCardBtn.textContent = "Imagem baixada ✓";
+        setTimeout(() => {
+          downloadCardBtn.textContent = "Baixar imagem resumo (PNG)";
+        }, 2200);
+      }
     });
   }
 
@@ -7950,11 +8011,16 @@ function bindHubAndNavigation() {
   }
 
   const searchInput = el("hub-search");
+  const searchStatus = el("hub-search-status");
   const clearSearchBtn = el("btn-clear-search");
   const resetSearchBtn = el("btn-reset-search");
   const emptyState = el("hub-empty");
   const groups = Array.from(document.querySelectorAll(".hub-group"));
   const filterChips = Array.from(document.querySelectorAll(".hub-filter-chip[data-hub-filter]"));
+  const totalHubCards = groups.reduce(
+    (sum, group) => sum + group.querySelectorAll(".hub-card").length,
+    0,
+  );
   let activeHubCategory = "all";
 
   function syncCategoryChipState() {
@@ -7995,6 +8061,13 @@ function bindHubAndNavigation() {
     if (clearSearchBtn) {
       clearSearchBtn.hidden = !query;
     }
+    if (searchStatus && totalHubCards > 0) {
+      if (!query && activeHubCategory === "all") {
+        searchStatus.textContent = `Exibindo ${visibleCount} de ${totalHubCards} calculadoras · Pressione / para buscar`;
+      } else {
+        searchStatus.textContent = `Exibindo ${visibleCount} de ${totalHubCards} calculadoras`;
+      }
+    }
   }
 
   function resetSearch() {
@@ -8024,6 +8097,32 @@ function bindHubAndNavigation() {
         event.preventDefault();
         resetSearch();
       }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (
+        event.key !== "/" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const hubEl = el("calc-hub");
+      if (!hubEl || hubEl.hidden) return;
+      if (document.querySelector("dialog[open]")) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT")
+      ) {
+        return;
+      }
+      event.preventDefault();
+      searchInput.focus();
     });
     filterHubCards();
   }
@@ -8265,7 +8364,7 @@ async function init() {
     null;
   if (webMcpContext && typeof webMcpContext.registerTool === "function") {
     Promise.all([
-      import(new URL("webmcp.js?v=0.24.0", APP_BASE_URL)),
+      import(new URL("webmcp.js?v=0.25.0", APP_BASE_URL)),
       ...["consumidor", "saude", "financeiro", "tributario", "justica"].map(loadDomainBundle),
     ])
       .then(([{ createWebMcpController }, consData, sauData, finData, tribData, justData]) => {

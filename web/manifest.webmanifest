@@ -1,7 +1,7 @@
 {
-  "name": "direitos-br — Calculadora Zero-PII de Direitos Sociais",
+  "name": "direitos-br — 46 Calculadoras Zero-PII de Direitos no Brasil",
   "short_name": "direitos-br",
-  "description": "Calculadora determinística, gratuita e 100% offline para direitos sociais, CLT/IRPF, MCMV, INSS e PRONAF.",
+  "description": "Calculadora determinística, gratuita e 100% offline com 46 ferramentas Zero-PII: Social, Trabalho/INSS, Moradia, Consumidor, SUS, Bancos/Pix, Impostos e Justiça.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

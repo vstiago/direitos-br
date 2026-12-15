@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Página não encontrada — direitos-br</title>
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#146341" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
+    <link rel="icon" href="/direitos-br/icons/icon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #faf8f3;
+        --surface: #ffffff;
+        --subtle: #f3efe6;
+        --ink: #182430;
+        --muted: #3d4c5c;
+        --border: #e2dacb;
+        --green: #146341;
+        --green-btn: #146341;
+        --green-btn-hover: #0e4a30;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1620;
+          --surface: #16202d;
+          --subtle: #1e2a3a;
+          --ink: #edf2f7;
+          --muted: #c2cfdd;
+          --border: #2a384a;
+          --green: #56d6a0;
+          --green-btn: #16734a;
+          --green-btn-hover: #1b8052;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        line-height: 1.55;
+      }
+      .card {
+        width: 100%;
+        max-width: 720px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 28px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--subtle);
+        color: var(--green);
+        font-size: 0.82rem;
+        font-weight: 700;
+        margin-bottom: 10px;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 1.65rem;
+        line-height: 1.25;
+      }
+      p {
+        margin: 0 0 18px;
+        color: var(--muted);
+      }
+      .btn-home {
+        display: inline-block;
+        padding: 10px 18px;
+        border-radius: 8px;
+        background: var(--green-btn);
+        color: #ffffff;
+        text-decoration: none;
+        font-weight: 600;
+        margin-bottom: 20px;
+      }
+      .btn-home:hover { background: var(--green-btn-hover); }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .link-item {
+        display: block;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--subtle);
+        color: var(--ink);
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.92rem;
+      }
+      .link-item:hover { border-color: var(--green); }
+      .note {
+        margin-top: 20px;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <span class="badge">Erro 404 · Zero-PII</span>
+      <h1>Endereço não encontrado</h1>
+      <p>
+        Esta rota não existe no <strong>direitos-br</strong>. Volte ao Hub completo para escolher
+        entre as 46 calculadoras gratuitas e offline ou acesse um dos atalhos diretos abaixo:
+      </p>
+      <a class="btn-home" href="/direitos-br/">← Abrir todas as 46 calculadoras</a>
+      <nav aria-label="Calculadoras principais">
+        <div class="grid">
+          <a class="link-item" href="/direitos-br/bolsa-familia/">Bolsa Família &amp; BPC/LOAS</a>
+          <a class="link-item" href="/direitos-br/salario-liquido/">Salário Líquido &amp; IRPF</a>
+          <a class="link-item" href="/direitos-br/rescisao/">Rescisão CLT, Férias e 13º</a>
+          <a class="link-item" href="/direitos-br/seguro-desemprego/">Seguro-Desemprego</a>
+          <a class="link-item" href="/direitos-br/inss/">Aposentadoria do INSS</a>
+          <a class="link-item" href="/direitos-br/mcmv/">Minha Casa, Minha Vida</a>
+          <a class="link-item" href="/direitos-br/cdc/">Direitos do Consumidor (CDC)</a>
+          <a class="link-item" href="/direitos-br/farmacia-popular/">Farmácia Popular (SUS)</a>
+          <a class="link-item" href="/direitos-br/pix-med/">Pix MED 2.0 &amp; Golpes</a>
+          <a class="link-item" href="/direitos-br/irpf-anual/">IRPF Anual (Simplificado × Completo)</a>
+          <a class="link-item" href="/direitos-br/gratuidade-justica/">Gratuidade de Justiça &amp; DPU</a>
+          <a class="link-item" href="/direitos-br/pensao-alimenticia/">Pensão Alimentícia</a>
+        </div>
+      </nav>
+      <p class="note">
+        100% no navegador, sem cadastro e sem coleta de CPF, NIS ou dados pessoais.
+      </p>
+    </main>
+  </body>
+</html>

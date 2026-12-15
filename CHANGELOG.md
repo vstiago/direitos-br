@@ -8,6 +8,23 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-15
+
+### Adicionado & Aprimorado
+
+- **Cards Open Graph em Build (`47` URLs, `#49`):**
+  - Novo script [`scripts/generate_og_cards.py`](scripts/generate_og_cards.py) gerando imagens `1200×630` PNG quantizadas (64 cores, `< 35 KB` por cartão) em tempo de build para todas as **46** calculadoras em `_site/og/<slug>.png` no [`build_web_pages.py`](scripts/build_web_pages.py) e no workflow [`pages.yml`](.github/workflows/pages.yml) (sem versionar 46 binários PNG no repositório Git).
+  - Regeneração e correção do cartão principal [`web/og-image.png`](web/og-image.png) (eliminação de colisão com o emblema e selo ajustado, refletindo os 7 domínios e 46 calculadoras).
+  - Reescrita automática de `og:image`, `twitter:image`, `og:image:alt` e `twitter:image:alt` por página canônica em `/<slug>/`.
+- **SEO Estruturado por Subpágina, Links Relacionados & `404.html` (`#50`, `#51`):**
+  - `_rewrite_jsonld` agora injeta `@graph` específico por calculadora contendo `WebApplication` com `featureList` próprio, `BreadcrumbList` (`Início` › `<Calculadora>`) e `FAQPage` contextual com regras 2026/2027 (removendo o FAQ genérico duplicado da home).
+  - Atualização dos metadados da home (`<title>`, `description`, `og:*`, `twitter:*`, `og:locale`, `og:site_name`), [`web/manifest.webmanifest`](web/manifest.webmanifest), `<meta name="theme-color">` duplo (claro/escuro), `SITEMAP_LASTMOD = "2026-12-15"` e nova página [`web/404.html`](web/404.html) em PT-BR com dark mode e atalhos diretos.
+  - Novo bloco **"Calculadoras relacionadas"** (`#calc-related-card`) injetado em build com 3–4 jornadas vizinhas em todas as 46 páginas *single-panel* (mantendo `< 65 KB` raw e `< 16 KB` gzip por página).
+- **UX, Acessibilidade & Ecossistema (`#52`):**
+  - Seletor rápido `#quick-calc-select` atualizado com todas as **46** calculadoras agrupadas por área, sincronizado em modo SPA e *single-panel*.
+  - Breadcrumb clicável (`<a href="../" class="breadcrumb-home">Início</a>`), link invisível de salto (`Pular para o conteúdo principal`), *landmarks* `<nav aria-label="...">`, atalho `/` no Hub para focar a busca com contador ao vivo (`#hub-search-status`, `aria-live="polite"`) e botão 100% cliente-side **"Baixar imagem resumo (PNG)"** via `<canvas>` Zero-PII em [`web/report-tools.js`](web/report-tools.js).
+  - Links recíprocos para o projeto irmão [`vstiago/estudante-br`](https://vstiago.github.io/estudante-br/) e todas as suas 14 subpáginas no topo, Hub, rodapé, 10 calculadoras relacionadas, `web/llms.txt` e `README.md`.
+
 ## [0.24.0] - 2026-12-08
 
 ### Adicionado & Otimizado

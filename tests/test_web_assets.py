@@ -187,6 +187,7 @@ def test_seo_jsonld_og_image_and_tab_presets() -> None:
     og_path = WEB_DIR / "og-image.png"
     assert og_path.is_file()
     assert _png_dimensions(og_path) == (1200, 630)
+    assert og_path.stat().st_size < 35_000
 
     preset_ids = re.findall(r'data-tab-preset="([^"]+)"', index_html)
     assert len(preset_ids) >= 26
@@ -210,6 +211,8 @@ def test_seo_jsonld_og_image_and_tab_presets() -> None:
 
 
 def test_card_hub_accessibility_and_folded_dev_section() -> None:
+    from scripts.build_web_pages import CARD_ROUTE_SPECS
+
     index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
     styles_css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
@@ -217,15 +220,39 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
     for required_attr in (
         'id="calc-hub"',
         'id="hub-search"',
+        'id="hub-search-status"',
         'id="active-calc-bar"',
         'id="btn-back-hub"',
         'id="btn-font-inc"',
+        'id="main-content"',
+        'id="btn-download-share-card"',
+        'class="skip-link"',
         'class="dev-details"',
         'class="norm-picker"',
+        'property="og:site_name"',
+        'property="og:locale"',
+        'property="og:image:alt"',
+        'name="twitter:image:alt"',
+        'media="(prefers-color-scheme: light)"',
+        'media="(prefers-color-scheme: dark)"',
         "./styles.css?v=",
         "./app.js?v=",
     ):
         assert required_attr in index_html
+
+    quick_m = re.search(
+        r'<select\b[^>]*\bid="quick-calc-select"[^>]*>(.*?)</select>',
+        index_html,
+        re.DOTALL,
+    )
+    assert quick_m is not None
+    quick_vals = re.findall(r'<option\s+value="([^"]+)"', quick_m.group(1))
+    assert sorted(quick_vals) == sorted({spec.slug for spec in CARD_ROUTE_SPECS.values()})
+    assert len(quick_vals) == 46
+
+    page_404 = WEB_DIR / "404.html"
+    assert page_404.is_file()
+    assert "telegram" not in page_404.read_text(encoding="utf-8").lower()
 
     assert '<details class="dev-details" open' not in index_html
     assert 'aria-labelledby="tab-btn-' not in index_html
@@ -326,11 +353,11 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
         "print-dossier-footer",
         "share-modal",
         "protocol-modal",
-        "v0.24.0",
+        "v0.25.0",
     ):
         assert token in html or token in app_js
 
-    assert "direitos-br-v0.24.0-r1" in sw_js
+    assert "direitos-br-v0.25.0" in sw_js
     assert "telegram" not in html.lower()
 
 
@@ -439,14 +466,31 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
 
     assert build_pages_main(["--check-sitemap"]) == 0
 
+    from scripts.build_web_pages import CARD_ROUTE_SPECS, CATEGORY_FOR_SLUG, RELATED_SLUGS
+
+    all_slugs = {spec.slug for spec in CARD_ROUTE_SPECS.values()}
+    assert set(CATEGORY_FOR_SLUG) == all_slugs
+    assert set(RELATED_SLUGS) == all_slugs
+    for slug, rels in RELATED_SLUGS.items():
+        assert 3 <= len(rels) <= 4, (slug, rels)
+        assert slug not in rels, f"Auto-link proibido em RELATED_SLUGS[{slug!r}]"
+        assert set(rels).issubset(all_slugs), (slug, rels)
+        assert len(set(rels)) == len(rels), (slug, rels)
+
     out_dir = tmp_path / "_site"
     pages = build_site(WEB_DIR, out_dir)
     assert len(pages) == 46
+    assert (out_dir / "404.html").is_file()
+    html_404 = (out_dir / "404.html").read_text(encoding="utf-8")
+    assert "telegram" not in html_404.lower()
+    assert "/direitos-br/" in html_404
 
     root_html = (out_dir / "index.html").read_text(encoding="utf-8")
     assert "<!-- BUILD:FOOTER_DIRECTORY -->" not in root_html
     assert "<!-- BUILD:CALC_REFERENCE -->" not in root_html
+    assert "<!-- BUILD:CALC_RELATED -->" not in root_html
     assert 'id="calc-reference-card"' not in root_html
+    assert 'id="calc-related-card"' not in root_html
     assert '<nav class="footer-directory"' in root_html
     for page in pages:
         assert f'href="./{page.slug}/"' in root_html
@@ -504,6 +548,11 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
 
     for page in pages:
         assert f'"{page.slug}"' in app_js or f"{page.slug}:" in app_js
+        og_card_file = out_dir / "og" / f"{page.slug}.png"
+        assert og_card_file.is_file(), f"Card OG ausente em _site/og/: {page.slug}.png"
+        assert _png_dimensions(og_card_file) == (1200, 630), page.slug
+        assert og_card_file.stat().st_size < 35_000, (page.slug, og_card_file.stat().st_size)
+
         sub_file = out_dir / page.slug / "index.html"
         assert sub_file.is_file(), f"Página ausente para calculadora '{page.slug}'"
         sub_html = sub_file.read_text(encoding="utf-8")
@@ -511,20 +560,28 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         sub_gz = gzip.compress(sub_bytes)
 
         expected_url = f"https://vstiago.github.io/direitos-br/{page.slug}/"
+        expected_og_img = f"https://vstiago.github.io/direitos-br/og/{page.slug}.png"
         assert "<!-- BUILD:FOOTER_DIRECTORY -->" not in sub_html
         assert "<!-- BUILD:CALC_REFERENCE -->" not in sub_html
+        assert "<!-- BUILD:CALC_RELATED -->" not in sub_html
         assert 'data-page-mode="single"' in sub_html
         assert 'id="calc-hub"' not in sub_html
         assert f'data-initial-calc="{page.slug}"' in sub_html
         assert f'<link rel="canonical" href="{expected_url}" />' in sub_html
         assert f'<meta property="og:url" content="{expected_url}" />' in sub_html
+        assert f'<meta property="og:image" content="{expected_og_img}" />' in sub_html
+        assert f'<meta name="twitter:image" content="{expected_og_img}" />' in sub_html
+        assert 'property="og:image:alt"' in sub_html
+        assert 'name="twitter:image:alt"' in sub_html
         assert f'data-open-slug="{page.slug}" aria-current="page"' in sub_html
-        assert 'href="../styles.css?v=0.24.0"' in sub_html
-        assert 'src="../app.js?v=0.24.0"' in sub_html
+        assert 'href="../styles.css?v=0.25.0"' in sub_html
+        assert 'src="../app.js?v=0.25.0"' in sub_html
         assert 'href="../manifest.webmanifest"' in sub_html
         assert 'href="../icons/icon.svg"' in sub_html
         assert 'href="../llms.txt"' in sub_html
         assert '<a href="../" class="brand" id="brand-home-link">' in sub_html
+        assert '<a href="../" class="breadcrumb-home">Início</a>' in sub_html
+        assert f'<option value="{page.slug}" selected>' in sub_html
         assert f">{page.title}<" in sub_html or page.title in html.unescape(sub_html)
         assert re.findall(r'<section\b[^>]*\bid="(panel-[^"]+)"[^>]*>', sub_html) == [
             page.spec.panel_id
@@ -548,6 +605,17 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         assert "Regras vigentes (2026/2027)" in ref_html
         assert "Base legal:" in ref_html
         assert len(ref_html.encode("utf-8")) < 3000, (page.slug, len(ref_html.encode("utf-8")))
+
+        rel_match = re.search(
+            r'<nav id="calc-related-card"\s[^>]*>.*?</nav>',
+            sub_html,
+            re.DOTALL,
+        )
+        assert rel_match is not None, f"Related card ausente em /{page.slug}/"
+        rel_html = rel_match.group(0)
+        assert f'data-related-slug="{page.slug}"' in rel_html
+        for rel_slug in RELATED_SLUGS[page.slug]:
+            assert f'href="../{rel_slug}/"' in rel_html
 
         panel_match = re.search(
             rf'<section\b[^>]*\bid="{re.escape(page.spec.panel_id)}"[^>]*>',
@@ -589,15 +657,25 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         )
         assert ld_match is not None
         ld_data = json.loads(ld_match.group(1))
-        web_app = next(e for e in ld_data["@graph"] if e.get("@type") == "WebApplication")
+        graph = ld_data["@graph"]
+        assert {e.get("@type") for e in graph} == {"WebApplication", "BreadcrumbList", "FAQPage"}
+        web_app = next(e for e in graph if e.get("@type") == "WebApplication")
         assert web_app["url"] == expected_url
+        assert 1 <= len(web_app["featureList"]) <= 5
+        bc = next(e for e in graph if e.get("@type") == "BreadcrumbList")
+        assert len(bc["itemListElement"]) == 2
+        assert bc["itemListElement"][0]["item"] == "https://vstiago.github.io/direitos-br/"
+        assert bc["itemListElement"][1]["item"] == expected_url
+        faq = next(e for e in graph if e.get("@type") == "FAQPage")
+        faq_questions = [q["name"] for q in faq["mainEntity"]]
+        assert "Como funciona a isenção de IRRF até R$ 5.000 em 2026?" not in faq_questions
 
 
 def test_webmcp_controller_and_all_46_calculators() -> None:
     from scripts.build_web_pages import CARD_ROUTE_SPECS
 
     app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
-    assert 'import(new URL("webmcp.js?v=0.24.0"' in app_js
+    assert 'import(new URL("webmcp.js?v=0.25.0"' in app_js
     assert 'from "./webmcp.js"' not in app_js
     assert 'from "./engines/' not in app_js
     assert "document.modelContext" in app_js

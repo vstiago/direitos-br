@@ -14,11 +14,127 @@ from pathlib import Path
 from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 WEB_DIR = ROOT_DIR / "web"
 SITE_BASE_URL = "https://vstiago.github.io/direitos-br"
-SITEMAP_LASTMOD = "2026-12-07"
+SITEMAP_LASTMOD = "2026-12-15"
 FOOTER_DIRECTORY_MARKER = "<!-- BUILD:FOOTER_DIRECTORY -->"
 CALC_REFERENCE_MARKER = "<!-- BUILD:CALC_REFERENCE -->"
+CALC_RELATED_MARKER = "<!-- BUILD:CALC_RELATED -->"
+
+CATEGORY_FOR_SLUG: dict[str, str] = {
+    "bolsa-familia": "Família & Moradia",
+    "emprego": "Família & Moradia",
+    "mcmv": "Família & Moradia",
+    "reforma-casa-brasil": "Família & Moradia",
+    "inquilinato": "Família & Moradia",
+    "distrato-imovel": "Família & Moradia",
+    "salario-liquido": "Trabalho & INSS",
+    "rescisao": "Trabalho & INSS",
+    "seguro-desemprego": "Trabalho & INSS",
+    "abono": "Trabalho & INSS",
+    "fgts-saque-aniversario": "Trabalho & INSS",
+    "empregado-domestico": "Trabalho & INSS",
+    "adicionais-clt": "Trabalho & INSS",
+    "inss": "Trabalho & INSS",
+    "incapacidade": "Trabalho & INSS",
+    "mei": "MEI, Educação & PcD",
+    "acredita": "MEI, Educação & PcD",
+    "move-brasil": "MEI, Educação & PcD",
+    "pronaf": "MEI, Educação & PcD",
+    "paa": "MEI, Educação & PcD",
+    "prouni-fies": "MEI, Educação & PcD",
+    "pe-de-meia-licenciaturas": "MEI, Educação & PcD",
+    "passe-livre-pcd": "MEI, Educação & PcD",
+    "isencao-veiculo-pcd": "MEI, Educação & PcD",
+    "prioridades-meia-entrada": "MEI, Educação & PcD",
+    "cnh-social": "MEI, Educação & PcD",
+    "seguro-defeso": "MEI, Educação & PcD",
+    "transito-ctb": "MEI, Educação & PcD",
+    "cdc": "Consumidor",
+    "anac": "Consumidor",
+    "aneel": "Consumidor",
+    "anatel": "Consumidor",
+    "ans": "Consumidor",
+    "onibus-antt": "Consumidor",
+    "farmacia-popular": "Saúde & SUS",
+    "rename": "Saúde & SUS",
+    "falta-sus": "Saúde & SUS",
+    "pix-med": "Bancos & Dívidas",
+    "rotativo-consignado": "Bancos & Dívidas",
+    "superendividamento": "Bancos & Dívidas",
+    "negativacao": "Bancos & Dívidas",
+    "ir-doenca-grave": "Tributário & Justiça",
+    "irpf-anual": "Tributário & Justiça",
+    "cashback-reforma": "Tributário & Justiça",
+    "gratuidade-justica": "Tributário & Justiça",
+    "pensao-alimenticia": "Tributário & Justiça",
+}
+
+RELATED_SLUGS: dict[str, tuple[str, ...]] = {
+    "bolsa-familia": ("emprego", "mcmv", "farmacia-popular", "cashback-reforma"),
+    "emprego": ("bolsa-familia", "salario-liquido", "seguro-desemprego", "abono"),
+    "mcmv": ("reforma-casa-brasil", "inquilinato", "distrato-imovel", "bolsa-familia"),
+    "reforma-casa-brasil": ("mcmv", "inquilinato", "bolsa-familia", "acredita"),
+    "inquilinato": ("mcmv", "distrato-imovel", "gratuidade-justica", "reforma-casa-brasil"),
+    "distrato-imovel": ("mcmv", "inquilinato", "cdc", "gratuidade-justica"),
+    "salario-liquido": ("irpf-anual", "rescisao", "adicionais-clt", "abono"),
+    "rescisao": (
+        "seguro-desemprego",
+        "fgts-saque-aniversario",
+        "salario-liquido",
+        "adicionais-clt",
+    ),
+    "seguro-desemprego": ("rescisao", "fgts-saque-aniversario", "bolsa-familia", "emprego"),
+    "abono": ("salario-liquido", "seguro-desemprego", "bolsa-familia", "emprego"),
+    "fgts-saque-aniversario": ("rescisao", "seguro-desemprego", "mcmv", "salario-liquido"),
+    "empregado-domestico": ("rescisao", "adicionais-clt", "salario-liquido", "seguro-desemprego"),
+    "adicionais-clt": ("salario-liquido", "rescisao", "empregado-domestico", "inss"),
+    "inss": ("incapacidade", "salario-liquido", "bolsa-familia", "ir-doenca-grave"),
+    "incapacidade": ("inss", "bolsa-familia", "ir-doenca-grave", "passe-livre-pcd"),
+    "mei": ("acredita", "inss", "move-brasil", "irpf-anual"),
+    "acredita": ("mei", "move-brasil", "pronaf", "bolsa-familia"),
+    "move-brasil": ("acredita", "mei", "transito-ctb", "cnh-social"),
+    "pronaf": ("paa", "acredita", "inss", "seguro-defeso"),
+    "paa": ("pronaf", "bolsa-familia", "acredita", "cashback-reforma"),
+    "prouni-fies": ("pe-de-meia-licenciaturas", "bolsa-familia", "prioridades-meia-entrada"),
+    "pe-de-meia-licenciaturas": ("prouni-fies", "bolsa-familia", "prioridades-meia-entrada"),
+    "passe-livre-pcd": (
+        "isencao-veiculo-pcd",
+        "prioridades-meia-entrada",
+        "bolsa-familia",
+        "onibus-antt",
+    ),
+    "isencao-veiculo-pcd": ("passe-livre-pcd", "prioridades-meia-entrada", "ir-doenca-grave"),
+    "prioridades-meia-entrada": (
+        "passe-livre-pcd",
+        "isencao-veiculo-pcd",
+        "onibus-antt",
+        "prouni-fies",
+    ),
+    "cnh-social": ("transito-ctb", "bolsa-familia", "move-brasil", "emprego"),
+    "seguro-defeso": ("seguro-desemprego", "bolsa-familia", "pronaf", "paa"),
+    "transito-ctb": ("cnh-social", "move-brasil", "gratuidade-justica"),
+    "cdc": ("anac", "aneel", "anatel", "negativacao"),
+    "anac": ("onibus-antt", "cdc", "gratuidade-justica"),
+    "aneel": ("bolsa-familia", "cdc", "cashback-reforma", "anatel"),
+    "anatel": ("cdc", "aneel", "negativacao", "gratuidade-justica"),
+    "ans": ("cdc", "falta-sus", "gratuidade-justica", "ir-doenca-grave"),
+    "onibus-antt": ("passe-livre-pcd", "prioridades-meia-entrada", "anac", "cdc"),
+    "farmacia-popular": ("rename", "falta-sus", "bolsa-familia", "ir-doenca-grave"),
+    "rename": ("farmacia-popular", "falta-sus", "ans", "ir-doenca-grave"),
+    "falta-sus": ("rename", "farmacia-popular", "gratuidade-justica", "ans"),
+    "pix-med": ("rotativo-consignado", "negativacao", "cdc", "gratuidade-justica"),
+    "rotativo-consignado": ("superendividamento", "pix-med", "negativacao", "inss"),
+    "superendividamento": ("rotativo-consignado", "negativacao", "gratuidade-justica", "pix-med"),
+    "negativacao": ("superendividamento", "pix-med", "cdc", "gratuidade-justica"),
+    "ir-doenca-grave": ("irpf-anual", "inss", "farmacia-popular", "isencao-veiculo-pcd"),
+    "irpf-anual": ("salario-liquido", "ir-doenca-grave", "mei", "pensao-alimenticia"),
+    "cashback-reforma": ("bolsa-familia", "aneel", "paa", "irpf-anual"),
+    "gratuidade-justica": ("pensao-alimenticia", "falta-sus", "cdc", "negativacao"),
+    "pensao-alimenticia": ("gratuidade-justica", "irpf-anual", "bolsa-familia", "prouni-fies"),
+}
 
 
 @dataclass(frozen=True)
@@ -1348,19 +1464,63 @@ def _compact_json_files(data_dir: Path) -> None:
         json_file.write_text(compact, encoding="utf-8")
 
 
+def build_related_card_html(
+    page: CalculatorPage,
+    pages_by_slug: dict[str, CalculatorPage],
+) -> str:
+    """Renderiza links contextuais para 3-4 calculadoras relacionadas ao mesmo tema."""
+    related_slugs = RELATED_SLUGS[page.slug]
+    esc_slug = html.escape(page.slug, quote=True)
+    items: list[str] = []
+    for rel_slug in related_slugs:
+        rel_page = pages_by_slug[rel_slug]
+        href = html.escape(f"../{rel_slug}/", quote=True)
+        rel_attr = html.escape(rel_slug, quote=True)
+        rel_title = html.escape(rel_page.title)
+        rel_cat = html.escape(CATEGORY_FOR_SLUG[rel_slug])
+        items.append(
+            f'          <a class="related-link" href="{href}" data-open-slug="{rel_attr}">'
+            f'<span class="related-link-title">{rel_title}</span>'
+            f'<span class="related-link-meta">{rel_cat}</span></a>'
+        )
+    items_html = "\n".join(items)
+    return "\n".join(
+        [
+            f'      <nav id="calc-related-card" class="calc-related-card no-print" '
+            f'data-related-slug="{esc_slug}" aria-labelledby="calc-related-heading">',
+            '        <h2 id="calc-related-heading">Calculadoras relacionadas</h2>',
+            '        <div class="related-links-grid">',
+            items_html,
+            "        </div>",
+            "      </nav>",
+        ]
+    )
+
+
 def render_root_html(base_html: str, pages: list[CalculatorPage]) -> str:
     """Injeta o diretório de links no index.html raiz mantendo caminhos relativos `./`."""
     if FOOTER_DIRECTORY_MARKER not in base_html:
         raise ValueError(f"Marcador ausente em web/index.html: {FOOTER_DIRECTORY_MARKER}")
     if CALC_REFERENCE_MARKER not in base_html:
         raise ValueError(f"Marcador ausente em web/index.html: {CALC_REFERENCE_MARKER}")
+    if CALC_RELATED_MARKER not in base_html:
+        raise ValueError(f"Marcador ausente em web/index.html: {CALC_RELATED_MARKER}")
     directory_html = render_footer_directory(pages, prefix="./", current_slug=None)
     out = base_html.replace(FOOTER_DIRECTORY_MARKER, directory_html, 1)
     out = out.replace(CALC_REFERENCE_MARKER, "", 1)
+    out = out.replace(CALC_RELATED_MARKER, "", 1)
     return _minify_html(out)
 
 
-def _rewrite_jsonld(html_text: str, page: CalculatorPage, page_url: str, page_desc: str) -> str:
+def _rewrite_jsonld(
+    html_text: str,
+    page: CalculatorPage,
+    page_url: str,
+    page_desc: str,
+    *,
+    bullets: list[str],
+    legal_basis: str,
+) -> str:
     ld_pattern = re.compile(
         r'(<script\s+type="application/ld\+json">\s*)(.*?)(\s*</script>)',
         re.DOTALL,
@@ -1370,16 +1530,76 @@ def _rewrite_jsonld(html_text: str, page: CalculatorPage, page_url: str, page_de
         raise ValueError("Bloco JSON-LD não encontrado em web/index.html.")
     data = json.loads(match.group(2))
     graph = data.get("@graph", [])
-    updated = False
-    for entry in graph:
-        if isinstance(entry, dict) and entry.get("@type") == "WebApplication":
-            entry["name"] = f"{page.title} — direitos-br"
-            entry["url"] = page_url
-            entry["description"] = page_desc
-            updated = True
-            break
-    if not updated:
+    base_app = next(
+        (
+            entry
+            for entry in graph
+            if isinstance(entry, dict) and entry.get("@type") == "WebApplication"
+        ),
+        None,
+    )
+    if base_app is None:
         raise ValueError("Entrada WebApplication ausente no JSON-LD.")
+
+    app_entry = {
+        "@type": "WebApplication",
+        "name": f"{page.title} — direitos-br",
+        "url": page_url,
+        "description": page_desc,
+        "applicationCategory": base_app.get("applicationCategory", "FinanceApplication"),
+        "operatingSystem": base_app.get("operatingSystem", "Any"),
+        "browserRequirements": base_app.get("browserRequirements", "Requires JavaScript"),
+        "inLanguage": base_app.get("inLanguage", "pt-BR"),
+        "isAccessibleForFree": base_app.get("isAccessibleForFree", True),
+        "license": base_app.get("license", "https://opensource.org/licenses/MIT"),
+        "offers": base_app.get("offers", {"@type": "Offer", "price": "0", "priceCurrency": "BRL"}),
+        "featureList": bullets,
+    }
+    breadcrumb_entry = {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Início",
+                "item": f"{SITE_BASE_URL}/",
+            },
+            {
+                "@type": "ListItem",
+                "position": 2,
+                "name": page.title,
+                "item": page_url,
+            },
+        ],
+    }
+    faq_entry = {
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": f"Quais são as regras vigentes (2026/2027) para {page.title}?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": f"{' '.join(bullets)} Base legal: {legal_basis}.",
+                },
+            },
+            {
+                "@type": "Question",
+                "name": (
+                    f"A calculadora de {page.title} pede CPF, NIS ou envia dados para servidores?"
+                ),
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": (
+                        "Não. A simulação roda 100% no seu navegador com aritmética exata em "
+                        "centavos (BigInt), sem cadastro, sem coleta de CPF, NIS ou nome e sem "
+                        "envio a servidores."
+                    ),
+                },
+            },
+        ],
+    }
+    data["@graph"] = [app_entry, breadcrumb_entry, faq_entry]
     dumped = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return (
         html_text[: match.start()]
@@ -1402,20 +1622,30 @@ def render_calculator_html(
         raise ValueError(f"Marcador ausente em web/index.html: {FOOTER_DIRECTORY_MARKER}")
     if CALC_REFERENCE_MARKER not in base_html:
         raise ValueError(f"Marcador ausente em web/index.html: {CALC_REFERENCE_MARKER}")
+    if CALC_RELATED_MARKER not in base_html:
+        raise ValueError(f"Marcador ausente em web/index.html: {CALC_RELATED_MARKER}")
     resolved_bundles = bundles if bundles is not None else _load_reference_bundles(WEB_DIR)
+    pages_by_slug = {p.slug: p for p in pages}
 
     canonical_url = f"{SITE_BASE_URL}/{page.slug}/"
+    og_image_url = f"{SITE_BASE_URL}/og/{page.slug}.png"
+    og_alt = f"{page.title} — direitos-br (Zero-PII · 2026/2027)"
     page_title = f"{page.title} — direitos-br"
     page_desc = (
         f"{page.title}: {page.description} "
         "Simulação 100% gratuita, anônima e offline no navegador com regras federais 2026/2027."
     )
+    bullets, legal_basis = _reference_entries_for_slug(page.slug, resolved_bundles)
+    category_label = CATEGORY_FOR_SLUG[page.slug]
 
     esc_title = html.escape(page.title)
+    esc_cat = html.escape(category_label)
     esc_page_title = html.escape(page_title, quote=True)
     esc_desc = html.escape(page.description)
     esc_page_desc = html.escape(page_desc, quote=True)
     esc_url = html.escape(canonical_url, quote=True)
+    esc_og_img = html.escape(og_image_url, quote=True)
+    esc_og_alt = html.escape(og_alt, quote=True)
     esc_slug = html.escape(page.slug, quote=True)
 
     out = base_html.replace(
@@ -1426,6 +1656,11 @@ def render_calculator_html(
     out = out.replace(
         CALC_REFERENCE_MARKER,
         build_reference_card_html(page, resolved_bundles),
+        1,
+    )
+    out = out.replace(
+        CALC_RELATED_MARKER,
+        build_related_card_html(page, pages_by_slug),
         1,
     )
 
@@ -1449,7 +1684,7 @@ def render_calculator_html(
             )
         out = out.replace(old, new)
 
-    # Metadados SEO + JSON-LD específicos da calculadora
+    # Metadados SEO + OG específico + JSON-LD da calculadora
     out = _sub_once(
         r"<title>.*?</title>", f"<title>{esc_page_title}</title>", out, "<title>", flags=re.DOTALL
     )
@@ -1480,6 +1715,18 @@ def render_calculator_html(
         'meta[property="og:url"]',
     )
     out = _sub_once(
+        r'<meta\s+property="og:image"\s+content="[^"]*"\s*/>',
+        f'<meta property="og:image" content="{esc_og_img}" />',
+        out,
+        'meta[property="og:image"]',
+    )
+    out = _sub_once(
+        r'<meta\s+property="og:image:alt"\s+content="[^"]*"\s*/>',
+        f'<meta property="og:image:alt" content="{esc_og_alt}" />',
+        out,
+        'meta[property="og:image:alt"]',
+    )
+    out = _sub_once(
         r'<meta\s+name="twitter:title"\s+content="[^"]*"\s*/>',
         f'<meta name="twitter:title" content="{esc_page_title}" />',
         out,
@@ -1493,12 +1740,31 @@ def render_calculator_html(
         flags=re.DOTALL,
     )
     out = _sub_once(
+        r'<meta\s+name="twitter:image"\s+content="[^"]*"\s*/>',
+        f'<meta name="twitter:image" content="{esc_og_img}" />',
+        out,
+        'meta[name="twitter:image"]',
+    )
+    out = _sub_once(
+        r'<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*/>',
+        f'<meta name="twitter:image:alt" content="{esc_og_alt}" />',
+        out,
+        'meta[name="twitter:image:alt"]',
+    )
+    out = _sub_once(
         r'<link\s+rel="canonical"\s+href="[^"]*"\s*/>',
         f'<link rel="canonical" href="{esc_url}" />',
         out,
         'link[rel="canonical"]',
     )
-    out = _rewrite_jsonld(out, page, canonical_url, page_desc)
+    out = _rewrite_jsonld(
+        out,
+        page,
+        canonical_url,
+        page_desc,
+        bullets=bullets,
+        legal_basis=legal_basis,
+    )
 
     # Estado inicial single-panel, Hero compacto, Barra ativa e remoção do Hub
     out = _sub_once(
@@ -1530,10 +1796,32 @@ def render_calculator_html(
     out = _sub_once(
         r'<span id="active-calc-breadcrumb" class="active-calc-breadcrumb"></span>',
         '<span id="active-calc-breadcrumb" class="active-calc-breadcrumb">'
-        f"Início &rsaquo; {esc_title}</span>",
+        f'<a href="../" class="breadcrumb-home">Início</a> &rsaquo; {esc_cat} &rsaquo; '
+        f"<strong>{esc_title}</strong></span>",
         out,
         "active-calc-breadcrumb",
     )
+
+    quick_re = re.compile(
+        r'(<select\b[^>]*\bid="quick-calc-select"[^>]*>)(.*?)(</select>)',
+        re.DOTALL,
+    )
+    quick_match = quick_re.search(out)
+    if quick_match is None:
+        raise ValueError("Select #quick-calc-select não encontrado em web/index.html.")
+    quick_opts = re.sub(r"\s+selected\b", "", quick_match.group(2))
+    quick_opt_re = re.compile(rf'(<option\b[^>]*\bvalue="{re.escape(page.slug)}"[^>]*)>')
+    quick_opts, quick_count = quick_opt_re.subn(r"\1 selected>", quick_opts, count=1)
+    if quick_count != 1:
+        raise ValueError(f"Option '{page.slug}' não encontrada em #quick-calc-select.")
+    out = (
+        out[: quick_match.start()]
+        + quick_match.group(1)
+        + quick_opts
+        + quick_match.group(3)
+        + out[quick_match.end() :]
+    )
+
     out, hub_removed = re.subn(
         r'<section\b[^>]*\bid="calc-hub"[^>]*>.*?</section>',
         "",
@@ -1604,8 +1892,13 @@ def render_calculator_html(
     return _minify_html(out)
 
 
-def build_site(web_dir: Path, output_dir: Path) -> list[CalculatorPage]:
-    """Copia web/ para output_dir, compacta ativos e gera raiz + 46 páginas + sitemap."""
+def build_site(
+    web_dir: Path,
+    output_dir: Path,
+    *,
+    generate_og_cards: bool = True,
+) -> list[CalculatorPage]:
+    """Copia web/ para output_dir, compacta ativos e gera raiz + 46 páginas + OGs + sitemap."""
     base_html = (web_dir / "index.html").read_text(encoding="utf-8")
     pages = extract_calculator_pages(base_html)
     bundles = _load_reference_bundles(web_dir)
@@ -1627,6 +1920,15 @@ def build_site(web_dir: Path, output_dir: Path) -> list[CalculatorPage]:
             render_calculator_html(base_html, page, pages, bundles=bundles),
             encoding="utf-8",
         )
+    if generate_og_cards:
+        from scripts.generate_og_cards import generate_site_og_cards
+
+        og_specs = [
+            (page.slug, page.title, page.description, CATEGORY_FOR_SLUG[page.slug])
+            for page in pages
+        ]
+        generate_site_og_cards(og_specs, output_dir, write_root=False)
+
     (output_dir / "sitemap.xml").write_text(render_sitemap_xml(pages), encoding="utf-8")
     return pages
 
@@ -1651,6 +1953,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Diretório de saída do site completo compilado (ex.: _site).",
     )
+    parser.add_argument(
+        "--skip-og-cards",
+        action="store_true",
+        help="Não gera os cartões OG PNG por subpágina em <output-dir>/og/.",
+    )
     args = parser.parse_args(argv)
 
     base_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
@@ -1674,7 +1981,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"OK: {sitemap_path} sincronizado ({len(pages) + 1} URLs).")
 
     if args.output_dir is not None:
-        built_pages = build_site(WEB_DIR, args.output_dir)
+        built_pages = build_site(
+            WEB_DIR,
+            args.output_dir,
+            generate_og_cards=not args.skip_og_cards,
+        )
         print(
             f"OK: site compilado em {args.output_dir} "
             f"(raiz + {len(built_pages)} calculadoras + sitemap.xml)."

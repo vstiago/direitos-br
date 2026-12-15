@@ -774,3 +774,141 @@ export function populatePrintDossier({
     footerEl.replaceChildren(...nodes);
   }
 }
+
+function wrapCanvasText(ctx, text, maxWidth, maxLines) {
+  const words = cleanText(text).split(" ").filter(Boolean);
+  if (words.length === 0) return [];
+  const lines = [];
+  let idx = 0;
+  while (idx < words.length && lines.length < maxLines) {
+    let cur = words[idx];
+    idx += 1;
+    while (idx < words.length) {
+      const cand = `${cur} ${words[idx]}`;
+      if (ctx.measureText(cand).width <= maxWidth) {
+        cur = cand;
+        idx += 1;
+      } else {
+        break;
+      }
+    }
+    lines.push(cur);
+  }
+  if (idx < words.length && lines.length > 0) {
+    let last = `${lines[lines.length - 1]}...`;
+    while (ctx.measureText(last).width > maxWidth && last.includes(" ")) {
+      last = `${last.slice(0, last.lastIndexOf(" ")).replace(/[.,;:]+$/, "")}...`;
+    }
+    lines[lines.length - 1] = last;
+  }
+  return lines;
+}
+
+export function renderSummaryCardPngDataUrl(
+  doc,
+  { calcTitle, refDateLabel = "", resultEl = null, slug = "" } = {},
+) {
+  if (!doc || typeof doc.createElement !== "function") {
+    return "";
+  }
+  const canvas = doc.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 600;
+  const ctx = canvas.getContext ? canvas.getContext("2d") : null;
+  if (!ctx) return "";
+
+  ctx.fillStyle = "#FAF8F3";
+  ctx.fillRect(0, 0, 1080, 600);
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.strokeStyle = "#E2DACB";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(28, 24, 1024, 552, 18);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#146341";
+  ctx.fillRect(52, 48, 8, 504);
+
+  ctx.font = 'bold 26px Georgia, "Times New Roman", serif';
+  ctx.fillStyle = "#146341";
+  ctx.fillText("direitos-br · Resumo Offline", 78, 82);
+
+  ctx.font = "bold 15px system-ui, sans-serif";
+  ctx.fillStyle = "#556474";
+  const rightMeta = refDateLabel ? `Tabela ${cleanText(refDateLabel)} · Zero-PII` : "100% Zero-PII";
+  const rmW = ctx.measureText(rightMeta).width;
+  ctx.fillText(rightMeta, 1024 - rmW, 80);
+
+  ctx.strokeStyle = "#E2DACB";
+  ctx.beginPath();
+  ctx.moveTo(78, 104);
+  ctx.lineTo(1024, 104);
+  ctx.stroke();
+
+  ctx.font = "bold 30px system-ui, sans-serif";
+  ctx.fillStyle = "#182430";
+  const titleLines = wrapCanvasText(ctx, calcTitle || "Simulação de Direitos", 940, 2);
+  let y = 148;
+  for (const tl of titleLines) {
+    ctx.fillText(tl, 78, y);
+    y += 38;
+  }
+
+  const extracted = resultEl ? extractResultLines(resultEl, 7) : [];
+  const bodyLines =
+    extracted.length > 0
+      ? extracted
+      : ["Simulação calculada localmente no navegador sem coleta de CPF ou dados pessoais."];
+
+  y = Math.max(y + 10, 212);
+  ctx.font = "500 20px system-ui, sans-serif";
+  ctx.fillStyle = "#3D4C5C";
+  for (const rawLine of bodyLines) {
+    if (y > 480) break;
+    const wrapped = wrapCanvasText(ctx, `• ${rawLine}`, 936, 2);
+    for (const wl of wrapped) {
+      if (y > 488) break;
+      ctx.fillText(wl, 78, y);
+      y += 30;
+    }
+    y += 6;
+  }
+
+  ctx.strokeStyle = "#E2DACB";
+  ctx.beginPath();
+  ctx.moveTo(78, 514);
+  ctx.lineTo(1024, 514);
+  ctx.stroke();
+
+  const urlFoot = slug
+    ? `vstiago.github.io/direitos-br/${cleanText(slug)}/`
+    : "vstiago.github.io/direitos-br/";
+  ctx.font = "bold 18px system-ui, sans-serif";
+  ctx.fillStyle = "#146341";
+  ctx.fillText(urlFoot, 78, 550);
+
+  ctx.font = "16px system-ui, sans-serif";
+  ctx.fillStyle = "#556474";
+  const privFoot = "Informativo · Sem CPF/NIS · Código aberto MIT";
+  const pfW = ctx.measureText(privFoot).width;
+  ctx.fillText(privFoot, 1024 - pfW, 550);
+
+  return canvas.toDataURL("image/png");
+}
+
+export function downloadSummaryCardPng(doc, options = {}) {
+  const dataUrl = renderSummaryCardPngDataUrl(doc, options);
+  if (!dataUrl || !doc.body) return false;
+  const slug = cleanText(options.slug || "resumo").replace(/[^a-z0-9-]+/gi, "-");
+  const link = doc.createElement("a");
+  link.href = dataUrl;
+  link.download = `direitos-br-${slug || "resumo"}.png`;
+  link.rel = "noopener";
+  doc.body.appendChild(link);
+  link.click();
+  doc.body.removeChild(link);
+  return true;
+}
+

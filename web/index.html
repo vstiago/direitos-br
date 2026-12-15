@@ -3,29 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>direitos-br — Calculadora de Direitos Sociais</title>
+    <title>direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)</title>
     <meta
       name="description"
-      content="Simulador 100% gratuito, offline no navegador e sem coleta de CPF, NIS ou nome para Bolsa Família, BPC/LOAS, Luz do Povo, Gás do Povo, Pé-de-Meia, Minha Casa Minha Vida, Salário Líquido CLT / IRPF 2026, Seguro-Desemprego, PIS/PASEP, INSS e PRONAF."
+      content="Simulador 100% gratuito, offline e sem CPF ou nome com 46 calculadoras: Bolsa Família, BPC/LOAS, Salário CLT/IRPF 2026, Rescisão, Doméstico (DAE), INSS, MCMV, Inquilinato, Consumidor, SUS, Pix MED, Impostos, Justiça e Trânsito."
     />
-    <meta property="og:title" content="direitos-br — Direitos Sociais, Salário CLT/IRPF e INSS sem PII" />
+    <meta property="og:title" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)" />
     <meta
       property="og:description"
-      content="Verifique elegibilidade e valores estimados no seu navegador com regras oficiais 2026/2027 e aritmética exata em centavos."
+      content="Verifique elegibilidade e valores no navegador com regras federais 2026/2027 e aritmética exata em centavos: Social, CLT, INSS, Imóveis, Consumidor, SUS, Bancos e Justiça."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="direitos-br" />
+    <meta property="og:locale" content="pt_BR" />
     <meta property="og:url" content="https://vstiago.github.io/direitos-br/" />
     <meta property="og:image" content="https://vstiago.github.io/direitos-br/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="direitos-br — Direitos Sociais, Salário CLT/IRPF e INSS sem PII" />
+    <meta name="twitter:title" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)" />
     <meta
       name="twitter:description"
-      content="Simulador gratuito e 100% no navegador com regras federais 2026/2027 e aritmética exata em centavos."
+      content="Simulador gratuito e 100% no navegador com 46 ferramentas e regras federais 2026/2027 em centavos exatos."
     />
     <meta name="twitter:image" content="https://vstiago.github.io/direitos-br/og-image.png" />
-    <meta name="theme-color" content="#146341" />
+    <meta name="twitter:image:alt" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#146341" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
     <meta name="color-scheme" content="light dark" />
     <link rel="canonical" href="https://vstiago.github.io/direitos-br/" />
     <link rel="alternate" type="text/plain" href="llms.txt" title="LLMs Guide" />
@@ -38,7 +44,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=0.24.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.25.0" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -122,11 +128,12 @@
     </script>
   </head>
   <body>
+    <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
     <header class="topbar">
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.24.0 · Zero-PII</span>
+          <span class="brand-tag">v0.25.0 · Zero-PII</span>
         </a>
         <div class="topbar-controls">
           <div class="font-controls" role="group" aria-label="Tamanho da letra">
@@ -135,30 +142,32 @@
             <button type="button" class="btn btn-sm font-btn" id="btn-font-reset" aria-label="Tamanho padrão da letra">A</button>
             <button type="button" class="btn btn-sm font-btn" id="btn-font-inc" aria-label="Aumentar tamanho da letra">A+</button>
           </div>
-          <a
-            href="https://vstiago.github.io/mei-br/"
-            class="topbar-link"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            mei-br (MEI/ME) ↗
-          </a>
-          <a
-            href="https://vstiago.github.io/estudante-br/"
-            class="topbar-link"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            estudante-br ↗
-          </a>
-          <a
-            href="https://github.com/vstiago/direitos-br"
-            class="topbar-link"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Código aberto
-          </a>
+          <nav class="topbar-nav" aria-label="Links do ecossistema">
+            <a
+              href="https://vstiago.github.io/mei-br/"
+              class="topbar-link"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              mei-br (MEI/ME) ↗
+            </a>
+            <a
+              href="https://vstiago.github.io/estudante-br/"
+              class="topbar-link"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              estudante-br ↗
+            </a>
+            <a
+              href="https://github.com/vstiago/direitos-br"
+              class="topbar-link"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Código aberto
+            </a>
+          </nav>
         </div>
       </div>
     </header>
@@ -204,9 +213,9 @@
         <button type="button" id="btn-back-hub" class="btn btn-primary btn-back">
           ← Voltar para todos os cálculos
         </button>
-        <div class="active-calc-meta">
+        <nav class="active-calc-meta" aria-label="Navegação estrutural">
           <span id="active-calc-breadcrumb" class="active-calc-breadcrumb"></span>
-        </div>
+        </nav>
         <div class="active-calc-actions">
           <button type="button" id="btn-jump-result" class="btn btn-sm btn-jump-result">
             Ver resultado ↓
@@ -215,45 +224,66 @@
             <span class="sr-only">Trocar de calculadora</span>
             <select id="quick-calc-select" aria-label="Trocar de calculadora">
               <optgroup label="Família, Casa e Contas">
-                <option value="tab-btn-familia">Família (11 Programas Sociais)</option>
-                <option value="tab-btn-emprego">Assinar Carteira × Bolsa Família</option>
-                <option value="tab-btn-mcmv">Moradia e Imóveis: MCMV, Reforma, Inquilinato e Distrato</option>
+                <option value="bolsa-familia">Família — 11 Programas Sociais</option>
+                <option value="emprego">Assinar Carteira × Bolsa Família</option>
+                <option value="mcmv">Minha Casa, Minha Vida (MCMV 2026)</option>
+                <option value="reforma-casa-brasil">Reforma Casa Brasil (MCID / Caixa)</option>
+                <option value="inquilinato">Lei do Inquilinato (Aluguel &amp; Contrato)</option>
+                <option value="distrato-imovel">Distrato de Imóvel na Planta &amp; Lote</option>
               </optgroup>
               <optgroup label="Trabalho e Salário (CLT)">
-                <option value="tab-btn-irrf">Salário Líquido, IRPF e Salário-Família</option>
-                <option value="tab-btn-clt">CLT: Rescisão, Férias, 13º, FGTS, Doméstico e Adicionais</option>
-                <option value="tab-btn-seguro">Seguro-Desemprego</option>
-                <option value="tab-btn-abono">Abono Salarial (PIS/PASEP)</option>
+                <option value="salario-liquido">Salário Líquido CLT, IRPF 2026 &amp; Salário-Família</option>
+                <option value="rescisao">Rescisão CLT, Férias e 13º Salário</option>
+                <option value="seguro-desemprego">Seguro-Desemprego</option>
+                <option value="abono">Abono Salarial (PIS/PASEP)</option>
+                <option value="fgts-saque-aniversario">Saque-Aniversário FGTS vs. Rescisão</option>
+                <option value="empregado-domestico">Empregado Doméstico &amp; Guia DAE (eSocial)</option>
+                <option value="adicionais-clt">Adicionais (HE, Noturno, Risco), DSR &amp; Estabilidades CLT</option>
               </optgroup>
               <optgroup label="INSS e Previdência">
-                <option value="tab-btn-inss">INSS (Aposentadoria, Auxílios e Pensão)</option>
-              </optgroup>
-              <optgroup label="Autônomo, MEI, Crédito e Campo">
-                <option value="tab-btn-mei">MEI e Comparador CLT × PJ</option>
-                <option value="tab-btn-credito">Crédito Produtivo (Programa Acredita e Move Brasil)</option>
-                <option value="tab-btn-pronaf">Agricultura Familiar (PRONAF e PAA)</option>
-              </optgroup>
-              <optgroup label="Educação e Faculdade">
-                <option value="tab-btn-educacao">Educação Superior (ProUni, FIES e Licenciaturas)</option>
-              </optgroup>
-              <optgroup label="Direitos PcD e Programas Regionais">
-                <option value="tab-btn-pcd">Direitos PcD (Passe Livre Digital e Veículo PcD)</option>
-                <option value="tab-btn-regionais">Programas Regionais (CNH Social e Seguro-Defeso)</option>
-              </optgroup>
-              <optgroup label="Direitos do Consumidor">
-                <option value="tab-btn-consumidor">Consumidor (CDC, ANAC, ANEEL, ANATEL e ANS)</option>
-              </optgroup>
-              <optgroup label="Saúde e SUS">
-                <option value="tab-btn-saude">Saúde &amp; SUS (Farmácia Popular, RENAME e Falta no SUS)</option>
+                <option value="inss">Aposentadoria do INSS (6 Regras de Transição)</option>
+                <option value="incapacidade">Auxílio-Doença, Maternidade e Pensão por Morte</option>
               </optgroup>
               <optgroup label="Bancos, Dívidas e Golpes">
-                <option value="tab-btn-financeiro">Bancos &amp; Dívidas (Pix MED, Rotativo/Consignado, Superendividamento e SPC/Serasa)</option>
+                <option value="pix-med">Golpe no Pix (MED 2.0) &amp; Serviços Essenciais</option>
+                <option value="rotativo-consignado">Teto do Rotativo (100%) &amp; Margem Consignado</option>
+                <option value="superendividamento">Superendividamento &amp; Mínimo Existencial</option>
+                <option value="negativacao">Negativação Indevida &amp; Prescrição SPC/Serasa</option>
               </optgroup>
-              <optgroup label="Impostos &amp; Reforma Tributária">
-                <option value="tab-btn-tributario">Impostos &amp; Reforma (IR Doença Grave, IRPF Anual e Cashback CBS/IBS)</option>
+              <optgroup label="Consumidor e Transporte">
+                <option value="cdc">CDC (Arrependimento 7d, Vício e Cobrança em Dobro)</option>
+                <option value="anac">Voo Atrasado, Cancelado, Overbooking e Bagagem (ANAC)</option>
+                <option value="onibus-antt">Ônibus Interestadual (ANTT): Gratuidade, Meia &amp; Atraso</option>
+                <option value="aneel">Energia Elétrica (ANEEL): Dano, Falta de Luz e Corte</option>
+                <option value="anatel">Internet, Celular e TV (Novo RGC ANATEL)</option>
+                <option value="ans">Planos de Saúde (ANS): Prazos, Reembolso e Rol</option>
               </optgroup>
-              <optgroup label="Acesso à Justiça &amp; Pensão">
-                <option value="tab-btn-justica">Justiça &amp; Pensão (Gratuidade/DPU/JEC e Pensão Alimentícia)</option>
+              <optgroup label="Saúde e SUS">
+                <option value="farmacia-popular">Farmácia Popular (41 Itens &amp; Dignidade Menstrual)</option>
+                <option value="rename">Remédios do SUS (RENAME: CBAF, CESAF, CEAF &amp; LME)</option>
+                <option value="falta-sus">Falta no SUS (Ouvidoria 136, Defensoria e STF)</option>
+              </optgroup>
+              <optgroup label="Impostos &amp; Justiça">
+                <option value="ir-doenca-grave">Isenção de IRPF por Doença Grave (Lei nº 7.713/88)</option>
+                <option value="irpf-anual">IRPF Anual 2026 (Simplificado × Completo + Redutor)</option>
+                <option value="cashback-reforma">Cashback da Reforma Tributária (CBS/IBS)</option>
+                <option value="gratuidade-justica">Gratuidade de Justiça, DPU/DPE &amp; Juizados (JEC/JEF)</option>
+                <option value="pensao-alimenticia">Pensão Alimentícia (Execução, Reajuste &amp; Exoneração)</option>
+              </optgroup>
+              <optgroup label="MEI, Crédito, Campo, Educação, PcD e Trânsito">
+                <option value="mei">MEI 2026 &amp; Comparador CLT × PJ (Simples Nacional)</option>
+                <option value="acredita">Programa Acredita (1º Passo &amp; ProCred 360)</option>
+                <option value="move-brasil">Move Brasil (Frota, Apps, Táxis &amp; Entregadores)</option>
+                <option value="pronaf">PRONAF Rural (Custeio e Investimento)</option>
+                <option value="paa">PAA — Venda de Alimentos ao Governo (CAF)</option>
+                <option value="prouni-fies">ProUni (100%/50%) e FIES / FIES Social</option>
+                <option value="pe-de-meia-licenciaturas">Pé-de-Meia Licenciaturas (CAPES)</option>
+                <option value="passe-livre-pcd">Passe Livre Interestadual Digital PcD</option>
+                <option value="isencao-veiculo-pcd">Isenção de Veículo PcD (IPI / LC 214 + IOF)</option>
+                <option value="prioridades-meia-entrada">Atendimento Prioritário, Meia-Entrada (CIE) &amp; ID Jovem</option>
+                <option value="cnh-social">CNH Social (Lei nº 15.153/2025)</option>
+                <option value="seguro-defeso">Seguro-Defeso (Pescador Artesanal RGP)</option>
+                <option value="transito-ctb">Trânsito (CTB): Pontos CNH 20/30/40, SNE 40% &amp; Decadência</option>
               </optgroup>
             </select>
           </label>
@@ -261,7 +291,7 @@
       </div>
     </div>
 
-    <main class="container workspace">
+    <main id="main-content" class="container workspace" tabindex="-1">
       <div id="print-dossier-header" class="print-only print-dossier-header"></div>
 
       <div id="session-sync-bar" class="session-sync-bar no-print">
@@ -378,6 +408,7 @@
           <button type="button" class="hub-filter-chip" data-hub-filter="tributario_justica" aria-pressed="false">Tributário &amp; Justiça</button>
           <button type="button" class="hub-filter-chip" data-hub-filter="outros" aria-pressed="false">MEI, Crédito, Educação &amp; PcD</button>
         </div>
+        <p id="hub-search-status" class="hub-search-status" aria-live="polite"></p>
 
         <div id="hub-empty" class="hub-empty" hidden>
           <p>Nenhum cálculo encontrado para essa busca.</p>
@@ -4863,6 +4894,7 @@
       </section>
 
       <!-- BUILD:CALC_REFERENCE -->
+      <!-- BUILD:CALC_RELATED -->
       <div id="print-dossier-footer" class="print-only print-dossier-footer"></div>
     </main>
 
@@ -4966,6 +4998,11 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
             Copiar link
           </button>
         </div>
+        <div class="share-modal-actions">
+          <button type="button" id="btn-download-share-card" class="btn btn-sm">
+            Baixar imagem resumo (PNG)
+          </button>
+        </div>
       </div>
     </dialog>
 
@@ -5000,6 +5037,6 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
       </div>
     </dialog>
 
-    <script type="module" src="./app.js?v=0.24.0"></script>
+    <script type="module" src="./app.js?v=0.25.0"></script>
   </body>
 </html>
