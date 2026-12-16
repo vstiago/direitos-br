@@ -161,13 +161,28 @@ function fromBase64Url(encoded) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
+const PII_VALUE_PATTERNS = [
+  /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/,
+  /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/,
+  /(?<!\d)\d{11}(?!\d)/,
+  /(?<!\d)\d{14}(?!\d)/,
+  /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/,
+  /(?:\+55\s?)?\(\d{2}\)\s?9?\d{4}-\d{4}/,
+  /\b\d{5}-\d{3}\b/,
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
+];
+
+function containsPiiValue(text) {
+  return PII_VALUE_PATTERNS.some((re) => re.test(text));
+}
+
 function sanitizeFieldValue(val) {
   if (typeof val === "boolean") return val;
   if (typeof val === "number") {
     return Number.isFinite(val) ? String(val) : null;
   }
   if (typeof val === "string") {
-    if (val.length > 64) return null;
+    if (val.length > 64 || containsPiiValue(val)) return null;
     return val;
   }
   return null;

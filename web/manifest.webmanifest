@@ -1,4 +1,5 @@
 {
+  "id": "/direitos-br/",
   "name": "direitos-br — 46 Calculadoras Zero-PII de Direitos no Brasil",
   "short_name": "direitos-br",
   "description": "Calculadora determinística, gratuita e 100% offline com 46 ferramentas Zero-PII: Social, Trabalho/INSS, Moradia, Consumidor, SUS, Bancos/Pix, Impostos e Justiça.",
@@ -26,6 +27,32 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Bolsa Família & Regra de Proteção",
+      "short_name": "Bolsa Família",
+      "url": "./bolsa-familia/",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Rescisão Trabalhista & FGTS",
+      "short_name": "Rescisão",
+      "url": "./rescisao/",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Salário Líquido CLT (INSS + IRRF)",
+      "short_name": "Salário",
+      "url": "./salario-liquido/",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Simulador INSS & Aposentadoria",
+      "short_name": "INSS",
+      "url": "./inss/",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

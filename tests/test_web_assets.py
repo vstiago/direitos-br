@@ -804,3 +804,59 @@ console.log(JSON.stringify({ slugs: expectedSlugs.length, executedTools }));
     assert proc.returncode == 0, f"Erro WebMCP Node harness:\n{proc.stderr}\n{proc.stdout}"
     summary = json.loads(proc.stdout.strip().splitlines()[-1])
     assert summary == {"slugs": 46, "executedTools": 51}
+
+
+def test_eco_wbs_1_3_wave1_regressions() -> None:
+    index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    assert "fonts.googleapis.com" not in index_html
+    assert "fonts.gstatic.com" not in index_html
+    assert 'http-equiv="Content-Security-Policy"' in index_html
+    assert "default-src 'self'" in index_html
+
+    styles_css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    assert '"Fraunces"' not in styles_css
+    assert '"Inter"' not in styles_css
+
+    sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
+    assert '"./icons/icon-maskable-512.png"' in sw_js
+
+    manifest = json.loads((WEB_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
+    assert manifest["id"] == "/direitos-br/"
+    assert len(manifest.get("shortcuts", [])) >= 4
+
+    node_script = """
+import assert from "node:assert/strict";
+import { encodeShareFragment, parseShareFragment } from "./web/share-state.js";
+import { containsPiiInInput } from "./web/webmcp.js";
+
+const frag = encodeShareFragment({
+  tabHash: "mcmv",
+  fields: {
+    "mcmv-renda": "2500.00",
+    "campo-livre-1": "123.456.789-00",
+    "campo-livre-2": "pessoa@exemplo.com",
+    "campo-livre-3": "(11) 99999-8888",
+  },
+});
+const parsed = parseShareFragment(frag);
+assert.equal(parsed.ok, true);
+assert.equal(parsed.fields["mcmv-renda"], "2500.00");
+assert.equal(parsed.fields["campo-livre-1"], undefined);
+assert.equal(parsed.fields["campo-livre-2"], undefined);
+assert.equal(parsed.fields["campo-livre-3"], undefined);
+
+assert.ok(containsPiiInInput({ texto: "12.345.678/0001-95" }));
+assert.ok(containsPiiInInput({ texto: "(11) 99876-5432" }));
+assert.ok(containsPiiInInput({ texto: "01310-100" }));
+assert.ok(containsPiiInInput({ texto: "123e4567-e89b-12d3-a456-426614174000" }));
+assert.equal(containsPiiInInput({ salario_bruto: "3500.00", uf: "SP" }), null);
+console.log(JSON.stringify({ ok: true }));
+"""
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e", node_script],
+        cwd=ROOT_DIR,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert json.loads(proc.stdout)["ok"] is True
