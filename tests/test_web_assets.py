@@ -1013,7 +1013,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     print_section = styles_css.split("@media print", 1)[1]
     assert ':root:not([data-theme="light"])' in print_section
     assert "#active-calc-title" in print_section
-    assert "direitos-br-v0.25.0-eco3r3" in sw_js
+    assert "direitos-br-v0.25.0-eco3r4" in sw_js
 
     # 5. Plain-language hygiene (excluding internal search keywords, option values, and element IDs)
     visible_html = re.sub(r'\s(?:data-search-terms|value|id|for)="[^"]*"', "", index_html)
@@ -1315,7 +1315,7 @@ def test_wave3_r1_regressions() -> None:
     import shutil
 
     sw_text = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco3r3"' in sw_text
+    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco3r4"' in sw_text
     for absent in (
         "./webmcp.js",
         "./vendor/ecobr/ecosystem.json",
@@ -1418,6 +1418,12 @@ def test_wave3_r2_regressions() -> None:
     )[0]
     assert "pinnedScenario = null;" in reset_block
 
+    toolbar_block = app_text.split("function mountActiveReportToolbar(", 1)[1].split(
+        "mountReportToolbar(", 1
+    )[0]
+    assert "btnCompare.disabled = !canCompare;" in toolbar_block
+    assert "!canCompare && !hasPin" not in toolbar_block
+
     report_text = (WEB_DIR / "report-tools.js").read_text(encoding="utf-8")
     assert "btnCompare.disabled = !canCompare;" in report_text
     assert "!canCompare && !hasPinnedScenario" not in report_text
@@ -1429,6 +1435,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { createScenarioSnapshot } from "./vendor/ecobr/compare-core.js";
+import { buildSafeCardPayload } from "./vendor/ecobr/share-card.js";
 import { mountReportToolbar } from "./report-tools.js";
 
 const appCode = fs.readFileSync("./app.js", "utf8");
@@ -1491,7 +1498,7 @@ assert.equal(byLabel.get("Dias Pos").kind, "int");
 assert.equal(byLabel.get("Dias Neg").rawCents, -2n);
 assert.equal(byLabel.get("Dias Neg").kind, "int");
 
-// mountReportToolbar disables compare button when canCompare=false even if hasPinnedScenario=true
+// mountReportToolbar disables compare button & keeps clear visible when pinned and canCompare=false
 function mkEl(tag) {
   return {
     tagName: tag,
@@ -1522,7 +1529,23 @@ mountReportToolbar(host, {
 });
 const btns = host.children[0].children[0].children;
 const btnCompare = btns.find((b) => b.id === "btn-report-compare");
+const btnClear = btns.find((b) => b.id === "btn-report-clear-compare");
 assert.equal(btnCompare.disabled, true);
+assert.equal(btnClear.hidden, false);
+
+// Share card blocks query string and malformed fragment PII
+for (const badUrl of [
+  "https://vstiago.github.io/direitos-br/#s=123.456.789-00",
+  "https://vstiago.github.io/direitos-br/?a=1&s=12345678900",
+]) {
+  const res = buildSafeCardPayload({
+    siteId: "direitos",
+    slug: "rescisao",
+    title: "Rescisão CLT",
+    shareUrl: badUrl,
+  });
+  assert.equal(res.ok, false, `Bypass de PII detectado em: ${badUrl}`);
+}
 console.log(JSON.stringify({ ok: true }));
 """
     proc = subprocess.run(

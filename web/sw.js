@@ -1,7 +1,7 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
 const CACHE_PREFIX = "direitos-br-";
-const CACHE_NAME = "direitos-br-v0.25.0-eco3r3";
+const CACHE_NAME = "direitos-br-v0.25.0-eco3r4";
 
 const PRECACHE_URLS = [
   "./",

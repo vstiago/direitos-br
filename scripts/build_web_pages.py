@@ -1556,7 +1556,7 @@ def _rewrite_jsonld(
         ],
     }
     data["@graph"] = [app_entry, breadcrumb_entry, faq_entry]
-    dumped = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    dumped = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", r"<\/")
     return (
         html_text[: match.start()]
         + match.group(1)
