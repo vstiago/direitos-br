@@ -14,7 +14,7 @@ import {
   loadParams,
   parseDecimalParts,
   toCents,
-} from "../engine.js";
+} from "./core.js";
 
 export const AVISO_LEGAL_SAUDE =
   "Resultado informativo baseado nas normas federais do SUS, Farmácia Popular, RENAME e " +

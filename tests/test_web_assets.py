@@ -46,6 +46,12 @@ def test_pwa_manifest_and_icons_valid() -> None:
     assert (WEB_DIR / "icons" / "icon.svg").is_file()
 
 
+def _all_app_js() -> str:
+    app_parts = [(WEB_DIR / "app.js").read_text(encoding="utf-8")]
+    app_parts.extend(p.read_text(encoding="utf-8") for p in sorted((WEB_DIR / "app").glob("*.js")))
+    return "\n".join(app_parts)
+
+
 def test_service_worker_precache_and_js_syntax() -> None:
     sw_path = WEB_DIR / "sw.js"
     sw_runtime_path = WEB_DIR / "vendor" / "ecobr" / "sw-runtime.js"
@@ -64,13 +70,10 @@ def test_service_worker_precache_and_js_syntax() -> None:
     assert "./share-state.js" in urls
     assert "./report-tools.js" in urls
     assert "./engine.js" in urls
-    assert "./engines/consumidor.js" in urls
-    assert "./engines/saude.js" in urls
-    assert "./engines/financeiro.js" in urls
-    assert "./engines/tributario.js" in urls
-    assert "./engines/justica.js" in urls
-    assert "./engines/contratos_trabalho.js" in urls
-    assert "./engines/mobilidade_cidadania.js" in urls
+    for app_mod in sorted((WEB_DIR / "app").glob("*.js")):
+        assert f"./app/{app_mod.name}" in urls
+    for engine_mod in sorted((WEB_DIR / "engines").glob("*.js")):
+        assert f"./engines/{engine_mod.name}" in urls
     assert "./data/params.json" in urls
     assert "./data/consumidor.json" in urls
     assert "./data/saude.json" in urls
@@ -114,6 +117,8 @@ def test_service_worker_precache_and_js_syntax() -> None:
     assert "./webmcp.js" not in urls
     assert "/webmcp.js" in sw_text
     assert "/vendor/ecobr/" in sw_text
+    assert "/app/" in sw_text
+    assert "/engines/" in sw_text
     assert "ignoreSearch: true" in sw_combined
     assert 'cache: "no-cache"' in sw_combined
 
@@ -126,13 +131,8 @@ def test_service_worker_precache_and_js_syntax() -> None:
         WEB_DIR / "share-state.js",
         WEB_DIR / "report-tools.js",
         WEB_DIR / "engine.js",
-        WEB_DIR / "engines" / "consumidor.js",
-        WEB_DIR / "engines" / "saude.js",
-        WEB_DIR / "engines" / "financeiro.js",
-        WEB_DIR / "engines" / "tributario.js",
-        WEB_DIR / "engines" / "justica.js",
-        WEB_DIR / "engines" / "contratos_trabalho.js",
-        WEB_DIR / "engines" / "mobilidade_cidadania.js",
+        *sorted((WEB_DIR / "app").glob("*.js")),
+        *sorted((WEB_DIR / "engines").glob("*.js")),
         *sorted((WEB_DIR / "vendor" / "ecobr").glob("*.js")),
     ):
         proc = subprocess.run(
@@ -177,7 +177,7 @@ def test_service_worker_precache_and_js_syntax() -> None:
 
 def test_seo_jsonld_og_image_and_tab_presets() -> None:
     index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    app_js = _all_app_js()
 
     ld_match = re.search(
         r'<script\s+type="application/ld\+json">\s*(.*?)\s*</script>',
@@ -221,7 +221,7 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
     from scripts.build_web_pages import CARD_ROUTE_SPECS
 
     index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    app_js = _all_app_js()
     styles_css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
 
     for required_attr in (
@@ -307,7 +307,7 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
 
 def test_wave2_hub_cards_presets_and_hashes() -> None:
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    app_js = _all_app_js()
     sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
 
     hub_cards = re.findall(r'class="hub-card"', html)
@@ -521,7 +521,7 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
     assert "@media print" in built_css
     assert "prefers-color-scheme:dark" in built_css
 
-    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    app_js = _all_app_js()
     expected_estudante_links: dict[str, tuple[str, ...]] = {
         "prouni-fies": (
             "",
@@ -1013,7 +1013,9 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     print_section = styles_css.split("@media print", 1)[1]
     assert ':root:not([data-theme="light"])' in print_section
     assert "#active-calc-title" in print_section
-    assert "direitos-br-v0.25.0-eco3r4" in sw_js
+    assert "direitos-br-v0.25.0-eco4" in sw_js
+
+    all_app_js = _all_app_js()
 
     # 5. Plain-language hygiene (excluding internal search keywords, option values, and element IDs)
     visible_html = re.sub(r'\s(?:data-search-terms|value|id|for)="[^"]*"', "", index_html)
@@ -1033,12 +1035,12 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
         assert forbidden not in visible_html, f"Jargon {forbidden!r} left in web/index.html"
     assert "Zero-PII" not in page_404 and "zero-PII" not in page_404
     assert "Zero-PII" not in json.dumps(manifest)
-    assert "humanizeCitizenText" in app_js
-    assert "humanizeCitizenText(s.canal)" in app_js
-    assert "humanizeCitizenText(comp.orientacao_competencia)" in app_js
-    assert "humanizeCitizenText(comp.ente_polo_passivo_principal)" in app_js
+    assert "humanizeCitizenText" in all_app_js
+    assert "humanizeCitizenText(s.canal)" in all_app_js
+    assert "humanizeCitizenText(comp.orientacao_competencia)" in all_app_js
+    assert "humanizeCitizenText(comp.ente_polo_passivo_principal)" in all_app_js
     assert "k === null ||" in prefs_js
-    assert "snippet-cloudrun" not in app_js and "data-copy-target" not in app_js
+    assert "snippet-cloudrun" not in all_app_js and "data-copy-target" not in all_app_js
 
     # 6. Subroute build strips #hero-section, sets visible H1, and unhides #param-bar
     out_dir = tmp_path / "_site"
@@ -1062,9 +1064,10 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
 
     node_bin = shutil.which("node")
     if node_bin is not None:
+        render_utils_js = (WEB_DIR / "app" / "render-utils.js").read_text(encoding="utf-8")
         m_fn = re.search(
-            r"function humanizeCitizenText\(value\)\s*\{.*?\n\}",
-            app_js,
+            r"export\s+(function humanizeCitizenText\(value\)\s*\{.*?\n\})",
+            render_utils_js,
             flags=re.DOTALL,
         )
         assert m_fn is not None
@@ -1315,7 +1318,7 @@ def test_wave3_r1_regressions() -> None:
     import shutil
 
     sw_text = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco3r4"' in sw_text
+    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco4"' in sw_text
     for absent in (
         "./webmcp.js",
         "./vendor/ecobr/ecosystem.json",
@@ -1334,10 +1337,13 @@ def test_wave3_r1_regressions() -> None:
     assert "#eco-compare-slot" in styles_text
 
     app_text = (WEB_DIR / "app.js").read_text(encoding="utf-8")
-    assert "PALETTE_FALLBACK_KEYWORDS" in app_text
-    assert 'ctx.resultEl.closest?.(".split-grid")' in app_text
-    assert "downloadSummaryCardPng" not in app_text
-    assert "ecoPrefsController" not in app_text
+    all_app_text = _all_app_js()
+    presets_text = (WEB_DIR / "app" / "presets.js").read_text(encoding="utf-8")
+    report_actions_text = (WEB_DIR / "app" / "report-actions.js").read_text(encoding="utf-8")
+    assert "PALETTE_FALLBACK_KEYWORDS" in presets_text
+    assert 'ctx.resultEl.closest?.(".split-grid")' in report_actions_text
+    assert "downloadSummaryCardPng" not in all_app_text
+    assert "ecoPrefsController" not in app_text and "ecoPrefsController" not in all_app_text
 
     node_bin = shutil.which("node")
     assert node_bin is not None
@@ -1418,7 +1424,8 @@ def test_wave3_r2_regressions() -> None:
     )[0]
     assert "pinnedScenario = null;" in reset_block
 
-    toolbar_block = app_text.split("function mountActiveReportToolbar(", 1)[1].split(
+    report_actions_text = (WEB_DIR / "app" / "report-actions.js").read_text(encoding="utf-8")
+    toolbar_block = report_actions_text.split("function mountActiveReportToolbar(", 1)[1].split(
         "mountReportToolbar(", 1
     )[0]
     assert "btnCompare.disabled = !canCompare;" in toolbar_block
@@ -1432,22 +1439,10 @@ def test_wave3_r2_regressions() -> None:
     assert node_bin is not None
     node_script = r"""
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import vm from "node:vm";
 import { createScenarioSnapshot } from "./vendor/ecobr/compare-core.js";
 import { buildSafeCardPayload } from "./vendor/ecobr/share-card.js";
+import { extractKpiSnapshot } from "./app/report-actions.js";
 import { mountReportToolbar } from "./report-tools.js";
-
-const appCode = fs.readFileSync("./app.js", "utf8");
-const start = appCode.indexOf("function extractKpiSnapshot(");
-const end = appCode.indexOf("\n\nfunction renderCompareSlot(", start);
-assert.ok(start !== -1 && end > start, "extractKpiSnapshot não encontrado em app.js");
-const fnCode = appCode.slice(start, end);
-
-const extractKpiSnapshot = vm.runInNewContext(
-  `${fnCode}\nextractKpiSnapshot;`,
-  { createScenarioSnapshot, getCompareScopeKey: () => "scope:main" },
-);
 
 const cases = [
   ["Desconto", "-R$ 150,00"],
@@ -1469,17 +1464,20 @@ const boxes = cases.map(([label, value]) => ({
     return null;
   },
 }));
-const snap = extractKpiSnapshot({
-  calcKey: "teste",
-  submode: "",
-  meta: { title: "Simulação Teste" },
-  refDateLabel: "2026",
-  resultEl: {
-    querySelectorAll(sel) {
-      return sel === ".kpi-box" ? boxes : [];
+const snap = extractKpiSnapshot(
+  {
+    calcKey: "teste",
+    submode: "",
+    meta: { title: "Simulação Teste" },
+    refDateLabel: "2026",
+    resultEl: {
+      querySelectorAll(sel) {
+        return sel === ".kpi-box" ? boxes : [];
+      },
     },
   },
-});
+  { createScenarioSnapshot },
+);
 
 assert.equal(snap.metrics.length, cases.length);
 const byLabel = new Map(snap.metrics.map((m) => [m.label, m]));
@@ -1557,3 +1555,260 @@ console.log(JSON.stringify({ ok: true }));
     )
     assert proc.returncode == 0, f"STDERR:\n{proc.stderr}\nSTDOUT:\n{proc.stdout}"
     assert json.loads(proc.stdout)["ok"] is True
+
+
+def test_eco_wbs_4_1_modular_app_and_engine() -> None:
+    import shutil
+
+    app_entry = (WEB_DIR / "app.js").resolve()
+    engine_entry = (WEB_DIR / "engine.js").resolve()
+    app_text = app_entry.read_text(encoding="utf-8")
+    engine_text = engine_entry.read_text(encoding="utf-8")
+
+    assert len(app_text.splitlines()) < 900
+    assert len(app_text.encode("utf-8")) < 35_000
+    assert len(engine_text.splitlines()) < 100
+    assert 'from "./engines/' not in app_text
+
+    static_re = re.compile(
+        r"""(?:import|export)\s+[^;]*?from\s+["'](\.[^"']+)["']|import\s+["'](\.[^"']+)["']""",
+        re.S,
+    )
+    visited: set[Path] = set()
+    stack: list[Path] = [app_entry]
+    while stack:
+        cur = stack.pop()
+        if cur in visited or not cur.is_file():
+            continue
+        visited.add(cur)
+        txt = cur.read_text(encoding="utf-8")
+        for match in static_re.finditer(txt):
+            rel = match.group(1) or match.group(2)
+            stack.append((cur.parent / rel).resolve())
+
+    boot_bytes = sum(p.stat().st_size for p in visited)
+    assert boot_bytes < 90_000, f"Static boot closure too large: {boot_bytes} B"
+
+    visited_names = {p.name for p in visited}
+    lazy_targets = {
+        "engine.js",
+        "report-tools.js",
+        "qrcode.js",
+        "share-state.js",
+        "shared-state.js",
+        "webmcp.js",
+        "compare-core.js",
+        "report-core.js",
+        "share-card.js",
+        "share-state-core.js",
+        "presets.js",
+        "report-actions.js",
+        "render-utils.js",
+    }
+    for p in visited:
+        assert p.name not in lazy_targets, f"Boot leaked lazy module: {p}"
+        assert "engines" not in p.relative_to(WEB_DIR).parts, f"Boot leaked engine: {p}"
+        assert not p.name.startswith("render-"), f"Boot leaked renderer: {p}"
+    assert "engine.js" not in visited_names
+
+    renderer_files = sorted((WEB_DIR / "app").glob("render-*.js"))
+    isolated_chunks = [
+        *renderer_files,
+        WEB_DIR / "app" / "presets.js",
+        WEB_DIR / "app" / "report-actions.js",
+    ]
+    for chunk_path in isolated_chunks:
+        chunk_txt = chunk_path.read_text(encoding="utf-8")
+        refs = {
+            (chunk_path.parent / (m.group(1) or m.group(2))).resolve()
+            for m in static_re.finditer(chunk_txt)
+        }
+        for target in refs:
+            assert target.name != "engine.js", f"{chunk_path.name} statically imports engine.js"
+            assert "engines" not in target.relative_to(WEB_DIR).parts, (
+                f"{chunk_path.name} statically imports engine {target.name}"
+            )
+            if chunk_path.name.startswith("render-") and chunk_path.name != "render-utils.js":
+                assert not (
+                    target.name.startswith("render-") and target.name != "render-utils.js"
+                ), f"{chunk_path.name} statically imports sibling {target.name}"
+
+    precache_match = re.search(
+        r"PRECACHE_URLS\s*=\s*\[(.*?)\];", (WEB_DIR / "sw.js").read_text(), re.S
+    )
+    assert precache_match is not None
+    sw_urls = set(re.findall(r'"([^"]+)"', precache_match.group(1)))
+    for mod in sorted((WEB_DIR / "app").glob("*.js")):
+        assert f"./app/{mod.name}" in sw_urls
+    for eng_mod in sorted((WEB_DIR / "engines").glob("*.js")):
+        assert f"./engines/{eng_mod.name}" in sw_urls
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    node_script = r"""
+import assert from "node:assert/strict";
+import * as eng from "./engine.js";
+import { CALC_META } from "./app/meta.js";
+import {
+  clearLoaderCacheForTests,
+  ensureResources,
+  getDomainEngine,
+  getRendererChunk,
+  getRequiredResourcesForCalc,
+  hasRequiredResources,
+  loadDomainBundle,
+  loadDomainEngine,
+  loadPresetsModule,
+  loadRendererChunk,
+  loadReportActions,
+  loadReportTools,
+  loadShareState,
+  loadSharedState,
+  loadQrCode,
+  loadCompareCore,
+} from "./app/loaders.js";
+
+const expectedExports = [
+  "AVISO_LEGAL",
+  "FORBIDDEN_PII_KEYS",
+  "assertZeroPii",
+  "computeInssProgressivo",
+  "computeIrrf2026",
+  "evaluateAbonoSalarial",
+  "evaluateAcredita",
+  "evaluateBolsaFamilia",
+  "evaluateBpcLoas",
+  "evaluateCnhSocial",
+  "evaluateComparadorCltPj",
+  "evaluateDecimoTerceiro",
+  "evaluateFerias",
+  "evaluateFgtsSaqueAniversario",
+  "evaluateIncapacidadeTemporaria",
+  "evaluateInssRetirement",
+  "evaluateIsencaoVeiculoPcd",
+  "evaluateJecRouting",
+  "evaluateMcmv",
+  "evaluateMei",
+  "evaluateMoveBrasil",
+  "evaluatePaa",
+  "evaluatePasseLivrePcd",
+  "evaluatePeDeMeiaLicenciaturas",
+  "evaluatePensaoMorte",
+  "evaluatePronaf",
+  "evaluateProuniFies",
+  "evaluateReformaCasaBrasil",
+  "evaluateRescisaoClt",
+  "evaluateSalarioLiquido",
+  "evaluateSalarioMaternidade",
+  "evaluateSeguroDefeso",
+  "evaluateSeguroDesemprego",
+  "formatBrlFromCents",
+  "formatBrlStr",
+  "fromCents",
+  "fromScaled",
+  "loadParams",
+  "parseDecimalParts",
+  "runCheckup",
+  "simulateBolsaFamiliaJobTransition",
+  "toCents",
+  "toScaled",
+];
+const actualExports = Object.keys(eng).sort();
+assert.deepEqual(actualExports, expectedExports.sort());
+assert.equal(actualExports.length, 43);
+
+const calcKeys = Object.keys(CALC_META);
+assert.equal(calcKeys.length, 19);
+for (const key of calcKeys) {
+  const req = getRequiredResourcesForCalc(key, "");
+  assert.ok(req.engines.length > 0, `Missing engines for ${key}`);
+  assert.ok(req.renderers.length > 0, `Missing renderers for ${key}`);
+}
+
+const origFetch = globalThis.fetch;
+let fetchAttempts = 0;
+globalThis.fetch = async (url) => {
+  fetchAttempts += 1;
+  if (fetchAttempts === 1) {
+    throw new Error("Transient offline failure");
+  }
+  return {
+    ok: true,
+    json: async () => ({
+      versions: [{ meta: { version: "2026-10", effective_from: "2026-10-01" } }],
+    }),
+  };
+};
+try {
+  await assert.rejects(() => loadDomainBundle("consumidor"), /Transient offline/);
+  const loadedAfterRetry = await loadDomainBundle("consumidor");
+  assert.equal(loadedAfterRetry.versions[0].meta.version, "2026-10");
+} finally {
+  globalThis.fetch = origFetch;
+}
+
+await assert.rejects(() => loadDomainEngine("inexistente.js"), /desconhecido/i);
+await assert.rejects(() => loadRendererChunk("inexistente.js"), /desconhecido/i);
+await assert.rejects(() => loadDomainBundle("inexistente"), /desconhecido/i);
+
+clearLoaderCacheForTests();
+assert.equal(
+  hasRequiredResources({
+    engines: ["familia_social.js"],
+    renderers: ["render-familia-social.js"],
+    bundles: [],
+  }),
+  false
+);
+const famA = await loadDomainEngine("familia_social.js");
+const famB = await loadDomainEngine("familia_social.js");
+assert.equal(famA, famB);
+assert.equal(getDomainEngine("familia_social.js"), famA);
+
+const rendA = await loadRendererChunk("render-familia-social.js");
+const rendB = await loadRendererChunk("render-familia-social.js");
+assert.equal(rendA, rendB);
+assert.equal(getRendererChunk("render-familia-social.js"), rendA);
+assert.equal(
+  hasRequiredResources({
+    engines: ["familia_social.js"],
+    renderers: ["render-familia-social.js"],
+    bundles: [],
+  }),
+  true
+);
+
+await ensureResources({
+  engines: ["clt_renda.js"],
+  renderers: ["render-trabalho-inss.js"],
+  bundles: [],
+});
+assert.equal(typeof getDomainEngine("clt_renda.js").computeIrrf2026, "function");
+
+const lazyLoaders = [
+  loadPresetsModule,
+  loadReportActions,
+  loadShareState,
+  loadSharedState,
+  loadReportTools,
+  loadQrCode,
+  loadCompareCore,
+];
+for (const fn of lazyLoaders) {
+  const m1 = await fn();
+  const m2 = await fn();
+  assert.equal(m1, m2);
+}
+console.log(
+  JSON.stringify({ ok: true, exportsCount: actualExports.length, calcsCount: calcKeys.length })
+);
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", node_script],
+        cwd=WEB_DIR,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"STDERR:\n{proc.stderr}\nSTDOUT:\n{proc.stdout}"
+    assert json.loads(proc.stdout) == {"ok": True, "exportsCount": 43, "calcsCount": 19}

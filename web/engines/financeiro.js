@@ -16,7 +16,7 @@ import {
   loadParams,
   parseDecimalParts,
   toCents,
-} from "../engine.js";
+} from "./core.js";
 
 export const AVISO_LEGAL_FINANCEIRO =
   "Resultado informativo baseado exclusivamente no Código de Defesa do Consumidor, nas " +

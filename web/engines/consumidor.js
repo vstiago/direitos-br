@@ -18,7 +18,7 @@ import {
   loadParams,
   parseDecimalParts,
   toCents,
-} from "../engine.js";
+} from "./core.js";
 
 export const AVISO_LEGAL_CONSUMIDOR =
   "Resultado informativo baseado exclusivamente no CDC, nas resoluções vigentes de ANAC, " +

@@ -13,7 +13,7 @@ import {
   loadParams,
   parseDecimalParts,
   toCents,
-} from "../engine.js";
+} from "./core.js";
 
 export const AVISO_LEGAL_JUSTICA =
   "Resultado informativo baseado exclusivamente no Código de Processo Civil, no Código Civil, " +
