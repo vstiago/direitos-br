@@ -6,7 +6,7 @@
 export const MAX_SHARE_PAYLOAD_CHARS = 4096;
 
 export const PII_FIELD_DENYLIST_RE =
-  /^(cpf|nis|pis|pasep|nit|cnpj|nome|name|endereco|address|rg|telefone|email|localizador|pnr|localizador_pnr|codigo_reserva|unidade_consumidora|numero_uc|numero_carteirinha|cartao_sus|numero_cns|prontuario|numero_lme|numero_receita|cid|cid10|cid11|placa|chassi|renavam|numero_cnh|cnh|registro_cnh|ait|auto_infracao|numero_ait|bilhete_onibus|localizador_onibus|numero_cie|numero_ciptea|comprovante_doacao_numero|chave_pix|pix|conta_bancaria|numero_conta|agencia|numero_cartao|cartao_credito|cvv|codigo_barras|linha_digitavel|e2e_id|id_transacao|numero_bo|boletim_ocorrencia|senha|token|numero_recibo_irpf|recibo_irpf|titulo_eleitoral|numero_vara|oab|numero_oab|numero_autos|processo_judicial|certidao_nascimento|certidao_casamento|nome_alimentando|nome_alimentante|nome_filho|nome_ex_conjuge|laudo_numero|chave_nfe|numero_nfe|matricula_imovel|inscricao_imobiliaria|iptu_numero|nome_locador|nome_locatario|nome_fiador|creci|numero_creci|esocial_codigo|codigo_acesso_esocial|numero_dae|nis_empregado)$/i;
+  /^(cpf|nis|pis|pasep|nit|cnpj|nome|name|endereco|address|logradouro|cep|rg|telefone|celular|phone|email|data_nascimento|birth_date|localizador|pnr|localizador_pnr|codigo_reserva|unidade_consumidora|numero_uc|numero_carteirinha|cartao_sus|cns|numero_cns|prontuario|numero_lme|numero_receita|cid|cid10|cid11|placa|chassi|renavam|numero_cnh|cnh|registro_cnh|ait|auto_infracao|numero_ait|bilhete_onibus|localizador_onibus|numero_cie|numero_ciptea|comprovante_doacao_numero|chave_pix|pix|conta_bancaria|numero_conta|agencia|numero_cartao|cartao_credito|cvv|codigo_barras|linha_digitavel|e2e_id|id_transacao|numero_bo|boletim_ocorrencia|senha|token|numero_recibo_irpf|recibo_irpf|titulo_eleitor|titulo_eleitoral|ctps|numero_vara|oab|numero_oab|numero_autos|processo_judicial|certidao_nascimento|certidao_casamento|nome_alimentando|nome_alimentante|nome_filho|nome_ex_conjuge|laudo_numero|chave_nfe|numero_nfe|matricula_imovel|inscricao_imobiliaria|iptu_numero|nome_locador|nome_locatario|nome_fiador|creci|numero_creci|esocial_codigo|codigo_acesso_esocial|numero_dae|nis_empregado)$/i;
 
 export const DEFAULT_MEMBER_VALUES = Object.freeze({
   idade: 30,
@@ -91,12 +91,16 @@ function normalizeMemberField(fullKey, rawVal) {
   if (kind === "int") {
     if (rawVal === "" || rawVal === null) return 0;
     const n = Number(rawVal);
-    return Number.isFinite(n) ? Math.trunc(n) : def;
+    if (!Number.isFinite(n)) return def;
+    const t = Math.trunc(n);
+    return containsPiiValue(String(t)) ? def : t;
   }
   if (kind === "int_nullable") {
     if (rawVal === "" || rawVal === null) return null;
     const n = Number(rawVal);
-    return Number.isFinite(n) ? Math.trunc(n) : null;
+    if (!Number.isFinite(n)) return null;
+    const t = Math.trunc(n);
+    return containsPiiValue(String(t)) ? null : t;
   }
   if (kind === "money") {
     if (rawVal === null) return "0.00";
@@ -104,7 +108,7 @@ function normalizeMemberField(fullKey, rawVal) {
       typeof rawVal === "number" && Number.isFinite(rawVal)
         ? String(rawVal)
         : String(rawVal).trim();
-    if (!str || /^0+(?:[.,]0+)?$/.test(str) || str.length > 32) {
+    if (!str || /^0+(?:[.,]0+)?$/.test(str) || str.length > 32 || containsPiiValue(str)) {
       return "0.00";
     }
     return str;
@@ -115,7 +119,7 @@ function normalizeMemberField(fullKey, rawVal) {
       typeof rawVal === "number" && Number.isFinite(rawVal)
         ? String(rawVal)
         : String(rawVal).trim();
-    if (!str || str.length > 32) {
+    if (!str || str.length > 32 || containsPiiValue(str)) {
       return null;
     }
     return str;
@@ -123,7 +127,7 @@ function normalizeMemberField(fullKey, rawVal) {
   if (kind === "enum") {
     if (rawVal === null) return "nenhuma";
     const str = String(rawVal).trim();
-    if (!str || str.length > 32) {
+    if (!str || str.length > 32 || containsPiiValue(str)) {
       return "nenhuma";
     }
     return str;
@@ -161,13 +165,30 @@ function fromBase64Url(encoded) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
+const PII_VALUE_PATTERNS = [
+  /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/,
+  /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/,
+  /(?<!\d)\d{11}(?!\d)/,
+  /(?<!\d)\d{14}(?!\d)/,
+  /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/,
+  /(?<!\d)(?:\+55\s*)?\(?\d{2}\)?\s*9?\d{4}-\d{4}(?!\d)/,
+  /\b\d{5}-\d{3}\b/,
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
+];
+
+function containsPiiValue(text) {
+  return PII_VALUE_PATTERNS.some((re) => re.test(text));
+}
+
 function sanitizeFieldValue(val) {
   if (typeof val === "boolean") return val;
   if (typeof val === "number") {
-    return Number.isFinite(val) ? String(val) : null;
+    if (!Number.isFinite(val)) return null;
+    const str = String(val);
+    return containsPiiValue(str) ? null : str;
   }
   if (typeof val === "string") {
-    if (val.length > 64) return null;
+    if (val.length > 64 || containsPiiValue(val)) return null;
     return val;
   }
   return null;
@@ -183,9 +204,13 @@ export function sanitizeMembers(members) {
       if (!Object.prototype.hasOwnProperty.call(member, key)) continue;
       const val = member[key];
       if (val === undefined) continue;
-      if (typeof val === "boolean" || typeof val === "number" || val === null) {
+      if (typeof val === "boolean" || val === null) {
         entry[key] = val;
-      } else if (typeof val === "string" && val.length <= 32) {
+      } else if (typeof val === "number") {
+        if (Number.isFinite(val) && !containsPiiValue(String(val))) {
+          entry[key] = val;
+        }
+      } else if (typeof val === "string" && val.length <= 32 && !containsPiiValue(val)) {
         entry[key] = val;
       }
     }
