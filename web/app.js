@@ -374,17 +374,22 @@ function humanizeCitizenText(value) {
     .replace(/\(coorte post_2025_07,\s*/gi, "(regra atual, ")
     .replace(/\(coorte pre_2025_07,\s*/gi, "(regra anterior a jul/2025, ")
     .replace(/\b(?:CBAF|CESAF|CEAF)\s*[—–-]\s*/g, "")
+    .replace(/\bCEAF\s+(Grupo\s+[0-9A-Za-z/]+)\b/g, "Alto Custo $1")
     .replace(/\s*\((?:CBAF|CESAF|CEAF)\b([^)]*)\)/g, (_, rest) =>
       rest && rest.trim() ? ` (${rest.replace(/^\s*[—–-]\s*/, "").trim()})` : "",
     )
-    .replace(/\b(?:no|para o|do)\s+CEAF\b/g, "na Farmácia de Alto Custo")
+    .replace(/\bno\s+CEAF\b/g, "na Farmácia de Alto Custo")
+    .replace(/\bdo\s+CEAF\b/g, "da Farmácia de Alto Custo")
+    .replace(/\bpara\s+o\s+CEAF\b/g, "para a Farmácia de Alto Custo")
+    .replace(/\bprocesso\s+CEAF\b/gi, "processo da Farmácia de Alto Custo")
     .replace(/\bCEAF estadual\b/gi, "Farmácia de Alto Custo estadual")
     .replace(/\bCEAF\b/g, "Farmácia de Alto Custo")
     .replace(/\bCBAF\b/g, "Posto de Saúde (UBS)")
     .replace(/\bCESAF\b/g, "Programa Especial do Ministério da Saúde")
     .replace(/\bRENAME\s*[—–-]\s*/g, "")
-    .replace(/\b(?:na|da|à)\s+RENAME\/PCDT\b/g, "na lista oficial e protocolo do SUS")
-    .replace(/\b(?:na|da|à)\s+RENAME\b/g, "na lista oficial do SUS")
+    .replace(/(^|\s)(na|da|à)\s+RENAME\/PCDT\b/g, "$1$2 lista oficial e protocolo do SUS")
+    .replace(/(^|\s)(na|da|à)\s+RENAME\b/g, "$1$2 lista oficial do SUS")
+    .replace(/\bRENAME\/PCDT\b/g, "lista oficial e protocolo do SUS")
     .replace(/\bRENAME\/SUS\b/g, "lista oficial do SUS")
     .replace(/\bRENAME\b/g, "lista oficial do SUS");
 }
@@ -3944,7 +3949,7 @@ function renderSaudeResultCard(target, title, kpisHtml, res, extraHtml = "") {
     ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(humanizeCitizenText(p))}</li>`).join("")}</ul>`
     : "";
   const passosHtml = res.passos_praticos.length
-    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Roteiro prático no SUS</span></div><ul class="program-sublist">${res.passos_praticos.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(humanizeCitizenText(s.acao))}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Roteiro prático no SUS</span></div><ul class="program-sublist">${res.passos_praticos.map((s) => `<li><strong>${s.ordem}. ${esc(humanizeCitizenText(s.canal))}:</strong> ${esc(humanizeCitizenText(s.acao))}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
     : "";
   const citacoesHtml = res.citacoes
     .map((c) => `${c.norma} (${c.dispositivo})`)
@@ -4152,8 +4157,8 @@ function renderSaudeResults() {
             <span class="program-amount">Ressarcimento União: ${comp.percentual_ressarcimento_uniao}%</span>
           </div>
           <div style="font-size:0.86rem;color:var(--ink-secondary)">
-            ${esc(comp.orientacao_competencia)}<br/>
-            <strong>Polo passivo principal:</strong> ${esc(comp.ente_polo_passivo_principal)} ·
+            ${esc(humanizeCitizenText(comp.orientacao_competencia))}<br/>
+            <strong>Polo passivo principal:</strong> ${esc(humanizeCitizenText(comp.ente_polo_passivo_principal))} ·
             <strong>Teto Juizado (60 SM):</strong> ${esc(formatBrlStr(comp.limite_60_sm_brl))} ·
             <strong>Patamar Federal (210 SM):</strong> ${esc(formatBrlStr(comp.limite_210_sm_brl))}
           </div>
@@ -5335,6 +5340,22 @@ function syncActiveCalcExtensions() {
   syncCalcReferenceVisibility(slug);
   syncCalcRelatedVisibility(slug);
   syncQuickSelectValue(slug);
+  const activeTitle = el("active-calc-title");
+  if (activeTitle && document.body?.dataset?.pageMode === "single" && slug) {
+    if (!activeTitle.dataset.initialTitle && activeTitle.textContent.trim()) {
+      activeTitle.dataset.initialTitle = activeTitle.textContent.trim();
+    }
+    if (slug === document.body.dataset.initialCalc && activeTitle.dataset.initialTitle) {
+      activeTitle.textContent = activeTitle.dataset.initialTitle;
+    } else {
+      const quickSelect = el("quick-calc-select");
+      const opt = quickSelect
+        ? Array.from(quickSelect.options).find((item) => item.value === slug)
+        : null;
+      const nextTitle = opt?.textContent?.trim() || CALC_META[activeCalcKey]?.title;
+      if (nextTitle) activeTitle.textContent = nextTitle;
+    }
+  }
   if (webMcpController) {
     void webMcpController.syncActiveSlug(slug);
   }
@@ -8087,7 +8108,7 @@ function bindFontScale() {
 
   if (typeof window !== "undefined") {
     window.addEventListener("storage", (evt) => {
-      if (evt.key === THEME_STORAGE_KEY || evt.key === FONT_SCALE_STORAGE_KEY) {
+      if (evt.key === null || evt.key === THEME_STORAGE_KEY || evt.key === FONT_SCALE_STORAGE_KEY) {
         syncUxFromStorage();
       }
     });
@@ -8440,14 +8461,6 @@ function bindEvents() {
     inputEl.addEventListener("input", handleFieldChange);
     inputEl.addEventListener("change", handleFieldChange);
   });
-
-  document.querySelectorAll("[data-copy-target]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const codeEl = el(btn.dataset.copyTarget);
-      if (!codeEl) return;
-      await copyTextToClipboard(codeEl.textContent, btn, "Copiado!");
-    });
-  });
 }
 
 function registerServiceWorker() {
@@ -8470,14 +8483,6 @@ async function init() {
     footerDisclaimer.textContent = AVISO_LEGAL;
   }
   registerServiceWorker();
-
-  // Quando servido pelo próprio Cloud Run, mostra a URL ativa nos exemplos de API/MCP
-  const host = window.location.hostname.toLowerCase();
-  const isGithubPages = host === "github.io" || host.endsWith(".github.io");
-  const cloudEl = el("snippet-cloudrun");
-  if (cloudEl && !isGithubPages && window.location.protocol.startsWith("http")) {
-    cloudEl.textContent = cloudEl.textContent.replaceAll("<URL_CLOUD_RUN>", window.location.origin);
-  }
 
   snapshotDefaultFormValues();
   bindFontScale();

@@ -979,14 +979,19 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert 'id="ref-date-select"' in active_bar_slice
 
     # 4. Mobile responsive active-calc-bar, session-sync-bar at 920px, norm-picker & triage chevron
+    assert styles_css.index(".session-sync-bar {") < styles_css.index("@media (max-width: 920px)")
     mob_match = re.search(r"@media \(max-width:\s*920px\)\s*\{(.*?)\n\}", styles_css, re.DOTALL)
     assert mob_match is not None
     assert "position: static;" in mob_match.group(1)
     assert ".session-sync-bar" in mob_match.group(1)
+    assert ".eco-util-btn:disabled" in styles_css
+    assert ".dev-grid" not in styles_css and ".font-controls" not in styles_css
     assert ".norm-picker" in styles_css and "max-width: 100%;" in styles_css
     assert "max-width: min(100%, 280px);" in styles_css
     assert ".triage-head::after" in styles_css
-    assert ':root:not([data-theme="light"])' in styles_css.split("@media print", 1)[1]
+    print_section = styles_css.split("@media print", 1)[1]
+    assert ':root:not([data-theme="light"])' in print_section
+    assert "#active-calc-title" in print_section
     assert "direitos-br-v0.25.0-eco2" in sw_js
 
     # 5. Plain-language hygiene (excluding internal search keywords, option values, and element IDs)
@@ -1008,12 +1013,18 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert "Zero-PII" not in page_404 and "zero-PII" not in page_404
     assert "Zero-PII" not in json.dumps(manifest)
     assert "humanizeCitizenText" in app_js
+    assert "humanizeCitizenText(s.canal)" in app_js
+    assert "humanizeCitizenText(comp.orientacao_competencia)" in app_js
+    assert "humanizeCitizenText(comp.ente_polo_passivo_principal)" in app_js
+    assert "evt.key === null ||" in app_js
+    assert "snippet-cloudrun" not in app_js and "data-copy-target" not in app_js
 
     # 6. Subroute build strips #hero-section, sets visible H1, and unhides #param-bar
     out_dir = tmp_path / "_site"
     build_site(WEB_DIR, out_dir)
     sub_bf = (out_dir / "bolsa-familia" / "index.html").read_text(encoding="utf-8")
     sub_cdc = (out_dir / "cdc" / "index.html").read_text(encoding="utf-8")
+    sub_rename = (out_dir / "rename" / "index.html").read_text(encoding="utf-8")
     assert '<script src="../theme-init.js"></script>' in sub_bf
     assert 'id="hero-section"' not in sub_bf
     assert 'id="hero-section"' not in sub_cdc
@@ -1022,3 +1033,184 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert 'id="active-calc-title" class="active-calc-title" hidden' not in sub_bf
     assert '<div id="param-bar" class="param-bar no-print">' in sub_bf
     assert '<div id="param-bar" class="param-bar no-print" hidden>' in sub_cdc
+    assert "RENAME 2024 (Portaria" not in sub_rename
+    assert "A lista oficial de medicamentos do SUS" in sub_rename
+
+    # 7. Node behavioral regression check for humanizeCitizenText against real engine outputs
+    import shutil
+
+    node_bin = shutil.which("node")
+    if node_bin is not None:
+        m_fn = re.search(
+            r"function humanizeCitizenText\(value\)\s*\{.*?\n\}",
+            app_js,
+            flags=re.DOTALL,
+        )
+        assert m_fn is not None
+        template = """
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import * as eng from "__ENGINE_URI__";
+import * as saude from "__SAUDE_URI__";
+
+__FN_SRC__
+
+const socialBundle = JSON.parse(fs.readFileSync("__PARAMS_PATH__", "utf8"));
+const saudeBundle = JSON.parse(fs.readFileSync("__SAUDE_PATH__", "utf8"));
+
+const renameCases = [
+  {
+    componente_suspeito: "ceaf_especializado",
+    perfil_doenca: "doenca_rara_cronica_alto_custo",
+    grupo_ceaf: "grupo_1a",
+    possui_lme_preenchido: true,
+    dias_desde_emissao_lme: 15,
+    possui_exames_pcdt: true,
+    possui_termo_esclarecimento_tcle: true,
+  },
+  {
+    componente_suspeito: "nao_incorporado",
+    perfil_doenca: "fora_pcdt_ou_sem_incorporacao",
+    consta_na_rename: false,
+    possui_registro_anvisa: true,
+  },
+];
+const faltaCases = [
+  {
+    situacao_medicamento: "incorporado_em_falta",
+    componente_incorporado: "cbaf_municipal",
+    custo_anual_estimado_pmvg: "2400.00",
+    dias_sem_fornecimento: 18,
+    renda_familiar_mensal: "1621.00",
+  },
+  {
+    situacao_medicamento: "incorporado_atraso_ceaf",
+    componente_incorporado: "ceaf_1a_uniao",
+    custo_anual_estimado_pmvg: "85000.00",
+    dias_sem_fornecimento: 40,
+    renda_familiar_mensal: "3200.00",
+  },
+  {
+    situacao_medicamento: "nao_incorporado_com_anvisa",
+    componente_incorporado: "nao_aplica",
+    custo_anual_estimado_pmvg: "420000.00",
+    possui_negativa_ou_protocolo_administrativo: true,
+    ilegalidade_ou_mora_conitec: true,
+    sem_substituto_no_sus: true,
+    evidencia_cientifica_alto_nivel: true,
+    laudo_imprescindibilidade_clinica: true,
+    incapacidade_financeira_paciente: true,
+  },
+];
+
+const outputs = [];
+for (const inp of renameCases) {
+  outputs.push(saude.evaluateRenameComponente(saudeBundle, inp, "2026-06-15"));
+}
+for (const inp of faltaCases) {
+  outputs.push(saude.evaluateFaltaSus(saudeBundle, socialBundle, inp, "2026-06-15"));
+}
+const hh = {
+  membros: [
+    { idade: 30, estudante: false, gestante: false, nutriz: false },
+    { idade: 10, estudante: true },
+  ],
+  renda_familiar_mensal: 300,
+  bolsa_familia_coorte_protecao: "post_2025_07",
+};
+outputs.push(eng.evaluateBolsaFamilia(socialBundle, hh, "2026-06-15"));
+outputs.push(
+  eng.simulateBolsaFamiliaJobTransition(
+    socialBundle,
+    hh,
+    "1621.00",
+    "2026-06-15",
+    "post_2025_07",
+  ),
+);
+outputs.push(
+  eng.simulateBolsaFamiliaJobTransition(
+    socialBundle,
+    hh,
+    "1621.00",
+    "2026-06-15",
+    "pre_2025_07",
+  ),
+);
+
+const strings = [];
+const keys = [
+  "resumo",
+  "motivo",
+  "fundamentacao_tecnica",
+  "fundamentos_principais",
+  "pendencias",
+  "proximos_passos",
+  "documentos_necessarios",
+  "documentos_dossie_defensoria",
+  "passos_praticos",
+];
+for (const res of outputs) {
+  for (const key of keys) {
+    const val = res?.[key];
+    if (typeof val === "string") strings.push(val);
+    else if (Array.isArray(val)) {
+      for (const item of val) {
+        if (typeof item === "string") strings.push(item);
+        else if (item && typeof item === "object") {
+          if (item.canal) strings.push(item.canal);
+          if (item.acao) strings.push(item.acao);
+        }
+      }
+    }
+  }
+  if (res?.competencia_judicial_sugerida) {
+    strings.push(res.competencia_judicial_sugerida.orientacao_competencia);
+    strings.push(res.competencia_judicial_sugerida.ente_polo_passivo_principal);
+  }
+}
+
+const forbidden = [
+  "CBAF",
+  "CESAF",
+  "CEAF",
+  "RENAME",
+  "coorte post_2025_07",
+  "coorte pre_2025_07",
+  "fora na ",
+  "SUS/PCDT",
+  "processo Farmácia",
+];
+for (const raw of strings) {
+  const hum = humanizeCitizenText(raw);
+  for (const bad of forbidden) {
+    assert.ok(!hum.includes(bad), `Unexpected ${bad} in humanized text: ${hum}`);
+  }
+}
+assert.equal(
+  humanizeCitizenText(
+    "Medicamento fora da RENAME/PCDT e já incorporado à RENAME/PCDT",
+  ),
+  "Medicamento fora da lista oficial e protocolo do SUS e " +
+    "já incorporado à lista oficial e protocolo do SUS",
+);
+assert.equal(
+  humanizeCitizenText("(CEAF Grupo 1A ou CESAF)"),
+  "(Alto Custo Grupo 1A ou Programa Especial do Ministério da Saúde)",
+);
+console.log(JSON.stringify({ checkedStrings: strings.length }));
+"""
+        harness = (
+            template.replace("__ENGINE_URI__", (WEB_DIR / "engine.js").as_uri())
+            .replace("__SAUDE_URI__", (WEB_DIR / "engines" / "saude.js").as_uri())
+            .replace("__PARAMS_PATH__", str(WEB_DIR / "data" / "params.json"))
+            .replace("__SAUDE_PATH__", str(WEB_DIR / "data" / "saude.json"))
+            .replace("__FN_SRC__", m_fn.group(0))
+        )
+        proc = subprocess.run(
+            [node_bin, "--input-type=module", "-e", harness],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert json.loads(proc.stdout)["checkedStrings"] > 20

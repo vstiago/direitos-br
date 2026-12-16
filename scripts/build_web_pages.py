@@ -1169,8 +1169,8 @@ def _reference_entries_for_slug(
         rn = s["rename"]
         return (
             [
-                f"{rn['edicao_rename']} ({rn['portaria_rename']}) divide a entrega entre "
-                "Componente Básico (UBS), Estratégico (programas MS) "
+                f"A lista oficial de medicamentos do SUS ({rn['portaria_rename']}) "
+                "divide a entrega entre Componente Básico (UBS), Estratégico (programas MS) "
                 "e Farmácia de Alto Custo (estado).",
                 f"Alto Custo (Estado/DF): LME vale {rn['lme_validade_protocolo_dias']} dias para "
                 "protocolo e autoriza fornecimento por "

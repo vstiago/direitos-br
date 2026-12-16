@@ -215,6 +215,11 @@
   color: var(--ink-primary);
 }
 
+.eco-util-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .eco-util-btn[aria-pressed="true"] {
   background: var(--civic-green-soft);
   border-color: var(--civic-green-border);
@@ -373,28 +378,6 @@ select option {
   gap: 10px 14px;
 }
 
-.font-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.font-controls-label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--ink-secondary);
-}
-
-.font-btn {
-  min-width: 38px;
-  min-height: 36px;
-}
-
-.font-btn.is-active {
-  background: var(--civic-green-soft);
-  border-color: var(--civic-green);
-  color: var(--civic-green);
-}
 
 .date-control {
   display: inline-flex;
@@ -1329,10 +1312,24 @@ select option {
   text-decoration: underline;
 }
 
+/* Session Sync Bar */
+.session-sync-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+  padding: 6px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 999px;
+  font-size: 0.82rem;
+}
+
 /* Responsive */
 @media (max-width: 920px) {
   .split-grid,
-  .dev-grid,
   .audit-grid {
     grid-template-columns: 1fr;
   }
@@ -1390,20 +1387,6 @@ select option {
 }
 
 /* Print / CRAS PDF */
-/* Session Sync Bar */
-.session-sync-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-  margin-bottom: 12px;
-  padding: 6px 12px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  border-radius: 999px;
-  font-size: 0.82rem;
-}
 
 .session-sync-info {
   display: flex;
@@ -1991,12 +1974,12 @@ select option {
   .hero,
   .footer,
   .topbar-controls,
-  .font-controls,
   .norm-picker,
   #session-sync-bar,
   #active-report-toolbar,
   #calc-hub,
   #active-calc-bar,
+  #active-calc-title,
   .preset-row,
   .report-toolbar,
   [data-report-toolbar],
