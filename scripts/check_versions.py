@@ -36,7 +36,7 @@ def main() -> int:
         "src/direitos_br/mcp_server.py",
     )
     html_ver = _extract_single(
-        r"v([0-9]+\.[0-9]+\.[0-9]+)\s*·\s*Zero-PII",
+        r'class="brand-tag">v([0-9]+\.[0-9]+\.[0-9]+)<',
         (ROOT_DIR / "web" / "index.html").read_text(encoding="utf-8"),
         "web/index.html",
     )

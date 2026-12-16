@@ -543,7 +543,7 @@ def _reference_entries_for_slug(
                 f"{bf['regra_protecao_atual_meses']} meses se a renda per capita ficar entre "
                 f"{_fmt_brl(bf['limite_entrada_per_capita'])} e "
                 f"{_fmt_brl(bf['regra_protecao_atual_limite_per_capita'])}.",
-                f"Coorte legada: entradas anteriores preservam até "
+                f"Regra anterior (antes de jul/2025): entradas preservam até "
                 f"{bf['regra_protecao_legada_meses']} meses com teto de "
                 f"{_fmt_brl(bf['regra_protecao_legada_limite_per_capita'])}/pessoa.",
                 f"Retorno Garantido: prioridade por {bf['retorno_garantido_meses']} meses se "
@@ -1171,8 +1171,8 @@ def _reference_entries_for_slug(
             [
                 f"{rn['edicao_rename']} ({rn['portaria_rename']}) divide a entrega entre "
                 "Componente Básico (UBS), Estratégico (programas MS) "
-                "e Especializado CEAF (estado).",
-                f"Alto Custo (CEAF): LME vale {rn['lme_validade_protocolo_dias']} dias para "
+                "e Farmácia de Alto Custo (estado).",
+                f"Alto Custo (Estado/DF): LME vale {rn['lme_validade_protocolo_dias']} dias para "
                 "protocolo e autoriza fornecimento por "
                 f"{rn['lme_vigencia_autorizacao_meses']} meses.",
                 "Pedido de incorporação na CONITEC tem prazo legal de "
@@ -1629,7 +1629,7 @@ def render_calculator_html(
 
     canonical_url = f"{SITE_BASE_URL}/{page.slug}/"
     og_image_url = f"{SITE_BASE_URL}/og/{page.slug}.png"
-    og_alt = f"{page.title} — direitos-br (Zero-PII · 2026/2027)"
+    og_alt = f"{page.title} — direitos-br (2026/2027)"
     page_title = f"{page.title} — direitos-br"
     page_desc = (
         f"{page.title}: {page.description} "
@@ -1671,7 +1671,12 @@ def render_calculator_html(
         ('href="./manifest.webmanifest"', 'href="../manifest.webmanifest"'),
         ('href="./icons/', 'href="../icons/'),
         ('href="./styles.css', 'href="../styles.css'),
+        ('src="./theme-init.js', 'src="../theme-init.js'),
         ('src="./app.js', 'src="../app.js'),
+        (
+            '<a class="eco-pill is-current" href="./" aria-current="page">',
+            '<a class="eco-pill is-current" href="../" aria-current="page">',
+        ),
         (
             '<a href="./" class="brand" id="brand-home-link">',
             '<a href="../" class="brand" id="brand-home-link">',
@@ -1775,10 +1780,26 @@ def render_calculator_html(
     )
     out = _sub_once(
         r'<section class="hero" id="hero-section">',
-        '<section class="hero is-compact" id="hero-section">',
+        '<section class="hero is-compact" id="hero-section" hidden>',
         out,
         "hero-section",
     )
+    if page.spec.panel_id in {
+        "panel-familia",
+        "panel-emprego",
+        "panel-seguro",
+        "panel-abono",
+        "panel-inss",
+        "panel-irrf",
+        "panel-clt",
+        "panel-mei",
+        "panel-tributario",
+    }:
+        out = out.replace(
+            '<div id="param-bar" class="param-bar no-print" hidden>',
+            '<div id="param-bar" class="param-bar no-print">',
+            1,
+        )
     out = _sub_once(r"<h1>.*?</h1>", f"<h1>{esc_title}</h1>", out, "<h1>", flags=re.DOTALL)
     out = _sub_once(
         r'<p class="hero-subtitle">.*?</p>',

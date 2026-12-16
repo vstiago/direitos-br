@@ -192,10 +192,21 @@ function ensureResources(req) {
 }
 
 const DEFAULT_PAGE_TITLE = "direitos-br — Calculadora de Direitos Sociais";
-const DEFAULT_HERO_H1 =
-  "Descubra seus direitos sociais, trabalhistas, imobiliários, bancários, do consumidor, no SUS, impostos e justiça";
+const DEFAULT_HERO_H1 = "Calcule seus direitos sociais, trabalhistas e do consumidor";
 const DEFAULT_HERO_SUBTITLE =
-  "Simule grátis Bolsa Família, BPC, Salário, Doméstico (DAE), Adicionais CLT, Inquilinato/Distrato, MCMV, MEI, INSS, Consumidor, Saúde/SUS, Bancos & Dívidas (Pix MED 2.0, rotativo), Impostos (IRPF, doença grave, Cashback) e Justiça & Pensão (DPU/DPE, JEC) — sem cadastro e sem pedir CPF ou nome.";
+  "46 simuladores gratuitos com regras federais 2026/2027 para família, trabalho, moradia, SUS, bancos, impostos e justiça — sem cadastro.";
+
+const PARAM_BAR_PANELS = new Set([
+  "panel-familia",
+  "panel-emprego",
+  "panel-seguro",
+  "panel-abono",
+  "panel-inss",
+  "panel-irrf",
+  "panel-clt",
+  "panel-mei",
+  "panel-tributario",
+]);
 
 function getPathnameSlug() {
   if (typeof window === "undefined") return "";
@@ -681,7 +692,7 @@ function renderFamiliaResults() {
         let extraHtml = "";
         if (prog.programa_id === "bolsa_familia" && Number(prog.valor_mensal_estimado) > 0) {
           const d = prog.detalhes;
-          extraHtml = `<div class="program-legal mono">Composição: BRC ${esc(formatBrlStr(d.brc))} · BCO ${esc(formatBrlStr(d.bco))} · BPI ${esc(formatBrlStr(d.bpi))} · BVF ${esc(formatBrlStr(d.bvf))}</div>`;
+          extraHtml = `<div class="program-legal mono">Composição: Benefício Base ${esc(formatBrlStr(d.brc))} · Complemento ${esc(formatBrlStr(d.bco))} · Primeira Infância ${esc(formatBrlStr(d.bpi))} · Gestante/Jovem ${esc(formatBrlStr(d.bvf))}</div>`;
         }
         if (prog.programa_id === "bpc_loas" && bpcDetail.auditorias_membros.length > 0) {
           const first = bpcDetail.auditorias_membros[0];
@@ -4033,7 +4044,7 @@ function renderSaudeResults() {
           <span class="kpi-value">${res.exige_lme_pcdt ? "Sim" : "Não"}</span>
         </div>
         <div class="kpi-box">
-          <span class="kpi-label">Vigência CEAF</span>
+          <span class="kpi-label">Validade na Farmácia de Alto Custo</span>
           <span class="kpi-value">${res.vigencia_autorizacao_meses ? `${res.vigencia_autorizacao_meses} meses` : "N/A"}</span>
         </div>
         <div class="kpi-box">
@@ -5313,12 +5324,15 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
 
   const hero = el("hero-section");
   if (hero) {
+    hero.hidden = false;
     hero.classList.remove("is-compact");
     const h1 = hero.querySelector("h1");
     if (h1) h1.textContent = DEFAULT_HERO_H1;
     const sub = hero.querySelector(".hero-subtitle");
     if (sub) sub.textContent = DEFAULT_HERO_SUBTITLE;
   }
+  const paramBar = el("param-bar");
+  if (paramBar) paramBar.hidden = true;
 
   document.title = DEFAULT_PAGE_TITLE;
 
@@ -5395,7 +5409,15 @@ function activateTab(
   if (hub) hub.hidden = true;
 
   const hero = el("hero-section");
-  if (hero) hero.classList.add("is-compact");
+  if (hero) {
+    hero.classList.add("is-compact");
+    hero.hidden = true;
+  }
+
+  const paramBar = el("param-bar");
+  if (paramBar) {
+    paramBar.hidden = !PARAM_BAR_PANELS.has(meta.panelId);
+  }
 
   const activeBar = el("active-calc-bar");
   if (activeBar) activeBar.hidden = false;
@@ -6936,8 +6958,8 @@ const TRIAGE_SITUATIONS = {
       submodeValue: "farmacia_popular",
     },
     {
-      title: "Lista SUS (RENAME)",
-      desc: "Descubra se o medicamento é UBS ou Alto Custo (CEAF).",
+      title: "Lista de Remédios do SUS",
+      desc: "Descubra se o medicamento sai no posto (UBS) ou na Farmácia de Alto Custo.",
       tab: "tab-btn-saude",
       submodeSelect: "saude-mode",
       submodeValue: "rename",
@@ -7138,6 +7160,7 @@ function captureHouseholdFromMembers() {
 }
 
 function renderSessionSyncBar(customStatus = "") {
+  const bar = el("session-sync-bar");
   const chipsContainer = el("session-sync-chips");
   const statusEl = el("session-sync-status");
   const chkSync = el("chk-session-sync");
@@ -7165,6 +7188,9 @@ function renderSessionSyncBar(customStatus = "") {
       statusEl.textContent =
         "Dados comuns preenchidos aqui são reaproveitados nas outras calculadoras.";
     }
+  }
+  if (bar) {
+    bar.hidden = !customStatus && chips.length === 0 && sharedStore.isSyncEnabled();
   }
 }
 
@@ -7579,7 +7605,7 @@ function openShareModal() {
         qrContainer.appendChild(svg);
         if (qrNote) {
           qrNote.textContent =
-            "Escaneie em outro aparelho ou compartilhe o link. Tudo vai apenas no #fragmento offline.";
+            "Escaneie em outro aparelho ou compartilhe o link. Tudo vai salvo direto no endereço da página.";
         }
       } catch {
         const msg = document.createElement("p");
@@ -7622,21 +7648,48 @@ function triggerPrintDossier() {
   window.print();
 }
 
+let activeReportToolbarEl = null;
+
+function getActiveReportToolbarEl() {
+  if (!activeReportToolbarEl) {
+    activeReportToolbarEl = el("active-report-toolbar");
+  }
+  return activeReportToolbarEl;
+}
+
 function refreshActiveReportChrome() {
-  const toolbarHost = el("active-report-toolbar");
+  const toolbarHost = getActiveReportToolbarEl();
+  const mainHost = el("main-content");
   if (!activeCalcKey || !CALC_META[activeCalcKey]) {
-    if (toolbarHost) toolbarHost.hidden = true;
+    if (toolbarHost) {
+      toolbarHost.hidden = true;
+      if (mainHost && toolbarHost.parentElement !== mainHost) {
+        mainHost.prepend(toolbarHost);
+      }
+    }
     refreshPrintDossierOnly();
     return;
   }
   const meta = CALC_META[activeCalcKey];
   const resultEl = el(meta.resultsId);
+  const contentChildren = resultEl
+    ? Array.from(resultEl.children).filter((child) => child.id !== "active-report-toolbar")
+    : [];
   const hasOnlyError =
-    resultEl &&
-    resultEl.children.length === 1 &&
-    resultEl.firstElementChild?.classList?.contains("error-box");
+    contentChildren.length === 1 && contentChildren[0]?.classList?.contains("error-box");
+  const shouldShow = Boolean(resultEl && contentChildren.length > 0 && !hasOnlyError);
   if (toolbarHost) {
-    toolbarHost.hidden = !resultEl || !resultEl.children.length || Boolean(hasOnlyError);
+    if (shouldShow && resultEl) {
+      if (toolbarHost.parentElement !== resultEl || resultEl.firstElementChild !== toolbarHost) {
+        resultEl.prepend(toolbarHost);
+      }
+      toolbarHost.hidden = false;
+    } else {
+      toolbarHost.hidden = true;
+      if (mainHost && toolbarHost.parentElement !== mainHost) {
+        mainHost.prepend(toolbarHost);
+      }
+    }
   }
   refreshPrintDossierOnly();
 }
@@ -7724,7 +7777,7 @@ function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = false 
   if (paramsBundle) {
     recomputeAll();
   }
-  renderSessionSyncBar("Configuração carregada via link/QR offline (Zero-PII).");
+  renderSessionSyncBar("Configuração carregada via link/QR no seu aparelho.");
 }
 
 function bindCitizenUxControls() {
@@ -7849,7 +7902,7 @@ function bindCitizenUxControls() {
     });
   }
 
-  mountReportToolbar(el("active-report-toolbar"), {
+  mountReportToolbar(getActiveReportToolbarEl(), {
     includeQrOnPrint,
     onPrint: triggerPrintDossier,
     onCopySummary: copyCurrentSummary,
@@ -7865,7 +7918,35 @@ function bindCitizenUxControls() {
 }
 
 const FONT_SCALES = ["sm", "md", "lg", "xl"];
-const FONT_SCALE_STORAGE_KEY = "direitos-br:font-scale";
+const FONT_SCALE_STORAGE_KEY = "ecobr:font";
+const LEGACY_FONT_STORAGE_KEY = "direitos-br:font-scale";
+const THEME_STORAGE_KEY = "ecobr:theme";
+
+function getPreferredTheme() {
+  const explicit = document?.documentElement?.getAttribute("data-theme");
+  if (explicit === "light" || explicit === "dark") return explicit;
+  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches) {
+    return "dark";
+  }
+  return "light";
+}
+
+function applyThemePreference(theme, { persist = true } = {}) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  const btn = el("btn-theme-toggle");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(next === "dark"));
+    btn.textContent = next === "dark" ? "Tema: Escuro" : "Tema: Claro";
+  }
+  if (persist) {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+}
 
 function applyFontScale(scale, { persist = true } = {}) {
   const validScale = FONT_SCALES.includes(scale) ? scale : "md";
@@ -7899,17 +7980,30 @@ function applyFontScale(scale, { persist = true } = {}) {
   }
 }
 
-function bindFontScale() {
-  let savedScale = "md";
+function syncUxFromStorage() {
   try {
-    const raw = window.localStorage.getItem(FONT_SCALE_STORAGE_KEY);
-    if (raw && FONT_SCALES.includes(raw)) {
-      savedScale = raw;
+    const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (savedTheme === "light" || savedTheme === "dark") {
+      applyThemePreference(savedTheme, { persist: false });
+    } else {
+      const btn = el("btn-theme-toggle");
+      if (btn) {
+        const pref = getPreferredTheme();
+        btn.setAttribute("aria-pressed", String(pref === "dark"));
+        btn.textContent = pref === "dark" ? "Tema: Escuro" : "Tema: Claro";
+      }
     }
+    const rawFont =
+      window.localStorage.getItem(FONT_SCALE_STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_FONT_STORAGE_KEY);
+    applyFontScale(rawFont && FONT_SCALES.includes(rawFont) ? rawFont : "md", { persist: false });
   } catch {
-    savedScale = "md";
+    applyFontScale("md", { persist: false });
   }
-  applyFontScale(savedScale, { persist: false });
+}
+
+function bindFontScale() {
+  syncUxFromStorage();
 
   const decBtn = el("btn-font-dec");
   const resetBtn = el("btn-font-reset");
@@ -7933,6 +8027,25 @@ function bindFontScale() {
       const idx = FONT_SCALES.indexOf(current);
       const next = FONT_SCALES[Math.min(FONT_SCALES.length - 1, (idx === -1 ? 1 : idx) + 1)];
       applyFontScale(next);
+    });
+  }
+
+  const themeBtn = el("btn-theme-toggle");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const next = getPreferredTheme() === "dark" ? "light" : "dark";
+      applyThemePreference(next);
+    });
+  }
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (evt) => {
+      if (evt.key === THEME_STORAGE_KEY || evt.key === FONT_SCALE_STORAGE_KEY) {
+        syncUxFromStorage();
+      }
+    });
+    window.addEventListener("pageshow", () => {
+      syncUxFromStorage();
     });
   }
 }

@@ -227,7 +227,7 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
         'id="main-content"',
         'id="btn-download-share-card"',
         'class="skip-link"',
-        'class="dev-details"',
+        'href="https://vstiago.github.io/dev/"',
         'class="norm-picker"',
         'property="og:site_name"',
         'property="og:locale"',
@@ -931,3 +931,82 @@ console.log(JSON.stringify({ ok: true }));
         text=True,
     )
     assert json.loads(proc.stdout)["ok"] is True
+
+
+def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
+    index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    styles_css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    app_js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
+    manifest = json.loads((WEB_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
+    page_404 = (WEB_DIR / "404.html").read_text(encoding="utf-8")
+
+    # 1. Anti-FOUC theme-init & synchronized ecobr:theme / ecobr:font controls
+    assert (WEB_DIR / "theme-init.js").is_file()
+    assert '<script src="./theme-init.js"></script>' in index_html
+    assert '"./theme-init.js"' in sw_js
+    assert 'id="btn-theme-toggle"' in index_html
+    assert "ecobr:theme" in app_js and "ecobr:font" in app_js
+    assert ':root[data-theme="dark"]' in styles_css and ':root[data-theme="light"]' in styles_css
+
+    # 2. Ecosystem Micro-Bar (Hub + atlas-risco-br), same-tab sibling links & Moradia CTA
+    assert '<nav class="eco-microbar' in index_html
+    assert 'href="https://vstiago.github.io/"' in index_html
+    assert 'href="https://vstiago.github.io/atlas-risco-br/"' in index_html
+    assert not re.search(
+        r'href="https://vstiago\.github\.io/[^"]*"[^>]*target="_blank"', index_html
+    )
+    mcmv_slice = index_html.split('id="panel-mcmv"', 1)[1].split('id="mcmv-results"', 1)[0]
+    assert 'href="https://vstiago.github.io/atlas-risco-br/"' in mcmv_slice
+
+    # 3. Above-the-fold layout: search + chips before collapsed <details id="hub-triage">,
+    #    dev-section migrated to /dev/, hidden #param-bar & #ref-date-select in active-calc-bar
+    hub_slice = index_html.split('id="calc-hub"', 1)[1].split('data-hub-cat="familia"', 1)[0]
+    assert hub_slice.index('id="hub-search"') < hub_slice.index('id="hub-category-filters"')
+    assert hub_slice.index('id="hub-category-filters"') < hub_slice.index(
+        '<details id="hub-triage"'
+    )
+    assert not re.search(r'<details\b[^>]*id="hub-triage"[^>]*\bopen\b', index_html)
+    assert '<section class="dev-section"' not in index_html
+    assert 'href="https://vstiago.github.io/dev/"' in index_html
+    assert 'href="./llms.txt"' in index_html
+
+    hero_slice = index_html.split('id="hero-section"', 1)[1].split('id="active-calc-bar"', 1)[0]
+    assert 'class="param-bar' not in hero_slice
+    assert '<div id="param-bar" class="param-bar no-print" hidden>' in index_html
+    assert '<div id="session-sync-bar" class="session-sync-bar no-print" hidden>' in index_html
+    active_bar_slice = index_html.split('id="active-calc-bar"', 1)[1].split("<main", 1)[0]
+    assert 'id="ref-date-select"' in active_bar_slice
+
+    # 4. Mobile responsive active-calc-bar & 1-row filter chips
+    mob_match = re.search(r"@media \(max-width:\s*920px\)\s*\{(.*?)\n\}", styles_css, re.DOTALL)
+    assert mob_match is not None
+    assert "position: static;" in mob_match.group(1)
+
+    # 5. Plain-language hygiene (excluding internal search keywords, option values, and element IDs)
+    visible_html = re.sub(r'\s(?:data-search-terms|value|id|for)="[^"]*"', "", index_html)
+    for forbidden in (
+        "Zero-PII",
+        "zero-PII",
+        "#fragmento",
+        ".toml",
+        "(PAPI)",
+        "CBAF",
+        "CESAF",
+        "CEAF",
+        "Coorte",
+    ):
+        assert forbidden not in visible_html, f"Jargon {forbidden!r} left in web/index.html"
+    assert "Zero-PII" not in page_404 and "zero-PII" not in page_404
+    assert "Zero-PII" not in json.dumps(manifest)
+
+    # 6. Subroute build hides hero & selectively unhides #param-bar
+    out_dir = tmp_path / "_site"
+    build_site(WEB_DIR, out_dir)
+    sub_bf = (out_dir / "bolsa-familia" / "index.html").read_text(encoding="utf-8")
+    sub_cdc = (out_dir / "cdc" / "index.html").read_text(encoding="utf-8")
+    assert '<script src="../theme-init.js"></script>' in sub_bf
+    assert '<section class="hero is-compact" id="hero-section" hidden>' in sub_bf
+    assert '<section class="hero is-compact" id="hero-section" hidden>' in sub_cdc
+    assert '<div id="param-bar" class="param-bar no-print">' in sub_bf
+    assert '<div id="param-bar" class="param-bar no-print" hidden>' in sub_cdc
