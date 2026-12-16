@@ -192,10 +192,21 @@ function ensureResources(req) {
 }
 
 const DEFAULT_PAGE_TITLE = "direitos-br — Calculadora de Direitos Sociais";
-const DEFAULT_HERO_H1 =
-  "Descubra seus direitos sociais, trabalhistas, imobiliários, bancários, do consumidor, no SUS, impostos e justiça";
+const DEFAULT_HERO_H1 = "Calcule seus direitos sociais, trabalhistas e do consumidor";
 const DEFAULT_HERO_SUBTITLE =
-  "Simule grátis Bolsa Família, BPC, Salário, Doméstico (DAE), Adicionais CLT, Inquilinato/Distrato, MCMV, MEI, INSS, Consumidor, Saúde/SUS, Bancos & Dívidas (Pix MED 2.0, rotativo), Impostos (IRPF, doença grave, Cashback) e Justiça & Pensão (DPU/DPE, JEC) — sem cadastro e sem pedir CPF ou nome.";
+  "46 simuladores gratuitos com regras federais 2026/2027 para família, trabalho, moradia, SUS, bancos, impostos e justiça — sem cadastro.";
+
+const PARAM_BAR_PANELS = new Set([
+  "panel-familia",
+  "panel-emprego",
+  "panel-seguro",
+  "panel-abono",
+  "panel-inss",
+  "panel-irrf",
+  "panel-clt",
+  "panel-mei",
+  "panel-tributario",
+]);
 
 function getPathnameSlug() {
   if (typeof window === "undefined") return "";
@@ -354,6 +365,33 @@ const HTML_ESCAPE_MAP = {
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
+}
+
+function humanizeCitizenText(value) {
+  return String(value ?? "")
+    .replace(/\((coorte post_2025_07)\)/gi, "(regra atual)")
+    .replace(/\((coorte pre_2025_07)\)/gi, "(regra anterior a jul/2025)")
+    .replace(/\(coorte post_2025_07,\s*/gi, "(regra atual, ")
+    .replace(/\(coorte pre_2025_07,\s*/gi, "(regra anterior a jul/2025, ")
+    .replace(/\b(?:CBAF|CESAF|CEAF)\s*[—–-]\s*/g, "")
+    .replace(/\bCEAF\s+(Grupo\s+[0-9A-Za-z/]+)\b/g, "Alto Custo $1")
+    .replace(/\s*\((?:CBAF|CESAF|CEAF)\b([^)]*)\)/g, (_, rest) =>
+      rest && rest.trim() ? ` (${rest.replace(/^\s*[—–-]\s*/, "").trim()})` : "",
+    )
+    .replace(/\bno\s+CEAF\b/g, "na Farmácia de Alto Custo")
+    .replace(/\bdo\s+CEAF\b/g, "da Farmácia de Alto Custo")
+    .replace(/\bpara\s+o\s+CEAF\b/g, "para a Farmácia de Alto Custo")
+    .replace(/\bprocesso\s+CEAF\b/gi, "processo da Farmácia de Alto Custo")
+    .replace(/\bCEAF estadual\b/gi, "Farmácia de Alto Custo estadual")
+    .replace(/\bCEAF\b/g, "Farmácia de Alto Custo")
+    .replace(/\bCBAF\b/g, "Posto de Saúde (UBS)")
+    .replace(/\bCESAF\b/g, "Programa Especial do Ministério da Saúde")
+    .replace(/\bRENAME\s*[—–-]\s*/g, "")
+    .replace(/(^|\s)(na|da|à)\s+RENAME\/PCDT\b/g, "$1$2 lista oficial e protocolo do SUS")
+    .replace(/(^|\s)(na|da|à)\s+RENAME\b/g, "$1$2 lista oficial do SUS")
+    .replace(/\bRENAME\/PCDT\b/g, "lista oficial e protocolo do SUS")
+    .replace(/\bRENAME\/SUS\b/g, "lista oficial do SUS")
+    .replace(/\bRENAME\b/g, "lista oficial do SUS");
 }
 
 function renderErrorBox(target, err) {
@@ -681,7 +719,7 @@ function renderFamiliaResults() {
         let extraHtml = "";
         if (prog.programa_id === "bolsa_familia" && Number(prog.valor_mensal_estimado) > 0) {
           const d = prog.detalhes;
-          extraHtml = `<div class="program-legal mono">Composição: BRC ${esc(formatBrlStr(d.brc))} · BCO ${esc(formatBrlStr(d.bco))} · BPI ${esc(formatBrlStr(d.bpi))} · BVF ${esc(formatBrlStr(d.bvf))}</div>`;
+          extraHtml = `<div class="program-legal mono">Composição: Benefício Base ${esc(formatBrlStr(d.brc))} · Complemento ${esc(formatBrlStr(d.bco))} · Primeira Infância ${esc(formatBrlStr(d.bpi))} · Gestante/Jovem ${esc(formatBrlStr(d.bvf))}</div>`;
         }
         if (prog.programa_id === "bpc_loas" && bpcDetail.auditorias_membros.length > 0) {
           const first = bpcDetail.auditorias_membros[0];
@@ -702,11 +740,11 @@ function renderFamiliaResults() {
 
         const pendHtml =
           prog.pendencias && prog.pendencias.length
-            ? `<ul class="program-sublist">${prog.pendencias.map((x) => `<li><strong>Pendência:</strong> ${esc(x)}</li>`).join("")}</ul>`
+            ? `<ul class="program-sublist">${prog.pendencias.map((x) => `<li><strong>Pendência:</strong> ${esc(humanizeCitizenText(x))}</li>`).join("")}</ul>`
             : "";
         const passHtml =
           prog.proximos_passos && prog.proximos_passos.length
-            ? `<ul class="program-sublist">${prog.proximos_passos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+            ? `<ul class="program-sublist">${prog.proximos_passos.map((x) => `<li>${esc(humanizeCitizenText(x))}</li>`).join("")}</ul>`
             : "";
 
         return `
@@ -718,7 +756,7 @@ function renderFamiliaResults() {
               ${statusBadge(prog.status)}
             </div>
           </div>
-          <p class="program-summary">${esc(prog.resumo)}</p>
+          <p class="program-summary">${esc(humanizeCitizenText(prog.resumo))}</p>
           ${extraHtml}
           ${pendHtml}
           ${passHtml}
@@ -780,7 +818,7 @@ function renderEmpregoResults() {
         </div>
       </div>
 
-      <p class="program-summary">${esc(sim.resumo)}</p>
+      <p class="program-summary">${esc(humanizeCitizenText(sim.resumo))}</p>
 
       <div class="bar-group">
         <div>
@@ -799,7 +837,7 @@ function renderEmpregoResults() {
 
       ${
         sim.alertas_outros_programas.length
-          ? `<div class="section-sub">Alertas de faixas em outros benefícios</div><ul class="program-sublist">${sim.alertas_outros_programas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+          ? `<div class="section-sub">Alertas de faixas em outros benefícios</div><ul class="program-sublist">${sim.alertas_outros_programas.map((a) => `<li>${esc(humanizeCitizenText(a))}</li>`).join("")}</ul>`
           : ""
       }
       <div class="program-legal">${esc(sim.base_legal)}</div>
@@ -3494,6 +3532,9 @@ function recomputeAll() {
       .catch((err) => {
         if (token === recomputeToken) {
           renderErrorBox(el(CALC_META[calcKey]?.resultsId), err);
+          if (typeof refreshActiveReportChrome === "function") {
+            refreshActiveReportChrome();
+          }
         }
       });
     syncActiveCalcExtensions();
@@ -3894,21 +3935,21 @@ function syncSaudeGroupVisibility(mode) {
 
 function renderSaudeResultCard(target, title, kpisHtml, res, extraHtml = "") {
   const prazosHtml = res.prazos_legais.length
-    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais / Validades</span></div><ul class="program-sublist">${res.prazos_legais.map((p) => `<li><strong>${esc(p.descricao)}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais / Validades</span></div><ul class="program-sublist">${res.prazos_legais.map((p) => `<li><strong>${esc(humanizeCitizenText(p.descricao))}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
     : "";
   const criterios = res.criterios_atendidos || res.fundamentos_principais || [];
   const criteriosHtml = criterios.length
-    ? `<ul class="program-sublist">${criterios.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`
+    ? `<ul class="program-sublist">${criterios.map((c) => `<li>${esc(humanizeCitizenText(c))}</li>`).join("")}</ul>`
     : "";
   const docs = res.documentos_necessarios || res.documentos_dossie_defensoria || [];
   const docsHtml = docs.length
-    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Documentação Orientativa</span></div><ul class="program-sublist">${docs.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>`
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Documentação Orientativa</span></div><ul class="program-sublist">${docs.map((d) => `<li>${esc(humanizeCitizenText(d))}</li>`).join("")}</ul></div>`
     : "";
   const pendenciasHtml = res.pendencias.length
-    ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>`
+    ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(humanizeCitizenText(p))}</li>`).join("")}</ul>`
     : "";
   const passosHtml = res.passos_praticos.length
-    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Roteiro prático no SUS</span></div><ul class="program-sublist">${res.passos_praticos.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(s.acao)}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Roteiro prático no SUS</span></div><ul class="program-sublist">${res.passos_praticos.map((s) => `<li><strong>${s.ordem}. ${esc(humanizeCitizenText(s.canal))}:</strong> ${esc(humanizeCitizenText(s.acao))}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
     : "";
   const citacoesHtml = res.citacoes
     .map((c) => `${c.norma} (${c.dispositivo})`)
@@ -3916,10 +3957,10 @@ function renderSaudeResultCard(target, title, kpisHtml, res, extraHtml = "") {
 
   target.innerHTML = `
     <div class="sheet-header">
-      <h2>${esc(title)}</h2>
+      <h2>${esc(humanizeCitizenText(title))}</h2>
       ${statusBadge(res.status)}
     </div>
-    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
+    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(humanizeCitizenText(res.resumo))}</p>
     <div class="kpi-strip">${kpisHtml}</div>
     ${extraHtml}
     ${criteriosHtml}
@@ -4023,17 +4064,25 @@ function renderSaudeResults() {
         },
         refDate,
       );
+      const componentMap = {
+        cbaf: "Posto de Saúde (UBS)",
+        cesaf: "Programa Especial (MS)",
+        ceaf: "Farmácia de Alto Custo",
+      };
+      const componentLabel =
+        componentMap[res.componente_roteado] ||
+        humanizeCitizenText(res.nome_componente || res.componente_roteado);
       const kpisHtml = `
         <div class="kpi-box highlight">
-          <span class="kpi-label">Componente SUS</span>
-          <span class="kpi-value">${esc(res.componente_roteado.toUpperCase())}</span>
+          <span class="kpi-label">Onde retirar no SUS</span>
+          <span class="kpi-value">${esc(componentLabel)}</span>
         </div>
         <div class="kpi-box">
           <span class="kpi-label">Exige LME / PCDT</span>
           <span class="kpi-value">${res.exige_lme_pcdt ? "Sim" : "Não"}</span>
         </div>
         <div class="kpi-box">
-          <span class="kpi-label">Vigência CEAF</span>
+          <span class="kpi-label">Validade na Farmácia de Alto Custo</span>
           <span class="kpi-value">${res.vigencia_autorizacao_meses ? `${res.vigencia_autorizacao_meses} meses` : "N/A"}</span>
         </div>
         <div class="kpi-box">
@@ -4043,15 +4092,15 @@ function renderSaudeResults() {
       `;
       const extraHtml = `
         <div class="rule-row">
-          <div class="program-head"><span class="program-name">${esc(res.nome_componente)}</span></div>
+          <div class="program-head"><span class="program-name">${esc(humanizeCitizenText(res.nome_componente))}</span></div>
           <div style="font-size:0.86rem;color:var(--ink-secondary)">
-            <strong>Financiamento:</strong> ${esc(res.ente_financiador)}<br/>
-            <strong>Dispensação:</strong> ${esc(res.ente_dispensador)}<br/>
-            <strong>Onde retirar:</strong> ${esc(res.local_retirada)}
+            <strong>Financiamento:</strong> ${esc(humanizeCitizenText(res.ente_financiador))}<br/>
+            <strong>Dispensação:</strong> ${esc(humanizeCitizenText(res.ente_dispensador))}<br/>
+            <strong>Onde retirar:</strong> ${esc(humanizeCitizenText(res.local_retirada))}
           </div>
         </div>
       `;
-      renderSaudeResultCard(target, "RENAME — Roteamento de Medicamentos no SUS", kpisHtml, res, extraHtml);
+      renderSaudeResultCard(target, "Onde Retirar Remédio no SUS", kpisHtml, res, extraHtml);
     } else {
       const res = evaluateFaltaSus(
         saudeBundle,
@@ -4108,8 +4157,8 @@ function renderSaudeResults() {
             <span class="program-amount">Ressarcimento União: ${comp.percentual_ressarcimento_uniao}%</span>
           </div>
           <div style="font-size:0.86rem;color:var(--ink-secondary)">
-            ${esc(comp.orientacao_competencia)}<br/>
-            <strong>Polo passivo principal:</strong> ${esc(comp.ente_polo_passivo_principal)} ·
+            ${esc(humanizeCitizenText(comp.orientacao_competencia))}<br/>
+            <strong>Polo passivo principal:</strong> ${esc(humanizeCitizenText(comp.ente_polo_passivo_principal))} ·
             <strong>Teto Juizado (60 SM):</strong> ${esc(formatBrlStr(comp.limite_60_sm_brl))} ·
             <strong>Patamar Federal (210 SM):</strong> ${esc(formatBrlStr(comp.limite_210_sm_brl))}
           </div>
@@ -4896,7 +4945,7 @@ const CALC_META = {
     panelId: "panel-saude",
     resultsId: "saude-results",
     category: "Saúde e SUS",
-    title: "Saúde & SUS (Farmácia Popular, RENAME e Falta no SUS)",
+    title: "Saúde & SUS (Farmácia Popular, Remédios no SUS e Falta no SUS)",
     hash: "saude",
   },
   "tab-btn-financeiro": {
@@ -5291,6 +5340,22 @@ function syncActiveCalcExtensions() {
   syncCalcReferenceVisibility(slug);
   syncCalcRelatedVisibility(slug);
   syncQuickSelectValue(slug);
+  const activeTitle = el("active-calc-title");
+  if (activeTitle && document.body?.dataset?.pageMode === "single" && slug) {
+    if (!activeTitle.dataset.initialTitle && activeTitle.textContent.trim()) {
+      activeTitle.dataset.initialTitle = activeTitle.textContent.trim();
+    }
+    if (slug === document.body.dataset.initialCalc && activeTitle.dataset.initialTitle) {
+      activeTitle.textContent = activeTitle.dataset.initialTitle;
+    } else {
+      const quickSelect = el("quick-calc-select");
+      const opt = quickSelect
+        ? Array.from(quickSelect.options).find((item) => item.value === slug)
+        : null;
+      const nextTitle = opt?.textContent?.trim() || CALC_META[activeCalcKey]?.title;
+      if (nextTitle) activeTitle.textContent = nextTitle;
+    }
+  }
   if (webMcpController) {
     void webMcpController.syncActiveSlug(slug);
   }
@@ -5313,12 +5378,16 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
 
   const hero = el("hero-section");
   if (hero) {
-    hero.classList.remove("is-compact");
+    hero.hidden = false;
     const h1 = hero.querySelector("h1");
     if (h1) h1.textContent = DEFAULT_HERO_H1;
     const sub = hero.querySelector(".hero-subtitle");
     if (sub) sub.textContent = DEFAULT_HERO_SUBTITLE;
   }
+  const activeTitle = el("active-calc-title");
+  if (activeTitle) activeTitle.hidden = true;
+  const paramBar = el("param-bar");
+  if (paramBar) paramBar.hidden = true;
 
   document.title = DEFAULT_PAGE_TITLE;
 
@@ -5395,7 +5464,27 @@ function activateTab(
   if (hub) hub.hidden = true;
 
   const hero = el("hero-section");
-  if (hero) hero.classList.add("is-compact");
+  if (hero) {
+    hero.hidden = true;
+  }
+
+  const paramBar = el("param-bar");
+  if (paramBar) {
+    paramBar.hidden = !PARAM_BAR_PANELS.has(meta.panelId);
+  }
+
+  const activeTitle = el("active-calc-title");
+  if (activeTitle) {
+    const isSameSingleSubpage =
+      document.body?.dataset?.pageMode === "single" &&
+      canonicalTargetSlug &&
+      canonicalTargetSlug === document.body.dataset.initialCalc &&
+      activeTitle.textContent.trim().length > 0;
+    if (!isSameSingleSubpage) {
+      activeTitle.textContent = meta.title;
+    }
+    activeTitle.hidden = false;
+  }
 
   const activeBar = el("active-calc-bar");
   if (activeBar) activeBar.hidden = false;
@@ -6936,8 +7025,8 @@ const TRIAGE_SITUATIONS = {
       submodeValue: "farmacia_popular",
     },
     {
-      title: "Lista SUS (RENAME)",
-      desc: "Descubra se o medicamento é UBS ou Alto Custo (CEAF).",
+      title: "Lista de Remédios do SUS",
+      desc: "Descubra se o medicamento sai no posto (UBS) ou na Farmácia de Alto Custo.",
       tab: "tab-btn-saude",
       submodeSelect: "saude-mode",
       submodeValue: "rename",
@@ -7138,6 +7227,7 @@ function captureHouseholdFromMembers() {
 }
 
 function renderSessionSyncBar(customStatus = "") {
+  const bar = el("session-sync-bar");
   const chipsContainer = el("session-sync-chips");
   const statusEl = el("session-sync-status");
   const chkSync = el("chk-session-sync");
@@ -7165,6 +7255,9 @@ function renderSessionSyncBar(customStatus = "") {
       statusEl.textContent =
         "Dados comuns preenchidos aqui são reaproveitados nas outras calculadoras.";
     }
+  }
+  if (bar) {
+    bar.hidden = !customStatus && chips.length === 0 && sharedStore.isSyncEnabled();
   }
 }
 
@@ -7579,7 +7672,7 @@ function openShareModal() {
         qrContainer.appendChild(svg);
         if (qrNote) {
           qrNote.textContent =
-            "Escaneie em outro aparelho ou compartilhe o link. Tudo vai apenas no #fragmento offline.";
+            "Escaneie em outro aparelho ou compartilhe o link. Tudo vai salvo direto no endereço da página.";
         }
       } catch {
         const msg = document.createElement("p");
@@ -7622,21 +7715,48 @@ function triggerPrintDossier() {
   window.print();
 }
 
+let activeReportToolbarEl = null;
+
+function getActiveReportToolbarEl() {
+  if (!activeReportToolbarEl) {
+    activeReportToolbarEl = el("active-report-toolbar");
+  }
+  return activeReportToolbarEl;
+}
+
 function refreshActiveReportChrome() {
-  const toolbarHost = el("active-report-toolbar");
+  const toolbarHost = getActiveReportToolbarEl();
+  const mainHost = el("main-content");
   if (!activeCalcKey || !CALC_META[activeCalcKey]) {
-    if (toolbarHost) toolbarHost.hidden = true;
+    if (toolbarHost) {
+      toolbarHost.hidden = true;
+      if (mainHost && toolbarHost.parentElement !== mainHost) {
+        mainHost.prepend(toolbarHost);
+      }
+    }
     refreshPrintDossierOnly();
     return;
   }
   const meta = CALC_META[activeCalcKey];
   const resultEl = el(meta.resultsId);
+  const contentChildren = resultEl
+    ? Array.from(resultEl.children).filter((child) => child.id !== "active-report-toolbar")
+    : [];
   const hasOnlyError =
-    resultEl &&
-    resultEl.children.length === 1 &&
-    resultEl.firstElementChild?.classList?.contains("error-box");
+    contentChildren.length === 1 && contentChildren[0]?.classList?.contains("error-box");
+  const shouldShow = Boolean(resultEl && contentChildren.length > 0 && !hasOnlyError);
   if (toolbarHost) {
-    toolbarHost.hidden = !resultEl || !resultEl.children.length || Boolean(hasOnlyError);
+    if (shouldShow && resultEl) {
+      if (toolbarHost.parentElement !== resultEl || resultEl.firstElementChild !== toolbarHost) {
+        resultEl.prepend(toolbarHost);
+      }
+      toolbarHost.hidden = false;
+    } else {
+      toolbarHost.hidden = true;
+      if (mainHost && toolbarHost.parentElement !== mainHost) {
+        mainHost.prepend(toolbarHost);
+      }
+    }
   }
   refreshPrintDossierOnly();
 }
@@ -7724,7 +7844,7 @@ function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = false 
   if (paramsBundle) {
     recomputeAll();
   }
-  renderSessionSyncBar("Configuração carregada via link/QR offline (Zero-PII).");
+  renderSessionSyncBar("Configuração carregada via link/QR no seu aparelho.");
 }
 
 function bindCitizenUxControls() {
@@ -7849,7 +7969,7 @@ function bindCitizenUxControls() {
     });
   }
 
-  mountReportToolbar(el("active-report-toolbar"), {
+  mountReportToolbar(getActiveReportToolbarEl(), {
     includeQrOnPrint,
     onPrint: triggerPrintDossier,
     onCopySummary: copyCurrentSummary,
@@ -7865,7 +7985,35 @@ function bindCitizenUxControls() {
 }
 
 const FONT_SCALES = ["sm", "md", "lg", "xl"];
-const FONT_SCALE_STORAGE_KEY = "direitos-br:font-scale";
+const FONT_SCALE_STORAGE_KEY = "ecobr:font";
+const LEGACY_FONT_STORAGE_KEY = "direitos-br:font-scale";
+const THEME_STORAGE_KEY = "ecobr:theme";
+
+function getPreferredTheme() {
+  const explicit = document?.documentElement?.getAttribute("data-theme");
+  if (explicit === "light" || explicit === "dark") return explicit;
+  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches) {
+    return "dark";
+  }
+  return "light";
+}
+
+function applyThemePreference(theme, { persist = true } = {}) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  const btn = el("btn-theme-toggle");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(next === "dark"));
+    btn.textContent = next === "dark" ? "Tema: Escuro" : "Tema: Claro";
+  }
+  if (persist) {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+}
 
 function applyFontScale(scale, { persist = true } = {}) {
   const validScale = FONT_SCALES.includes(scale) ? scale : "md";
@@ -7899,17 +8047,31 @@ function applyFontScale(scale, { persist = true } = {}) {
   }
 }
 
-function bindFontScale() {
-  let savedScale = "md";
+function syncUxFromStorage() {
   try {
-    const raw = window.localStorage.getItem(FONT_SCALE_STORAGE_KEY);
-    if (raw && FONT_SCALES.includes(raw)) {
-      savedScale = raw;
+    const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (savedTheme === "light" || savedTheme === "dark") {
+      applyThemePreference(savedTheme, { persist: false });
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+      const btn = el("btn-theme-toggle");
+      if (btn) {
+        const pref = getPreferredTheme();
+        btn.setAttribute("aria-pressed", String(pref === "dark"));
+        btn.textContent = pref === "dark" ? "Tema: Escuro" : "Tema: Claro";
+      }
     }
+    const rawFont =
+      window.localStorage.getItem(FONT_SCALE_STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_FONT_STORAGE_KEY);
+    applyFontScale(rawFont && FONT_SCALES.includes(rawFont) ? rawFont : "md", { persist: false });
   } catch {
-    savedScale = "md";
+    applyFontScale("md", { persist: false });
   }
-  applyFontScale(savedScale, { persist: false });
+}
+
+function bindFontScale() {
+  syncUxFromStorage();
 
   const decBtn = el("btn-font-dec");
   const resetBtn = el("btn-font-reset");
@@ -7933,6 +8095,25 @@ function bindFontScale() {
       const idx = FONT_SCALES.indexOf(current);
       const next = FONT_SCALES[Math.min(FONT_SCALES.length - 1, (idx === -1 ? 1 : idx) + 1)];
       applyFontScale(next);
+    });
+  }
+
+  const themeBtn = el("btn-theme-toggle");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const next = getPreferredTheme() === "dark" ? "light" : "dark";
+      applyThemePreference(next);
+    });
+  }
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (evt) => {
+      if (evt.key === null || evt.key === THEME_STORAGE_KEY || evt.key === FONT_SCALE_STORAGE_KEY) {
+        syncUxFromStorage();
+      }
+    });
+    window.addEventListener("pageshow", () => {
+      syncUxFromStorage();
     });
   }
 }
@@ -8280,14 +8461,6 @@ function bindEvents() {
     inputEl.addEventListener("input", handleFieldChange);
     inputEl.addEventListener("change", handleFieldChange);
   });
-
-  document.querySelectorAll("[data-copy-target]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const codeEl = el(btn.dataset.copyTarget);
-      if (!codeEl) return;
-      await copyTextToClipboard(codeEl.textContent, btn, "Copiado!");
-    });
-  });
 }
 
 function registerServiceWorker() {
@@ -8310,14 +8483,6 @@ async function init() {
     footerDisclaimer.textContent = AVISO_LEGAL;
   }
   registerServiceWorker();
-
-  // Quando servido pelo próprio Cloud Run, mostra a URL ativa nos exemplos de API/MCP
-  const host = window.location.hostname.toLowerCase();
-  const isGithubPages = host === "github.io" || host.endsWith(".github.io");
-  const cloudEl = el("snippet-cloudrun");
-  if (cloudEl && !isGithubPages && window.location.protocol.startsWith("http")) {
-    cloudEl.textContent = cloudEl.textContent.replaceAll("<URL_CLOUD_RUN>", window.location.origin);
-  }
 
   snapshotDefaultFormValues();
   bindFontScale();

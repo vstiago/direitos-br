@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)</title>
+    <title>direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil</title>
     <meta
       name="description"
       content="Simulador 100% gratuito, offline e sem CPF ou nome com 46 calculadoras: Bolsa Família, BPC/LOAS, Salário CLT/IRPF 2026, Rescisão, Doméstico (DAE), INSS, MCMV, Inquilinato, Consumidor, SUS, Pix MED, Impostos, Justiça e Trânsito."
     />
-    <meta property="og:title" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)" />
+    <meta property="og:title" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil" />
     <meta
       property="og:description"
       content="Verifique elegibilidade e valores no navegador com regras federais 2026/2027 e aritmética exata em centavos: Social, CLT, INSS, Imóveis, Consumidor, SUS, Bancos e Justiça."
@@ -21,15 +21,15 @@
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)" />
+    <meta property="og:image:alt" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)" />
+    <meta name="twitter:title" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil" />
     <meta
       name="twitter:description"
       content="Simulador gratuito e 100% no navegador com 46 ferramentas e regras federais 2026/2027 em centavos exatos."
     />
     <meta name="twitter:image" content="https://vstiago.github.io/direitos-br/og-image.png" />
-    <meta name="twitter:image:alt" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil (Zero-PII)" />
+    <meta name="twitter:image:alt" content="direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#146341" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
     <meta name="color-scheme" content="light dark" />
@@ -42,6 +42,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <script src="./theme-init.js"></script>
     <link rel="stylesheet" href="./styles.css?v=0.25.0" />
     <script type="application/ld+json">
       {
@@ -49,7 +50,7 @@
         "@graph": [
           {
             "@type": "WebApplication",
-            "name": "direitos-br — Calculadora Zero-PII de Direitos Sociais",
+            "name": "direitos-br — Simuladores Gratuitos de Direitos no Brasil",
             "url": "https://vstiago.github.io/direitos-br/",
             "applicationCategory": "FinanceApplication",
             "operatingSystem": "Any",
@@ -78,7 +79,7 @@
               "Direitos PcD & Cidadania: Passe Livre Digital (Portarias 2026), Isenção Veicular PcD (IPI / LC nº 214/2025 + IOF) e Atendimento Prioritário / Meia-Entrada (Lei nº 14.626/2023)",
               "Trânsito (CTB) e Programas Regionais: Multas/SNE 40%/CNH 20-30-40/Art. 267/Decadência (CTB), CNH Social (Lei nº 15.153/2025) e Seguro-Defeso (MTE / Lei nº 15.399/2026)",
               "Direitos do Consumidor e Regulados: CDC, Passageiro Aéreo (ANAC), Ônibus Interestadual (ANTT Res. 6.033/2023), Energia (ANEEL), Telecom (Novo RGC ANATEL), Saúde (ANS) e JEC",
-              "Saúde & SUS: Farmácia Popular (41 itens gratuitos + Dignidade Menstrual), RENAME (CBAF/CESAF/CEAF) e Falta no SUS (Ouvidoria 136, Defensoria e STF Temas 6/1.234)",
+              "Saúde & SUS: Farmácia Popular (41 itens gratuitos + Dignidade Menstrual), Remédios do SUS (UBS, Programas Especiais e Alto Custo) e Falta no SUS (Ouvidoria 136, Defensoria e STF Temas 6/1.234)",
               "Bancos, Dívidas e Golpes: Pix MED 2.0 & Serviços Essenciais, Teto do Rotativo (100%) & Margem Consignável, Superendividamento (Lei 14.181/2021) e Negativação Indevida SPC/Serasa",
               "Impostos & Reforma Tributária: Isenção de IRPF por Doença Grave (Lei 7.713/88), Comparativo IRPF Anual (Simplificado × Completa + Redutor Lei 15.270/2025) e Cashback da Reforma Tributária (CBS/IBS)",
               "Acesso à Justiça & Pensão: Gratuidade de Justiça (CPC 98), DPU (Res. CSDPU 240/2025), JEC/JEF/JEFP e Pensão Alimentícia (Execução 3 parcelas, desconto 50%, reajuste e exoneração)"
@@ -92,7 +93,7 @@
                 "name": "A calculadora direitos-br coleta CPF, NIS ou dados pessoais?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Não. Todos os cálculos rodam 100% localmente no seu navegador com aritmética exata em BigInt (centavos), sem envio de rede e sem solicitar CPF, NIS, PIS, nome ou endereço."
+                  "text": "Não. Todos os cálculos rodam direto no seu aparelho, com precisão ao centavo, sem enviar dados pela rede e sem pedir CPF, NIS, PIS, nome ou endereço."
                 }
               },
               {
@@ -108,7 +109,7 @@
                 "name": "Quem consegue emprego formal perde o Bolsa Família imediatamente?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Não necessariamente. Se a renda per capita familiar ficar entre R$ 218,01 e o teto da Regra de Proteção vigente (R$ 706,00/pessoa na coorte atual), a família mantém 50% do benefício por até 18 meses e tem direito ao Retorno Garantido por 36 meses caso volte a precisar."
+                  "text": "Não necessariamente. Se a renda per capita familiar ficar entre R$ 218,01 e o teto da Regra de Proteção vigente (R$ 706,00/pessoa na regra atual), a família mantém 50% do benefício por até 18 meses e tem direito ao Retorno Garantido por 36 meses caso volte a precisar."
                 }
               },
               {
@@ -128,35 +129,30 @@
   <body>
     <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
     <header class="topbar">
+      <div class="container">
+        <nav class="eco-microbar no-print" aria-label="Ecossistema Aberto BR">
+          <div class="eco-microbar-links">
+            <a class="eco-pill" href="https://vstiago.github.io/">Ecossistema BR</a>
+            <a class="eco-pill is-current" href="./" aria-current="page">direitos-br</a>
+            <a class="eco-pill" href="https://vstiago.github.io/mei-br/">mei-br</a>
+            <a class="eco-pill" href="https://vstiago.github.io/estudante-br/">estudante-br</a>
+            <a class="eco-pill" href="https://vstiago.github.io/atlas-risco-br/">atlas-risco-br</a>
+          </div>
+          <div class="eco-microbar-utils">
+            <button type="button" class="eco-util-btn" id="btn-font-dec" aria-label="Diminuir tamanho da letra" title="Diminuir fonte">A−</button>
+            <button type="button" class="eco-util-btn" id="btn-font-reset" aria-label="Tamanho padrão da letra" title="Fonte padrão">A</button>
+            <button type="button" class="eco-util-btn" id="btn-font-inc" aria-label="Aumentar tamanho da letra" title="Aumentar fonte">A+</button>
+            <button type="button" class="eco-util-btn" id="btn-theme-toggle" aria-label="Alternar tema claro/escuro" aria-pressed="false" title="Alternar tema">Tema</button>
+          </div>
+        </nav>
+      </div>
       <div class="container topbar-inner">
         <a href="./" class="brand" id="brand-home-link">
           <span class="brand-mark">direitos-br</span>
-          <span class="brand-tag">v0.25.0 · Zero-PII</span>
+          <span class="brand-tag">v0.25.0</span>
         </a>
         <div class="topbar-controls">
-          <div class="font-controls" role="group" aria-label="Tamanho da letra">
-            <span class="font-controls-label">Letra:</span>
-            <button type="button" class="btn btn-sm font-btn" id="btn-font-dec" aria-label="Diminuir tamanho da letra">A−</button>
-            <button type="button" class="btn btn-sm font-btn" id="btn-font-reset" aria-label="Tamanho padrão da letra">A</button>
-            <button type="button" class="btn btn-sm font-btn" id="btn-font-inc" aria-label="Aumentar tamanho da letra">A+</button>
-          </div>
-          <nav class="topbar-nav" aria-label="Links do ecossistema">
-            <a
-              href="https://vstiago.github.io/mei-br/"
-              class="topbar-link"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              mei-br (MEI/ME) ↗
-            </a>
-            <a
-              href="https://vstiago.github.io/estudante-br/"
-              class="topbar-link"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              estudante-br ↗
-            </a>
+          <nav class="topbar-nav" aria-label="Links do projeto">
             <a
               href="https://github.com/vstiago/direitos-br"
               class="topbar-link"
@@ -174,34 +170,16 @@
       <div class="container">
         <div class="hero-layout">
           <div class="hero-copy">
-            <h1>Descubra seus direitos sociais, trabalhistas, imobiliários, bancários, do consumidor, no SUS, impostos e justiça</h1>
+            <h1>Calcule seus direitos sociais, trabalhistas e do consumidor</h1>
             <p class="hero-subtitle">
-              Simule grátis Bolsa Família, BPC, Salário, Doméstico (DAE), Adicionais CLT,
-              Inquilinato/Distrato, MCMV, MEI, INSS, Consumidor, Saúde/SUS, Bancos &amp; Dívidas
-              (Pix MED 2.0, rotativo), Impostos (IRPF, doença grave, Cashback) e Justiça &amp; Pensão
-              (DPU/DPE, JEC) — sem cadastro e sem pedir CPF ou nome.
+              46 simuladores gratuitos com regras federais 2026/2027 para família, trabalho,
+              moradia, SUS, bancos, impostos e justiça — sem cadastro.
             </p>
           </div>
           <aside class="privacy-callout" aria-label="Garantia de privacidade e alerta contra golpes">
-            <strong>100% gratuito e anônimo · Sem golpes</strong>
-            Nunca pedimos CPF, NIS, senha, Pix nem cobramos taxas. Tudo funciona no seu próprio
-            aparelho, sem envio para servidores.
+            <strong>Gratuito e anônimo · Sem golpes</strong>
+            Sem CPF, senha ou taxas. Funciona direto no seu aparelho.
           </aside>
-        </div>
-        <div class="param-bar">
-          <div class="param-banner" id="param-banner"></div>
-          <details class="norm-picker">
-            <summary class="norm-picker-summary">Alterar ano / tabela</summary>
-            <label class="date-control" for="ref-date-select">
-              <span>Tabela normativa:</span>
-              <select id="ref-date-select" aria-label="Selecionar data normativa">
-                <option value="2026-11-01" selected>26/Out/2026+ (Vigente — Dec. 13.120 + ANAC 813 + MED 2.0)</option>
-                <option value="2026-10-15">01–25/Out/2026 (Dec. 13.120 + ANAC pré-813)</option>
-                <option value="2026-06-15">Jan–Set/2026 (Piso R$ 600)</option>
-                <option value="2027-01-15">Jan/2027 [Provisório]</option>
-              </select>
-            </label>
-          </details>
         </div>
       </div>
     </section>
@@ -258,7 +236,7 @@
               </optgroup>
               <optgroup label="Saúde e SUS">
                 <option value="farmacia-popular">Farmácia Popular (41 Itens &amp; Dignidade Menstrual)</option>
-                <option value="rename">Remédios do SUS (RENAME: CBAF, CESAF, CEAF &amp; LME)</option>
+                <option value="rename">Remédios do SUS (UBS, Programas Especiais e Alto Custo)</option>
                 <option value="falta-sus">Falta no SUS (Ouvidoria 136, Defensoria e STF)</option>
               </optgroup>
               <optgroup label="Impostos &amp; Justiça">
@@ -285,6 +263,18 @@
               </optgroup>
             </select>
           </label>
+          <details class="norm-picker">
+            <summary class="norm-picker-summary">Ano / tabela</summary>
+            <label class="date-control" for="ref-date-select">
+              <span>Tabela normativa:</span>
+              <select id="ref-date-select" aria-label="Selecionar data normativa">
+                <option value="2026-11-01" selected>26/Out/2026+ (Vigente — Dec. 13.120 + ANAC 813 + MED 2.0)</option>
+                <option value="2026-10-15">01–25/Out/2026 (Dec. 13.120 + ANAC pré-813)</option>
+                <option value="2026-06-15">Jan–Set/2026 (Piso R$ 600)</option>
+                <option value="2027-01-15">Jan/2027 [Provisório]</option>
+              </select>
+            </label>
+          </details>
         </div>
       </div>
     </div>
@@ -292,7 +282,13 @@
     <main id="main-content" class="container workspace" tabindex="-1">
       <div id="print-dossier-header" class="print-only print-dossier-header"></div>
 
-      <div id="session-sync-bar" class="session-sync-bar no-print">
+      <div id="param-bar" class="param-bar no-print" hidden>
+        <div class="param-banner" id="param-banner"></div>
+      </div>
+
+      <h1 id="active-calc-title" class="active-calc-title" hidden></h1>
+
+      <div id="session-sync-bar" class="session-sync-bar no-print" hidden>
         <div class="session-sync-info">
           <span class="session-sync-badge">Sessão anônima</span>
           <span id="session-sync-status" class="session-sync-status"
@@ -321,11 +317,34 @@
           </p>
         </div>
 
-        <div id="hub-triage" class="hub-triage" aria-label="Triagem guiada por situação">
-          <div class="triage-head">
-            <strong>Triagem rápida: qual é a sua situação agora?</strong>
-            <span>Escolha um cartão para ver o caminho direto sem preencher tudo à toa.</span>
-          </div>
+        <div class="hub-search-wrap">
+          <label for="hub-search" class="sr-only">Procurar calculadora</label>
+          <input
+            id="hub-search"
+            type="search"
+            placeholder="Procure pelo assunto: ex. bolsa família, aluguel, distrato, guia DAE, hora extra, Pix MED, IR doença grave…"
+            autocomplete="off"
+          />
+          <button type="button" id="btn-clear-search" class="btn btn-sm" hidden>Limpar</button>
+        </div>
+
+        <div id="hub-category-filters" class="hub-category-filters" role="group" aria-label="Filtrar calculadoras por área">
+          <button type="button" class="hub-filter-chip is-active" data-hub-filter="all" aria-pressed="true">Todos</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="familia" aria-pressed="false">Família &amp; Moradia</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="trabalho" aria-pressed="false">Trabalho &amp; INSS</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="financeiro" aria-pressed="false">Bancos &amp; Dívidas</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="consumidor" aria-pressed="false">Consumidor</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="saude" aria-pressed="false">Saúde &amp; SUS</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="tributario_justica" aria-pressed="false">Tributário &amp; Justiça</button>
+          <button type="button" class="hub-filter-chip" data-hub-filter="outros" aria-pressed="false">MEI, Crédito, Educação &amp; PcD</button>
+        </div>
+        <p id="hub-search-status" class="hub-search-status" aria-live="polite"></p>
+
+        <details id="hub-triage" class="hub-triage" aria-label="Triagem guiada por situação">
+          <summary class="triage-head">
+            <strong>Não sabe qual usar? Triagem rápida por situação</strong>
+            <span>Abrir atalhos guiados</span>
+          </summary>
           <div class="triage-grid">
             <button
               type="button"
@@ -352,7 +371,7 @@
               aria-expanded="false"
             >
               <span class="triage-title">Remédio, SUS ou plano de saúde</span>
-              <span class="triage-sub">Farmácia Popular, RENAME, falta no SUS e prazos ANS</span>
+              <span class="triage-sub">Farmácia Popular, Remédios SUS, falta no SUS e prazos ANS</span>
             </button>
             <button
               type="button"
@@ -383,30 +402,7 @@
             </button>
           </div>
           <div id="hub-triage-panel" class="triage-panel" hidden></div>
-        </div>
-
-        <div class="hub-search-wrap">
-          <label for="hub-search" class="sr-only">Procurar calculadora</label>
-          <input
-            id="hub-search"
-            type="search"
-            placeholder="Procure pelo assunto: ex. bolsa família, aluguel, distrato, guia DAE, hora extra, Pix MED, IR doença grave…"
-            autocomplete="off"
-          />
-          <button type="button" id="btn-clear-search" class="btn btn-sm" hidden>Limpar</button>
-        </div>
-
-        <div id="hub-category-filters" class="hub-category-filters" role="group" aria-label="Filtrar calculadoras por área">
-          <button type="button" class="hub-filter-chip is-active" data-hub-filter="all" aria-pressed="true">Todos</button>
-          <button type="button" class="hub-filter-chip" data-hub-filter="familia" aria-pressed="false">Família &amp; Moradia</button>
-          <button type="button" class="hub-filter-chip" data-hub-filter="trabalho" aria-pressed="false">Trabalho &amp; INSS</button>
-          <button type="button" class="hub-filter-chip" data-hub-filter="financeiro" aria-pressed="false">Bancos &amp; Dívidas</button>
-          <button type="button" class="hub-filter-chip" data-hub-filter="consumidor" aria-pressed="false">Consumidor</button>
-          <button type="button" class="hub-filter-chip" data-hub-filter="saude" aria-pressed="false">Saúde &amp; SUS</button>
-          <button type="button" class="hub-filter-chip" data-hub-filter="tributario_justica" aria-pressed="false">Tributário &amp; Justiça</button>
-          <button type="button" class="hub-filter-chip" data-hub-filter="outros" aria-pressed="false">MEI, Crédito, Educação &amp; PcD</button>
-        </div>
-        <p id="hub-search-status" class="hub-search-status" aria-live="polite"></p>
+        </details>
 
         <div id="hub-empty" class="hub-empty" hidden>
           <p>Nenhum cálculo encontrado para essa busca.</p>
@@ -774,20 +770,20 @@
           <aside class="sister-callout no-print" aria-label="Hub dedicado a estudantes (estudante-br)">
             <strong>Quer um hub exclusivo para estudantes?</strong>
             Conheça o projeto irmão
-            <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>
-            — 100% offline e zero-PII:
-            <a href="https://vstiago.github.io/estudante-br/sisu/" target="_blank" rel="noopener noreferrer">SISU Multi-ENEM 2027</a>,
-            <a href="https://vstiago.github.io/estudante-br/cotas/" target="_blank" rel="noopener noreferrer">Cotas</a>,
-            <a href="https://vstiago.github.io/estudante-br/fies/" target="_blank" rel="noopener noreferrer">FIES</a>,
-            <a href="https://vstiago.github.io/estudante-br/bolsas/" target="_blank" rel="noopener noreferrer">PNAES e Bolsas</a>,
-            <a href="https://vstiago.github.io/estudante-br/tecnico/" target="_blank" rel="noopener noreferrer">Ensino Técnico/IFs</a>,
-            <a href="https://vstiago.github.io/estudante-br/eja/" target="_blank" rel="noopener noreferrer">EJA/ENCCEJA</a>,
-            <a href="https://vstiago.github.io/estudante-br/basica/" target="_blank" rel="noopener noreferrer">Educação Básica</a>,
-            <a href="https://vstiago.github.io/estudante-br/escolas/" target="_blank" rel="noopener noreferrer">Escolas/IDEB</a>,
-            <a href="https://vstiago.github.io/estudante-br/estagio/" target="_blank" rel="noopener noreferrer">Estágio</a>,
-            <a href="https://vstiago.github.io/estudante-br/aprendiz/" target="_blank" rel="noopener noreferrer">Jovem Aprendiz</a>
+            <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>
+            — 100% gratuito e no seu aparelho:
+            <a href="https://vstiago.github.io/estudante-br/sisu/">SISU Multi-ENEM 2027</a>,
+            <a href="https://vstiago.github.io/estudante-br/cotas/">Cotas</a>,
+            <a href="https://vstiago.github.io/estudante-br/fies/">FIES</a>,
+            <a href="https://vstiago.github.io/estudante-br/bolsas/">PNAES e Bolsas</a>,
+            <a href="https://vstiago.github.io/estudante-br/tecnico/">Ensino Técnico/IFs</a>,
+            <a href="https://vstiago.github.io/estudante-br/eja/">EJA/ENCCEJA</a>,
+            <a href="https://vstiago.github.io/estudante-br/basica/">Educação Básica</a>,
+            <a href="https://vstiago.github.io/estudante-br/escolas/">Escolas/IDEB</a>,
+            <a href="https://vstiago.github.io/estudante-br/estagio/">Estágio</a>,
+            <a href="https://vstiago.github.io/estudante-br/aprendiz/">Jovem Aprendiz</a>
             e
-            <a href="https://vstiago.github.io/estudante-br/meia-entrada/" target="_blank" rel="noopener noreferrer">Meia-Entrada/Passe Livre</a>.
+            <a href="https://vstiago.github.io/estudante-br/meia-entrada/">Meia-Entrada/Passe Livre</a>.
           </aside>
         </div>
 
@@ -879,7 +875,7 @@
               data-submode-value="prioridades_meia_entrada"
               data-search-terms="atendimento prioritario superprioridade 80 meia entrada cie id jovem tea autismo doador sangue tramitacao"
             >
-              <span class="hub-card-title">Atendimento Prioritário &amp; Meia-Entrada (PAPI)</span>
+              <span class="hub-card-title">Atendimento Prioritário &amp; Meia-Entrada</span>
               <span class="hub-card-desc">
                 Filas 60+/80+/TEA/doador 120d, meia-entrada 50% (cota 40%), CDT e tramitação prioritária.
               </span>
@@ -992,7 +988,7 @@
         <div class="hub-group" data-hub-cat="saude">
           <div class="hub-group-head">
             <h3>Saúde e Medicamentos no SUS</h3>
-            <p>Farmácia Popular (41 itens gratuitos), RENAME (CBAF/CEAF) e protocolo por falta</p>
+            <p>Farmácia Popular (41 itens gratuitos), onde retirar no SUS e protocolo por falta</p>
           </div>
           <div class="hub-grid">
             <button
@@ -1018,7 +1014,7 @@
               data-submode-value="rename"
               data-search-terms="saude rename remedio sus cbaf cesaf ceaf alto custo grupo 1a 1b 2 3 lme pcdt cacon oncologia ubs farmacia estadual"
             >
-              <span class="hub-card-title">RENAME — Onde Retirar Remédio no SUS (CBAF / CESAF / CEAF)</span>
+              <span class="hub-card-title">Onde Retirar Remédio no SUS (UBS, Programas &amp; Alto Custo)</span>
               <span class="hub-card-desc">
                 Descubra se o medicamento sai na UBS, serviço estratégico ou Farmácia de Alto Custo
                 (LME 90 dias / vigência 6 meses).
@@ -1244,10 +1240,10 @@
                 <input id="fam-despesas-medicas" type="text" inputmode="decimal" value="0.00" />
               </div>
               <div class="field">
-                <label for="fam-coorte-bf">Coorte Regra de Proteção</label>
+                <label for="fam-coorte-bf">Quando entrou na Regra de Proteção</label>
                 <select id="fam-coorte-bf">
                   <option value="post_2025_07">Atual (18 meses, até R$ 706)</option>
-                  <option value="pre_2025_07">Legada pré-jul/2025 (24 meses, R$ 759)</option>
+                  <option value="pre_2025_07">Anterior a jul/2025 (24 meses, R$ 759)</option>
                 </select>
               </div>
               <div class="field">
@@ -1298,15 +1294,15 @@
             <aside class="sister-callout no-print" aria-label="Ferramentas para estudantes da família no estudante-br">
               <strong>Tem estudantes na família (escola básica, Pé-de-Meia, EJA ou IF)?</strong>
               Confira frequência, vagas e auxílios no projeto irmão
-              <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-              <a href="https://vstiago.github.io/estudante-br/frequencia/" target="_blank" rel="noopener noreferrer">Frequência Escolar 60%/75%/80%</a>,
-              <a href="https://vstiago.github.io/estudante-br/eja/" target="_blank" rel="noopener noreferrer">EJA, ENCCEJA e Pé-de-Meia EJA</a>,
-              <a href="https://vstiago.github.io/estudante-br/basica/" target="_blank" rel="noopener noreferrer">Educação Básica e AEE</a>,
-              <a href="https://vstiago.github.io/estudante-br/escolas/" target="_blank" rel="noopener noreferrer">Buscador de Escolas / IDEB</a>,
-              <a href="https://vstiago.github.io/estudante-br/tecnico/" target="_blank" rel="noopener noreferrer">Partiu IF R$ 200/mês e Cotas IF/ETEC</a>,
-              <a href="https://vstiago.github.io/estudante-br/aprendiz/" target="_blank" rel="noopener noreferrer">Jovem Aprendiz no BPC/BF</a>
+              <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+              <a href="https://vstiago.github.io/estudante-br/frequencia/">Frequência Escolar 60%/75%/80%</a>,
+              <a href="https://vstiago.github.io/estudante-br/eja/">EJA, ENCCEJA e Pé-de-Meia EJA</a>,
+              <a href="https://vstiago.github.io/estudante-br/basica/">Educação Básica e AEE</a>,
+              <a href="https://vstiago.github.io/estudante-br/escolas/">Buscador de Escolas / IDEB</a>,
+              <a href="https://vstiago.github.io/estudante-br/tecnico/">Partiu IF R$ 200/mês e Cotas IF/ETEC</a>,
+              <a href="https://vstiago.github.io/estudante-br/aprendiz/">Jovem Aprendiz no BPC/BF</a>
               e
-              <a href="https://vstiago.github.io/estudante-br/bolsas/" target="_blank" rel="noopener noreferrer">PNAES e Bolsas</a>.
+              <a href="https://vstiago.github.io/estudante-br/bolsas/">PNAES e Bolsas</a>.
             </aside>
           </div>
 
@@ -1336,11 +1332,11 @@
                 <input id="emp-salario" type="text" inputmode="decimal" value="1621.00" />
               </div>
               <div class="field full">
-                <label for="emp-coorte">Coorte da Regra de Proteção</label>
+                <label for="emp-coorte">Quando entrou na Regra de Proteção</label>
                 <select id="emp-coorte">
                   <option value="">Usar configuração da aba Família</option>
-                  <option value="post_2025_07">Coorte atual (18 meses até R$ 706/pessoa)</option>
-                  <option value="pre_2025_07">Coorte legada pré-jul/2025 (24 meses até R$ 759)</option>
+                  <option value="post_2025_07">Regra atual (18 meses até R$ 706/pessoa)</option>
+                  <option value="pre_2025_07">Regra anterior — antes de jul/2025 (24 meses até R$ 759)</option>
                 </select>
               </div>
             </div>
@@ -1348,12 +1344,12 @@
             <aside class="sister-callout no-print" aria-label="Aprendizagem, estágio e bolsas no estudante-br">
               <strong>Emprego jovem, estágio ou bolsa universitária na família?</strong>
               Simule regras de renda e acúmulo no projeto irmão
-              <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-              <a href="https://vstiago.github.io/estudante-br/aprendiz/" target="_blank" rel="noopener noreferrer">Jovem Aprendiz ↗</a>
+              <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+              <a href="https://vstiago.github.io/estudante-br/aprendiz/">Jovem Aprendiz</a>
               (impacto distinto em BPC/LOAS vs. Bolsa Família),
-              <a href="https://vstiago.github.io/estudante-br/estagio/" target="_blank" rel="noopener noreferrer">Lei do Estágio ↗</a>
+              <a href="https://vstiago.github.io/estudante-br/estagio/">Lei do Estágio</a>
               (jornada 4h/20h EJA, recesso e detector de fraude) e
-              <a href="https://vstiago.github.io/estudante-br/bolsas/" target="_blank" rel="noopener noreferrer">PNAES e Acúmulo de Bolsas ↗</a>
+              <a href="https://vstiago.github.io/estudante-br/bolsas/">PNAES e Acúmulo de Bolsas</a>
               (alertas CadÚnico/BF/BPC).
             </aside>
           </div>
@@ -2137,6 +2133,12 @@
                 </label>
               </div>
             </div>
+
+            <aside class="sister-callout no-print" aria-label="Risco climático do imóvel no atlas-risco-br">
+              <strong>Vai comprar, financiar ou alugar um imóvel?</strong>
+              Consulte o risco de alagamento, deslizamento e seca do município no portal irmão
+              <a href="https://vstiago.github.io/atlas-risco-br/">atlas-risco-br →</a>
+            </aside>
           </div>
 
           <div class="sheet" aria-live="polite" id="mcmv-results"></div>
@@ -2191,10 +2193,10 @@
             <aside class="sister-callout no-print" aria-label="Estágio e jovem aprendiz no estudante-br">
               <strong>Recebe bolsa de estágio ou salário de jovem aprendiz?</strong>
               Simule jornada, bolsa-auxílio e direitos estudantis no projeto irmão
-              <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-              <a href="https://vstiago.github.io/estudante-br/estagio/" target="_blank" rel="noopener noreferrer">Lei do Estágio ↗</a>
+              <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+              <a href="https://vstiago.github.io/estudante-br/estagio/">Lei do Estágio</a>
               (bolsa-auxílio, auxílio-transporte, jornada 4h/6h e recesso) e
-              <a href="https://vstiago.github.io/estudante-br/aprendiz/" target="_blank" rel="noopener noreferrer">Jovem Aprendiz ↗</a>
+              <a href="https://vstiago.github.io/estudante-br/aprendiz/">Jovem Aprendiz</a>
               (salário-hora mínimo e FGTS 2%).
             </aside>
           </div>
@@ -2309,10 +2311,10 @@
               <aside class="sister-callout no-print" aria-label="Estágio e jovem aprendiz no estudante-br">
                 <strong>Contrato de estágio ou jovem aprendiz?</strong>
                 Consulte regras próprias de encerramento e vínculo no projeto irmão
-                <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-                <a href="https://vstiago.github.io/estudante-br/estagio/" target="_blank" rel="noopener noreferrer">Lei do Estágio ↗</a>
+                <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+                <a href="https://vstiago.github.io/estudante-br/estagio/">Lei do Estágio</a>
                 (recesso proporcional no desligamento e detector de fraude trabalhista) e
-                <a href="https://vstiago.github.io/estudante-br/aprendiz/" target="_blank" rel="noopener noreferrer">Jovem Aprendiz ↗</a>
+                <a href="https://vstiago.github.io/estudante-br/aprendiz/">Jovem Aprendiz</a>
                 (FGTS 2%, férias escolares e CLT arts. 428–433).
               </aside>
             </div>
@@ -2670,8 +2672,8 @@
             <aside class="sister-callout no-print" aria-label="Hub dedicado ao MEI e transição para ME">
               <strong>Precisa de ferramentas operacionais de MEI / ME?</strong>
               Conheça o projeto irmão
-              <a href="https://vstiago.github.io/mei-br/" target="_blank" rel="noopener noreferrer">mei-br ↗</a>
-              — 100% offline e zero-PII, com buscador das 471 ocupações do Anexo XI (CNAE),
+              <a href="https://vstiago.github.io/mei-br/">mei-br</a>
+              — 100% gratuito e no seu aparelho, com buscador das 471 ocupações permitidas no MEI,
               termômetro de desenquadramento, perdão de dívidas (LC 238/2026), custo de 1–2
               funcionários, formação de preço/NFS-e e compras públicas (Contrata+Brasil).
             </aside>
@@ -2784,14 +2786,14 @@
               <aside class="sister-callout no-print" aria-label="Simuladores de ensino superior e técnico no estudante-br">
                 <strong>Quer simular SISU, Cotas, parcelas do FIES, PNAES ou ensino técnico?</strong>
                 Continue no projeto irmão
-                <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-                <a href="https://vstiago.github.io/estudante-br/sisu/" target="_blank" rel="noopener noreferrer">SISU Multi-ENEM 2027</a>,
-                <a href="https://vstiago.github.io/estudante-br/cotas/" target="_blank" rel="noopener noreferrer">Nova Lei de Cotas</a>,
-                <a href="https://vstiago.github.io/estudante-br/fies/" target="_blank" rel="noopener noreferrer">Simulador Financeiro FIES / ProUni 50% + FIES 50%</a>,
-                <a href="https://vstiago.github.io/estudante-br/bolsas/" target="_blank" rel="noopener noreferrer">PNAES e Bolsas</a>,
-                <a href="https://vstiago.github.io/estudante-br/tecnico/" target="_blank" rel="noopener noreferrer">Ensino Técnico / IFs / ETEC</a>
+                <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+                <a href="https://vstiago.github.io/estudante-br/sisu/">SISU Multi-ENEM 2027</a>,
+                <a href="https://vstiago.github.io/estudante-br/cotas/">Nova Lei de Cotas</a>,
+                <a href="https://vstiago.github.io/estudante-br/fies/">Simulador Financeiro FIES / ProUni 50% + FIES 50%</a>,
+                <a href="https://vstiago.github.io/estudante-br/bolsas/">PNAES e Bolsas</a>,
+                <a href="https://vstiago.github.io/estudante-br/tecnico/">Ensino Técnico / IFs / ETEC</a>
                 e
-                <a href="https://vstiago.github.io/estudante-br/catalogo-tecnico/" target="_blank" rel="noopener noreferrer">Catálogo Técnico CNCT</a>.
+                <a href="https://vstiago.github.io/estudante-br/catalogo-tecnico/">Catálogo Técnico CNCT</a>.
               </aside>
             </div>
 
@@ -2840,12 +2842,12 @@
               <aside class="sister-callout no-print" aria-label="Ingresso e acúmulo de bolsas no estudante-br">
                 <strong>Vai ingressar em licenciatura pelo SISU ou acumular bolsas?</strong>
                 Planeje a entrada e o acúmulo de benefícios no projeto irmão
-                <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-                <a href="https://vstiago.github.io/estudante-br/sisu/" target="_blank" rel="noopener noreferrer">SISU Multi-ENEM 2027 ↗</a>
+                <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+                <a href="https://vstiago.github.io/estudante-br/sisu/">SISU Multi-ENEM 2027</a>
                 (com selo Pé-de-Meia Licenciaturas),
-                <a href="https://vstiago.github.io/estudante-br/bolsas/" target="_blank" rel="noopener noreferrer">PNAES e Matriz de Acúmulo de Bolsas ↗</a>
+                <a href="https://vstiago.github.io/estudante-br/bolsas/">PNAES e Matriz de Acúmulo de Bolsas</a>
                 (PIBID, PIBIC, PBP e CadÚnico/Bolsa Família) e
-                <a href="https://vstiago.github.io/estudante-br/estagio/" target="_blank" rel="noopener noreferrer">Lei do Estágio ↗</a>.
+                <a href="https://vstiago.github.io/estudante-br/estagio/">Lei do Estágio</a>.
               </aside>
             </div>
           </div>
@@ -3139,13 +3141,13 @@
               <aside class="sister-callout no-print" aria-label="Inclusão escolar e acessibilidade no estudante-br">
                 <strong>Estudante PcD ou TEA na educação básica?</strong>
                 Consulte o direito à matrícula e ao Atendimento Educacional Especializado no
-                <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-                <a href="https://vstiago.github.io/estudante-br/basica/" target="_blank" rel="noopener noreferrer">Inclusão Escolar e AEE ↗</a>
+                <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+                <a href="https://vstiago.github.io/estudante-br/basica/">Inclusão Escolar e AEE</a>
                 (sem exigência prévia de laudo nem cobrança extra — LBI / STF ADI 5357 e Lei nº
                 15.100/2025),
-                <a href="https://vstiago.github.io/estudante-br/escolas/" target="_blank" rel="noopener noreferrer">Buscador de Escolas com AEE e Acessibilidade ↗</a>
+                <a href="https://vstiago.github.io/estudante-br/escolas/">Buscador de Escolas com AEE e Acessibilidade</a>
                 e
-                <a href="https://vstiago.github.io/estudante-br/meia-entrada/" target="_blank" rel="noopener noreferrer">Meia-Entrada e Passe Livre Estudantil ↗</a>.
+                <a href="https://vstiago.github.io/estudante-br/meia-entrada/">Meia-Entrada e Passe Livre Estudantil</a>.
               </aside>
             </div>
 
@@ -3295,8 +3297,8 @@
               <aside class="sister-callout no-print" aria-label="Guia estudantil de meia-entrada no estudante-br">
                 <strong>Precisa do guia completo de meia-entrada estudantil e passe livre?</strong>
                 Acesse o módulo dedicado no projeto irmão
-                <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-                <a href="https://vstiago.github.io/estudante-br/meia-entrada/" target="_blank" rel="noopener noreferrer">Meia-Entrada e Passe Livre Estudantil ↗</a>
+                <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+                <a href="https://vstiago.github.io/estudante-br/meia-entrada/">Meia-Entrada e Passe Livre Estudantil</a>
                 (Lei nº 12.933/2013, CIE/DNE presencial e EaD, ID Jovem e regras estaduais e
                 municipais de transporte).
               </aside>
@@ -3633,8 +3635,8 @@
               <aside class="sister-callout no-print" aria-label="Material escolar e escola privada no estudante-br">
                 <strong>Dúvidas sobre lista de material escolar ou escola privada?</strong>
                 Audite itens abusivos e cobranças escolares no projeto irmão
-                <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-                <a href="https://vstiago.github.io/estudante-br/material-escolar/" target="_blank" rel="noopener noreferrer">Material Escolar e Escola Privada ↗</a>
+                <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+                <a href="https://vstiago.github.io/estudante-br/material-escolar/">Material Escolar e Escola Privada</a>
                 (Lei nº 12.886/2013, CDC e Lei nº 9.870/1999 — retenção de documentos, planilha de
                 45 dias e desistência).
               </aside>
@@ -4046,10 +4048,10 @@
                 <button type="button" class="btn btn-sm" data-tab-preset="saude-fp-hipertensao">PFPB Hipertensão/41</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="saude-fp-fralda">Fralda Geriátrica</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="saude-fp-dignidade">Dignidade Menstrual</button>
-                <button type="button" class="btn btn-sm" data-tab-preset="saude-rename-cbaf">RENAME UBS + PFPB</button>
-                <button type="button" class="btn btn-sm" data-tab-preset="saude-rename-ceaf">CEAF Alto Custo / LME</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-rename-cbaf">Remédio na UBS + Farmácia Popular</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-rename-ceaf">Alto Custo (Estado) / LME</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="saude-falta-incorporado">Falta SUS / Ouvidoria 136</button>
-                <button type="button" class="btn btn-sm" data-tab-preset="saude-falta-tema6">Fora RENAME (STF Tema 6)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-falta-tema6">Fora da lista SUS (STF Tema 6)</button>
               </div>
             </div>
 
@@ -4058,7 +4060,7 @@
                 <label for="saude-mode">Serviço / Análise no SUS</label>
                 <select id="saude-mode">
                   <option value="farmacia_popular" selected>Farmácia Popular (41 itens) &amp; Dignidade Menstrual</option>
-                  <option value="rename">RENAME — Onde Retirar Remédio no SUS (CBAF / CESAF / CEAF)</option>
+                  <option value="rename">Remédios no SUS (UBS, Programas Especiais e Alto Custo)</option>
                   <option value="falta_sus">Falta de Medicamento no SUS, Ouvidoria 136 e Defensoria</option>
                 </select>
               </div>
@@ -4173,9 +4175,9 @@
                   <label for="saude-ren-comp">Componente ou tipo de dispensação suspeito</label>
                   <select id="saude-ren-comp">
                     <option value="nao_sei" selected>Não sei (rotear pelo perfil da doença)</option>
-                    <option value="cbaf_basico">CBAF — Componente Básico (UBS / REMUME)</option>
-                    <option value="cesaf_estrategico">CESAF — Componente Estratégico (endêmicas / programas MS)</option>
-                    <option value="ceaf_especializado">CEAF — Componente Especializado (Alto Custo / PCDT)</option>
+                    <option value="cbaf_basico">Posto de Saúde / UBS (Atenção Básica)</option>
+                    <option value="cesaf_estrategico">Programas Especiais do Ministério da Saúde</option>
+                    <option value="ceaf_especializado">Farmácia de Alto Custo (Secretaria Estadual / DF)</option>
                     <option value="oncologia_cacon_unacon">Oncologia (CACON / UNACON / APAC)</option>
                     <option value="hospitalar">Uso hospitalar / internação SUS (AIH)</option>
                     <option value="nao_incorporado">Medicamento não incorporado / fora do PCDT</option>
@@ -4189,11 +4191,11 @@
                     <option value="doenca_rara_cronica_alto_custo">Doença rara ou crônica complexa (LME / PCDT)</option>
                     <option value="cancer_oncologia">Câncer / tratamento oncológico</option>
                     <option value="internacao_hospitalar">Internação ou hospital-dia</option>
-                    <option value="fora_pcdt_ou_sem_incorporacao">Fora do PCDT ou sem incorporação na RENAME</option>
+                    <option value="fora_pcdt_ou_sem_incorporacao">Fora do protocolo clínico ou da lista do SUS</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label for="saude-ren-grupo">Subgrupo do CEAF (se aplicável)</label>
+                  <label for="saude-ren-grupo">Grupo na Farmácia de Alto Custo (se aplicável)</label>
                   <select id="saude-ren-grupo">
                     <option value="nao_informado" selected>Não informado</option>
                     <option value="grupo_1a">Grupo 1A (Compra centralizada MS)</option>
@@ -4210,7 +4212,7 @@
               <div class="checks-grid">
                 <label class="check-label">
                   <input id="saude-ren-consta" type="checkbox" checked />
-                  <span>Medicamento consta na RENAME / SUS</span>
+                  <span>Medicamento consta na lista oficial do SUS</span>
                 </label>
                 <label class="check-label">
                   <input id="saude-ren-anvisa" type="checkbox" checked />
@@ -4248,8 +4250,8 @@
                 <div class="field full">
                   <label for="saude-fal-sit">Situação do medicamento</label>
                   <select id="saude-fal-sit">
-                    <option value="incorporado_em_falta" selected>Incorporado na RENAME em falta de estoque</option>
-                    <option value="incorporado_atraso_ceaf">Incorporado no CEAF (atraso ou suspensão)</option>
+                    <option value="incorporado_em_falta" selected>Na lista oficial do SUS, mas em falta de estoque</option>
+                    <option value="incorporado_atraso_ceaf">Lista de Alto Custo do Estado (atraso ou suspensão)</option>
                     <option value="nao_incorporado_com_anvisa">Não incorporado (com registro Anvisa — STF Tema 6)</option>
                     <option value="sem_registro_anvisa">Sem registro na Anvisa (STF Tema 500)</option>
                     <option value="oncologico_incorporado_ou_fora">Medicamento oncológico (incorporado ou fora do SUS)</option>
@@ -4258,11 +4260,11 @@
                 <div class="field full">
                   <label for="saude-fal-comp">Ente / componente pactuado (quando incorporado)</label>
                   <select id="saude-fal-comp">
-                    <option value="cbaf_municipal" selected>CBAF Municipal (UBS / Farmácia Básica)</option>
-                    <option value="cesaf_estrategico">CESAF Estratégico (União / MS)</option>
-                    <option value="ceaf_1a_uniao">CEAF Grupo 1A (União + Estado)</option>
-                    <option value="ceaf_1b_estado">CEAF Grupo 1B (Estado / DF)</option>
-                    <option value="ceaf_2_estado">CEAF Grupo 2 (Estado / DF)</option>
+                    <option value="cbaf_municipal" selected>Posto de Saúde Municipal (UBS / Farmácia Básica)</option>
+                    <option value="cesaf_estrategico">Programas Estratégicos (União / MS)</option>
+                    <option value="ceaf_1a_uniao">Alto Custo Grupo 1A (União + Estado)</option>
+                    <option value="ceaf_1b_estado">Alto Custo Grupo 1B (Estado / DF)</option>
+                    <option value="ceaf_2_estado">Alto Custo Grupo 2 (Estado / DF)</option>
                     <option value="oncologia_sus">Oncologia SUS (CACON / UNACON)</option>
                     <option value="nao_aplica">Não se aplica (medicamento não incorporado)</option>
                   </select>
@@ -4303,7 +4305,7 @@
                 </label>
                 <label class="check-label">
                   <input id="saude-fal-sem-subst" type="checkbox" />
-                  <span>Tema 6/500: sem substituto na RENAME</span>
+                  <span>Tema 6/500: sem substituto na lista oficial do SUS</span>
                 </label>
                 <label class="check-label">
                   <input id="saude-fal-evidencia" type="checkbox" />
@@ -4875,14 +4877,14 @@
               <aside class="sister-callout no-print" aria-label="Ferramentas estudantis no estudante-br">
                 <strong>Filho(a) maior cursando ensino técnico ou superior?</strong>
                 Simule ingresso, bolsas e contratos de estudante no projeto irmão
-                <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer">estudante-br ↗</a>:
-                <a href="https://vstiago.github.io/estudante-br/sisu/" target="_blank" rel="noopener noreferrer">SISU Multi-ENEM</a>,
-                <a href="https://vstiago.github.io/estudante-br/cotas/" target="_blank" rel="noopener noreferrer">Cotas</a>,
-                <a href="https://vstiago.github.io/estudante-br/fies/" target="_blank" rel="noopener noreferrer">FIES</a>,
-                <a href="https://vstiago.github.io/estudante-br/bolsas/" target="_blank" rel="noopener noreferrer">PNAES e Bolsas</a>,
-                <a href="https://vstiago.github.io/estudante-br/tecnico/" target="_blank" rel="noopener noreferrer">Ensino Técnico/IFs</a>,
-                <a href="https://vstiago.github.io/estudante-br/catalogo-tecnico/" target="_blank" rel="noopener noreferrer">Catálogo Técnico</a> e
-                <a href="https://vstiago.github.io/estudante-br/estagio/" target="_blank" rel="noopener noreferrer">Lei do Estágio</a>.
+                <a href="https://vstiago.github.io/estudante-br/">estudante-br</a>:
+                <a href="https://vstiago.github.io/estudante-br/sisu/">SISU Multi-ENEM</a>,
+                <a href="https://vstiago.github.io/estudante-br/cotas/">Cotas</a>,
+                <a href="https://vstiago.github.io/estudante-br/fies/">FIES</a>,
+                <a href="https://vstiago.github.io/estudante-br/bolsas/">PNAES e Bolsas</a>,
+                <a href="https://vstiago.github.io/estudante-br/tecnico/">Ensino Técnico/IFs</a>,
+                <a href="https://vstiago.github.io/estudante-br/catalogo-tecnico/">Catálogo Técnico</a> e
+                <a href="https://vstiago.github.io/estudante-br/estagio/">Lei do Estágio</a>.
               </aside>
             </div>
           </div>
@@ -4896,71 +4898,20 @@
       <div id="print-dossier-footer" class="print-only print-dossier-footer"></div>
     </main>
 
-    <section class="dev-section">
-      <div class="container">
-        <details class="dev-details">
-          <summary class="dev-summary">
-            <span>Para desenvolvedores e agentes de IA (MCP, API REST e código aberto)</span>
-            <span class="dev-summary-hint">Abrir / fechar</span>
-          </summary>
-          <div class="dev-details-body">
-            <p style="margin: 0; color: var(--ink-secondary); font-size: 0.92rem">
-              Rode localmente sem custo via <code>stdio</code> para agentes de IA, ou suba em
-              segundos no Google Cloud Run com <code>/mcp</code> (Streamable HTTP) e API REST
-              <code>/api/v1/*</code>. Consulte também
-              <a href="./llms.txt"><code>llms.txt</code></a> e o repositório
-              <a href="https://github.com/vstiago/direitos-br" target="_blank" rel="noopener noreferrer"
-                >vstiago/direitos-br</a
-              >.
-            </p>
-
-            <div class="dev-grid">
-              <div class="code-card">
-                <div class="code-card-head">
-                  <span>Cliente MCP local (Claude Desktop / Cursor · zero custo)</span>
-                  <button type="button" class="btn btn-sm" data-copy-target="snippet-mcp-stdio">Copiar</button>
-                </div>
-                <pre id="snippet-mcp-stdio">{
-  "mcpServers": {
-    "direitos-br": {
-      "command": "uvx",
-      "args": ["--from", "git+https://github.com/vstiago/direitos-br", "direitos-br-mcp"]
-    }
-  }
-}</pre>
-              </div>
-
-              <div class="code-card">
-                <div class="code-card-head">
-                  <span>API REST Cloud Run &amp; Endpoint MCP Streamable HTTP</span>
-                  <button type="button" class="btn btn-sm" data-copy-target="snippet-cloudrun">Copiar</button>
-                </div>
-                <pre id="snippet-cloudrun"># Endpoint MCP remoto: &lt;URL_CLOUD_RUN&gt;/mcp
-curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-15" \
-  -H "Content-Type: application/json" \
-  -d '{"membros":[{"idade":31,"renda_mensal":"400.00"},{"idade":4}]}'</pre>
-              </div>
-            </div>
-          </div>
-        </details>
-      </div>
-    </section>
-
     <footer class="footer">
       <div class="container">
         <p id="footer-disclaimer" style="margin: 0 0 6px"></p>
         <p style="margin: 0">
-          Código aberto sob licença MIT em
+          Projeto aberto sob licença MIT no
           <a href="https://github.com/vstiago/direitos-br" target="_blank" rel="noopener noreferrer"
-            >vstiago/direitos-br</a
-          >. Parâmetros compilados de <code>src/direitos_br/**/data/*.toml</code>. Projetos irmãos:
-          <a href="https://vstiago.github.io/mei-br/" target="_blank" rel="noopener noreferrer"
-            >mei-br (MEI &amp; ME)</a
-          >
-          e
-          <a href="https://vstiago.github.io/estudante-br/" target="_blank" rel="noopener noreferrer"
-            >estudante-br (Estudantes)</a
-          >.
+            >GitHub</a
+          >. Ecossistema Aberto BR:
+          <a href="https://vstiago.github.io/">Portal Central</a> ·
+          <a href="https://vstiago.github.io/mei-br/">mei-br (MEI &amp; ME)</a> ·
+          <a href="https://vstiago.github.io/estudante-br/">estudante-br (Estudantes)</a> ·
+          <a href="https://vstiago.github.io/atlas-risco-br/">atlas-risco-br (Risco Climático)</a> ·
+          <a href="https://vstiago.github.io/dev/">Para desenvolvedores (/dev/)</a> ·
+          <a href="./llms.txt">llms.txt</a>.
         </p>
         <!-- BUILD:FOOTER_DIRECTORY -->
       </div>
@@ -4969,7 +4920,7 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
     <dialog id="share-modal" class="share-modal no-print" aria-labelledby="share-modal-title">
       <div class="share-modal-card">
         <div class="share-modal-head">
-          <h3 id="share-modal-title">Compartilhar configuração (100% offline · Zero-PII)</h3>
+          <h3 id="share-modal-title">Compartilhar simulação sem enviar dados</h3>
           <button
             type="button"
             id="btn-close-share-modal"
@@ -4980,8 +4931,8 @@ curl -sS -X POST "&lt;URL_CLOUD_RUN&gt;/api/v1/checkup?data_referencia=2026-10-1
           </button>
         </div>
         <p class="share-modal-note">
-          Seus parâmetros vão somente no <code>#fragmento</code> deste endereço (nunca enviados a
-          servidores) e nenhum dado pessoal entra no link ou no QR Code.
+          Seus dados ficam salvos direto no endereço desta página (nunca enviados a servidores) e
+          nenhum CPF ou informação pessoal entra no link ou no QR Code.
         </p>
         <div id="share-qr-container" class="qr-preview-box"></div>
         <p id="share-qr-note" class="share-qr-note"></p>

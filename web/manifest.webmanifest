@@ -1,8 +1,8 @@
 {
   "id": "/direitos-br/",
-  "name": "direitos-br — 46 Calculadoras Zero-PII de Direitos no Brasil",
+  "name": "direitos-br — 46 Calculadoras Gratuitas de Direitos no Brasil",
   "short_name": "direitos-br",
-  "description": "Calculadora determinística, gratuita e 100% offline com 46 ferramentas Zero-PII: Social, Trabalho/INSS, Moradia, Consumidor, SUS, Bancos/Pix, Impostos e Justiça.",
+  "description": "Simulador gratuito, sem cadastro e 100% no navegador com 46 ferramentas: Social, Trabalho/INSS, Moradia, Consumidor, SUS, Bancos/Pix, Impostos e Justiça.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

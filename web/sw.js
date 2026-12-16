@@ -1,8 +1,9 @@
-const CACHE_NAME = "direitos-br-v0.25.0";
+const CACHE_NAME = "direitos-br-v0.25.0-eco2";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./styles.css",
+  "./theme-init.js",
   "./app.js",
   "./shared-state.js",
   "./qrcode.js",
@@ -89,6 +90,7 @@ self.addEventListener("fetch", (event) => {
     request.mode === "navigate" ||
     p.endsWith("/") ||
     p.endsWith("/index.html") ||
+    p.endsWith("/theme-init.js") ||
     p.endsWith("/app.js") ||
     p.endsWith("/webmcp.js") ||
     p.endsWith("/shared-state.js") ||

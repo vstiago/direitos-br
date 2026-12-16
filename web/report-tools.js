@@ -1,6 +1,6 @@
 /**
  * Ferramentas de dossiê imprimível (A4), cópia de resumo, texto de protocolo
- * e inclusão opcional de QR Code offline (Zero-PII).
+ * e inclusão opcional de QR Code offline (sem cadastro).
  */
 
 import { createQrSvgElement } from "./qrcode.js";
@@ -223,7 +223,7 @@ export function buildPlainTextSummary({
   generatedAtLabel = "",
 }) {
   const sections = [
-    "DIREITOS BR — RESUMO DE SIMULAÇÃO (ZERO-PII)",
+    "DIREITOS BR — RESUMO DE SIMULAÇÃO (SEM CADASTRO)",
     `Calculadora: ${cleanText(calcTitle) || "Simulação"}`,
   ];
 
@@ -320,7 +320,7 @@ function detectChannelDescriptor(calcKey, submode) {
     }
     if (mode === "rename") {
       return {
-        orgao: "UBS / Farmácia de Alto Custo (CEAF) / Ouvidoria SUS (136)",
+        orgao: "UBS / Farmácia de Alto Custo / Ouvidoria SUS (136)",
         referencia: "Relação Nacional de Medicamentos Essenciais (RENAME / SUS)",
         alvoPlaceholder: "[INSIRA UNIDADE DE SAÚDE E COMPONENTE DO MEDICAMENTO]",
       };
@@ -682,7 +682,7 @@ export function populatePrintDossier({
     brandRow.className = "print-brand-row";
 
     const brandTitle = doc.createElement("strong");
-    brandTitle.textContent = "Direitos BR · Dossiê de Simulação (Zero-PII)";
+    brandTitle.textContent = "Direitos BR · Dossiê de Simulação";
     const brandCategory = doc.createElement("span");
     brandCategory.textContent = calcCategory || "Simulador Público";
     brandRow.append(brandTitle, brandCategory);
@@ -739,7 +739,7 @@ export function populatePrintDossier({
       "Simulador informativo de caráter educacional. Não substitui protocolo oficial, análise documental em órgão competente nem orientação jurídica individualizada.";
     const privacyP = doc.createElement("p");
     privacyP.textContent =
-      "Garantia Zero-PII: nenhum dado pessoal identificável é incluído neste documento ou no QR Code.";
+      "Sem coleta de dados: nenhum dado pessoal identificável é incluído neste documento ou no QR Code.";
 
     noteWrap.append(legalP, privacyP);
     nodes.push(noteWrap);
@@ -758,7 +758,7 @@ export function populatePrintDossier({
         capTitle.textContent = "Reabrir esta simulação";
         const capDesc = doc.createElement("span");
         capDesc.textContent =
-          "Escaneie para carregar estes parâmetros sem redigitar (100% no #fragmento offline).";
+          "Escaneie para carregar estes parâmetros sem redigitar (salvos direto no endereço da página).";
         caption.append(capTitle, capDesc);
         qrBox.append(svg, caption);
       } catch {
@@ -837,7 +837,7 @@ export function renderSummaryCardPngDataUrl(
 
   ctx.font = "bold 15px system-ui, sans-serif";
   ctx.fillStyle = "#556474";
-  const rightMeta = refDateLabel ? `Tabela ${cleanText(refDateLabel)} · Zero-PII` : "100% Zero-PII";
+  const rightMeta = refDateLabel ? `Tabela ${cleanText(refDateLabel)} · Sem cadastro` : "100% Offline · Sem cadastro";
   const rmW = ctx.measureText(rightMeta).width;
   ctx.fillText(rightMeta, 1024 - rmW, 80);
 
