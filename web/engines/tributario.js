@@ -14,7 +14,7 @@ import {
   loadParams,
   parseDecimalParts,
   toCents,
-} from "../engine.js";
+} from "./core.js";
 
 export const AVISO_LEGAL_TRIBUTARIO =
   "Resultado informativo baseado exclusivamente na legislação tributária federal vigente " +

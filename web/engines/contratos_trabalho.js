@@ -8,14 +8,13 @@
 
 import {
   assertZeroPii,
-  computeInssProgressivo,
-  computeIrrf2026,
   formatBrlFromCents,
   fromCents,
   loadParams,
   parseDecimalParts,
   toCents,
-} from "../engine.js";
+} from "./core.js";
+import { computeInssProgressivo, computeIrrf2026 } from "./clt_renda.js";
 
 export const AVISO_LEGAL_IMOBILIARIO =
   "Resultado informativo baseado exclusivamente na Lei do Inquilinato (Lei nº 8.245/1991), na " +

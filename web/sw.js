@@ -1,7 +1,7 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
 const CACHE_PREFIX = "direitos-br-";
-const CACHE_NAME = "direitos-br-v0.25.0-eco3r4";
+const CACHE_NAME = "direitos-br-v0.25.0-eco4";
 
 const PRECACHE_URLS = [
   "./",
@@ -21,18 +21,36 @@ const PRECACHE_URLS = [
   "./vendor/ecobr/share-state-core.js",
   "./vendor/ecobr/sw-runtime.js",
   "./app.js",
+  "./app/loaders.js",
+  "./app/meta.js",
+  "./app/presets.js",
+  "./app/render-cidadania-edu-pcd.js",
+  "./app/render-consumidor-saude.js",
+  "./app/render-familia-social.js",
+  "./app/render-fin-trib-justica.js",
+  "./app/render-moradia-campo-credito.js",
+  "./app/render-trabalho-inss.js",
+  "./app/render-utils.js",
+  "./app/report-actions.js",
+  "./app/state.js",
   "./shared-state.js",
   "./qrcode.js",
   "./share-state.js",
   "./report-tools.js",
   "./engine.js",
-  "./engines/contratos_trabalho.js",
-  "./engines/mobilidade_cidadania.js",
+  "./engines/clt_renda.js",
   "./engines/consumidor.js",
-  "./engines/saude.js",
+  "./engines/contratos_trabalho.js",
+  "./engines/core.js",
+  "./engines/educacao_pcd_cidadania.js",
+  "./engines/familia_social.js",
   "./engines/financeiro.js",
-  "./engines/tributario.js",
+  "./engines/habitacao_campo_credito.js",
   "./engines/justica.js",
+  "./engines/mobilidade_cidadania.js",
+  "./engines/saude.js",
+  "./engines/trabalho_inss.js",
+  "./engines/tributario.js",
   "./data/params.json",
   "./data/consumidor.json",
   "./data/saude.json",
@@ -81,7 +99,13 @@ self.EcoBrSw.registerServiceWorker(self, {
   offlineRedirectSingleSlug: true,
   networkFirstMatcher: (url) => {
     const p = url.pathname;
-    if (p.includes("/vendor/ecobr/")) return true;
+    if (
+      p.includes("/vendor/ecobr/") ||
+      p.includes("/app/") ||
+      p.includes("/engines/")
+    ) {
+      return true;
+    }
     return NETWORK_FIRST_SUFFIXES.some((suffix) => p.endsWith(suffix));
   },
 });
