@@ -53,7 +53,7 @@ export function collectActiveFieldsMap(panelEl) {
 export function getAllowedFieldIdsByTab() {
   if (appState.cachedAllowedFieldsByTab) return appState.cachedAllowedFieldsByTab;
   const byCalc = new Map();
-  const map = {};
+  const map = Object.create(null);
   for (const [calcKey, meta] of Object.entries(CALC_META)) {
     const panel = el(meta.panelId);
     const ids = new Set();

@@ -183,7 +183,9 @@ export const TAB_CANONICAL_HASH = Object.fromEntries(
   Object.entries(CALC_META).map(([k, v]) => [k, v.hash]),
 );
 
-export const TAB_HASH_ALIASES = { paa: "tab-btn-pronaf" };
+export const TAB_HASH_ALIASES = Object.assign(Object.create(null), {
+  paa: "tab-btn-pronaf",
+});
 for (const [calcKey, aliases] of [
   ["tab-btn-familia", "familia bolsa-familia"],
   ["tab-btn-emprego", "emprego"],
@@ -208,7 +210,7 @@ for (const [calcKey, aliases] of [
   for (const alias of aliases.split(" ")) TAB_HASH_ALIASES[alias] = calcKey;
 }
 
-export const HASH_SUBMODE_MAP = {};
+export const HASH_SUBMODE_MAP = Object.create(null);
 for (const [selectId, value, aliases] of [
   ["moradia-mode", "mcmv", "mcmv"],
   ["moradia-mode", "reforma", "reforma reforma-casa-brasil"],

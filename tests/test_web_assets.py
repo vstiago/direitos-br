@@ -2447,6 +2447,11 @@ await flush(6);
 assert.equal(docMock.getElementById("session-sync-bar").hidden, false);
 assert.ok(docMock.getElementById("session-sync-status").textContent.length > 0);
 
+locMock.hash = "#constructor&s=eyJ2IjoyLCJmIjp7IngiOiIxIn19";
+winMock.dispatchEvent(new MockEvent("hashchange"));
+await flush(6);
+assert.equal(docMock.getElementById("calc-hub").hidden, false);
+
 docMock.getElementById("btn-back-hub")?.dispatchEvent(new MockEvent("click"));
 await flush(3);
 assert.equal(docMock.getElementById("calc-hub").hidden, false);
