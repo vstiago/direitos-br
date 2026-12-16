@@ -545,7 +545,7 @@ export function renderEmpregadoDomesticoResults(target) {
         </div>
       </div>
       ${alertasHtml}
-      <div class="program-legal">${esc(res.aviso_legal || domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_TRABALHO_COMPLEMENTAR || AVISO_LEGAL)}</div>
+      <div class="program-legal">${esc(res.aviso_legal || getDomainEngine("contratos_trabalho.js")?.AVISO_LEGAL_TRABALHO_COMPLEMENTAR || AVISO_LEGAL)}</div>
     `;
   } catch (err) {
     renderErrorBox(target, err);
@@ -622,7 +622,7 @@ export function renderAdicionaisCltResults(target) {
         </div>
       </div>
       ${alertasHtml}
-      <div class="program-legal">${esc(res.aviso_legal || domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_TRABALHO_COMPLEMENTAR || AVISO_LEGAL)}</div>
+      <div class="program-legal">${esc(res.aviso_legal || getDomainEngine("contratos_trabalho.js")?.AVISO_LEGAL_TRABALHO_COMPLEMENTAR || AVISO_LEGAL)}</div>
     `;
   } catch (err) {
     renderErrorBox(target, err);

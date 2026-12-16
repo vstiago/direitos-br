@@ -1622,20 +1622,27 @@ export function applyPresetFields(presetId, { appState, el }) {
 export function renderTriageOptions(key, panelEl) {
   const items = TRIAGE_SITUATIONS[key];
   if (!panelEl || !items) return false;
+  const grid = document.createElement("div");
+  grid.className = "triage-shortcuts-grid";
+  for (const item of items) {
+    const sBtn = document.createElement("button");
+    sBtn.type = "button";
+    sBtn.className = "triage-shortcut";
+    sBtn.dataset.triageTab = item.tab;
+    if (item.submodeSelect && item.submodeValue) {
+      sBtn.dataset.triageSelect = item.submodeSelect;
+      sBtn.dataset.triageValue = item.submodeValue;
+    }
+    const sTitle = document.createElement("span");
+    sTitle.className = "triage-shortcut-title";
+    sTitle.textContent = item.title;
+    const sDesc = document.createElement("span");
+    sDesc.className = "triage-shortcut-desc";
+    sDesc.textContent = item.desc;
+    sBtn.append(sTitle, sDesc);
+    grid.appendChild(sBtn);
+  }
+  panelEl.replaceChildren(grid);
   panelEl.hidden = false;
-  panelEl.innerHTML = items
-    .map(
-      (item) => `
-      <button
-        type="button"
-        class="triage-option"
-        data-triage-tab="${item.tab}"
-        ${item.submodeSelect ? `data-triage-select="${item.submodeSelect}" data-triage-value="${item.submodeValue}"` : ""}
-      >
-        <strong>${item.title}</strong>
-        <span>${item.desc}</span>
-      </button>`,
-    )
-    .join("");
   return true;
 }

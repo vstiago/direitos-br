@@ -20,6 +20,7 @@ import {
   DEFAULT_HERO_H1,
   DEFAULT_HERO_SUBTITLE,
   DEFAULT_PAGE_TITLE,
+  DISPATCH,
   HASH_SUBMODE_MAP,
   PARAM_BAR_PANELS,
   TAB_HASH_ALIASES,
@@ -40,31 +41,10 @@ import {
   resetPanelFieldsToDefaults,
 } from "./app/state.js";
 
-const DISPATCH = {
-  "tab-btn-familia": ["render-familia-social.js", "renderFamiliaResults", null],
-  "tab-btn-emprego": ["render-familia-social.js", "renderEmpregoResults", null],
-  "tab-btn-seguro": ["render-trabalho-inss.js", "renderSeguroResults", null],
-  "tab-btn-abono": ["render-trabalho-inss.js", "renderAbonoResults", null],
-  "tab-btn-inss": ["render-trabalho-inss.js", "renderInssResults", "syncInssGroupVisibility"],
-  "tab-btn-irrf": ["render-trabalho-inss.js", "renderIrrfResults", null],
-  "tab-btn-clt": ["render-trabalho-inss.js", "renderCltResults", "syncCltGroupVisibility"],
-  "tab-btn-mei": ["render-trabalho-inss.js", "renderMeiPjResults", "syncMeiGroupVisibility"],
-  "tab-btn-pronaf": ["render-moradia-campo-credito.js", "renderPronafResults", "syncCampoGroupVisibility"],
-  "tab-btn-credito": ["render-moradia-campo-credito.js", "renderCreditoResults", "syncCreditoGroupVisibility"],
-  "tab-btn-mcmv": ["render-moradia-campo-credito.js", "renderMcmvResults", "syncMoradiaGroupVisibility"],
-  "tab-btn-educacao": ["render-cidadania-edu-pcd.js", "renderEducacaoResults", "syncEduGroupVisibility"],
-  "tab-btn-pcd": ["render-cidadania-edu-pcd.js", "renderPcdResults", "syncPcdGroupVisibility"],
-  "tab-btn-regionais": ["render-cidadania-edu-pcd.js", "renderRegionaisResults", "syncRegionaisGroupVisibility"],
-  "tab-btn-consumidor": ["render-consumidor-saude.js", "renderConsumidorResults", "syncConsumidorGroupVisibility"],
-  "tab-btn-saude": ["render-consumidor-saude.js", "renderSaudeResults", "syncSaudeGroupVisibility"],
-  "tab-btn-financeiro": ["render-fin-trib-justica.js", "renderFinanceiroResults", "syncFinanceiroGroupVisibility"],
-  "tab-btn-tributario": ["render-fin-trib-justica.js", "renderTributarioResults", "syncTributarioGroupVisibility"],
-  "tab-btn-justica": ["render-fin-trib-justica.js", "renderJusticaResults", "syncJusticaGroupVisibility"],
-};
-
 let paramsPromise = null;
 let sharedStorePromise = null;
 let activeTriageKey = null;
+let navToken = 0;
 
 const isSinglePageMode = () => document.body?.dataset?.pageMode === "single";
 const safeTry = (fn) => Promise.resolve().then(fn).catch(() => null);
@@ -94,9 +74,13 @@ async function ensureSharedStore() {
   if (!sharedStorePromise) {
     sharedStorePromise = loadSharedState()
       .then(({ createSharedStateStore }) => {
-        appState.sharedStore = createSharedStateStore({
-          storage: typeof window !== "undefined" ? window.localStorage : null,
-        });
+        let storage = null;
+        try {
+          storage = typeof window !== "undefined" ? window.sessionStorage : null;
+        } catch {
+          storage = null;
+        }
+        appState.sharedStore = createSharedStateStore({ storage });
         const chk = el("chk-session-sync");
         if (chk) chk.checked = appState.sharedStore.isSyncEnabled();
         return appState.sharedStore;
@@ -109,15 +93,17 @@ async function ensureSharedStore() {
   return sharedStorePromise;
 }
 
-function makeSpan(cls, prefix, strongText) {
+function makeSpan(cls, prefix, strongText, strongCls = "", suffix = "") {
   const span = document.createElement("span");
   if (cls) span.className = cls;
   if (prefix != null) span.append(document.createTextNode(String(prefix)));
   if (strongText != null) {
     const strong = document.createElement("strong");
+    if (strongCls) strong.className = strongCls;
     strong.textContent = String(strongText);
     span.append(strong);
   }
+  if (suffix) span.append(document.createTextNode(String(suffix)));
   return span;
 }
 
@@ -125,24 +111,18 @@ function renderParamBanner() {
   const banner = el("param-banner");
   if (!banner || !appState.paramsBundle) return;
   try {
-    const { params: p, refDate } = loadParamsLite(appState.paramsBundle, getSelectedRefDate());
-    const badge = p.meta.provisional
-      ? makeSpan("badge-prov", "PROVISÓRIO")
-      : makeSpan("pill", `Vigência ${p.meta.effective_from}`);
+    const { params } = loadParamsLite(appState.paramsBundle, getSelectedRefDate());
+    const sm = params.salario_minimo;
+    const bf = params.bolsa_familia;
+    const provBadge = params.meta.provisional
+      ? makeSpan("param-pill is-provisional", `Tabela PROVISÓRIA (${params.meta.version})`)
+      : makeSpan("param-pill", "Vigência: ", params.meta.version, "", ` (desde ${params.meta.effective_from})`);
     banner.replaceChildren(
-      makeSpan("pill", `Versão ${p.meta.version}`),
-      document.createTextNode(" "),
-      badge,
-      document.createTextNode(" "),
-      makeSpan("", "Data: ", refDate),
-      document.createTextNode(" "),
-      makeSpan("", "Salário Mínimo: ", formatBrlStr(p.salario_minimo.valor)),
-      document.createTextNode(" "),
-      makeSpan("", "Teto INSS: ", formatBrlStr(p.inss.teto_contribuicao_beneficio)),
-      document.createTextNode(" "),
-      makeSpan("", "IRPF isenção: ", formatBrlStr(p.irpf.isencao_total_mensal_ate)),
-      document.createTextNode(" "),
-      makeSpan("", p.meta.source_summary),
+      provBadge,
+      makeSpan("param-pill", "SM: ", formatBrlStr(sm.valor), "mono"),
+      makeSpan("param-pill", "1/4 SM (BPC): ", formatBrlStr(sm.um_quarto), "mono"),
+      makeSpan("param-pill", "1/2 SM: ", formatBrlStr(sm.meio), "mono"),
+      makeSpan("param-pill", "Piso Bolsa Família: ", formatBrlStr(bf.piso_familiar), "mono"),
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err ?? "Erro inesperado.");
@@ -205,25 +185,26 @@ function snapshotDefaultFormValues() {
 function renderSessionSyncBar(customStatus = "") {
   const bar = el("session-sync-bar");
   if (!bar) return;
-  const active = Boolean(appState.activeCalcKey && CALC_META[appState.activeCalcKey]);
   const store = appState.sharedStore;
   const chips = store ? store.getSummaryChips() : [];
-  bar.hidden = !active || !store;
-  if (!active || !store) return;
+  const syncOn = store ? store.isSyncEnabled() : true;
   const chk = el("chk-session-sync");
-  if (chk) chk.checked = store.isSyncEnabled();
+  if (chk && store) chk.checked = syncOn;
   const statusEl = el("session-sync-status");
   if (statusEl) {
     statusEl.textContent =
       customStatus ||
-      (chips.length
-        ? "Dados comuns reaproveitados automaticamente nesta sessão."
-        : "Dados comuns preenchidos aqui são reaproveitados nas outras calculadoras.");
+      (!syncOn
+        ? "Reaproveitamento pausado nesta sessão."
+        : chips.length
+          ? "Reaproveitando dados desta sessão:"
+          : "Dados comuns preenchidos aqui são reaproveitados nas outras calculadoras.");
   }
   const chipsEl = el("session-sync-chips");
   if (chipsEl) {
     chipsEl.replaceChildren(...chips.map((c) => makeSpan("session-chip", String(c))));
   }
+  bar.hidden = !customStatus && chips.length === 0 && syncOn;
 }
 
 async function applySharedPrefillForPanel(panelId) {
@@ -254,8 +235,11 @@ async function applySharedPrefillForPanel(panelId) {
   renderSessionSyncBar(reusedLabels.length ? `Reaproveitado: ${reusedLabels.join(", ")}.` : "");
 }
 
-function resetAllSessionState() {
+async function resetAllSessionState() {
   appState.sharedStore?.clear();
+  appState.membersState = [];
+  appState.householdFallback = null;
+  appState._membersUiReady = false;
   appState.pinnedScenario = null;
   appState.isProgrammaticUpdate = true;
   try {
@@ -266,16 +250,12 @@ function resetAllSessionState() {
   } finally {
     appState.isProgrammaticUpdate = false;
   }
-  renderSessionSyncBar("Sessão limpa. Campos restaurados para os valores padrão.");
-  if (appState.activeCalcKey === "tab-btn-familia" || appState.activeCalcKey === "tab-btn-emprego") {
-    void safeTry(async () => {
-      const mod = await loadRendererChunk("render-familia-social.js");
-      mod.hydrateMembersFromArray([]);
-      await recomputeAll();
-    });
-  } else {
-    void recomputeAll();
+  renderSessionSyncBar("Atendimento limpo. Nenhum dado mantido na sessão.");
+  if (el("members-container") || appState.activeCalcKey === "tab-btn-familia" || appState.activeCalcKey === "tab-btn-emprego") {
+    const mod = await safeTry(() => loadRendererChunk("render-familia-social.js"));
+    mod?.hydrateMembersFromArray([]);
   }
+  if (appState.activeCalcKey) await recomputeAll();
 }
 
 async function recomputeAll() {
@@ -294,7 +274,12 @@ async function recomputeAll() {
     try {
       await Promise.all([ensureParamsLoaded(), ensureResources(req)]);
     } catch (err) {
+      if (token !== appState.recomputeToken || appState.activeCalcKey !== calcKey) return;
       renderErrorBox(resEl, err);
+      const actions = await safeTry(loadReportActions);
+      if (actions && token === appState.recomputeToken && appState.activeCalcKey === calcKey) {
+        await actions.refreshActiveReportChrome(token);
+      }
       return;
     }
   }
@@ -318,6 +303,7 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
     if (typeof window !== "undefined" && window.location) window.location.assign(APP_BASE_URL.href);
     return;
   }
+  navToken += 1;
   appState.activeCalcKey = null;
   appState.recomputeToken += 1;
   document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = true; });
@@ -365,15 +351,33 @@ async function activateTab(calcKey, { updateHash = true, scrollTop = true, skipP
     return;
   }
 
+  navToken += 1;
   const token = ++appState.recomputeToken;
   appState.activeCalcKey = calcKey;
   document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== meta.panelId; });
   if (el("calc-hub")) el("calc-hub").hidden = true;
   if (el("hero-section")) el("hero-section").hidden = true;
   if (el("active-calc-bar")) el("active-calc-bar").hidden = false;
-  if (el("active-calc-breadcrumb")) el("active-calc-breadcrumb").textContent = `${meta.category} › ${meta.title}`;
+  const breadcrumb = el("active-calc-breadcrumb");
+  if (breadcrumb) {
+    const home = document.createElement("a");
+    home.href = APP_BASE_URL.href;
+    home.className = "breadcrumb-home";
+    home.textContent = "Início";
+    home.addEventListener("click", (ev) => {
+      if (el("calc-hub")) {
+        ev.preventDefault();
+        showHub({ updateHash: true, scrollTop: true });
+      }
+    });
+    const strong = document.createElement("strong");
+    strong.textContent = meta.title;
+    breadcrumb.replaceChildren(home, document.createTextNode(` › ${meta.category} › `), strong);
+  }
   if (el("param-bar")) el("param-bar").hidden = !PARAM_BAR_PANELS.has(meta.panelId);
-  document.title = `${meta.title} — direitos-br`;
+  if (!(isSinglePageMode() && canonicalSlug === document.body?.dataset?.initialCalc && !updateHash)) {
+    document.title = `${meta.title} — direitos-br`;
+  }
   syncActiveCalcExtensions();
 
   if (!skipPrefill) await applySharedPrefillForPanel(meta.panelId);
@@ -384,22 +388,27 @@ async function activateTab(calcKey, { updateHash = true, scrollTop = true, skipP
   if (token !== appState.recomputeToken || appState.activeCalcKey !== calcKey) return;
 
   const targetHash = `#${canonicalSlug || meta.hash}`;
-  if (updateHash && typeof window !== "undefined" && !isSinglePageMode() && window.location.hash !== targetHash && !window.location.hash.includes("&s=")) {
-    window.history.replaceState(null, "", targetHash);
+  if (updateHash && !isSinglePageMode() && window.history?.pushState && window.location.hash !== targetHash) {
+    window.history.pushState(null, "", `${APP_BASE_URL.pathname}${targetHash}`);
   }
   if (scrollTop && typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   await recomputeAll();
 }
 
 async function applyTabPreset(presetId) {
-  const presets = await safeTry(loadPresetsModule);
+  const token = appState.recomputeToken;
+  const calcKey = appState.activeCalcKey;
+  const [presets] = await Promise.all([safeTry(loadPresetsModule), safeTry(ensureSharedStore)]);
+  if (token !== appState.recomputeToken || appState.activeCalcKey !== calcKey) return;
   const nextSubmode = presets?.applyPresetFields(presetId, { appState, el });
   if (nextSubmode === null || nextSubmode === undefined) return;
-  if (appState.activeCalcKey) syncGroupVisibilityForCalc(appState.activeCalcKey, nextSubmode || getSubmodeValueForCalc(appState.activeCalcKey));
+  renderSessionSyncBar();
+  if (calcKey) syncGroupVisibilityForCalc(calcKey, nextSubmode || getSubmodeValueForCalc(calcKey));
   await recomputeAll();
 }
 
 async function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = false } = {}) {
+  const myNav = ++navToken;
   const cleaned = String(rawHash || "").replace(/^#/, "").trim();
   if (!cleaned || cleaned.toLowerCase() === "inicio" || cleaned.toLowerCase() === "hub") {
     showHub({ updateHash: false, scrollTop: false });
@@ -407,9 +416,21 @@ async function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = 
   }
 
   let parsedShare = null;
+  let actions = null;
   if (cleaned.includes("s=")) {
-    const shareMod = await safeTry(loadShareState);
-    const res = shareMod?.parseShareFragment(`#${cleaned}`);
+    const [shareMod, actMod] = await Promise.all([safeTry(loadShareState), safeTry(loadReportActions)]);
+    if (myNav !== navToken) return;
+    actions = actMod;
+    const res = shareMod?.parseShareFragment(`#${cleaned}`, {
+      allowedFieldIdsByTab: actions?.getAllowedFieldIdsByTab?.(),
+    });
+    if (res && !res.ok) {
+      await safeTry(ensureSharedStore);
+      if (myNav !== navToken) return;
+      showHub({ updateHash: false, scrollTop });
+      renderSessionSyncBar(res.error);
+      return;
+    }
     if (res?.ok) parsedShare = res;
   }
 
@@ -417,7 +438,7 @@ async function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = 
   const submodeRule = HASH_SUBMODE_MAP[baseToken];
   const calcKey = TAB_HASH_ALIASES[baseToken] || (CALC_META[`tab-btn-${baseToken}`] ? `tab-btn-${baseToken}` : null);
   if (!calcKey) {
-    if (!isSinglePageMode()) showHub({ updateHash: false, scrollTop: false });
+    if (!isSinglePageMode()) showHub({ updateHash: false, scrollTop });
     return;
   }
   const targetSlug = resolveCanonicalSlugForTarget(calcKey, submodeRule?.value || "");
@@ -427,27 +448,36 @@ async function applyHashOrShareState(rawHash, { updateHash = false, scrollTop = 
     return;
   }
 
-  await safeTry(ensureSharedStore);
+  const needsMembers = Boolean(parsedShare?.members?.length);
+  const [, famMod] = await Promise.all([
+    safeTry(ensureSharedStore),
+    needsMembers ? safeTry(() => loadRendererChunk("render-familia-social.js")) : Promise.resolve(null),
+  ]);
+  if (myNav !== navToken) return;
+
   appState.isProgrammaticUpdate = true;
   try {
-    if (submodeRule && el(submodeRule.selectId)) el(submodeRule.selectId).value = submodeRule.value;
+    if (parsedShare) resetPanelFieldsToDefaults(el(CALC_META[calcKey].panelId));
+    if (submodeRule && el(submodeRule.selectId)) {
+      el(submodeRule.selectId).value = submodeRule.value;
+      if (parsedShare) appState.sharedStore?.markEdited(submodeRule.selectId);
+    }
     if (parsedShare) {
       const refSel = el("ref-date-select");
       if (parsedShare.refDate && refSel && Array.from(refSel.options).some((o) => o.value === parsedShare.refDate)) {
         refSel.value = parsedShare.refDate;
       }
-      const actions = await safeTry(loadReportActions);
-      actions?.hydrateParsedShareFields(calcKey, parsedShare, resetPanelFieldsToDefaults);
-      if (Array.isArray(parsedShare.members) && parsedShare.members.length) {
-        const famMod = await safeTry(() => loadRendererChunk("render-familia-social.js"));
-        famMod?.hydrateMembersFromArray(parsedShare.members);
-      }
+      actions?.hydrateParsedShareFields(calcKey, parsedShare);
+      if (needsMembers) famMod?.hydrateMembersFromArray(parsedShare.members);
     }
   } finally {
     appState.isProgrammaticUpdate = false;
   }
 
   await activateTab(calcKey, { updateHash, scrollTop, skipPrefill: Boolean(parsedShare) });
+  if (parsedShare && appState.activeCalcKey === calcKey) {
+    renderSessionSyncBar("Configuração carregada via link/QR no seu aparelho.");
+  }
 }
 
 function bindCitizenUxControls() {
@@ -458,23 +488,35 @@ function bindCitizenUxControls() {
       renderSessionSyncBar();
     });
   });
-  el("btn-new-session")?.addEventListener("click", resetAllSessionState);
+  el("btn-new-session")?.addEventListener("click", () => { void resetAllSessionState(); });
 
   const triagePanel = el("hub-triage-panel");
   const triageBtns = Array.from(document.querySelectorAll(".triage-btn[data-triage]"));
   triageBtns.forEach((btn) => {
     btn.addEventListener("click", async () => {
       const key = btn.dataset.triage;
-      if (activeTriageKey === key && triagePanel && !triagePanel.hidden) {
-        triagePanel.hidden = true;
+      const alreadyOpen = btn.classList.contains("is-active") && triagePanel && !triagePanel.hidden;
+      triageBtns.forEach((b) => {
+        b.classList.remove("is-active");
+        b.setAttribute("aria-expanded", "false");
+      });
+      if (alreadyOpen) {
         activeTriageKey = null;
-        btn.setAttribute("aria-expanded", "false");
+        triagePanel.hidden = true;
+        triagePanel.replaceChildren();
         return;
       }
-      triageBtns.forEach((b) => b.setAttribute("aria-expanded", b === btn ? "true" : "false"));
       activeTriageKey = key;
+      btn.classList.add("is-active");
+      btn.setAttribute("aria-expanded", "true");
       const mod = await safeTry(loadPresetsModule);
-      if (!mod) { if (triagePanel) triagePanel.hidden = true; return; }
+      if (activeTriageKey !== key) return;
+      if (!mod || !triagePanel) {
+        btn.classList.remove("is-active");
+        btn.setAttribute("aria-expanded", "false");
+        if (triagePanel) triagePanel.hidden = true;
+        return;
+      }
       mod.renderTriageOptions(key, triagePanel);
     });
   });
@@ -605,13 +647,13 @@ function bindHubAndNavigation() {
   const cardKwBySlug = new Map();
   cards.forEach((c) => {
     const slug = resolveCanonicalSlugForTarget(c.dataset.openCalc, c.dataset.submodeValue || "");
-    if (slug && c.dataset.searchTerms) cardKwBySlug.set(slug, c.dataset.searchTerms);
+    if (slug) cardKwBySlug.set(slug, `${c.textContent || ""} ${c.dataset.searchTerms || ""}`.trim());
   });
   const baseItems = Array.from(quickSelect?.options || []).map((opt) => ({
     id: opt.value,
     title: opt.textContent?.trim() || opt.value,
     category: opt.parentElement?.label || "direitos-br",
-    keywords: cardKwBySlug.get(opt.value) || "",
+    keywords: cardKwBySlug.get(opt.value) || opt.textContent?.trim() || opt.value,
   }));
 
   const cmdTrigger = el("btn-cmd-palette");
@@ -628,7 +670,12 @@ function bindHubAndNavigation() {
     paletteEnriched = true;
     void loadPresetsModule()
       .then(({ PALETTE_FALLBACK_KEYWORDS }) => {
-        palette.setItems(baseItems.map((item) => ({ ...item, keywords: item.keywords || PALETTE_FALLBACK_KEYWORDS[item.id] || "" })));
+        palette.setItems(
+          baseItems.map((item) => ({
+            ...item,
+            keywords: [item.id, item.keywords, PALETTE_FALLBACK_KEYWORDS[item.id]].filter(Boolean).join(" "),
+          })),
+        );
       })
       .catch(() => { paletteEnriched = false; });
   };
@@ -780,10 +827,11 @@ async function init() {
       .then(([_params, { createWebMcpController }, cons, sau, fin, trib, just]) => {
         appState.webMcpController = createWebMcpController({
           modelContext: webMcpContext,
-          bundles: { params: appState.paramsBundle, consumidor: cons, saude: sau, financeiro: fin, tributario: trib, justica: just },
-          openCalculator: (slug) => { void applyHashOrShareState(`#${slug}`, { updateHash: true, scrollTop: false }); },
+          bundles: { social: appState.paramsBundle, consumidor: cons, saude: sau, financeiro: fin, tributario: trib, justica: just },
+          openCalculator: (slug) => { void applyHashOrShareState(`#${slug}`, { updateHash: true, scrollTop: true }); },
           getActiveSlug: () =>
             appState.activeCalcKey ? resolveCanonicalSlugForTarget(appState.activeCalcKey, getActiveSubmodeValue()) : null,
+          baseUrl: APP_BASE_URL.href,
         });
         void appState.webMcpController.init?.(
           appState.activeCalcKey ? resolveCanonicalSlugForTarget(appState.activeCalcKey, getActiveSubmodeValue()) : null,

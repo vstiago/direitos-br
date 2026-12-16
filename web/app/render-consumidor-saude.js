@@ -1,7 +1,7 @@
 /** Renderizadores de domínio: Consumidor (CDC, ANAC, ANTT, ANEEL, ANATEL, ANS) e Saúde/SUS. */
 
 import { getDomainEngine } from "./loaders.js";
-import { humanizeCitizenText, statusBadge } from "./render-utils.js";
+import { formatUnitPt, humanizeCitizenText, renderMobilidadeCidadaniaCard, statusBadge } from "./render-utils.js";
 import {
   AVISO_LEGAL,
   appState,
@@ -16,17 +16,6 @@ export function syncConsumidorGroupVisibility(mode) {
   document.querySelectorAll("[data-cons-group]").forEach((groupEl) => {
     groupEl.hidden = groupEl.dataset.consGroup !== mode;
   });
-}
-
-export function formatUnitPt(qtd, unit) {
-  const labels = {
-    horas: "h",
-    dias_corridos: "dias corridos",
-    dias_uteis: "dias úteis",
-    meses: qtd === 1 ? "mês" : "meses",
-    anos: qtd === 1 ? "ano" : "anos",
-  };
-  return `${qtd} ${labels[unit] || unit}`;
 }
 
 export function renderConsumidorResultCard(target, title, kpisHtml, res) {
@@ -78,7 +67,7 @@ export function renderConsumidorResultCard(target, title, kpisHtml, res) {
     ${ressalvasHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || domainEngineCache.get("consumidor.js")?.AVISO_LEGAL_CONSUMIDOR || AVISO_LEGAL)}
+      ${esc(res.aviso_legal || getDomainEngine("consumidor.js")?.AVISO_LEGAL_CONSUMIDOR || AVISO_LEGAL)}
     </p>
   `;
 }
@@ -431,7 +420,7 @@ export function renderSaudeResultCard(target, title, kpisHtml, res, extraHtml = 
     ${passosHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || domainEngineCache.get("saude.js")?.AVISO_LEGAL_SAUDE || AVISO_LEGAL)}
+      ${esc(res.aviso_legal || getDomainEngine("saude.js")?.AVISO_LEGAL_SAUDE || AVISO_LEGAL)}
     </p>
   `;
 }

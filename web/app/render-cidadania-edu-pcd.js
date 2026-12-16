@@ -1,7 +1,7 @@
 /** Renderizadores de domínio: Educação Superior, Direitos PcD, Prioridades/Meia, Trânsito CTB e Regionais. */
 
 import { getDomainEngine } from "./loaders.js";
-import { statusBadge } from "./render-utils.js";
+import { renderMobilidadeCidadaniaCard, statusBadge } from "./render-utils.js";
 import {
   AVISO_LEGAL,
   appState,
@@ -436,38 +436,6 @@ export function renderPcdResults() {
   } catch (err) {
     renderErrorBox(target, err);
   }
-}
-
-export function renderMobilidadeCidadaniaCard(target, title, badgeStatus, kpisHtml, res, extraHtml = "") {
-  const alertsHtml = res.alertas.length
-    ? `<ul class="program-sublist">${res.alertas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
-    : "";
-  const prazosHtml = res.prazos.length
-    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais / Regulatórios</span></div><ul class="program-sublist">${res.prazos.map((p) => `<li><strong>${esc(p.descricao)}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
-    : "";
-  const passosHtml = res.passos_acao.length
-    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Onde e como agir (roteiro prático)</span></div><ul class="program-sublist">${res.passos_acao.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(s.acao)}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
-    : "";
-  const citacoesHtml = res.citacoes
-    .map((c) => `${c.norma} (${c.dispositivo})`)
-    .join(" · ");
-
-  target.innerHTML = `
-    <div class="sheet-header">
-      <h2>${esc(title)}</h2>
-      ${statusBadge(badgeStatus)}
-    </div>
-    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
-    <div class="kpi-strip">${kpisHtml}</div>
-    ${extraHtml}
-    ${prazosHtml}
-    ${alertsHtml}
-    ${passosHtml}
-    <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
-    <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || domainEngineCache.get("mobilidade_cidadania.js")?.AVISO_LEGAL_MOBILIDADE_CIDADANIA || AVISO_LEGAL)}
-    </p>
-  `;
 }
 
 export function syncRegionaisGroupVisibility(mode) {

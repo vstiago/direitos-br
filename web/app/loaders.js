@@ -67,6 +67,7 @@ export function loadDomainEngine(filename) {
     const promise = import(new URL(`engines/${filename}`, APP_BASE_URL).href)
       .then((mod) => {
         engineCache.set(filename, mod);
+        if (enginePromises.get(filename) === promise) enginePromises.delete(filename);
         return mod;
       })
       .catch((err) => {
@@ -97,6 +98,7 @@ export function loadRendererChunk(filename) {
     const promise = import(new URL(`app/${filename}`, APP_BASE_URL).href)
       .then((mod) => {
         rendererCache.set(filename, mod);
+        if (rendererPromises.get(filename) === promise) rendererPromises.delete(filename);
         return mod;
       })
       .catch((err) => {
@@ -151,6 +153,7 @@ export function loadDomainBundle(name) {
       })
       .then((data) => {
         setCachedBundle(name, data);
+        if (bundlePromises.get(name) === promise) bundlePromises.delete(name);
         return data;
       })
       .catch((err) => {

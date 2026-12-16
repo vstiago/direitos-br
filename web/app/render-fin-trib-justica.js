@@ -1,7 +1,7 @@
 /** Renderizadores de domínio: Bancos/Dívidas, Tributário/Reforma e Acesso à Justiça/Pensão. */
 
 import { getDomainEngine } from "./loaders.js";
-import { statusBadge } from "./render-utils.js";
+import { formatUnitPt, statusBadge } from "./render-utils.js";
 import {
   AVISO_LEGAL,
   appState,
@@ -68,7 +68,7 @@ export function renderFinanceiroResultCard(target, title, kpisHtml, res, extraHt
     ${ressalvasHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || domainEngineCache.get("financeiro.js")?.AVISO_LEGAL_FINANCEIRO || AVISO_LEGAL)}
+      ${esc(res.aviso_legal || getDomainEngine("financeiro.js")?.AVISO_LEGAL_FINANCEIRO || AVISO_LEGAL)}
     </p>
   `;
 }
@@ -339,7 +339,7 @@ export function renderTributarioResultCard(target, title, kpisHtml, res, extraHt
     ${ressalvasHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || domainEngineCache.get("tributario.js")?.AVISO_LEGAL_TRIBUTARIO || AVISO_LEGAL)}
+      ${esc(res.aviso_legal || getDomainEngine("tributario.js")?.AVISO_LEGAL_TRIBUTARIO || AVISO_LEGAL)}
     </p>
   `;
 }
@@ -548,7 +548,7 @@ export function renderJusticaResultCard(target, title, kpisHtml, res, extraHtml 
     ${ressalvasHtml}
     <div class="program-legal">${esc(citacoesHtml)} · Tabela ${esc(res.versao_parametros)}</div>
     <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)">
-      ${esc(res.aviso_legal || domainEngineCache.get("justica.js")?.AVISO_LEGAL_JUSTICA || AVISO_LEGAL)}
+      ${esc(res.aviso_legal || getDomainEngine("justica.js")?.AVISO_LEGAL_JUSTICA || AVISO_LEGAL)}
     </p>
   `;
 }

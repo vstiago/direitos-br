@@ -9,7 +9,7 @@ import {
   loadReportTools,
   loadShareState,
 } from "./loaders.js";
-import { CALC_META, TAB_CANONICAL_HASH, getActiveSubmodeValue } from "./meta.js";
+import { CALC_META, TAB_CANONICAL_HASH, TAB_HASH_ALIASES, getActiveSubmodeValue } from "./meta.js";
 import {
   APP_BASE_URL,
   AVISO_LEGAL,
@@ -52,7 +52,8 @@ export function collectActiveFieldsMap(panelEl) {
 
 export function getAllowedFieldIdsByTab() {
   if (appState.cachedAllowedFieldsByTab) return appState.cachedAllowedFieldsByTab;
-  const map = new Map();
+  const byCalc = new Map();
+  const map = {};
   for (const [calcKey, meta] of Object.entries(CALC_META)) {
     const panel = el(meta.panelId);
     const ids = new Set();
@@ -63,8 +64,12 @@ export function getAllowedFieldIdsByTab() {
         }
       });
     }
-    map.set(meta.hash, ids);
-    map.set(TAB_CANONICAL_HASH[calcKey] || meta.hash, ids);
+    byCalc.set(calcKey, ids);
+    map[meta.hash] = ids;
+    map[TAB_CANONICAL_HASH[calcKey] || meta.hash] = ids;
+  }
+  for (const [alias, calcKey] of Object.entries(TAB_HASH_ALIASES)) {
+    if (byCalc.has(calcKey)) map[alias] = byCalc.get(calcKey);
   }
   appState.cachedAllowedFieldsByTab = map;
   return map;
@@ -303,16 +308,16 @@ export async function buildCurrentShareUrl(ctxOverride = null) {
   return `${APP_BASE_URL.href}${fragment}`;
 }
 
-export function hydrateParsedShareFields(calcKey, parsedShare, resetPanelFn) {
+export function hydrateParsedShareFields(calcKey, parsedShare) {
   if (!parsedShare || !CALC_META[calcKey]) return;
-  const allowed = getAllowedFieldIdsByTab().get(CALC_META[calcKey].hash);
-  resetPanelFn(el(CALC_META[calcKey].panelId));
+  const allowed = getAllowedFieldIdsByTab()[CALC_META[calcKey].hash];
   for (const [id, val] of Object.entries(parsedShare.fields || {})) {
     if (allowed && !allowed.has(id)) continue;
     const node = el(id);
     if (!node) continue;
     if (node.type === "checkbox" || node.type === "radio") node.checked = Boolean(val);
     else node.value = String(val ?? "");
+    appState.sharedStore?.markEdited(id);
   }
 }
 

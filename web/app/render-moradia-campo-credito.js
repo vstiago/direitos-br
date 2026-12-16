@@ -654,7 +654,7 @@ export function renderInquilinatoResults(target) {
         </div>
       </div>
       ${alertasHtml}
-      <div class="program-legal">${esc(res.aviso_legal || domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_IMOBILIARIO || AVISO_LEGAL)}</div>
+      <div class="program-legal">${esc(res.aviso_legal || getDomainEngine("contratos_trabalho.js")?.AVISO_LEGAL_IMOBILIARIO || AVISO_LEGAL)}</div>
     `;
   } catch (err) {
     renderErrorBox(target, err);
@@ -726,7 +726,7 @@ export function renderDistratoResults(target) {
         </div>
       </div>
       ${alertasHtml}
-      <div class="program-legal">${esc(res.aviso_legal || domainEngineCache.get("contratos_trabalho.js")?.AVISO_LEGAL_IMOBILIARIO || AVISO_LEGAL)}</div>
+      <div class="program-legal">${esc(res.aviso_legal || getDomainEngine("contratos_trabalho.js")?.AVISO_LEGAL_IMOBILIARIO || AVISO_LEGAL)}</div>
     `;
   } catch (err) {
     renderErrorBox(target, err);

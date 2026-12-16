@@ -1812,3 +1812,704 @@ console.log(
     )
     assert proc.returncode == 0, f"STDERR:\n{proc.stderr}\nSTDOUT:\n{proc.stdout}"
     assert json.loads(proc.stdout) == {"ok": True, "exportsCount": 43, "calcsCount": 19}
+
+
+def test_eco_wbs_4_1_runtime_all_calculators_presets_and_webmcp() -> None:
+    import shutil
+    from html.parser import HTMLParser
+    from typing import Any
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+
+    void_tags = {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+
+    class _DomBuilder(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=True)
+            self.root: dict[str, Any] = {"tag": "ROOT", "attrs": {}, "children": []}
+            self.stack: list[dict[str, Any]] = [self.root]
+            self.skip_depth = 0
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            low = tag.lower()
+            if self.skip_depth > 0 or low in {"script", "style"}:
+                if low in {"script", "style"}:
+                    self.skip_depth += 1
+                return
+            node: dict[str, Any] = {
+                "tag": low,
+                "attrs": {k: ("" if v is None else v) for k, v in attrs},
+                "children": [],
+            }
+            self.stack[-1]["children"].append(node)
+            if low not in void_tags:
+                self.stack.append(node)
+
+        def handle_endtag(self, tag: str) -> None:
+            low = tag.lower()
+            if low in {"script", "style"} and self.skip_depth > 0:
+                self.skip_depth -= 1
+                return
+            if self.skip_depth > 0 or low in void_tags:
+                return
+            for i in range(len(self.stack) - 1, 0, -1):
+                if self.stack[i]["tag"] == low:
+                    del self.stack[i:]
+                    break
+
+        def handle_data(self, data: str) -> None:
+            if self.skip_depth > 0 or not data:
+                return
+            self.stack[-1]["children"].append({"text": data})
+
+    parser = _DomBuilder()
+    parser.feed((WEB_DIR / "index.html").read_text(encoding="utf-8"))
+    dom_json = json.dumps(parser.root, ensure_ascii=False)
+
+    node_script = r"""
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const domTree = JSON.parse(readFileSync(process.env.DOM_TREE_PATH, "utf8"));
+const webDir = process.cwd();
+
+function makeStorage(onUse) {
+  const store = new Map();
+  return {
+    get length() { return store.size; },
+    key(i) { return Array.from(store.keys())[i] ?? null; },
+    getItem(k) { onUse?.("get", k); return store.has(k) ? store.get(k) : null; },
+    setItem(k, v) { onUse?.("set", k); store.set(String(k), String(v)); },
+    removeItem(k) { onUse?.("remove", k); store.delete(String(k)); },
+    clear() { onUse?.("clear", ""); store.clear(); },
+  };
+}
+
+const sessionKeys = new Set();
+const localKeys = new Set();
+const sessionMock = makeStorage((_, k) => { if (k) sessionKeys.add(k); });
+const localMock = makeStorage((_, k) => { if (k) localKeys.add(k); });
+
+class MockEvent {
+  constructor(type, init = {}) {
+    this.type = type;
+    this.bubbles = Boolean(init.bubbles);
+    this.key = init.key || "";
+    this.ctrlKey = Boolean(init.ctrlKey);
+    this.metaKey = Boolean(init.metaKey);
+    this.altKey = Boolean(init.altKey);
+    this.shiftKey = Boolean(init.shiftKey);
+    this.button = init.button ?? 0;
+    this.defaultPrevented = false;
+    this.cancelBubble = false;
+    this.target = null;
+  }
+  preventDefault() { this.defaultPrevented = true; }
+  stopPropagation() { this.cancelBubble = true; }
+}
+
+const VOID_TAGS = new Set(["area","base","br","col","embed","hr","img","input","link","meta"]);
+const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'" };
+const unesc = (s) => s.replace(/&([a-z0-9#]+);/gi, (m, c) => ENT[c.toLowerCase()] || m);
+const toKebab = (k) => k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+
+function parseHtml(html) {
+  const nodes = [];
+  const root = { children: [] };
+  const stack = [root];
+  const re = /<(\/?)([a-zA-Z0-9-]+)([^>]*?)(\/?)>/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(html))) {
+    if (m.index > last) {
+      stack[stack.length - 1].children.push({ _text: unesc(html.slice(last, m.index)) });
+    }
+    const isClose = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    const selfClose = m[4] === "/" || VOID_TAGS.has(tag);
+    if (isClose) {
+      for (let i = stack.length - 1; i > 0; i -= 1) {
+        if (stack[i].tagName?.toLowerCase() === tag) { stack.length = i; break; }
+      }
+    } else {
+      const attrs = {};
+      const attrRe = /([a-zA-Z0-9_:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+      let am;
+      while ((am = attrRe.exec(m[3]))) {
+        attrs[am[1]] = unesc(am[2] ?? am[3] ?? am[4] ?? "");
+      }
+      const elNode = new MockElement(tag, attrs);
+      const top = stack[stack.length - 1];
+      top.children.push(elNode);
+      if (top instanceof MockElement) elNode.parentElement = top;
+      if (!selfClose) stack.push(elNode);
+    }
+    last = re.lastIndex;
+  }
+  if (last < html.length) {
+    stack[stack.length - 1].children.push({ _text: unesc(html.slice(last)) });
+  }
+  return root.children;
+}
+
+function splitTop(str, sep) {
+  const out = [];
+  let depth = 0;
+  let q = "";
+  let cur = "";
+  for (const ch of str) {
+    if (q) { cur += ch; if (ch === q) q = ""; }
+    else if (ch === '"' || ch === "'") { q = ch; cur += ch; }
+    else if (ch === "(" || ch === "[") { depth += 1; cur += ch; }
+    else if (ch === ")" || ch === "]") { depth -= 1; cur += ch; }
+    else if (depth === 0 && ch === sep) { out.push(cur); cur = ""; }
+    else cur += ch;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}
+
+function matchesCompound(el, raw) {
+  let rest = raw.trim();
+  const tagM = /^([a-zA-Z0-9-]+|\*)/.exec(rest);
+  if (tagM) {
+    if (tagM[1] !== "*" && el.tagName !== tagM[1].toUpperCase()) return false;
+    rest = rest.slice(tagM[0].length);
+  }
+  while (rest.length) {
+    if (rest.startsWith(":not(")) {
+      let depth = 0;
+      let i = 4;
+      for (; i < rest.length; i += 1) {
+        if (rest[i] === "(") depth += 1;
+        else if (rest[i] === ")") { depth -= 1; if (depth === 0) break; }
+      }
+      const inner = rest.slice(5, i);
+      if (splitTop(inner, ",").some((s) => matchesCompound(el, s))) return false;
+      rest = rest.slice(i + 1);
+    } else if (rest.startsWith("#")) {
+      const m = /^#([a-zA-Z0-9_-]+)/.exec(rest);
+      if (!m || el.id !== m[1]) return false;
+      rest = rest.slice(m[0].length);
+    } else if (rest.startsWith(".")) {
+      const m = /^\.([a-zA-Z0-9_-]+)/.exec(rest);
+      if (!m || !el.classList.contains(m[1])) return false;
+      rest = rest.slice(m[0].length);
+    } else if (rest.startsWith("[")) {
+      const m = /^\[([a-zA-Z0-9_:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]+)))?\]/.exec(rest);
+      if (!m) return false;
+      const val = el.getAttribute(m[1]);
+      if (val === null) return false;
+      const exp = m[2] ?? m[3] ?? m[4];
+      if (exp !== undefined && val !== exp) return false;
+      rest = rest.slice(m[0].length);
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+function matchesSelector(el, sel) {
+  return splitTop(sel, ",").some((branch) => {
+    const parts = branch.trim().split(/\s+/).filter((p) => p !== ">");
+    if (!parts.length || !matchesCompound(el, parts[parts.length - 1])) return false;
+    let cur = el.parentElement;
+    for (let i = parts.length - 2; i >= 0; i -= 1) {
+      while (cur && !matchesCompound(cur, parts[i])) cur = cur.parentElement;
+      if (!cur) return false;
+      cur = cur.parentElement;
+    }
+    return true;
+  });
+}
+
+class MockElement {
+  constructor(tag, attrs = {}) {
+    this.tagName = String(tag).toUpperCase();
+    this.attrs = { ...attrs };
+    this._nodes = [];
+    this.parentElement = null;
+    this._listeners = new Map();
+    this._valueSet = false;
+    this._value = attrs.value ?? "";
+    this._checked = Object.prototype.hasOwnProperty.call(attrs, "checked");
+    this.open = Object.prototype.hasOwnProperty.call(attrs, "open");
+    this.style = {
+      display: "",
+      _props: new Map(),
+      setProperty(k, v) { this._props.set(k, v); },
+      getPropertyValue(k) { return this._props.get(k) || ""; },
+    };
+    this.classList = {
+      contains: (c) => this._classes().has(c),
+      add: (...cs) => {
+        const s = this._classes(); cs.forEach((c) => c && s.add(c));
+        this.attrs.class = Array.from(s).join(" ");
+      },
+      remove: (...cs) => {
+        const s = this._classes(); cs.forEach((c) => s.delete(c));
+        this.attrs.class = Array.from(s).join(" ");
+      },
+      toggle: (c, force) => {
+        const want = force === undefined ? !this._classes().has(c) : Boolean(force);
+        if (want) this.classList.add(c); else this.classList.remove(c);
+        return want;
+      },
+    };
+    this.dataset = new Proxy({}, {
+      get: (_, prop) => typeof prop === "string" ? this.attrs[`data-${toKebab(prop)}`] : undefined,
+      set: (_, prop, val) => { this.attrs[`data-${toKebab(prop)}`] = String(val); return true; },
+      deleteProperty: (_, prop) => { delete this.attrs[`data-${toKebab(prop)}`]; return true; },
+    });
+  }
+  _classes() {
+    return new Set(String(this.attrs.class || "").split(/\s+/).filter(Boolean));
+  }
+  get id() { return this.attrs.id || ""; }
+  set id(v) { this.attrs.id = String(v); }
+  get className() { return this.attrs.class || ""; }
+  set className(v) { this.attrs.class = String(v); }
+  get href() { return this.attrs.href || ""; }
+  set href(v) { this.attrs.href = String(v); }
+  get label() { return this.attrs.label || ""; }
+  get placeholder() { return this.attrs.placeholder || ""; }
+  set placeholder(v) { this.attrs.placeholder = String(v ?? ""); }
+  get type() {
+    if (this.attrs.type) return this.attrs.type;
+    if (this.tagName === "TEXTAREA") return "textarea";
+    if (this.tagName === "SELECT") return "select-one";
+    if (this.tagName === "INPUT") return "text";
+    return "button";
+  }
+  set type(v) { this.attrs.type = String(v ?? ""); }
+  get ownerDocument() { return docMock; }
+  get parentNode() { return this.parentElement; }
+  get hidden() { return Object.prototype.hasOwnProperty.call(this.attrs, "hidden"); }
+  set hidden(v) { if (v) this.attrs.hidden = ""; else delete this.attrs.hidden; }
+  get children() { return this._nodes.filter((n) => n instanceof MockElement); }
+  get firstElementChild() { return this.children[0] || null; }
+  get options() { return this.querySelectorAll("option"); }
+  get selectedOptions() {
+    const val = this.value;
+    const opts = this.options.filter((o) => o.value === val);
+    return opts.length ? opts : this.options.slice(0, 1);
+  }
+  get value() {
+    if (this.tagName === "SELECT") {
+      if (this._valueSet) return this._value;
+      const opts = this.options;
+      const sel = opts.find((o) => Object.prototype.hasOwnProperty.call(o.attrs, "selected"));
+      return (sel || opts[0])?.value ?? "";
+    }
+    if (this.tagName === "OPTION") {
+      return Object.prototype.hasOwnProperty.call(this.attrs, "value")
+        ? this.attrs.value
+        : this.textContent.trim();
+    }
+    if (this.tagName === "TEXTAREA" && !this._valueSet) return this.textContent;
+    return this._value;
+  }
+  set value(v) { this._value = String(v ?? ""); this._valueSet = true; }
+  get checked() { return this._checked; }
+  set checked(v) { this._checked = Boolean(v); }
+  get textContent() {
+    return this._nodes.map((n) => (n instanceof MockElement ? n.textContent : n._text)).join("");
+  }
+  set textContent(v) { this._nodes = v === "" || v == null ? [] : [{ _text: String(v) }]; }
+  get innerHTML() {
+    return this._nodes.map((n) => {
+      if (!(n instanceof MockElement)) return n._text;
+      return `<${n.tagName.toLowerCase()}>${n.innerHTML}</${n.tagName.toLowerCase()}>`;
+    }).join("");
+  }
+  set innerHTML(v) {
+    this._nodes = [];
+    this.append(...parseHtml(String(v ?? "")));
+  }
+  getAttribute(k) {
+    return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null;
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v ?? ""); }
+  hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k); }
+  removeAttribute(k) { delete this.attrs[k]; }
+  append(...items) {
+    for (const item of items) {
+      if (item == null) continue;
+      if (item instanceof MockElement) { item.parentElement = this; this._nodes.push(item); }
+      else if (typeof item === "object" && "_text" in item) this._nodes.push(item);
+      else this._nodes.push({ _text: String(item) });
+    }
+  }
+  prepend(...items) {
+    const added = [];
+    for (const item of items) {
+      if (item == null) continue;
+      if (item instanceof MockElement) { item.parentElement = this; added.push(item); }
+      else if (typeof item === "object" && "_text" in item) added.push(item);
+      else added.push({ _text: String(item) });
+    }
+    this._nodes.unshift(...added);
+  }
+  insertBefore(item, ref) {
+    if (item instanceof MockElement) item.parentElement = this;
+    const idx = ref ? this._nodes.indexOf(ref) : -1;
+    if (idx === -1) this._nodes.push(item);
+    else this._nodes.splice(idx, 0, item);
+    return item;
+  }
+  appendChild(item) { this.append(item); return item; }
+  replaceChildren(...items) { this._nodes = []; this.append(...items); }
+  insertAdjacentHTML(pos, html) {
+    if (pos === "beforeend") this.append(...parseHtml(String(html ?? "")));
+  }
+  remove() {
+    if (!this.parentElement) return;
+    this.parentElement._nodes = this.parentElement._nodes.filter((x) => x !== this);
+    this.parentElement = null;
+  }
+  focus() {}
+  select() {}
+  scrollIntoView() {}
+  showModal() { this.open = true; this.attrs.open = ""; }
+  close() { this.open = false; delete this.attrs.open; }
+  querySelectorAll(sel) {
+    const out = [];
+    const walk = (node) => {
+      for (const ch of node.children) {
+        if (matchesSelector(ch, sel)) out.push(ch);
+        walk(ch);
+      }
+    };
+    walk(this);
+    return out;
+  }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  closest(sel) {
+    let cur = this;
+    while (cur) {
+      if (matchesSelector(cur, sel)) return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+  addEventListener(type, fn) {
+    if (!this._listeners.has(type)) this._listeners.set(type, []);
+    this._listeners.get(type).push(fn);
+  }
+  dispatchEvent(ev) {
+    if (!ev.target) ev.target = this;
+    let cur = this;
+    while (cur && !ev.cancelBubble) {
+      for (const fn of cur._listeners.get(ev.type) || []) fn.call(cur, ev);
+      if (!ev.bubbles && ev.type !== "click" && ev.type !== "input" && ev.type !== "change") {
+        break;
+      }
+      cur = cur.parentElement;
+    }
+    return !ev.defaultPrevented;
+  }
+}
+
+function hydrateTree(raw) {
+  const el = new MockElement(raw.tag === "ROOT" ? "div" : raw.tag, raw.attrs || {});
+  for (const ch of raw.children || []) {
+    if ("text" in ch) el.append({ _text: ch.text });
+    else el.append(hydrateTree(ch));
+  }
+  return el;
+}
+
+const rootWrapper = hydrateTree(domTree);
+const docEl = rootWrapper.querySelector("html") || rootWrapper;
+const bodyEl = rootWrapper.querySelector("body") || rootWrapper;
+const docListeners = new Map();
+const winListeners = new Map();
+const idIndex = new Map();
+function reindex(node) {
+  if (node.id) idIndex.set(node.id, node);
+  node.children.forEach(reindex);
+}
+reindex(docEl);
+
+const pushCalls = [];
+const replaceCalls = [];
+const registeredTools = new Map();
+
+const docMock = {
+  documentElement: docEl,
+  body: bodyEl,
+  head: rootWrapper.querySelector("head") || new MockElement("head"),
+  title: "",
+  execCommand: () => false,
+  getElementById(id) {
+    const cached = idIndex.get(id);
+    if (cached) return cached;
+    const found = docEl.querySelector(`#${id}`);
+    if (found) idIndex.set(id, found);
+    return found;
+  },
+  querySelector: (sel) => docEl.querySelector(sel),
+  querySelectorAll: (sel) => docEl.querySelectorAll(sel),
+  createElement: (tag) => new MockElement(tag),
+  createElementNS: (_ns, tag) => new MockElement(tag),
+  createTextNode: (t) => ({ _text: String(t ?? "") }),
+  addEventListener(type, fn) {
+    if (!docListeners.has(type)) docListeners.set(type, []);
+    docListeners.get(type).push(fn);
+  },
+  dispatchEvent(ev) {
+    if (!ev.target) ev.target = docEl;
+    for (const fn of docListeners.get(ev.type) || []) fn.call(docMock, ev);
+  },
+};
+
+const origParentAdd = MockElement.prototype.dispatchEvent;
+MockElement.prototype.dispatchEvent = function (ev) {
+  origParentAdd.call(this, ev);
+  if (!ev.cancelBubble && (ev.bubbles || ["click", "input", "change"].includes(ev.type))) {
+    for (const fn of docListeners.get(ev.type) || []) fn.call(docMock, ev);
+  }
+  return !ev.defaultPrevented;
+};
+
+const locMock = {
+  protocol: "https:",
+  origin: "https://vstiago.github.io",
+  pathname: "/direitos-br/",
+  search: "",
+  hash: "",
+  href: "https://vstiago.github.io/direitos-br/",
+  assign(url) { throw new Error(`Unexpected window.location.assign(${url})`); },
+};
+
+const histMock = {
+  pushState(_st, _t, url) {
+    pushCalls.push(String(url));
+    const parsed = new URL(String(url), locMock.origin);
+    locMock.pathname = parsed.pathname;
+    locMock.hash = parsed.hash;
+    locMock.href = parsed.href;
+  },
+  replaceState(_st, _t, url) {
+    replaceCalls.push(String(url));
+    const parsed = new URL(String(url), locMock.origin);
+    locMock.pathname = parsed.pathname;
+    locMock.hash = parsed.hash;
+    locMock.href = parsed.href;
+  },
+};
+
+const winMock = {
+  location: locMock,
+  history: histMock,
+  sessionStorage: sessionMock,
+  localStorage: localMock,
+  matchMedia: () => ({ matches: false, addEventListener() {} }),
+  scrollTo() {},
+  addEventListener(type, fn) {
+    if (!winListeners.has(type)) winListeners.set(type, []);
+    winListeners.get(type).push(fn);
+  },
+  dispatchEvent(ev) {
+    for (const fn of winListeners.get(ev.type) || []) fn.call(winMock, ev);
+  },
+};
+
+const navMock = {
+  clipboard: null,
+  modelContext: {
+    registerTool(def) { registeredTools.set(def.name, def); },
+    unregisterTool(name) { registeredTools.delete(name); },
+  },
+};
+
+for (const [k, v] of Object.entries({
+  HTMLElement: MockElement,
+  Element: MockElement,
+  Event: MockEvent,
+  CustomEvent: MockEvent,
+  document: docMock,
+  window: winMock,
+  navigator: navMock,
+  location: locMock,
+  history: histMock,
+  sessionStorage: sessionMock,
+  localStorage: localMock,
+  matchMedia: winMock.matchMedia,
+})) {
+  Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+}
+
+globalThis.fetch = async (urlObj) => {
+  const u = new URL(String(urlObj), "https://vstiago.github.io/direitos-br/");
+  const rel = u.pathname.replace(/^\/direitos-br\//, "");
+  const disk = resolve(webDir, rel);
+  return { ok: true, status: 200, json: async () => JSON.parse(readFileSync(disk, "utf8")) };
+};
+
+const flush = async (n = 8) => {
+  for (let i = 0; i < n; i += 1) {
+    await new Promise((r) => setTimeout(r, 15));
+  }
+};
+
+await import("./app.js");
+const { TAB_PRESETS } = await import("./app/presets.js");
+const { encodeShareFragment } = await import("./share-state.js");
+const { appState } = await import("./app/state.js");
+const { CALC_META } = await import("./app/meta.js");
+
+docMock.dispatchEvent(new MockEvent("DOMContentLoaded"));
+await flush(12);
+
+const banner = docMock.getElementById("param-banner");
+assert.ok(banner, "Missing #param-banner");
+assert.equal(banner.querySelector(".error-box"), null, `Banner error: ${banner.textContent}`);
+const bannerText = banner.textContent;
+for (const token of ["SM:", "1/4 SM (BPC):", "1/2 SM:", "Piso Bolsa Fam\u00edlia:"]) {
+  assert.ok(bannerText.includes(token), `Banner missing '${token}': ${bannerText}`);
+}
+assert.ok(banner.querySelectorAll(".param-pill").length >= 5);
+
+const quickSel = docMock.getElementById("quick-calc-select");
+const allSlugs = quickSel.options.map((o) => o.value).filter(Boolean);
+assert.equal(allSlugs.length, 46);
+pushCalls.length = 0;
+for (const slug of allSlugs) {
+  quickSel.value = slug;
+  quickSel.dispatchEvent(new MockEvent("change", { bubbles: true }));
+  await flush(6);
+  const meta = CALC_META[appState.activeCalcKey];
+  assert.ok(meta, `Slug ${slug} did not activate a calculator`);
+  const resEl = docMock.getElementById(meta.resultsId);
+  assert.ok(resEl && resEl.innerHTML.trim().length > 0, `Empty result for ${slug}`);
+  const errBox = resEl.querySelector(".error-box");
+  assert.equal(errBox, null, `Error on ${slug}: ${errBox?.textContent}`);
+  const bc = docMock.getElementById("active-calc-breadcrumb");
+  assert.ok(bc?.querySelector("a.breadcrumb-home"), `Missing breadcrumb link on ${slug}`);
+}
+assert.ok(pushCalls.length >= 46, `Expected pushState navigation calls, got ${pushCalls.length}`);
+
+const presetBtns = docEl.querySelectorAll("[data-tab-preset]");
+assert.equal(presetBtns.length, Object.keys(TAB_PRESETS).length);
+const panelToCalc = Object.fromEntries(Object.entries(CALC_META).map(([k, v]) => [v.panelId, k]));
+const mainEl = docMock.getElementById("main-content");
+for (const btn of presetBtns) {
+  const panel = btn.closest(".tab-panel");
+  const calcKey = panelToCalc[panel.id];
+  locMock.hash = `#${CALC_META[calcKey].hash}`;
+  winMock.dispatchEvent(new MockEvent("hashchange"));
+  await flush(4);
+  btn.dispatchEvent(new MockEvent("click", { bubbles: true }));
+  await flush(6);
+  const resEl = docMock.getElementById(CALC_META[calcKey].resultsId);
+  const errBox = resEl?.querySelector(".error-box");
+  assert.equal(errBox, null, `Preset ${btn.dataset.tabPreset} failed: ${errBox?.textContent}`);
+}
+
+const frag = encodeShareFragment({
+  tabHash: "fgts-saque-aniversario",
+  refDate: "2026-10-15",
+  fields: { "fgts-saldo": "12000.00" },
+});
+locMock.hash = frag;
+winMock.dispatchEvent(new MockEvent("hashchange"));
+await flush(8);
+assert.equal(docMock.getElementById("clt-mode").value, "fgts_saque_aniversario");
+assert.equal(docMock.getElementById("fgts-saldo").value, "12000.00");
+const snap = appState.sharedStore.getStateSnapshot();
+assert.ok(snap.editedControls.includes("fgts-saldo"));
+assert.ok(
+  docMock.getElementById("session-sync-status").textContent.includes("link/QR")
+);
+
+locMock.hash = "#clt&s=invalid!!!";
+winMock.dispatchEvent(new MockEvent("hashchange"));
+await flush(6);
+assert.equal(docMock.getElementById("session-sync-bar").hidden, false);
+assert.ok(docMock.getElementById("session-sync-status").textContent.length > 0);
+
+docMock.getElementById("btn-back-hub")?.dispatchEvent(new MockEvent("click"));
+await flush(3);
+assert.equal(docMock.getElementById("calc-hub").hidden, false);
+const triageBtn = docEl.querySelector(".triage-btn[data-triage]");
+triageBtn.dispatchEvent(new MockEvent("click", { bubbles: true }));
+await flush(6);
+const triagePanel = docMock.getElementById("hub-triage-panel");
+assert.equal(triageBtn.classList.contains("is-active"), true);
+assert.equal(triagePanel.hidden, false);
+assert.ok(triagePanel.querySelector(".triage-shortcuts-grid"));
+assert.ok(triagePanel.querySelector(".triage-shortcut-title"));
+triageBtn.dispatchEvent(new MockEvent("click", { bubbles: true }));
+await flush(3);
+assert.equal(triageBtn.classList.contains("is-active"), false);
+assert.equal(triagePanel.hidden, true);
+
+locMock.hash = "#consumidor";
+winMock.dispatchEvent(new MockEvent("hashchange"));
+await flush(6);
+appState.membersState = [{ idade: 45, renda_mensal: "0.00" }];
+appState.householdFallback = { renda_total: "0.00" };
+docMock.getElementById("btn-new-session").dispatchEvent(new MockEvent("click"));
+await flush(6);
+assert.equal(appState.membersState.length, 4);
+assert.equal(appState.membersState[0].idade, 31);
+assert.equal(appState.householdFallback, null);
+assert.ok(sessionKeys.has("direitos_br_shared_v1"));
+assert.equal(localKeys.has("direitos_br_shared_v1"), false);
+assert.ok(docMock.getElementById("session-sync-status").textContent.includes("Atendimento limpo"));
+
+locMock.hash = "#bolsa-familia";
+winMock.dispatchEvent(new MockEvent("hashchange"));
+await flush(8);
+const paramTool = registeredTools.get("consultar_parametros_vigentes");
+const checkupTool = registeredTools.get("simular_checkup_familiar");
+assert.ok(paramTool && checkupTool, "WebMCP tools not registered");
+const pOut = await paramTool.execute({ tema: "social" }, {});
+assert.equal(pOut.ok, true);
+const cOut = await checkupTool.execute({ numero_membros: 3, renda_familiar_mensal: 400 }, {});
+assert.ok(cOut && !cOut.isError && !cOut.error, `Checkup error: ${JSON.stringify(cOut)}`);
+
+console.log(JSON.stringify({
+  ok: true,
+  slugs: allSlugs.length,
+  presets: presetBtns.length,
+  tools: registeredTools.size,
+}));
+"""
+    import tempfile
+
+    with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as dom_file:
+        dom_file.write(dom_json)
+        dom_file.flush()
+        proc = subprocess.run(
+            [node_bin, "--input-type=module", "-e", node_script],
+            cwd=WEB_DIR,
+            env={**os.environ, "DOM_TREE_PATH": dom_file.name},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    assert proc.returncode == 0, f"STDERR:\n{proc.stderr}\nSTDOUT:\n{proc.stdout}"
+    payload = json.loads(proc.stdout)
+    assert payload["ok"] is True
+    assert payload["slugs"] == 46
+    assert payload["presets"] == 103
