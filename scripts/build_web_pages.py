@@ -424,30 +424,130 @@ def render_sitemap_xml(pages: list[CalculatorPage]) -> str:
     return ecobr_render_sitemap_xml(entries, default_lastmod=SITEMAP_LASTMOD)
 
 
+_FOOTER_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "Família & Moradia",
+        (
+            "bolsa-familia",
+            "emprego",
+            "mcmv",
+            "reforma-casa-brasil",
+            "inquilinato",
+            "distrato-imovel",
+        ),
+    ),
+    (
+        "Trabalho & INSS",
+        (
+            "salario-liquido",
+            "rescisao",
+            "seguro-desemprego",
+            "abono",
+            "fgts-saque-aniversario",
+            "empregado-domestico",
+            "adicionais-clt",
+            "inss",
+            "incapacidade",
+        ),
+    ),
+    (
+        "Bancos & Consumidor",
+        (
+            "pix-med",
+            "rotativo-consignado",
+            "superendividamento",
+            "negativacao",
+            "cdc",
+            "anac",
+            "aneel",
+            "anatel",
+            "ans",
+            "onibus-antt",
+        ),
+    ),
+    (
+        "Saúde, Tributos & Justiça",
+        (
+            "farmacia-popular",
+            "remedios-sus",
+            "falta-sus",
+            "isencao-ir-doenca-grave",
+            "irpf-anual",
+            "cashback-tributario",
+            "gratuidade-justica",
+            "pensao-alimenticia",
+        ),
+    ),
+    (
+        "MEI, Campo, Educação & PcD",
+        (
+            "mei",
+            "acredita",
+            "move-brasil",
+            "pronaf",
+            "paa",
+            "prouni-fies",
+            "pe-de-meia-licenciaturas",
+            "passe-livre-pcd",
+            "isencao-pcd",
+            "cnh-social",
+            "seguro-defeso",
+            "multas-ctb",
+            "prioridade-meia",
+        ),
+    ),
+)
+
+
 def render_footer_directory(
     pages: list[CalculatorPage],
     *,
     prefix: str,
     current_slug: str | None,
 ) -> str:
-    """Gera links indexáveis no rodapé para acesso direto às 46 calculadoras."""
-    items = []
-    for page in pages:
-        current_attr = ' aria-current="page"' if page.slug == current_slug else ""
-        href = html.escape(f"{prefix}{page.slug}/", quote=True)
-        slug_attr = html.escape(page.slug, quote=True)
-        label = html.escape(page.title)
-        items.append(
-            f'            <li><a href="{href}" data-open-slug="{slug_attr}"{current_attr}>'
-            f"{label}</a></li>"
+    """Gera links indexáveis no rodapé organizados em colunas para as 46 ferramentas."""
+    by_slug = {page.slug: page for page in pages}
+    used: set[str] = set()
+    groups_html: list[str] = []
+
+    def _render_group(group_title: str, group_pages: list[CalculatorPage]) -> str:
+        items = []
+        for page in group_pages:
+            current_attr = ' aria-current="page"' if page.slug == current_slug else ""
+            href = html.escape(f"{prefix}{page.slug}/", quote=True)
+            slug_attr = html.escape(page.slug, quote=True)
+            label = html.escape(page.title)
+            items.append(
+                f'                <li><a href="{href}" data-open-slug="{slug_attr}"{current_attr}>'
+                f"{label}</a></li>"
+            )
+        return "\n".join(
+            [
+                '            <div class="tool-directory-group">',
+                f"              <h3>{html.escape(group_title)} ({len(group_pages)})</h3>",
+                '              <ul class="tool-directory-list">',
+                *items,
+                "              </ul>",
+                "            </div>",
+            ]
         )
+
+    for group_title, slugs in _FOOTER_GROUPS:
+        group_pages = [by_slug[s] for s in slugs if s in by_slug]
+        used.update(s for s in slugs if s in by_slug)
+        if group_pages:
+            groups_html.append(_render_group(group_title, group_pages))
+
+    leftovers = [p for p in pages if p.slug not in used]
+    if leftovers:
+        groups_html.append(_render_group("Outras ferramentas", leftovers))
+
     return "\n".join(
         [
-            '        <nav class="footer-directory" aria-label="Acesso direto às 46 calculadoras">',
-            '          <p class="footer-directory-title">Acesso direto às 46 calculadoras:</p>',
-            '          <ul class="footer-directory-list">',
-            *items,
-            "          </ul>",
+            '        <nav class="footer-directory tool-directory" aria-label="Mapa das 46 ferramentas">',
+            '          <div class="tool-directory-grid">',
+            *groups_html,
+            "          </div>",
             "        </nav>",
         ]
     )
@@ -1625,13 +1725,14 @@ def render_calculator_html(
         ('href="./llms.txt"', 'href="../llms.txt"'),
         ('href="./manifest.webmanifest"', 'href="../manifest.webmanifest"'),
         ('href="./icons/', 'href="../icons/'),
+        ('src="./icons/', 'src="../icons/'),
         ('href="./vendor/ecobr/', 'href="../vendor/ecobr/'),
         ('src="./vendor/ecobr/', 'src="../vendor/ecobr/'),
         ('href="./styles.css', 'href="../styles.css'),
         ('src="./app.js', 'src="../app.js'),
         (
-            '<a class="eco-pill is-current" href="./" aria-current="page">',
-            '<a class="eco-pill is-current" href="../" aria-current="page">',
+            '<a class="eco-pill" href="./" aria-current="page">',
+            '<a class="eco-pill" href="../" aria-current="page">',
         ),
         (
             '<a href="./" class="brand" id="brand-home-link">',

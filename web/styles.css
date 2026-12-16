@@ -188,9 +188,9 @@ select option {
 }
 
 .container {
-  max-width: 1200px;
+  max-width: var(--eco-container-max, 1120px);
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 var(--eco-container-pad, 1.25rem);
 }
 
 /* Top bar */
@@ -205,23 +205,43 @@ select option {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  padding: 8px 20px;
+  padding: 12px var(--eco-container-pad, 1.25rem);
 }
 
 .brand {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
   text-decoration: none;
   color: var(--ink-primary);
+}
+
+.brand-icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .brand-mark {
   font-family: var(--font-serif);
   font-weight: 700;
-  font-size: 1.3rem;
+  font-size: 1.35rem;
   letter-spacing: -0.02em;
   color: var(--civic-green);
+  line-height: 1.15;
+}
+
+.brand-sub {
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+  line-height: 1.35;
 }
 
 .brand-tag {
@@ -602,6 +622,14 @@ select option {
   border-color: var(--civic-green);
   box-shadow: 0 4px 16px rgba(20, 99, 65, 0.1);
   transform: translateY(-1px);
+}
+
+.hub-card-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--civic-green);
 }
 
 .hub-card-title {

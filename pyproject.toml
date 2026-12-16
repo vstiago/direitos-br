@@ -52,7 +52,7 @@ saude-dados = [
 [dependency-groups]
 pages = [
   "pillow>=11.0",
-  "ecobr-kit[graphics] @ git+https://github.com/vstiago/ecobr-kit.git@v0.1.3",
+  "ecobr-kit[graphics] @ git+https://github.com/vstiago/ecobr-kit.git@v0.1.4",
 ]
 dev = [
   { include-group = "pages" },

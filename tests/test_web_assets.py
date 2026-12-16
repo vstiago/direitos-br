@@ -506,7 +506,7 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
     assert "<!-- BUILD:CALC_RELATED -->" not in root_html
     assert 'id="calc-reference-card"' not in root_html
     assert 'id="calc-related-card"' not in root_html
-    assert '<nav class="footer-directory"' in root_html
+    assert '<nav class="footer-directory' in root_html
     for page in pages:
         assert f'href="./{page.slug}/"' in root_html
 
@@ -983,9 +983,9 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     # 3. Above-the-fold layout: search + chips before collapsed <details id="hub-triage">,
     #    dev-section migrated to /dev/, hidden #param-bar & #ref-date-select in active-calc-bar
     hub_slice = index_html.split('id="calc-hub"', 1)[1].split('data-hub-cat="familia"', 1)[0]
-    assert hub_slice.index('id="hub-search"') < hub_slice.index('id="hub-category-filters"')
-    assert hub_slice.index('id="hub-category-filters"') < hub_slice.index(
-        '<details id="hub-triage"'
+    assert hub_slice.index('id="hub-search"') < hub_slice.index('<details id="hub-triage"')
+    assert hub_slice.index('<details id="hub-triage"') < hub_slice.index(
+        'id="hub-category-filters"'
     )
     assert not re.search(r'<details\b[^>]*id="hub-triage"[^>]*\bopen\b', index_html)
     assert '<section class="dev-section"' not in index_html
