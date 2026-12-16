@@ -1,12 +1,19 @@
 /**
- * Serialização Zero-PII de configuração de calculadora em URL fragment (`#...&s=...`).
+ * Serialização sem dados pessoais de configuração de calculadora em URL fragment (`#...&s=...`).
  * Nunca utiliza query string (`?`) para que nenhum parâmetro chegue a servidores HTTP.
  */
 
-export const MAX_SHARE_PAYLOAD_CHARS = 4096;
+import {
+  PII_FIELD_DENYLIST_RE,
+  containsPiiValue as coreContainsPiiValue,
+} from "./vendor/ecobr/pii-guard.js";
+import {
+  MAX_SHARE_PAYLOAD_CHARS,
+  base64UrlDecodeUtf8,
+  base64UrlEncodeUtf8,
+} from "./vendor/ecobr/share-state-core.js";
 
-export const PII_FIELD_DENYLIST_RE =
-  /^(cpf|nis|pis|pasep|nit|cnpj|nome|name|endereco|address|logradouro|cep|rg|telefone|celular|phone|email|data_nascimento|birth_date|localizador|pnr|localizador_pnr|codigo_reserva|unidade_consumidora|numero_uc|numero_carteirinha|cartao_sus|cns|numero_cns|prontuario|numero_lme|numero_receita|cid|cid10|cid11|placa|chassi|renavam|numero_cnh|cnh|registro_cnh|ait|auto_infracao|numero_ait|bilhete_onibus|localizador_onibus|numero_cie|numero_ciptea|comprovante_doacao_numero|chave_pix|pix|conta_bancaria|numero_conta|agencia|numero_cartao|cartao_credito|cvv|codigo_barras|linha_digitavel|e2e_id|id_transacao|numero_bo|boletim_ocorrencia|senha|token|numero_recibo_irpf|recibo_irpf|titulo_eleitor|titulo_eleitoral|ctps|numero_vara|oab|numero_oab|numero_autos|processo_judicial|certidao_nascimento|certidao_casamento|nome_alimentando|nome_alimentante|nome_filho|nome_ex_conjuge|laudo_numero|chave_nfe|numero_nfe|matricula_imovel|inscricao_imobiliaria|iptu_numero|nome_locador|nome_locatario|nome_fiador|creci|numero_creci|esocial_codigo|codigo_acesso_esocial|numero_dae|nis_empregado)$/i;
+export { MAX_SHARE_PAYLOAD_CHARS, PII_FIELD_DENYLIST_RE };
 
 export const DEFAULT_MEMBER_VALUES = Object.freeze({
   idade: 30,
@@ -140,44 +147,8 @@ function normalizeMemberField(fullKey, rawVal) {
   return def;
 }
 
-function toBase64Url(text) {
-  const bytes = new TextEncoder().encode(text);
-  let bin = "";
-  for (const byte of bytes) {
-    bin += String.fromCharCode(byte);
-  }
-  return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
-}
-
-function fromBase64Url(encoded) {
-  const normalized = String(encoded || "")
-    .replaceAll("-", "+")
-    .replaceAll("_", "/");
-  if (!/^[A-Za-z0-9+/]+$/.test(normalized)) {
-    throw new Error("Codificação Base64URL inválida.");
-  }
-  const padLen = (4 - (normalized.length % 4)) % 4;
-  const bin = atob(normalized + "=".repeat(padLen));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-}
-
-const PII_VALUE_PATTERNS = [
-  /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/,
-  /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/,
-  /(?<!\d)\d{11}(?!\d)/,
-  /(?<!\d)\d{14}(?!\d)/,
-  /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/,
-  /(?<!\d)(?:\+55\s*)?\(?\d{2}\)?\s*9?\d{4}-\d{4}(?!\d)/,
-  /\b\d{5}-\d{3}\b/,
-  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
-];
-
 function containsPiiValue(text) {
-  return PII_VALUE_PATTERNS.some((re) => re.test(text));
+  return Boolean(coreContainsPiiValue(text ?? ""));
 }
 
 function sanitizeFieldValue(val) {
@@ -310,7 +281,7 @@ export function encodeShareFragment({
     payload.m = encodeCompactMembers(members);
   }
 
-  const encoded = toBase64Url(JSON.stringify(payload));
+  const encoded = base64UrlEncodeUtf8(JSON.stringify(payload));
   if (encoded.length > MAX_SHARE_PAYLOAD_CHARS) {
     throw new Error("Configuração muito longa para link compartilhável.");
   }
@@ -340,7 +311,7 @@ export function parseShareFragment(rawHash, { allowedFieldIdsByTab = null } = {}
 
   let parsed;
   try {
-    parsed = JSON.parse(fromBase64Url(encoded));
+    parsed = JSON.parse(base64UrlDecodeUtf8(encoded));
   } catch {
     return { ok: false, error: "Não foi possível decodificar os dados do link compartilhado." };
   }

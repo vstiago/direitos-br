@@ -48,12 +48,17 @@ def test_pwa_manifest_and_icons_valid() -> None:
 
 def test_service_worker_precache_and_js_syntax() -> None:
     sw_path = WEB_DIR / "sw.js"
+    sw_runtime_path = WEB_DIR / "vendor" / "ecobr" / "sw-runtime.js"
     app_path = WEB_DIR / "app.js"
     sw_text = sw_path.read_text(encoding="utf-8")
+    sw_combined = sw_text + "\n" + sw_runtime_path.read_text(encoding="utf-8")
 
     match = re.search(r"PRECACHE_URLS\s*=\s*\[(.*?)\];", sw_text, re.DOTALL)
     assert match is not None
     urls = re.findall(r'"([^"]+)"', match.group(1))
+    assert "./vendor/ecobr/theme-init.js" in urls
+    assert "./vendor/ecobr/prefs.js" in urls
+    assert "./vendor/ecobr/sw-runtime.js" in urls
     assert "./shared-state.js" in urls
     assert "./qrcode.js" in urls
     assert "./share-state.js" in urls
@@ -108,8 +113,9 @@ def test_service_worker_precache_and_js_syntax() -> None:
 
     assert "./webmcp.js" not in urls
     assert "/webmcp.js" in sw_text
-    assert "ignoreSearch: true" in sw_text
-    assert 'cache: "no-cache"' in sw_text
+    assert "/vendor/ecobr/" in sw_text
+    assert "ignoreSearch: true" in sw_combined
+    assert 'cache: "no-cache"' in sw_combined
 
     for js_file in (
         sw_path,
@@ -127,6 +133,7 @@ def test_service_worker_precache_and_js_syntax() -> None:
         WEB_DIR / "engines" / "justica.js",
         WEB_DIR / "engines" / "contratos_trabalho.js",
         WEB_DIR / "engines" / "mobilidade_cidadania.js",
+        *sorted((WEB_DIR / "vendor" / "ecobr").glob("*.js")),
     ):
         proc = subprocess.run(
             ["node", "--check", str(js_file)],
@@ -282,10 +289,13 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
         assert est_url in index_html, f"URL {est_url} ausente em web/index.html"
         assert est_url in llms_txt, f"URL {est_url} ausente em web/llms.txt"
 
+    tokens_css = (WEB_DIR / "vendor" / "ecobr" / "tokens.css").read_text(encoding="utf-8")
+    components_css = (WEB_DIR / "vendor" / "ecobr" / "components.css").read_text(encoding="utf-8")
+    combined_css = f"{tokens_css}\n{components_css}\n{styles_css}"
     assert "[hidden]" in styles_css
     assert "display: none !important;" in styles_css
-    defined_vars = set(re.findall(r"(--[a-z0-9-]+)\s*:", styles_css))
-    used_vars = set(re.findall(r"var\((--[a-z0-9-]+)\)", styles_css))
+    defined_vars = set(re.findall(r"(--[a-z0-9-]+)\s*:", combined_css))
+    used_vars = set(re.findall(r"var\((--[a-z0-9-]+)\)", combined_css))
     undefined_vars = sorted(used_vars - defined_vars)
     assert not undefined_vars, f"Variáveis CSS indefinidas em web/styles.css: {undefined_vars}"
 
@@ -378,10 +388,12 @@ def _contrast_ratio(fg: str, bg: str) -> float:
 def test_web_css_contrast_and_dark_mode_safety() -> None:
     index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     styles_css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    tokens_css = (WEB_DIR / "vendor" / "ecobr" / "tokens.css").read_text(encoding="utf-8")
+    combined_css = f"{tokens_css}\n{styles_css}"
 
     assert '<meta name="color-scheme" content="light dark"' in index_html
-    assert "color-scheme: light dark;" in styles_css
-    assert "@media (prefers-color-scheme: dark)" in styles_css
+    assert "color-scheme: light dark;" in tokens_css
+    assert "@media (prefers-color-scheme: dark)" in tokens_css
     assert '.field input[type="date"]' in styles_css
     assert "select option" in styles_css
 
@@ -401,18 +413,21 @@ def test_web_css_contrast_and_dark_mode_safety() -> None:
         assert "var(--bg-subtle)" in block, f"{label} deve usar var(--bg-subtle)"
         assert "var(--ink-primary)" in block, f"{label} deve usar var(--ink-primary)"
 
-    light_root_match = re.match(r":root\s*\{([^}]*)\}", styles_css)
-    dark_root_match = re.search(
-        r"@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}",
-        styles_css,
-        re.DOTALL,
+    light_root_match = re.match(r":root\s*\{([^}]*)\}", tokens_css)
+    styles_light_match = re.match(r":root\s*\{([^}]*)\}", styles_css)
+    dark_pat = (
+        r"@media \(prefers-color-scheme: dark\)\s*\{\s*"
+        r':root:not\(\[data-theme="light"\]\)\s*\{([^}]*)\}'
     )
-    assert light_root_match is not None
-    assert dark_root_match is not None
+    dark_root_match = re.search(dark_pat, tokens_css, re.DOTALL)
+    styles_dark_match = re.search(dark_pat, styles_css, re.DOTALL)
+    assert light_root_match is not None and styles_light_match is not None
+    assert dark_root_match is not None and styles_dark_match is not None
+    assert "@media print" in combined_css
 
     for theme_name, root_body in (
-        ("light", light_root_match.group(1)),
-        ("dark", dark_root_match.group(1)),
+        ("light", f"{light_root_match.group(1)}\n{styles_light_match.group(1)}"),
+        ("dark", f"{dark_root_match.group(1)}\n{styles_dark_match.group(1)}"),
     ):
         tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", root_body))
         pairs = [
@@ -940,14 +955,20 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
     manifest = json.loads((WEB_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
     page_404 = (WEB_DIR / "404.html").read_text(encoding="utf-8")
+    tokens_css = (WEB_DIR / "vendor" / "ecobr" / "tokens.css").read_text(encoding="utf-8")
+    components_css = (WEB_DIR / "vendor" / "ecobr" / "components.css").read_text(encoding="utf-8")
+    prefs_js = (WEB_DIR / "vendor" / "ecobr" / "prefs.js").read_text(encoding="utf-8")
+    combined_css = f"{tokens_css}\n{components_css}\n{styles_css}"
 
     # 1. Anti-FOUC theme-init & synchronized ecobr:theme / ecobr:font controls
-    assert (WEB_DIR / "theme-init.js").is_file()
-    assert '<script src="./theme-init.js"></script>' in index_html
-    assert '"./theme-init.js"' in sw_js
+    assert (WEB_DIR / "vendor" / "ecobr" / "theme-init.js").is_file()
+    assert '<script src="./vendor/ecobr/theme-init.js"' in index_html
+    assert '"./vendor/ecobr/theme-init.js"' in sw_js
     assert 'id="btn-theme-toggle"' in index_html
-    assert "ecobr:theme" in app_js and "ecobr:font" in app_js
-    assert ':root[data-theme="dark"]' in styles_css and ':root[data-theme="light"]' in styles_css
+    assert 'id="btn-cmd-palette"' in index_html
+    assert "initEcoPrefs" in app_js
+    assert "ecobr:theme" in prefs_js and "ecobr:font" in prefs_js
+    assert ':root[data-theme="dark"]' in tokens_css and ':root[data-theme="light"]' in tokens_css
 
     # 2. Ecosystem Micro-Bar (Hub + atlas-risco-br), same-tab sibling links & Moradia CTA
     assert '<nav class="eco-microbar' in index_html
@@ -984,7 +1005,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert mob_match is not None
     assert "position: static;" in mob_match.group(1)
     assert ".session-sync-bar" in mob_match.group(1)
-    assert ".eco-util-btn:disabled" in styles_css
+    assert ".eco-util-btn:disabled" in combined_css
     assert ".dev-grid" not in styles_css and ".font-controls" not in styles_css
     assert ".norm-picker" in styles_css and "max-width: 100%;" in styles_css
     assert "max-width: min(100%, 280px);" in styles_css
@@ -992,7 +1013,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     print_section = styles_css.split("@media print", 1)[1]
     assert ':root:not([data-theme="light"])' in print_section
     assert "#active-calc-title" in print_section
-    assert "direitos-br-v0.25.0-eco2" in sw_js
+    assert "direitos-br-v0.25.0-eco3r4" in sw_js
 
     # 5. Plain-language hygiene (excluding internal search keywords, option values, and element IDs)
     visible_html = re.sub(r'\s(?:data-search-terms|value|id|for)="[^"]*"', "", index_html)
@@ -1016,7 +1037,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert "humanizeCitizenText(s.canal)" in app_js
     assert "humanizeCitizenText(comp.orientacao_competencia)" in app_js
     assert "humanizeCitizenText(comp.ente_polo_passivo_principal)" in app_js
-    assert "evt.key === null ||" in app_js
+    assert "k === null ||" in prefs_js
     assert "snippet-cloudrun" not in app_js and "data-copy-target" not in app_js
 
     # 6. Subroute build strips #hero-section, sets visible H1, and unhides #param-bar
@@ -1025,7 +1046,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     sub_bf = (out_dir / "bolsa-familia" / "index.html").read_text(encoding="utf-8")
     sub_cdc = (out_dir / "cdc" / "index.html").read_text(encoding="utf-8")
     sub_rename = (out_dir / "rename" / "index.html").read_text(encoding="utf-8")
-    assert '<script src="../theme-init.js"></script>' in sub_bf
+    assert '<script src="../vendor/ecobr/theme-init.js"' in sub_bf
     assert 'id="hero-section"' not in sub_bf
     assert 'id="hero-section"' not in sub_cdc
     assert '<h1 id="active-calc-title" class="active-calc-title">' in sub_bf
@@ -1214,3 +1235,325 @@ console.log(JSON.stringify({ checkedStrings: strings.length }));
             check=True,
         )
         assert json.loads(proc.stdout)["checkedStrings"] > 20
+
+
+def test_eco_wbs_3_4_ecobr_kit_adoption(tmp_path: Path) -> None:
+    import shutil
+
+    from ecobr_kit.audit import WebAuditConfig, audit_web_dir
+    from ecobr_kit.sync import sync_web_assets
+
+    sync_res = sync_web_assets(WEB_DIR / "vendor" / "ecobr", profile="core", check=True)
+    assert sync_res.ok, f"Ativos vendored fora de sincronia: {sync_res}"
+
+    audit_issues = audit_web_dir(
+        WebAuditConfig(
+            web_dir=WEB_DIR,
+            cache_prefix="direitos-br-",
+            require_all_js_precached=False,
+        )
+    )
+    errors = [issue for issue in audit_issues if issue.level == "error"]
+    assert not errors, f"Auditoria ecobr-kit falhou: {errors}"
+
+    out_dir = tmp_path / "built_site"
+    pages = build_site(WEB_DIR, out_dir, generate_og_cards=False)
+    assert len(pages) == 46
+    for page in pages:
+        sub_html = (out_dir / page.slug / "index.html").read_bytes()
+        gz_html = gzip.compress(sub_html)
+        assert len(sub_html) < 65_000, f"Subpágina {page.slug} excedeu 65 KB: {len(sub_html)}"
+        assert len(gz_html) < 16_000, f"Subpágina {page.slug} gz excedeu 16 KB: {len(gz_html)}"
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    node_script = """
+import assert from "node:assert/strict";
+import { buildDireitosShareCardPayload } from "./report-tools.js";
+import { compareScenarios, createScenarioSnapshot } from "./vendor/ecobr/compare-core.js";
+
+const cardRes = buildDireitosShareCardPayload({
+  slug: "bolsa-familia",
+  calcTitle: "Check-up Familiar",
+  calcCategory: "Família & Moradia",
+  refDateLabel: "Tabela 2026-10",
+  highlights: ["Estimativa mensal: R$ 691,00", "Elegível ao Bolsa Família"],
+  legalNotice: "Decreto nº 13.120/2026",
+  shareUrl: "https://vstiago.github.io/direitos-br/#bolsa-familia&s=abc",
+});
+assert.equal(cardRes.ok, true);
+assert.equal(cardRes.payload.siteId, "direitos");
+assert.equal(cardRes.payload.highlights.length, 2);
+
+const snapA = createScenarioSnapshot({
+  id: "irrf",
+  label: "Atual",
+  metrics: [{ key: "liquido", label: "Salário líquido", kind: "money", value: "3000.00" }],
+});
+const snapB = createScenarioSnapshot({
+  id: "irrf",
+  label: "Novo",
+  metrics: [{ key: "liquido", label: "Salário líquido", kind: "money", value: "3300.00" }],
+});
+const diff = compareScenarios(snapA, snapB);
+assert.equal(diff.rows.length, 1);
+assert.equal(diff.rows[0].deltaCents, 30000n);
+assert.equal(diff.rows[0].pctFormatted, "+10,00%");
+console.log(JSON.stringify({ ok: true }));
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", node_script],
+        cwd=WEB_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(proc.stdout)["ok"] is True
+
+
+def test_wave3_r1_regressions() -> None:
+    import shutil
+
+    sw_text = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco3r4"' in sw_text
+    for absent in (
+        "./webmcp.js",
+        "./vendor/ecobr/ecosystem.json",
+        "./vendor/ecobr/shared-state-core.js",
+        "./vendor/ecobr/webmcp-core.js",
+    ):
+        assert absent not in sw_text
+
+    og_script = (ROOT_DIR / "scripts" / "generate_og_cards.py").read_text(encoding="utf-8")
+    assert "Zero-PII" not in og_script
+    assert "ZERO-PII" not in og_script
+
+    styles_text = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    assert "background: transparent;" in styles_text
+    assert ".btn.is-active" in styles_text
+    assert "#eco-compare-slot" in styles_text
+
+    app_text = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    assert "PALETTE_FALLBACK_KEYWORDS" in app_text
+    assert 'ctx.resultEl.closest?.(".split-grid")' in app_text
+    assert "downloadSummaryCardPng" not in app_text
+    assert "ecoPrefsController" not in app_text
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    node_script = r"""
+import assert from "node:assert/strict";
+import { mountReportToolbar } from "./report-tools.js";
+import { sanitizeMembers } from "./share-state.js";
+import { containsPiiInInput } from "./webmcp.js";
+
+// 1. ecobr-kit v0.1.1 native ciptea, numeric, BigInt, and UUIDv7 detection via webmcp.js
+assert.ok(containsPiiInInput({ ciptea: "1234" }));
+assert.ok(containsPiiInInput({ cpf_num: 12345678901 }));
+assert.ok(containsPiiInInput({ cpf_big: 12345678901n }));
+assert.ok(containsPiiInInput({ id: "018f4b2c-1234-7000-8000-123456789abc" }));
+
+// 2. share-state.js delegates UUID v1-v8 blocking natively to ecobr-kit v0.1.1
+const cleaned = sanitizeMembers([
+  { papel: "titular", fonte_renda: "018f4b2c-1234-7000-8000-123456789abc" },
+]);
+assert.equal(cleaned.length, 1);
+assert.equal("fonte_renda" in cleaned[0], false);
+
+// 3. mountReportToolbar supports canCompare:false and persistent toggleable clear button
+function makeEl(tag) {
+  return {
+    tagName: tag.toUpperCase(),
+    id: "",
+    className: "",
+    textContent: "",
+    type: "",
+    checked: false,
+    hidden: false,
+    disabled: false,
+    title: "",
+    children: [],
+    setAttribute() {},
+    addEventListener() {},
+    append(...els) { this.children.push(...els); },
+    appendChild(el) { this.children.push(el); return el; },
+    replaceChildren(...els) { this.children = [...els]; },
+  };
+}
+const host = {
+  children: [],
+  ownerDocument: { createElement: (t) => makeEl(t) },
+  replaceChildren(...els) { this.children = [...els]; },
+};
+const bar = mountReportToolbar(host, {
+  hasPinnedScenario: false,
+  canCompare: false,
+  onPinCompare: () => {},
+  onClearCompare: () => {},
+});
+const btns = bar.children[0].children;
+const btnCompare = btns.find((b) => b.id === "btn-report-compare");
+const btnClear = btns.find((b) => b.id === "btn-report-clear-compare");
+assert.equal(btnCompare.disabled, true);
+assert.ok(btnCompare.title.includes("métricas"));
+assert.equal(btnClear.hidden, true);
+console.log(JSON.stringify({ ok: true }));
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", node_script],
+        cwd=WEB_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(proc.stdout)["ok"] is True
+
+
+def test_wave3_r2_regressions() -> None:
+    import shutil
+
+    app_text = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    reset_block = app_text.split("function resetAllSessionState()", 1)[1].split(
+        "isProgrammaticUpdate = true;", 1
+    )[0]
+    assert "pinnedScenario = null;" in reset_block
+
+    toolbar_block = app_text.split("function mountActiveReportToolbar(", 1)[1].split(
+        "mountReportToolbar(", 1
+    )[0]
+    assert "btnCompare.disabled = !canCompare;" in toolbar_block
+    assert "!canCompare && !hasPin" not in toolbar_block
+
+    report_text = (WEB_DIR / "report-tools.js").read_text(encoding="utf-8")
+    assert "btnCompare.disabled = !canCompare;" in report_text
+    assert "!canCompare && !hasPinnedScenario" not in report_text
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    node_script = r"""
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import { createScenarioSnapshot } from "./vendor/ecobr/compare-core.js";
+import { buildSafeCardPayload } from "./vendor/ecobr/share-card.js";
+import { mountReportToolbar } from "./report-tools.js";
+
+const appCode = fs.readFileSync("./app.js", "utf8");
+const start = appCode.indexOf("function extractKpiSnapshot(");
+const end = appCode.indexOf("\n\nfunction renderCompareSlot(", start);
+assert.ok(start !== -1 && end > start, "extractKpiSnapshot não encontrado em app.js");
+const fnCode = appCode.slice(start, end);
+
+const extractKpiSnapshot = vm.runInNewContext(
+  `${fnCode}\nextractKpiSnapshot;`,
+  { createScenarioSnapshot, getCompareScopeKey: () => "scope:main" },
+);
+
+const cases = [
+  ["Desconto", "-R$ 150,00"],
+  ["Estorno", "R$ -150,00"],
+  ["Saldo", "R$ 1.200,50"],
+  ["Aliquota BR", "12,5%"],
+  ["Acumulado BR", "1.234,50%"],
+  ["FGTS Dot", "116.03%"],
+  ["Adicional Pos", "+30.00%"],
+  ["Taxa Base", "25.00%"],
+  ["Razao", "66.67%"],
+  ["Dias Pos", "+5"],
+  ["Dias Neg", "-2"],
+];
+const boxes = cases.map(([label, value]) => ({
+  querySelector(sel) {
+    if (sel === ".kpi-label") return { textContent: label };
+    if (sel === ".kpi-value") return { textContent: value };
+    return null;
+  },
+}));
+const snap = extractKpiSnapshot({
+  calcKey: "teste",
+  submode: "",
+  meta: { title: "Simulação Teste" },
+  refDateLabel: "2026",
+  resultEl: {
+    querySelectorAll(sel) {
+      return sel === ".kpi-box" ? boxes : [];
+    },
+  },
+});
+
+assert.equal(snap.metrics.length, cases.length);
+const byLabel = new Map(snap.metrics.map((m) => [m.label, m]));
+assert.equal(byLabel.get("Desconto").rawCents, -15000n);
+assert.equal(byLabel.get("Estorno").rawCents, -15000n);
+assert.equal(byLabel.get("Saldo").rawCents, 120050n);
+assert.equal(byLabel.get("Aliquota BR").rawCents, 1250n);
+assert.equal(byLabel.get("Acumulado BR").rawCents, 123450n);
+assert.equal(byLabel.get("FGTS Dot").rawCents, 11603n);
+assert.equal(byLabel.get("FGTS Dot").formatted, "116,03%");
+assert.equal(byLabel.get("Adicional Pos").rawCents, 3000n);
+assert.equal(byLabel.get("Taxa Base").rawCents, 2500n);
+assert.equal(byLabel.get("Razao").rawCents, 6667n);
+assert.equal(byLabel.get("Dias Pos").rawCents, 5n);
+assert.equal(byLabel.get("Dias Pos").kind, "int");
+assert.equal(byLabel.get("Dias Neg").rawCents, -2n);
+assert.equal(byLabel.get("Dias Neg").kind, "int");
+
+// mountReportToolbar disables compare button & keeps clear visible when pinned and canCompare=false
+function mkEl(tag) {
+  return {
+    tagName: tag,
+    children: [],
+    className: "",
+    id: "",
+    type: "",
+    textContent: "",
+    disabled: false,
+    hidden: false,
+    title: "",
+    dataset: {},
+    setAttribute() {},
+    addEventListener() {},
+    append(...xs) { this.children.push(...xs); },
+    appendChild(x) { this.children.push(x); return x; },
+    replaceChildren(...xs) { this.children = [...xs]; },
+    querySelectorAll() { return []; },
+  };
+}
+const host = mkEl("div");
+host.ownerDocument = { createElement: (t) => mkEl(t) };
+mountReportToolbar(host, {
+  hasPinnedScenario: true,
+  canCompare: false,
+  onPinCompare: () => {},
+  onClearCompare: () => {},
+});
+const btns = host.children[0].children[0].children;
+const btnCompare = btns.find((b) => b.id === "btn-report-compare");
+const btnClear = btns.find((b) => b.id === "btn-report-clear-compare");
+assert.equal(btnCompare.disabled, true);
+assert.equal(btnClear.hidden, false);
+
+// Share card blocks query string and malformed fragment PII
+for (const badUrl of [
+  "https://vstiago.github.io/direitos-br/#s=123.456.789-00",
+  "https://vstiago.github.io/direitos-br/?a=1&s=12345678900",
+]) {
+  const res = buildSafeCardPayload({
+    siteId: "direitos",
+    slug: "rescisao",
+    title: "Rescisão CLT",
+    shareUrl: badUrl,
+  });
+  assert.equal(res.ok, false, `Bypass de PII detectado em: ${badUrl}`);
+}
+console.log(JSON.stringify({ ok: true }));
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", node_script],
+        cwd=WEB_DIR,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"STDERR:\n{proc.stderr}\nSTDOUT:\n{proc.stdout}"
+    assert json.loads(proc.stdout)["ok"] is True

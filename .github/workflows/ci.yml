@@ -37,6 +37,9 @@ jobs:
       - name: Verify version & MCP server.json sync
         run: uv run python scripts/check_versions.py
 
+      - name: Verify vendored ecobr-kit web assets match pinned kit
+        run: uv run ecobr-kit sync-web --dest web/vendor/ecobr --profile core --check
+
       - name: Verify sitemap.xml matches 46 calculators
         run: uv run python scripts/build_web_pages.py --check-sitemap
 

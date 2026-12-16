@@ -308,6 +308,7 @@ saude-dados = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "ecobr-kit", extra = ["graphics"] },
     { name = "mypy" },
     { name = "pillow" },
     { name = "platformdirs" },
@@ -316,6 +317,7 @@ dev = [
     { name = "ruff" },
 ]
 pages = [
+    { name = "ecobr-kit", extra = ["graphics"] },
     { name = "pillow" },
 ]
 
@@ -334,6 +336,7 @@ provides-extras = ["saude-dados"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.1.3" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pillow", specifier = ">=11.0" },
     { name = "platformdirs", specifier = ">=4.2" },
@@ -341,7 +344,20 @@ dev = [
     { name = "rapidfuzz", specifier = ">=3.9" },
     { name = "ruff", specifier = ">=0.8" },
 ]
-pages = [{ name = "pillow", specifier = ">=11.0" }]
+pages = [
+    { name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.1.3" },
+    { name = "pillow", specifier = ">=11.0" },
+]
+
+[[package]]
+name = "ecobr-kit"
+version = "0.1.3"
+source = { git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.1.3#9a1fbcf3d8fa158683399466c770bcb61dfc9663" }
+
+[package.optional-dependencies]
+graphics = [
+    { name = "pillow" },
+]
 
 [[package]]
 name = "h11"

@@ -34,11 +34,18 @@ import {
 import { createSharedStateStore } from "./shared-state.js";
 import { createQrSvgElement } from "./qrcode.js";
 import { encodeShareFragment, parseShareFragment } from "./share-state.js";
+import { initEcoPrefs } from "./vendor/ecobr/prefs.js";
+import { createCommandPalette } from "./vendor/ecobr/eco-shell.js";
+import {
+  compareScenarios,
+  createScenarioSnapshot,
+  renderCompareTable,
+} from "./vendor/ecobr/compare-core.js";
 import {
   buildPlainTextSummary,
   buildProtocolDraft,
   collectPanelParameters,
-  downloadSummaryCardPng,
+  downloadDireitosShareCardPng,
   mountReportToolbar,
   populatePrintDossier,
 } from "./report-tools.js";
@@ -7292,6 +7299,7 @@ function applySharedPrefillForPanel(panelId) {
 
 function resetAllSessionState() {
   sharedStore.clear();
+  pinnedScenario = null;
   isProgrammaticUpdate = true;
   try {
     for (const [id, spec] of defaultFormSnapshot.entries()) {
@@ -7716,12 +7724,174 @@ function triggerPrintDossier() {
 }
 
 let activeReportToolbarEl = null;
+let pinnedScenario = null;
 
 function getActiveReportToolbarEl() {
   if (!activeReportToolbarEl) {
     activeReportToolbarEl = el("active-report-toolbar");
   }
   return activeReportToolbarEl;
+}
+
+function getCompareScopeKey(ctx) {
+  if (!ctx) return "";
+  return `${ctx.calcKey || ""}:${ctx.submode || ""}`;
+}
+
+function extractKpiSnapshot(ctx) {
+  if (!ctx || !ctx.resultEl) return null;
+  const boxes = Array.from(ctx.resultEl.querySelectorAll(".kpi-box"));
+  const metrics = [];
+  const usedKeys = new Set();
+  for (const box of boxes) {
+    const label = String(box.querySelector(".kpi-label")?.textContent || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const rawVal = String(box.querySelector(".kpi-value")?.textContent || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!label || !rawVal) continue;
+    const baseKey =
+      label
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_|_$/g, "") || `kpi_${metrics.length + 1}`;
+    let key = baseKey;
+    let suffix = 2;
+    while (usedKeys.has(key)) {
+      key = `${baseKey}_${suffix++}`;
+    }
+    usedKeys.add(key);
+
+    const moneyMatch = rawVal.match(/^([+-])?\s*R\$\s*([+-])?\s*([\d.]+,\d{2})/);
+    if (moneyMatch) {
+      const sign = moneyMatch[1] === "-" || moneyMatch[2] === "-" ? "-" : "";
+      const valStr = `${sign}${moneyMatch[3].replaceAll(".", "").replace(",", ".")}`;
+      metrics.push({ key, label, kind: "money", value: valStr, better: "neutral" });
+      continue;
+    }
+    const pctMatch = rawVal.match(/^([+-]?(?:\d{1,3}(?:\.\d{3})*,\d+|\d+(?:[.,]\d+)?))\s*%$/);
+    if (pctMatch) {
+      const rawNum = pctMatch[1].replace(/^\+/, "");
+      const valStr = rawNum.includes(",")
+        ? rawNum.replaceAll(".", "").replace(",", ".")
+        : rawNum;
+      metrics.push({ key, label, kind: "pct", value: valStr, better: "neutral" });
+      continue;
+    }
+    const intMatch = rawVal.match(/^([+-]?\d+)$/);
+    if (intMatch) {
+      metrics.push({
+        key,
+        label,
+        kind: "int",
+        value: intMatch[1].replace(/^\+/, ""),
+        better: "neutral",
+      });
+    }
+  }
+  return createScenarioSnapshot({
+    id: getCompareScopeKey(ctx),
+    label: ctx.meta?.title || "Simulação",
+    summary: ctx.refDateLabel || "",
+    metrics,
+  });
+}
+
+function renderCompareSlot(ctx = getActiveCalcContext()) {
+  const slotEl = el("eco-compare-slot");
+  const mainHost = el("main-content");
+  if (!slotEl) return;
+  const scopeKey = getCompareScopeKey(ctx);
+  if (!pinnedScenario || !ctx || !ctx.resultEl || pinnedScenario.scopeKey !== scopeKey) {
+    slotEl.hidden = true;
+    slotEl.innerHTML = "";
+    if (mainHost && slotEl.parentElement !== mainHost) {
+      mainHost.appendChild(slotEl);
+    }
+    return;
+  }
+  const currentSnapshot = extractKpiSnapshot(ctx);
+  if (!currentSnapshot) {
+    slotEl.hidden = true;
+    slotEl.innerHTML = "";
+    return;
+  }
+  const comparison = compareScenarios(pinnedScenario.snapshot, currentSnapshot);
+  if (!comparison.rows.length) {
+    slotEl.hidden = true;
+    slotEl.innerHTML = "";
+    return;
+  }
+  const anchor = ctx.resultEl.closest?.(".split-grid") || ctx.resultEl;
+  if (anchor.parentElement && slotEl.previousElementSibling !== anchor) {
+    anchor.after(slotEl);
+  }
+  renderCompareTable(slotEl, comparison, {
+    titleA: `Cenário A (${pinnedScenario.label})`,
+    titleB: `Cenário B (Atual · ${ctx.refDateLabel || "vigente"})`,
+    heading: `Comparação A×B · ${ctx.meta?.title || ""}`,
+    doc: document,
+  });
+  slotEl.hidden = false;
+}
+
+function mountActiveReportToolbar(ctx = getActiveCalcContext()) {
+  const hostEl = getActiveReportToolbarEl();
+  const scopeKey = getCompareScopeKey(ctx);
+  const hasPin = Boolean(pinnedScenario && scopeKey && pinnedScenario.scopeKey === scopeKey);
+  const canCompare = Boolean(ctx && extractKpiSnapshot(ctx)?.metrics?.length);
+  const existingBar = hostEl?.querySelector?.("[data-report-toolbar]");
+  if (existingBar) {
+    const btnCompare = hostEl.querySelector("#btn-report-compare");
+    if (btnCompare) {
+      btnCompare.classList?.toggle?.("is-active", hasPin);
+      btnCompare.textContent = hasPin ? "Atualizar Cenário A" : "Comparar A×B";
+      btnCompare.disabled = !canCompare;
+      btnCompare.title = !canCompare
+        ? "Sem métricas numéricas comparáveis neste resultado"
+        : "";
+    }
+    const btnClear = hostEl.querySelector("#btn-report-clear-compare");
+    if (btnClear) {
+      btnClear.hidden = !hasPin;
+    }
+    const chkPrintQr = hostEl.querySelector("#chk-print-qr");
+    if (chkPrintQr) {
+      chkPrintQr.checked = Boolean(includeQrOnPrint);
+    }
+    return;
+  }
+  mountReportToolbar(hostEl, {
+    includeQrOnPrint,
+    hasPinnedScenario: hasPin,
+    canCompare,
+    onPrint: triggerPrintDossier,
+    onCopySummary: copyCurrentSummary,
+    onOpenProtocol: openProtocolModal,
+    onOpenShare: openShareModal,
+    onPinCompare: () => {
+      const curCtx = getActiveCalcContext();
+      const snapshot = extractKpiSnapshot(curCtx);
+      if (!curCtx || !snapshot || !snapshot.metrics.length) return;
+      pinnedScenario = {
+        scopeKey: getCompareScopeKey(curCtx),
+        label: curCtx.refDateLabel || "A",
+        snapshot,
+      };
+      refreshActiveReportChrome();
+    },
+    onClearCompare: () => {
+      pinnedScenario = null;
+      refreshActiveReportChrome();
+    },
+    onTogglePrintQr: (checked) => {
+      includeQrOnPrint = checked;
+      refreshPrintDossierOnly();
+    },
+  });
 }
 
 function refreshActiveReportChrome() {
@@ -7734,6 +7904,7 @@ function refreshActiveReportChrome() {
         mainHost.prepend(toolbarHost);
       }
     }
+    renderCompareSlot(null);
     refreshPrintDossierOnly();
     return;
   }
@@ -7747,6 +7918,7 @@ function refreshActiveReportChrome() {
   const shouldShow = Boolean(resultEl && contentChildren.length > 0 && !hasOnlyError);
   if (toolbarHost) {
     if (shouldShow && resultEl) {
+      mountActiveReportToolbar(getActiveCalcContext());
       if (toolbarHost.parentElement !== resultEl || resultEl.firstElementChild !== toolbarHost) {
         resultEl.prepend(toolbarHost);
       }
@@ -7758,6 +7930,7 @@ function refreshActiveReportChrome() {
       }
     }
   }
+  renderCompareSlot(shouldShow ? getActiveCalcContext() : null);
   refreshPrintDossierOnly();
 }
 
@@ -7936,14 +8109,43 @@ function bindCitizenUxControls() {
       const ctx = getActiveCalcContext();
       if (!ctx) return;
       const slug = getActiveCanonicalSlug() || ctx.canonicalHash || "resumo";
-      const ok = downloadSummaryCardPng(document, {
-        calcTitle: ctx.meta.title,
-        refDateLabel: ctx.refDateLabel,
-        resultEl: ctx.resultEl,
-        slug,
-      });
-      if (ok) {
-        downloadCardBtn.textContent = "Imagem baixada ✓";
+      let shareUrl = "";
+      try {
+        shareUrl = buildCurrentShareUrl();
+      } catch {
+        shareUrl = "";
+      }
+      const shareNoteEl = el("share-qr-note");
+      try {
+        const res = downloadDireitosShareCardPng({
+          doc: document,
+          calcTitle: ctx.meta.title,
+          calcCategory: ctx.meta.category,
+          refDateLabel: ctx.refDateLabel,
+          resultEl: ctx.resultEl,
+          legalNotice: ctx.legalNotice,
+          slug,
+          shareUrl,
+        });
+        if (res?.ok) {
+          downloadCardBtn.textContent = "Imagem baixada ✓";
+          setTimeout(() => {
+            downloadCardBtn.textContent = "Baixar imagem resumo (PNG)";
+          }, 2200);
+        } else {
+          const msg = res?.error || "Não foi possível gerar a imagem resumo.";
+          downloadCardBtn.textContent = "Erro ao gerar PNG";
+          if (shareNoteEl) shareNoteEl.textContent = msg;
+          setTimeout(() => {
+            downloadCardBtn.textContent = "Baixar imagem resumo (PNG)";
+          }, 2200);
+        }
+      } catch (err) {
+        downloadCardBtn.textContent = "Erro ao gerar PNG";
+        if (shareNoteEl) {
+          shareNoteEl.textContent =
+            err?.message || "Não foi possível gerar a imagem resumo neste navegador.";
+        }
         setTimeout(() => {
           downloadCardBtn.textContent = "Baixar imagem resumo (PNG)";
         }, 2200);
@@ -7969,153 +8171,20 @@ function bindCitizenUxControls() {
     });
   }
 
-  mountReportToolbar(getActiveReportToolbarEl(), {
-    includeQrOnPrint,
-    onPrint: triggerPrintDossier,
-    onCopySummary: copyCurrentSummary,
-    onOpenProtocol: openProtocolModal,
-    onOpenShare: openShareModal,
-    onTogglePrintQr: (checked) => {
-      includeQrOnPrint = checked;
-      refreshPrintDossierOnly();
-    },
-  });
+  mountActiveReportToolbar(getActiveCalcContext());
 
   window.addEventListener("beforeprint", refreshPrintDossierOnly);
 }
 
-const FONT_SCALES = ["sm", "md", "lg", "xl"];
-const FONT_SCALE_STORAGE_KEY = "ecobr:font";
-const LEGACY_FONT_STORAGE_KEY = "direitos-br:font-scale";
-const THEME_STORAGE_KEY = "ecobr:theme";
-
-function getPreferredTheme() {
-  const explicit = document?.documentElement?.getAttribute("data-theme");
-  if (explicit === "light" || explicit === "dark") return explicit;
-  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches) {
-    return "dark";
-  }
-  return "light";
-}
-
-function applyThemePreference(theme, { persist = true } = {}) {
-  const next = theme === "dark" ? "dark" : "light";
-  document.documentElement.setAttribute("data-theme", next);
-  const btn = el("btn-theme-toggle");
-  if (btn) {
-    btn.setAttribute("aria-pressed", String(next === "dark"));
-    btn.textContent = next === "dark" ? "Tema: Escuro" : "Tema: Claro";
-  }
-  if (persist) {
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch {
-      // Ignore storage failures
-    }
-  }
-}
-
-function applyFontScale(scale, { persist = true } = {}) {
-  const validScale = FONT_SCALES.includes(scale) ? scale : "md";
-  document.documentElement.dataset.fontScale = validScale;
-
-  const decBtn = el("btn-font-dec");
-  const resetBtn = el("btn-font-reset");
-  const incBtn = el("btn-font-inc");
-  if (decBtn) {
-    decBtn.disabled = validScale === "sm";
-    decBtn.classList.toggle("is-active", validScale === "sm");
-    decBtn.setAttribute("aria-pressed", String(validScale === "sm"));
-  }
-  if (resetBtn) {
-    resetBtn.classList.toggle("is-active", validScale === "md");
-    resetBtn.setAttribute("aria-pressed", String(validScale === "md"));
-  }
-  if (incBtn) {
-    incBtn.disabled = validScale === "xl";
-    const isLarge = validScale === "lg" || validScale === "xl";
-    incBtn.classList.toggle("is-active", isLarge);
-    incBtn.setAttribute("aria-pressed", String(isLarge));
-  }
-
-  if (persist) {
-    try {
-      window.localStorage.setItem(FONT_SCALE_STORAGE_KEY, validScale);
-    } catch {
-      // Ignore storage failures in restricted browsing modes
-    }
-  }
-}
-
-function syncUxFromStorage() {
-  try {
-    const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (savedTheme === "light" || savedTheme === "dark") {
-      applyThemePreference(savedTheme, { persist: false });
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-      const btn = el("btn-theme-toggle");
-      if (btn) {
-        const pref = getPreferredTheme();
-        btn.setAttribute("aria-pressed", String(pref === "dark"));
-        btn.textContent = pref === "dark" ? "Tema: Escuro" : "Tema: Claro";
-      }
-    }
-    const rawFont =
-      window.localStorage.getItem(FONT_SCALE_STORAGE_KEY) ||
-      window.localStorage.getItem(LEGACY_FONT_STORAGE_KEY);
-    applyFontScale(rawFont && FONT_SCALES.includes(rawFont) ? rawFont : "md", { persist: false });
-  } catch {
-    applyFontScale("md", { persist: false });
-  }
-}
-
 function bindFontScale() {
-  syncUxFromStorage();
-
-  const decBtn = el("btn-font-dec");
-  const resetBtn = el("btn-font-reset");
-  const incBtn = el("btn-font-inc");
-  if (decBtn) {
-    decBtn.addEventListener("click", () => {
-      const current = document.documentElement.dataset.fontScale || "md";
-      const idx = FONT_SCALES.indexOf(current);
-      const next = FONT_SCALES[Math.max(0, (idx === -1 ? 1 : idx) - 1)];
-      applyFontScale(next);
-    });
-  }
-  if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
-      applyFontScale("md");
-    });
-  }
-  if (incBtn) {
-    incBtn.addEventListener("click", () => {
-      const current = document.documentElement.dataset.fontScale || "md";
-      const idx = FONT_SCALES.indexOf(current);
-      const next = FONT_SCALES[Math.min(FONT_SCALES.length - 1, (idx === -1 ? 1 : idx) + 1)];
-      applyFontScale(next);
-    });
-  }
-
-  const themeBtn = el("btn-theme-toggle");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const next = getPreferredTheme() === "dark" ? "light" : "dark";
-      applyThemePreference(next);
-    });
-  }
-
-  if (typeof window !== "undefined") {
-    window.addEventListener("storage", (evt) => {
-      if (evt.key === null || evt.key === THEME_STORAGE_KEY || evt.key === FONT_SCALE_STORAGE_KEY) {
-        syncUxFromStorage();
-      }
-    });
-    window.addEventListener("pageshow", () => {
-      syncUxFromStorage();
-    });
-  }
+  initEcoPrefs({
+    cycle: "tri",
+    legacyFontKey: "direitos-br:font-scale",
+    themeButton: el("btn-theme-toggle"),
+    fontDecBtn: el("btn-font-dec"),
+    fontResetBtn: el("btn-font-reset"),
+    fontIncBtn: el("btn-font-inc"),
+  });
 }
 
 function normalizeSearchText(value) {
@@ -8178,6 +8247,94 @@ function bindHubAndNavigation() {
         activateTab(quickSelect.value, { updateHash: true, scrollTop: true });
       }
     });
+
+    const PALETTE_FALLBACK_KEYWORDS = {
+      "bolsa-familia": "familia bolsa familia bpc loas auxilio inclusao energia luz agua gas pe de meia farmacia popular id jovem carteira idoso enem cadunico baixa renda",
+      emprego: "emprego carteira assinada bolsa familia regra protecao perder beneficio trabalho salario clt",
+      mcmv: "minha casa minha vida mcmv casa imovel financiamento subsidio parcela fgts moradia",
+      "reforma-casa-brasil": "reforma casa brasil mcid caixa fundo social reforma telhado piso eletrica hidraulica acessibilidade fghab moradia",
+      inquilinato: "aluguel locacao inquilinato lei 8245 multa proporcional caucao garantia condominio iptu despejo denuncia vazia jec",
+      "distrato-imovel": "distrato imovel na planta loteamento atraso obra 180 dias tolerancia patrimonio afetacao 50 por cento arrependimento 7 dias corretagem fruicao",
+      "salario-liquido": "salario liquido irrf irpf imposto renda inss fgts salario familia filhos isencao 5000 clt holerite",
+      rescisao: "rescisao demissao acerto trct ferias abono pecuniario decimo terceiro 13 salario fgts multa acordo aviso previo",
+      "seguro-desemprego": "seguro desemprego demitido parcelas valor domestico resgatado trabalho",
+      abono: "abono salarial pis pasep abono caixa banco brasil trabalho",
+      "fgts-saque-aniversario": "fgts saque aniversario saque rescisao multa 40 acordo 80 carencia 25 meses antecipacao emprestimo caixa",
+      "empregado-domestico": "empregado domestico domestica guia dae esocial simples domestico lc 150 diarista inss gilrat fgts reserva 3.2 provisao ferias 13",
+      "adicionais-clt": "hora extra 50 100 adicional noturno insalubridade periculosidade dsr estabilidade gestante acidente trabalho b91 cipa dirigente sindical pre aposentadoria",
+      inss: "aposentadoria inss idade pontos pedagio rural professor contribuicao previdencia rgps",
+      incapacidade: "auxilio doenca incapacidade temporaria salario maternidade licenca gestante pensao por morte inss beneficios",
+      mei: "mei microempreendedor das boleto caminhoneiro pj clt comparador simples nacional fator r autonomo",
+      acredita: "acredita primeiro passo procred 360 microcredito cadunico mei fgo credito selic mulher empreendedora",
+      "move-brasil": "move brasil aplicativos uber 99 taxista entregador motoapp bicicleta caminhao onibus bndes carro financiamento",
+      pronaf: "pronaf agricultura familiar rural campo caf credito financiamento jovem mulher",
+      paa: "paa programa aquisicao alimentos venda governo conab caf organico cozinha solidaria leite compra institucional",
+      "prouni-fies": "educacao faculdade universidade prouni bolsa 100 50 fies fies social financiamento estudantil enem cadunico",
+      "pe-de-meia-licenciaturas": "pe de meia licenciaturas capes professor pedagogia enem 650 bolsa 1050 poupanca sisu prouni fies",
+      "passe-livre-pcd": "pcd deficiencia passe livre interestadual onibus trem barco antt cadunico inss acompanhante",
+      "isencao-veiculo-pcd": "pcd carro veiculo isencao ipi iof cbs ibs imposto seletivo lc 214 2027 tea icms ipva sisen",
+      "cnh-social": "cnh social carteira motorista gratuita habilitacao lei 15153 detran cadunico toxicologico",
+      "seguro-defeso": "seguro defeso pescador artesanal piracema rgp mte carteira trabalho digital cadunico 5 parcelas",
+      "transito-ctb": "trânsito multa cnh pontos sne 40 advertencia 267 decadencia ppd ear ctb",
+      "prioridades-meia-entrada": "atendimento prioritario superprioridade 80 meia entrada cie id jovem tea autismo doador sangue tramitacao",
+      cdc: "consumidor cdc compra online arrependimento 7 dias defeito vicio 30 dias cobranca indevida dobro juizado especial jec",
+      anac: "voo aviao atraso cancelamento overbooking pretericao bagagem extraviada avariada anac resolucao 400 813 des passagem aerea",
+      aneel: "energia eletrica luz queimou geladeira aparelho dano eletrico pid falta luz apagao aneel 24h corte indevido religacao",
+      anatel: "internet celular telefone tv anatel novo rgc fatura cobranca cancelamento multa fidelidade interrupcao corte",
+      ans: "plano saude ans negativa cobertura cirurgia exame consulta urgencia prazo rn 566 rn 623 fora do rol adi 7265 stf",
+      "onibus-antt": "ônibus antt interestadual passagem gratuidade idoso id jovem passe livre cancelamento 5 atraso 1h 3h bagagem 30 kg extravio",
+      "farmacia-popular": "saude farmacia popular 41 itens gratuitos remedio hipertensao diabetes asma dapagliflozina fralda geriatrica dignidade menstrual absorvente meu sus digital",
+      rename: "saude rename remedio sus cbaf cesaf ceaf alto custo grupo 1a 1b 2 3 lme pcdt cacon oncologia ubs farmacia estadual",
+      "falta-sus": "saude falta remedio medicamento sus desabastecimento ouvidoria 136 defensoria dpe dpu juizado stf tema 6 tema 1234 sumula vinculante 60 61 210 salarios",
+      "pix-med": "pix med golpe fraude banco central bc bloqueio recebedor sumula 479 pacote essencial tarifa conta gratuita cmn 3919 80 dias",
+      "rotativo-consignado": "cartao credito rotativo teto 100 juros lei 14690 consignado inss bpc loas clt margem 45 35 40 desconto nao autorizado",
+      superendividamento: "superendividamento dividas lei 14181 minimo existencial decreto 11567 600 plano 5 anos procon cejusc defensoria",
+      negativacao: "nome sujo negativacao indevida spc serasa boa vista baixa 5 dias uteis prescricao 5 anos notificacao previa sumula 323 359 385 548",
+      "ir-doenca-grave": "irpf imposto renda isencao doenca grave cancer cardiopatia lei 7713 aposentado pensao laudo oficial sumula 598 627 restituicao 5 anos",
+      "irpf-anual": "irpf anual declaracao ajuste simplificado 17640 completo deducao dependente medico educacao pgbl lei 15270 isencao 5000 altas rendas",
+      "cashback-reforma": "cashback reforma tributaria cbs ibs cadunico energia agua gas botijao telecom lc 214 lc 227 imposto devolucao",
+      "gratuidade-justica": "gratuidade justica defensoria publica dpu dpe jec jef juizado especial sem advogado custas cpc 98 clt 40 rgps res 240",
+      "pensao-alimenticia": "pensao alimenticia alimentos atraso prisao 3 parcelas penhora desconto folha 50 reajuste salario minimo maioridade 18 anos sumula 358 309 621",
+    };
+    const hubKwBySlug = new Map();
+    document.querySelectorAll(".hub-card[data-open-calc]").forEach((card) => {
+      const target =
+        resolveCanonicalSlugForTarget(
+          card.dataset.openCalc || "",
+          card.dataset.submodeValue || "",
+        ) || card.dataset.openCalc || "";
+      const prev = hubKwBySlug.get(target) || "";
+      hubKwBySlug.set(
+        target,
+        `${prev} ${card.dataset.searchTerms || ""} ${card.textContent || ""}`,
+      );
+    });
+    const paletteItems = Array.from(quickSelect.querySelectorAll("option"))
+      .filter((opt) => Boolean(opt.value))
+      .map((opt) => ({
+        id: opt.value,
+        title: String(opt.textContent || "").replace(/\s+/g, " ").trim(),
+        category: opt.closest("optgroup")?.getAttribute("label") || "Calculadoras",
+        keywords: [
+          opt.value,
+          hubKwBySlug.get(opt.value) || "",
+          PALETTE_FALLBACK_KEYWORDS[opt.value] || "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      }));
+    if (paletteItems.length > 0) {
+      createCommandPalette({
+        items: paletteItems,
+        triggerEl: el("btn-cmd-palette"),
+        placeholder: "Buscar entre as 46 calculadoras (ex.: Bolsa Família, IRPF, INSS)...",
+        onSelect: (item) => {
+          if (item?.id) {
+            activateTab(item.id, { updateHash: true, scrollTop: true });
+          }
+        },
+      });
+    }
   }
 
   const jumpResultBtn = el("btn-jump-result");
