@@ -71,28 +71,8 @@ import {
 } from "./engines/mobilidade_cidadania.js";
 import { containsPiiInInput as coreContainsPiiInInput } from "./vendor/ecobr/pii-guard.js";
 
-const WEBMCP_PII_OPTIONS = Object.freeze({ extraForbiddenKeys: ["ciptea"] });
-
-function findNumericPiiInValue(val, visited = new Set()) {
-  if (val === null || val === undefined) return null;
-  if (typeof val === "number" && Number.isFinite(val)) {
-    return coreContainsPiiInInput(String(val), new Set(), WEBMCP_PII_OPTIONS);
-  }
-  if (typeof val !== "object") return null;
-  if (visited.has(val)) return null;
-  visited.add(val);
-  const children = Array.isArray(val) ? val : Object.values(val);
-  for (const child of children) {
-    const hit = findNumericPiiInValue(child, visited);
-    if (hit) return hit;
-  }
-  return null;
-}
-
-export function containsPiiInInput(value, seen = new Set()) {
-  return (
-    coreContainsPiiInInput(value, seen, WEBMCP_PII_OPTIONS) || findNumericPiiInValue(value)
-  );
+export function containsPiiInInput(value, seen = new Set(), opts = {}) {
+  return coreContainsPiiInInput(value, seen, opts);
 }
 
 function sanitizeJsonValue(val) {

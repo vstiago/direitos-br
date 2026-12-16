@@ -595,6 +595,7 @@ export function mountReportToolbar(
   {
     includeQrOnPrint = true,
     hasPinnedScenario = false,
+    canCompare = true,
     onPrint = () => {},
     onCopySummary = async () => false,
     onOpenProtocol = () => {},
@@ -658,16 +659,21 @@ export function mountReportToolbar(
     btnCompare.id = "btn-report-compare";
     btnCompare.className = hasPinnedScenario ? "btn btn-sm is-active" : "btn btn-sm";
     btnCompare.textContent = hasPinnedScenario ? "Atualizar Cenário A" : "Comparar A×B";
+    btnCompare.disabled = !canCompare && !hasPinnedScenario;
+    if (btnCompare.disabled) {
+      btnCompare.title = "Sem métricas numéricas comparáveis neste resultado";
+    }
     btnCompare.addEventListener("click", () => onPinCompare());
     actions.append(btnCompare);
   }
 
-  if (hasPinnedScenario && typeof onClearCompare === "function") {
+  if (typeof onClearCompare === "function") {
     const btnClearCompare = doc.createElement("button");
     btnClearCompare.type = "button";
     btnClearCompare.id = "btn-report-clear-compare";
     btnClearCompare.className = "btn btn-sm";
     btnClearCompare.textContent = "Limpar A×B";
+    btnClearCompare.hidden = !hasPinnedScenario;
     btnClearCompare.addEventListener("click", () => onClearCompare());
     actions.append(btnClearCompare);
   }

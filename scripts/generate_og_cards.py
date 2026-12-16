@@ -86,7 +86,7 @@ ROOT_OG_SPEC: dict[str, Any] = {
     "pills": [
         "7 Domínios & Regras 2026/2027",
         "Aritmética Exata em Centavos",
-        "Zero-PII & Código MIT",
+        "Sem cadastro · Código MIT",
     ],
     "url_label": "vstiago.github.io/direitos-br/",
 }
@@ -289,7 +289,7 @@ def _render_card_png(
     f_badge = _get_font(pil_font, FONT_BOLD_CANDIDATES, 15)
     top_badges = [
         (category.upper(), palette["soft"], palette["border"], palette["ink"]),
-        ("100% OFFLINE · ZERO-PII", "#EAF5EF", "#C6E2D2", "#103E29"),
+        ("100% OFFLINE · SEM CADASTRO", "#EAF5EF", "#C6E2D2", "#103E29"),
     ]
     right_cursor = OG_WIDTH - 68
     for label, bg, border, fg in reversed(top_badges):

@@ -1,7 +1,7 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
 const CACHE_PREFIX = "direitos-br-";
-const CACHE_NAME = "direitos-br-v0.25.0-eco3";
+const CACHE_NAME = "direitos-br-v0.25.0-eco3r2";
 
 const PRECACHE_URLS = [
   "./",
@@ -12,7 +12,6 @@ const PRECACHE_URLS = [
   "./vendor/ecobr/theme-init.js",
   "./vendor/ecobr/prefs.js",
   "./vendor/ecobr/eco-shell.js",
-  "./vendor/ecobr/ecosystem.json",
   "./vendor/ecobr/compare-core.js",
   "./vendor/ecobr/decimal-math.js",
   "./vendor/ecobr/pii-guard.js",
@@ -20,9 +19,7 @@ const PRECACHE_URLS = [
   "./vendor/ecobr/report-core.js",
   "./vendor/ecobr/share-card.js",
   "./vendor/ecobr/share-state-core.js",
-  "./vendor/ecobr/shared-state-core.js",
   "./vendor/ecobr/sw-runtime.js",
-  "./vendor/ecobr/webmcp-core.js",
   "./app.js",
   "./shared-state.js",
   "./qrcode.js",

@@ -28,6 +28,7 @@
   gap: 8px 12px;
   padding: 6px 0;
   margin-bottom: 6px;
+  background: transparent;
   border-bottom: 1px solid var(--border-hairline);
   font-size: 0.78rem;
 }
@@ -1964,3 +1965,15 @@ select option {
     color: var(--ink-secondary);
   }
 }
+
+.btn.is-active {
+  border-color: var(--civic-green);
+  background: var(--civic-green-soft);
+  color: var(--civic-green-ink);
+}
+
+#eco-compare-slot {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+

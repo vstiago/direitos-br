@@ -148,11 +148,7 @@ function normalizeMemberField(fullKey, rawVal) {
 }
 
 function containsPiiValue(text) {
-  const str = String(text ?? "");
-  return (
-    Boolean(coreContainsPiiValue(str)) ||
-    /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i.test(str)
-  );
+  return Boolean(coreContainsPiiValue(text ?? ""));
 }
 
 function sanitizeFieldValue(val) {

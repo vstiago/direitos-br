@@ -1309,3 +1309,101 @@ console.log(JSON.stringify({ ok: true }));
         check=True,
     )
     assert json.loads(proc.stdout)["ok"] is True
+
+
+def test_wave3_r1_regressions() -> None:
+    import shutil
+
+    sw_text = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco3r2"' in sw_text
+    for absent in (
+        "./webmcp.js",
+        "./vendor/ecobr/ecosystem.json",
+        "./vendor/ecobr/shared-state-core.js",
+        "./vendor/ecobr/webmcp-core.js",
+    ):
+        assert absent not in sw_text
+
+    og_script = (ROOT_DIR / "scripts" / "generate_og_cards.py").read_text(encoding="utf-8")
+    assert "Zero-PII" not in og_script
+    assert "ZERO-PII" not in og_script
+
+    styles_text = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    assert "background: transparent;" in styles_text
+    assert ".btn.is-active" in styles_text
+    assert "#eco-compare-slot" in styles_text
+
+    app_text = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    assert "PALETTE_FALLBACK_KEYWORDS" in app_text
+    assert 'ctx.resultEl.closest?.(".split-grid")' in app_text
+    assert "downloadSummaryCardPng" not in app_text
+    assert "ecoPrefsController" not in app_text
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    node_script = r"""
+import assert from "node:assert/strict";
+import { mountReportToolbar } from "./report-tools.js";
+import { sanitizeMembers } from "./share-state.js";
+import { containsPiiInInput } from "./webmcp.js";
+
+// 1. ecobr-kit v0.1.1 native ciptea, numeric, BigInt, and UUIDv7 detection via webmcp.js
+assert.ok(containsPiiInInput({ ciptea: "1234" }));
+assert.ok(containsPiiInInput({ cpf_num: 12345678901 }));
+assert.ok(containsPiiInInput({ cpf_big: 12345678901n }));
+assert.ok(containsPiiInInput({ id: "018f4b2c-1234-7000-8000-123456789abc" }));
+
+// 2. share-state.js delegates UUID v1-v8 blocking natively to ecobr-kit v0.1.1
+const cleaned = sanitizeMembers([
+  { papel: "titular", fonte_renda: "018f4b2c-1234-7000-8000-123456789abc" },
+]);
+assert.equal(cleaned.length, 1);
+assert.equal("fonte_renda" in cleaned[0], false);
+
+// 3. mountReportToolbar supports canCompare:false and persistent toggleable clear button
+function makeEl(tag) {
+  return {
+    tagName: tag.toUpperCase(),
+    id: "",
+    className: "",
+    textContent: "",
+    type: "",
+    checked: false,
+    hidden: false,
+    disabled: false,
+    title: "",
+    children: [],
+    setAttribute() {},
+    addEventListener() {},
+    append(...els) { this.children.push(...els); },
+    appendChild(el) { this.children.push(el); return el; },
+    replaceChildren(...els) { this.children = [...els]; },
+  };
+}
+const host = {
+  children: [],
+  ownerDocument: { createElement: (t) => makeEl(t) },
+  replaceChildren(...els) { this.children = [...els]; },
+};
+const bar = mountReportToolbar(host, {
+  hasPinnedScenario: false,
+  canCompare: false,
+  onPinCompare: () => {},
+  onClearCompare: () => {},
+});
+const btns = bar.children[0].children;
+const btnCompare = btns.find((b) => b.id === "btn-report-compare");
+const btnClear = btns.find((b) => b.id === "btn-report-clear-compare");
+assert.equal(btnCompare.disabled, true);
+assert.ok(btnCompare.title.includes("métricas"));
+assert.equal(btnClear.hidden, true);
+console.log(JSON.stringify({ ok: true }));
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", node_script],
+        cwd=WEB_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(proc.stdout)["ok"] is True

@@ -46,7 +46,6 @@ import {
   buildProtocolDraft,
   collectPanelParameters,
   downloadDireitosShareCardPng,
-  downloadSummaryCardPng,
   mountReportToolbar,
   populatePrintDossier,
 } from "./report-tools.js";
@@ -7765,22 +7764,28 @@ function extractKpiSnapshot(ctx) {
     }
     usedKeys.add(key);
 
-    const moneyMatch = rawVal.match(/^(-?\s*)?R\$\s*([\d.]+,\d{2})/);
+    const moneyMatch = rawVal.match(/^([+-])?\s*R\$\s*([+-])?\s*([\d.]+,\d{2})/);
     if (moneyMatch) {
-      const sign = moneyMatch[1] && moneyMatch[1].includes("-") ? "-" : "";
-      const valStr = `${sign}${moneyMatch[2].replaceAll(".", "").replace(",", ".")}`;
+      const sign = moneyMatch[1] === "-" || moneyMatch[2] === "-" ? "-" : "";
+      const valStr = `${sign}${moneyMatch[3].replaceAll(".", "").replace(",", ".")}`;
       metrics.push({ key, label, kind: "money", value: valStr, better: "neutral" });
       continue;
     }
-    const pctMatch = rawVal.match(/^(-?[\d.]+(?:,\d+)?)\s*%$/);
+    const pctMatch = rawVal.match(/^([+-]?[\d.]+(?:,\d+)?)\s*%$/);
     if (pctMatch) {
-      const valStr = pctMatch[1].replaceAll(".", "").replace(",", ".");
+      const valStr = pctMatch[1].replace(/^\+/, "").replaceAll(".", "").replace(",", ".");
       metrics.push({ key, label, kind: "pct", value: valStr, better: "neutral" });
       continue;
     }
-    const intMatch = rawVal.match(/^(\d+)$/);
+    const intMatch = rawVal.match(/^([+-]?\d+)$/);
     if (intMatch) {
-      metrics.push({ key, label, kind: "int", value: intMatch[1], better: "neutral" });
+      metrics.push({
+        key,
+        label,
+        kind: "int",
+        value: intMatch[1].replace(/^\+/, ""),
+        better: "neutral",
+      });
     }
   }
   return createScenarioSnapshot({
@@ -7816,8 +7821,9 @@ function renderCompareSlot(ctx = getActiveCalcContext()) {
     slotEl.innerHTML = "";
     return;
   }
-  if (ctx.resultEl.parentElement && slotEl.previousElementSibling !== ctx.resultEl) {
-    ctx.resultEl.after(slotEl);
+  const anchor = ctx.resultEl.closest?.(".split-grid") || ctx.resultEl;
+  if (anchor.parentElement && slotEl.previousElementSibling !== anchor) {
+    anchor.after(slotEl);
   }
   renderCompareTable(slotEl, comparison, {
     titleA: `Cenário A (${pinnedScenario.label})`,
@@ -7829,11 +7835,36 @@ function renderCompareSlot(ctx = getActiveCalcContext()) {
 }
 
 function mountActiveReportToolbar(ctx = getActiveCalcContext()) {
+  const hostEl = getActiveReportToolbarEl();
   const scopeKey = getCompareScopeKey(ctx);
   const hasPin = Boolean(pinnedScenario && scopeKey && pinnedScenario.scopeKey === scopeKey);
-  mountReportToolbar(getActiveReportToolbarEl(), {
+  const canCompare = Boolean(ctx && extractKpiSnapshot(ctx)?.metrics?.length);
+  const existingBar = hostEl?.querySelector?.("[data-report-toolbar]");
+  if (existingBar) {
+    const btnCompare = hostEl.querySelector("#btn-report-compare");
+    if (btnCompare) {
+      btnCompare.classList?.toggle?.("is-active", hasPin);
+      btnCompare.textContent = hasPin ? "Atualizar Cenário A" : "Comparar A×B";
+      btnCompare.disabled = !canCompare && !hasPin;
+      btnCompare.title =
+        !canCompare && !hasPin
+          ? "Sem métricas numéricas comparáveis neste resultado"
+          : "";
+    }
+    const btnClear = hostEl.querySelector("#btn-report-clear-compare");
+    if (btnClear) {
+      btnClear.hidden = !hasPin;
+    }
+    const chkPrintQr = hostEl.querySelector("#chk-print-qr");
+    if (chkPrintQr) {
+      chkPrintQr.checked = Boolean(includeQrOnPrint);
+    }
+    return;
+  }
+  mountReportToolbar(hostEl, {
     includeQrOnPrint,
     hasPinnedScenario: hasPin,
+    canCompare,
     onPrint: triggerPrintDossier,
     onCopySummary: copyCurrentSummary,
     onOpenProtocol: openProtocolModal,
@@ -8081,18 +8112,37 @@ function bindCitizenUxControls() {
       } catch {
         shareUrl = "";
       }
-      const res = downloadDireitosShareCardPng({
-        doc: document,
-        calcTitle: ctx.meta.title,
-        calcCategory: ctx.meta.category,
-        refDateLabel: ctx.refDateLabel,
-        resultEl: ctx.resultEl,
-        legalNotice: ctx.legalNotice,
-        slug,
-        shareUrl,
-      });
-      if (res?.ok) {
-        downloadCardBtn.textContent = "Imagem baixada ✓";
+      const shareNoteEl = el("share-qr-note");
+      try {
+        const res = downloadDireitosShareCardPng({
+          doc: document,
+          calcTitle: ctx.meta.title,
+          calcCategory: ctx.meta.category,
+          refDateLabel: ctx.refDateLabel,
+          resultEl: ctx.resultEl,
+          legalNotice: ctx.legalNotice,
+          slug,
+          shareUrl,
+        });
+        if (res?.ok) {
+          downloadCardBtn.textContent = "Imagem baixada ✓";
+          setTimeout(() => {
+            downloadCardBtn.textContent = "Baixar imagem resumo (PNG)";
+          }, 2200);
+        } else {
+          const msg = res?.error || "Não foi possível gerar a imagem resumo.";
+          downloadCardBtn.textContent = "Erro ao gerar PNG";
+          if (shareNoteEl) shareNoteEl.textContent = msg;
+          setTimeout(() => {
+            downloadCardBtn.textContent = "Baixar imagem resumo (PNG)";
+          }, 2200);
+        }
+      } catch (err) {
+        downloadCardBtn.textContent = "Erro ao gerar PNG";
+        if (shareNoteEl) {
+          shareNoteEl.textContent =
+            err?.message || "Não foi possível gerar a imagem resumo neste navegador.";
+        }
         setTimeout(() => {
           downloadCardBtn.textContent = "Baixar imagem resumo (PNG)";
         }, 2200);
@@ -8123,10 +8173,8 @@ function bindCitizenUxControls() {
   window.addEventListener("beforeprint", refreshPrintDossierOnly);
 }
 
-let ecoPrefsController = null;
-
 function bindFontScale() {
-  ecoPrefsController = initEcoPrefs({
+  initEcoPrefs({
     cycle: "tri",
     legacyFontKey: "direitos-br:font-scale",
     themeButton: el("btn-theme-toggle"),
@@ -8197,9 +8245,61 @@ function bindHubAndNavigation() {
       }
     });
 
+    const PALETTE_FALLBACK_KEYWORDS = {
+      "bolsa-familia": "familia bolsa familia bpc loas auxilio inclusao energia luz agua gas pe de meia farmacia popular id jovem carteira idoso enem cadunico baixa renda",
+      emprego: "emprego carteira assinada bolsa familia regra protecao perder beneficio trabalho salario clt",
+      mcmv: "minha casa minha vida mcmv casa imovel financiamento subsidio parcela fgts moradia",
+      "reforma-casa-brasil": "reforma casa brasil mcid caixa fundo social reforma telhado piso eletrica hidraulica acessibilidade fghab moradia",
+      inquilinato: "aluguel locacao inquilinato lei 8245 multa proporcional caucao garantia condominio iptu despejo denuncia vazia jec",
+      "distrato-imovel": "distrato imovel na planta loteamento atraso obra 180 dias tolerancia patrimonio afetacao 50 por cento arrependimento 7 dias corretagem fruicao",
+      "salario-liquido": "salario liquido irrf irpf imposto renda inss fgts salario familia filhos isencao 5000 clt holerite",
+      rescisao: "rescisao demissao acerto trct ferias abono pecuniario decimo terceiro 13 salario fgts multa acordo aviso previo",
+      "seguro-desemprego": "seguro desemprego demitido parcelas valor domestico resgatado trabalho",
+      abono: "abono salarial pis pasep abono caixa banco brasil trabalho",
+      "fgts-saque-aniversario": "fgts saque aniversario saque rescisao multa 40 acordo 80 carencia 25 meses antecipacao emprestimo caixa",
+      "empregado-domestico": "empregado domestico domestica guia dae esocial simples domestico lc 150 diarista inss gilrat fgts reserva 3.2 provisao ferias 13",
+      "adicionais-clt": "hora extra 50 100 adicional noturno insalubridade periculosidade dsr estabilidade gestante acidente trabalho b91 cipa dirigente sindical pre aposentadoria",
+      inss: "aposentadoria inss idade pontos pedagio rural professor contribuicao previdencia rgps",
+      incapacidade: "auxilio doenca incapacidade temporaria salario maternidade licenca gestante pensao por morte inss beneficios",
+      mei: "mei microempreendedor das boleto caminhoneiro pj clt comparador simples nacional fator r autonomo",
+      acredita: "acredita primeiro passo procred 360 microcredito cadunico mei fgo credito selic mulher empreendedora",
+      "move-brasil": "move brasil aplicativos uber 99 taxista entregador motoapp bicicleta caminhao onibus bndes carro financiamento",
+      pronaf: "pronaf agricultura familiar rural campo caf credito financiamento jovem mulher",
+      paa: "paa programa aquisicao alimentos venda governo conab caf organico cozinha solidaria leite compra institucional",
+      "prouni-fies": "educacao faculdade universidade prouni bolsa 100 50 fies fies social financiamento estudantil enem cadunico",
+      "pe-de-meia-licenciaturas": "pe de meia licenciaturas capes professor pedagogia enem 650 bolsa 1050 poupanca sisu prouni fies",
+      "passe-livre-pcd": "pcd deficiencia passe livre interestadual onibus trem barco antt cadunico inss acompanhante",
+      "isencao-veiculo-pcd": "pcd carro veiculo isencao ipi iof cbs ibs imposto seletivo lc 214 2027 tea icms ipva sisen",
+      "cnh-social": "cnh social carteira motorista gratuita habilitacao lei 15153 detran cadunico toxicologico",
+      "seguro-defeso": "seguro defeso pescador artesanal piracema rgp mte carteira trabalho digital cadunico 5 parcelas",
+      "transito-ctb": "trânsito multa cnh pontos sne 40 advertencia 267 decadencia ppd ear ctb",
+      "prioridades-meia-entrada": "atendimento prioritario superprioridade 80 meia entrada cie id jovem tea autismo doador sangue tramitacao",
+      cdc: "consumidor cdc compra online arrependimento 7 dias defeito vicio 30 dias cobranca indevida dobro juizado especial jec",
+      anac: "voo aviao atraso cancelamento overbooking pretericao bagagem extraviada avariada anac resolucao 400 813 des passagem aerea",
+      aneel: "energia eletrica luz queimou geladeira aparelho dano eletrico pid falta luz apagao aneel 24h corte indevido religacao",
+      anatel: "internet celular telefone tv anatel novo rgc fatura cobranca cancelamento multa fidelidade interrupcao corte",
+      ans: "plano saude ans negativa cobertura cirurgia exame consulta urgencia prazo rn 566 rn 623 fora do rol adi 7265 stf",
+      "onibus-antt": "ônibus antt interestadual passagem gratuidade idoso id jovem passe livre cancelamento 5 atraso 1h 3h bagagem 30 kg extravio",
+      "farmacia-popular": "saude farmacia popular 41 itens gratuitos remedio hipertensao diabetes asma dapagliflozina fralda geriatrica dignidade menstrual absorvente meu sus digital",
+      rename: "saude rename remedio sus cbaf cesaf ceaf alto custo grupo 1a 1b 2 3 lme pcdt cacon oncologia ubs farmacia estadual",
+      "falta-sus": "saude falta remedio medicamento sus desabastecimento ouvidoria 136 defensoria dpe dpu juizado stf tema 6 tema 1234 sumula vinculante 60 61 210 salarios",
+      "pix-med": "pix med golpe fraude banco central bc bloqueio recebedor sumula 479 pacote essencial tarifa conta gratuita cmn 3919 80 dias",
+      "rotativo-consignado": "cartao credito rotativo teto 100 juros lei 14690 consignado inss bpc loas clt margem 45 35 40 desconto nao autorizado",
+      superendividamento: "superendividamento dividas lei 14181 minimo existencial decreto 11567 600 plano 5 anos procon cejusc defensoria",
+      negativacao: "nome sujo negativacao indevida spc serasa boa vista baixa 5 dias uteis prescricao 5 anos notificacao previa sumula 323 359 385 548",
+      "ir-doenca-grave": "irpf imposto renda isencao doenca grave cancer cardiopatia lei 7713 aposentado pensao laudo oficial sumula 598 627 restituicao 5 anos",
+      "irpf-anual": "irpf anual declaracao ajuste simplificado 17640 completo deducao dependente medico educacao pgbl lei 15270 isencao 5000 altas rendas",
+      "cashback-reforma": "cashback reforma tributaria cbs ibs cadunico energia agua gas botijao telecom lc 214 lc 227 imposto devolucao",
+      "gratuidade-justica": "gratuidade justica defensoria publica dpu dpe jec jef juizado especial sem advogado custas cpc 98 clt 40 rgps res 240",
+      "pensao-alimenticia": "pensao alimenticia alimentos atraso prisao 3 parcelas penhora desconto folha 50 reajuste salario minimo maioridade 18 anos sumula 358 309 621",
+    };
     const hubKwBySlug = new Map();
     document.querySelectorAll(".hub-card[data-open-calc]").forEach((card) => {
-      const target = card.dataset.openCalc || "";
+      const target =
+        resolveCanonicalSlugForTarget(
+          card.dataset.openCalc || "",
+          card.dataset.submodeValue || "",
+        ) || card.dataset.openCalc || "";
       const prev = hubKwBySlug.get(target) || "";
       hubKwBySlug.set(
         target,
@@ -8212,7 +8312,13 @@ function bindHubAndNavigation() {
         id: opt.value,
         title: String(opt.textContent || "").replace(/\s+/g, " ").trim(),
         category: opt.closest("optgroup")?.getAttribute("label") || "Calculadoras",
-        keywords: hubKwBySlug.get(opt.value) || opt.value,
+        keywords: [
+          opt.value,
+          hubKwBySlug.get(opt.value) || "",
+          PALETTE_FALLBACK_KEYWORDS[opt.value] || "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       }));
     if (paletteItems.length > 0) {
       createCommandPalette({
