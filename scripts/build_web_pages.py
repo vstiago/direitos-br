@@ -13,6 +13,16 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from ecobr_kit.web_builder import (
+    SitemapEntry,
+    check_balanced_tags,
+    minify_css,
+    minify_html,
+    remove_elements_by_id,
+    set_element_hidden,
+)
+from ecobr_kit.web_builder import render_sitemap_xml as ecobr_render_sitemap_xml
+
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
@@ -394,29 +404,24 @@ def extract_calculator_pages(index_html: str) -> list[CalculatorPage]:
 
 def render_sitemap_xml(pages: list[CalculatorPage]) -> str:
     """Renderiza sitemap.xml determinístico com a raiz + 46 calculadoras (47 URLs)."""
-    lines = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-        "  <url>",
-        f"    <loc>{SITE_BASE_URL}/</loc>",
-        f"    <lastmod>{SITEMAP_LASTMOD}</lastmod>",
-        "    <changefreq>weekly</changefreq>",
-        "    <priority>1.0</priority>",
-        "  </url>",
+    entries = [
+        SitemapEntry(
+            loc=f"{SITE_BASE_URL}/",
+            lastmod=SITEMAP_LASTMOD,
+            changefreq="weekly",
+            priority="1.0",
+        ),
+        *[
+            SitemapEntry(
+                loc=f"{SITE_BASE_URL}/{page.slug}/",
+                lastmod=SITEMAP_LASTMOD,
+                changefreq="weekly",
+                priority="0.8",
+            )
+            for page in pages
+        ],
     ]
-    for page in pages:
-        lines.extend(
-            [
-                "  <url>",
-                f"    <loc>{SITE_BASE_URL}/{page.slug}/</loc>",
-                f"    <lastmod>{SITEMAP_LASTMOD}</lastmod>",
-                "    <changefreq>weekly</changefreq>",
-                "    <priority>0.8</priority>",
-                "  </url>",
-            ]
-        )
-    lines.append("</urlset>")
-    return "\n".join(lines) + "\n"
+    return ecobr_render_sitemap_xml(entries, default_lastmod=SITEMAP_LASTMOD)
 
 
 def render_footer_directory(
@@ -1395,63 +1400,14 @@ def build_reference_card_html(
     )
 
 
-_PROTECTED_HTML_RE = re.compile(
-    r"(<pre\b[^>]*>.*?</pre>|<textarea\b[^>]*>.*?</textarea>|"
-    r"<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>)",
-    re.DOTALL | re.IGNORECASE,
-)
-_JSONLD_SCRIPT_RE = re.compile(
-    r'^(<script\s+type="application/ld\+json"[^>]*>)(.*?)(</script>)$',
-    re.DOTALL | re.IGNORECASE,
-)
-_BLOCK_BOUNDARY_WS_RE = re.compile(
-    r">\s+<(?=(/?(?:html|head|body|meta|link|title|script|header|section|footer|nav|aside|"
-    r"main|div|ul|ol|li|p|h[1-6]|details|summary|dialog|form|select|option|table|thead|"
-    r"tbody|tr|td|th)\b))",
-    re.IGNORECASE,
-)
-
-
-def _compact_jsonld_block(block: str) -> str:
-    match = _JSONLD_SCRIPT_RE.match(block)
-    if match is None:
-        return block
-    data = json.loads(match.group(2))
-    compact = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    return f"{match.group(1)}{compact}{match.group(3)}"
-
-
 def _minify_html(html_text: str) -> str:
     """Remove comentários e espaços estruturais preservando pre/textarea/script/style."""
-    protected: list[str] = []
-
-    def _stash(match: re.Match[str]) -> str:
-        idx = len(protected)
-        protected.append(_compact_jsonld_block(match.group(1)))
-        return f"__DIREITOS_BR_KEEP_{idx}__"
-
-    cleaned = _PROTECTED_HTML_RE.sub(_stash, html_text)
-    cleaned = re.sub(r"<!--.*?-->", "", cleaned, flags=re.DOTALL)
-    cleaned = re.sub(r"\s+", " ", cleaned)
-    cleaned = _BLOCK_BOUNDARY_WS_RE.sub("><", cleaned)
-    cleaned = cleaned.strip()
-
-    for idx, original in enumerate(protected):
-        cleaned = cleaned.replace(f"__DIREITOS_BR_KEEP_{idx}__", original, 1)
-    return cleaned + "\n"
+    return minify_html(html_text) + "\n"
 
 
 def _minify_css(css_text: str) -> str:
     """Compacta CSS removendo comentários e espaços supérfluos sem alterar seletores."""
-    out = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
-    out = re.sub(r"\s+", " ", out).strip()
-    out = re.sub(r"\s*\{\s*", "{", out)
-    out = re.sub(r"\s*\}\s*", "}", out)
-    out = re.sub(r"\s*;\s*", ";", out)
-    out = re.sub(r";\}", "}", out)
-    out = re.sub(r",\s+", ",", out)
-    out = re.sub(r":\s+", ":", out)
-    return out + "\n"
+    return minify_css(css_text) + "\n"
 
 
 def _compact_json_files(data_dir: Path) -> None:
@@ -1669,8 +1625,9 @@ def render_calculator_html(
         ('href="./llms.txt"', 'href="../llms.txt"'),
         ('href="./manifest.webmanifest"', 'href="../manifest.webmanifest"'),
         ('href="./icons/', 'href="../icons/'),
+        ('href="./vendor/ecobr/', 'href="../vendor/ecobr/'),
+        ('src="./vendor/ecobr/', 'src="../vendor/ecobr/'),
         ('href="./styles.css', 'href="../styles.css'),
-        ('src="./theme-init.js', 'src="../theme-init.js'),
         ('src="./app.js', 'src="../app.js'),
         (
             '<a class="eco-pill is-current" href="./" aria-current="page">',
@@ -1777,14 +1734,7 @@ def render_calculator_html(
         out,
         "<body>",
     )
-    out, hero_removed = re.subn(
-        r'<section\b[^>]*\bid="hero-section"[^>]*>.*?</section>\s*',
-        "",
-        out,
-        count=1,
-        flags=re.DOTALL,
-    )
-    if hero_removed != 1:
+    if 'id="hero-section"' not in out:
         raise ValueError("Seção #hero-section não encontrada para poda em subpágina.")
     if page.spec.panel_id in {
         "panel-familia",
@@ -1843,33 +1793,20 @@ def render_calculator_html(
         + out[quick_match.end() :]
     )
 
-    out, hub_removed = re.subn(
-        r'<section\b[^>]*\bid="calc-hub"[^>]*>.*?</section>',
-        "",
-        out,
-        count=1,
-        flags=re.DOTALL,
-    )
-    if hub_removed != 1:
+    if 'id="calc-hub"' not in out:
         raise ValueError("Seção #calc-hub não encontrada para poda em subpágina.")
 
     # Mantém apenas o painel alvo (sem `hidden`) e remove os outros 18 painéis não utilizados
-    kept_panels: list[str] = []
-    panel_section_re = re.compile(
-        r'(<section\b[^>]*\bid="(panel-[^"]+)"[^>]*>)(.*?</section>)',
-        re.DOTALL,
-    )
-
-    def _prune_or_open_panel(match: re.Match[str]) -> str:
-        open_tag, pid, rest = match.group(1), match.group(2), match.group(3)
-        if pid != page.spec.panel_id:
-            return ""
-        kept_panels.append(pid)
-        return re.sub(r"\s+hidden\b", "", open_tag) + rest
-
-    out = panel_section_re.sub(_prune_or_open_panel, out)
-    if kept_panels != [page.spec.panel_id]:
-        raise ValueError(f"Painel alvo esperado '{page.spec.panel_id}', mantidos: {kept_panels}")
+    panel_ids = re.findall(r'<section\b[^>]*\bid="(panel-[^"]+)"', out)
+    if page.spec.panel_id not in panel_ids:
+        raise ValueError(f"Painel alvo esperado '{page.spec.panel_id}', encontrados: {panel_ids}")
+    prune_ids = [
+        "hero-section",
+        "calc-hub",
+        *[pid for pid in panel_ids if pid != page.spec.panel_id],
+    ]
+    out = remove_elements_by_id(out, prune_ids)
+    out = set_element_hidden(out, page.spec.panel_id, hidden=False)
 
     # Exibe somente o submodo alvo e marca a option correspondente no select
     if page.spec.group_attr and page.spec.submode_select and page.spec.submode_value:
@@ -1909,6 +1846,10 @@ def render_calculator_html(
             + sel_match.group(3)
             + out[sel_match.end() :]
         )
+
+    balance_errors = check_balanced_tags(out)
+    if balance_errors:
+        raise ValueError(f"Tags HTML desbalanceadas em '{page.slug}': {', '.join(balance_errors)}")
 
     return _minify_html(out)
 

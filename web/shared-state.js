@@ -1,7 +1,9 @@
 /**
- * Perfil compartilhado de sessão (Zero-PII) para reaproveitar dados comuns entre calculadoras.
+ * Perfil compartilhado de sessão (sem dados pessoais) para reaproveitar dados comuns entre calculadoras.
  * Armazena apenas valores numéricos e flags cadastrais genéricas em memória / sessionStorage.
  */
+
+import { containsPiiValue } from "./vendor/ecobr/pii-guard.js";
 
 export const SHARED_STORAGE_KEY = "direitos_br_shared_v1";
 
@@ -135,7 +137,7 @@ function normalizeSharedValue(type, rawValue) {
     return Boolean(rawValue);
   }
   const str = String(rawValue ?? "").trim();
-  if (!str) return null;
+  if (!str || containsPiiValue(str)) return null;
   if (type === "money") {
     const cleaned = str.replace(",", ".");
     if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;

@@ -48,12 +48,17 @@ def test_pwa_manifest_and_icons_valid() -> None:
 
 def test_service_worker_precache_and_js_syntax() -> None:
     sw_path = WEB_DIR / "sw.js"
+    sw_runtime_path = WEB_DIR / "vendor" / "ecobr" / "sw-runtime.js"
     app_path = WEB_DIR / "app.js"
     sw_text = sw_path.read_text(encoding="utf-8")
+    sw_combined = sw_text + "\n" + sw_runtime_path.read_text(encoding="utf-8")
 
     match = re.search(r"PRECACHE_URLS\s*=\s*\[(.*?)\];", sw_text, re.DOTALL)
     assert match is not None
     urls = re.findall(r'"([^"]+)"', match.group(1))
+    assert "./vendor/ecobr/theme-init.js" in urls
+    assert "./vendor/ecobr/prefs.js" in urls
+    assert "./vendor/ecobr/sw-runtime.js" in urls
     assert "./shared-state.js" in urls
     assert "./qrcode.js" in urls
     assert "./share-state.js" in urls
@@ -108,8 +113,9 @@ def test_service_worker_precache_and_js_syntax() -> None:
 
     assert "./webmcp.js" not in urls
     assert "/webmcp.js" in sw_text
-    assert "ignoreSearch: true" in sw_text
-    assert 'cache: "no-cache"' in sw_text
+    assert "/vendor/ecobr/" in sw_text
+    assert "ignoreSearch: true" in sw_combined
+    assert 'cache: "no-cache"' in sw_combined
 
     for js_file in (
         sw_path,
@@ -127,6 +133,7 @@ def test_service_worker_precache_and_js_syntax() -> None:
         WEB_DIR / "engines" / "justica.js",
         WEB_DIR / "engines" / "contratos_trabalho.js",
         WEB_DIR / "engines" / "mobilidade_cidadania.js",
+        *sorted((WEB_DIR / "vendor" / "ecobr").glob("*.js")),
     ):
         proc = subprocess.run(
             ["node", "--check", str(js_file)],
@@ -282,10 +289,13 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
         assert est_url in index_html, f"URL {est_url} ausente em web/index.html"
         assert est_url in llms_txt, f"URL {est_url} ausente em web/llms.txt"
 
+    tokens_css = (WEB_DIR / "vendor" / "ecobr" / "tokens.css").read_text(encoding="utf-8")
+    components_css = (WEB_DIR / "vendor" / "ecobr" / "components.css").read_text(encoding="utf-8")
+    combined_css = f"{tokens_css}\n{components_css}\n{styles_css}"
     assert "[hidden]" in styles_css
     assert "display: none !important;" in styles_css
-    defined_vars = set(re.findall(r"(--[a-z0-9-]+)\s*:", styles_css))
-    used_vars = set(re.findall(r"var\((--[a-z0-9-]+)\)", styles_css))
+    defined_vars = set(re.findall(r"(--[a-z0-9-]+)\s*:", combined_css))
+    used_vars = set(re.findall(r"var\((--[a-z0-9-]+)\)", combined_css))
     undefined_vars = sorted(used_vars - defined_vars)
     assert not undefined_vars, f"Variáveis CSS indefinidas em web/styles.css: {undefined_vars}"
 
@@ -378,10 +388,12 @@ def _contrast_ratio(fg: str, bg: str) -> float:
 def test_web_css_contrast_and_dark_mode_safety() -> None:
     index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     styles_css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    tokens_css = (WEB_DIR / "vendor" / "ecobr" / "tokens.css").read_text(encoding="utf-8")
+    combined_css = f"{tokens_css}\n{styles_css}"
 
     assert '<meta name="color-scheme" content="light dark"' in index_html
-    assert "color-scheme: light dark;" in styles_css
-    assert "@media (prefers-color-scheme: dark)" in styles_css
+    assert "color-scheme: light dark;" in tokens_css
+    assert "@media (prefers-color-scheme: dark)" in tokens_css
     assert '.field input[type="date"]' in styles_css
     assert "select option" in styles_css
 
@@ -401,18 +413,21 @@ def test_web_css_contrast_and_dark_mode_safety() -> None:
         assert "var(--bg-subtle)" in block, f"{label} deve usar var(--bg-subtle)"
         assert "var(--ink-primary)" in block, f"{label} deve usar var(--ink-primary)"
 
-    light_root_match = re.match(r":root\s*\{([^}]*)\}", styles_css)
-    dark_root_match = re.search(
-        r"@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}",
-        styles_css,
-        re.DOTALL,
+    light_root_match = re.match(r":root\s*\{([^}]*)\}", tokens_css)
+    styles_light_match = re.match(r":root\s*\{([^}]*)\}", styles_css)
+    dark_pat = (
+        r"@media \(prefers-color-scheme: dark\)\s*\{\s*"
+        r':root:not\(\[data-theme="light"\]\)\s*\{([^}]*)\}'
     )
-    assert light_root_match is not None
-    assert dark_root_match is not None
+    dark_root_match = re.search(dark_pat, tokens_css, re.DOTALL)
+    styles_dark_match = re.search(dark_pat, styles_css, re.DOTALL)
+    assert light_root_match is not None and styles_light_match is not None
+    assert dark_root_match is not None and styles_dark_match is not None
+    assert "@media print" in combined_css
 
     for theme_name, root_body in (
-        ("light", light_root_match.group(1)),
-        ("dark", dark_root_match.group(1)),
+        ("light", f"{light_root_match.group(1)}\n{styles_light_match.group(1)}"),
+        ("dark", f"{dark_root_match.group(1)}\n{styles_dark_match.group(1)}"),
     ):
         tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", root_body))
         pairs = [
@@ -940,14 +955,20 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
     manifest = json.loads((WEB_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
     page_404 = (WEB_DIR / "404.html").read_text(encoding="utf-8")
+    tokens_css = (WEB_DIR / "vendor" / "ecobr" / "tokens.css").read_text(encoding="utf-8")
+    components_css = (WEB_DIR / "vendor" / "ecobr" / "components.css").read_text(encoding="utf-8")
+    prefs_js = (WEB_DIR / "vendor" / "ecobr" / "prefs.js").read_text(encoding="utf-8")
+    combined_css = f"{tokens_css}\n{components_css}\n{styles_css}"
 
     # 1. Anti-FOUC theme-init & synchronized ecobr:theme / ecobr:font controls
-    assert (WEB_DIR / "theme-init.js").is_file()
-    assert '<script src="./theme-init.js"></script>' in index_html
-    assert '"./theme-init.js"' in sw_js
+    assert (WEB_DIR / "vendor" / "ecobr" / "theme-init.js").is_file()
+    assert '<script src="./vendor/ecobr/theme-init.js"' in index_html
+    assert '"./vendor/ecobr/theme-init.js"' in sw_js
     assert 'id="btn-theme-toggle"' in index_html
-    assert "ecobr:theme" in app_js and "ecobr:font" in app_js
-    assert ':root[data-theme="dark"]' in styles_css and ':root[data-theme="light"]' in styles_css
+    assert 'id="btn-cmd-palette"' in index_html
+    assert "initEcoPrefs" in app_js
+    assert "ecobr:theme" in prefs_js and "ecobr:font" in prefs_js
+    assert ':root[data-theme="dark"]' in tokens_css and ':root[data-theme="light"]' in tokens_css
 
     # 2. Ecosystem Micro-Bar (Hub + atlas-risco-br), same-tab sibling links & Moradia CTA
     assert '<nav class="eco-microbar' in index_html
@@ -984,7 +1005,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert mob_match is not None
     assert "position: static;" in mob_match.group(1)
     assert ".session-sync-bar" in mob_match.group(1)
-    assert ".eco-util-btn:disabled" in styles_css
+    assert ".eco-util-btn:disabled" in combined_css
     assert ".dev-grid" not in styles_css and ".font-controls" not in styles_css
     assert ".norm-picker" in styles_css and "max-width: 100%;" in styles_css
     assert "max-width: min(100%, 280px);" in styles_css
@@ -992,7 +1013,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     print_section = styles_css.split("@media print", 1)[1]
     assert ':root:not([data-theme="light"])' in print_section
     assert "#active-calc-title" in print_section
-    assert "direitos-br-v0.25.0-eco2" in sw_js
+    assert "direitos-br-v0.25.0-eco3" in sw_js
 
     # 5. Plain-language hygiene (excluding internal search keywords, option values, and element IDs)
     visible_html = re.sub(r'\s(?:data-search-terms|value|id|for)="[^"]*"', "", index_html)
@@ -1016,7 +1037,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert "humanizeCitizenText(s.canal)" in app_js
     assert "humanizeCitizenText(comp.orientacao_competencia)" in app_js
     assert "humanizeCitizenText(comp.ente_polo_passivo_principal)" in app_js
-    assert "evt.key === null ||" in app_js
+    assert "k === null ||" in prefs_js
     assert "snippet-cloudrun" not in app_js and "data-copy-target" not in app_js
 
     # 6. Subroute build strips #hero-section, sets visible H1, and unhides #param-bar
@@ -1025,7 +1046,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     sub_bf = (out_dir / "bolsa-familia" / "index.html").read_text(encoding="utf-8")
     sub_cdc = (out_dir / "cdc" / "index.html").read_text(encoding="utf-8")
     sub_rename = (out_dir / "rename" / "index.html").read_text(encoding="utf-8")
-    assert '<script src="../theme-init.js"></script>' in sub_bf
+    assert '<script src="../vendor/ecobr/theme-init.js"' in sub_bf
     assert 'id="hero-section"' not in sub_bf
     assert 'id="hero-section"' not in sub_cdc
     assert '<h1 id="active-calc-title" class="active-calc-title">' in sub_bf
@@ -1214,3 +1235,77 @@ console.log(JSON.stringify({ checkedStrings: strings.length }));
             check=True,
         )
         assert json.loads(proc.stdout)["checkedStrings"] > 20
+
+
+def test_eco_wbs_3_4_ecobr_kit_adoption(tmp_path: Path) -> None:
+    import shutil
+
+    from ecobr_kit.audit import WebAuditConfig, audit_web_dir
+    from ecobr_kit.sync import sync_web_assets
+
+    sync_res = sync_web_assets(WEB_DIR / "vendor" / "ecobr", profile="core", check=True)
+    assert sync_res.ok, f"Ativos vendored fora de sincronia: {sync_res}"
+
+    audit_issues = audit_web_dir(
+        WebAuditConfig(
+            web_dir=WEB_DIR,
+            cache_prefix="direitos-br-",
+            require_all_js_precached=False,
+        )
+    )
+    errors = [issue for issue in audit_issues if issue.level == "error"]
+    assert not errors, f"Auditoria ecobr-kit falhou: {errors}"
+
+    out_dir = tmp_path / "built_site"
+    pages = build_site(WEB_DIR, out_dir, generate_og_cards=False)
+    assert len(pages) == 46
+    for page in pages:
+        sub_html = (out_dir / page.slug / "index.html").read_bytes()
+        gz_html = gzip.compress(sub_html)
+        assert len(sub_html) < 65_000, f"Subpágina {page.slug} excedeu 65 KB: {len(sub_html)}"
+        assert len(gz_html) < 16_000, f"Subpágina {page.slug} gz excedeu 16 KB: {len(gz_html)}"
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    node_script = """
+import assert from "node:assert/strict";
+import { buildDireitosShareCardPayload } from "./report-tools.js";
+import { compareScenarios, createScenarioSnapshot } from "./vendor/ecobr/compare-core.js";
+
+const cardRes = buildDireitosShareCardPayload({
+  slug: "bolsa-familia",
+  calcTitle: "Check-up Familiar",
+  calcCategory: "Família & Moradia",
+  refDateLabel: "Tabela 2026-10",
+  highlights: ["Estimativa mensal: R$ 691,00", "Elegível ao Bolsa Família"],
+  legalNotice: "Decreto nº 13.120/2026",
+  shareUrl: "https://vstiago.github.io/direitos-br/#bolsa-familia&s=abc",
+});
+assert.equal(cardRes.ok, true);
+assert.equal(cardRes.payload.siteId, "direitos");
+assert.equal(cardRes.payload.highlights.length, 2);
+
+const snapA = createScenarioSnapshot({
+  id: "irrf",
+  label: "Atual",
+  metrics: [{ key: "liquido", label: "Salário líquido", kind: "money", value: "3000.00" }],
+});
+const snapB = createScenarioSnapshot({
+  id: "irrf",
+  label: "Novo",
+  metrics: [{ key: "liquido", label: "Salário líquido", kind: "money", value: "3300.00" }],
+});
+const diff = compareScenarios(snapA, snapB);
+assert.equal(diff.rows.length, 1);
+assert.equal(diff.rows[0].deltaCents, 30000n);
+assert.equal(diff.rows[0].pctFormatted, "+10,00%");
+console.log(JSON.stringify({ ok: true }));
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", node_script],
+        cwd=WEB_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(proc.stdout)["ok"] is True

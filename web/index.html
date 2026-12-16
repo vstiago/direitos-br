@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-eco-site="direitos">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -42,7 +42,9 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-    <script src="./theme-init.js"></script>
+    <script src="./vendor/ecobr/theme-init.js" data-legacy-font-key="direitos-br:font-scale"></script>
+    <link rel="stylesheet" href="./vendor/ecobr/tokens.css" />
+    <link rel="stylesheet" href="./vendor/ecobr/components.css" />
     <link rel="stylesheet" href="./styles.css?v=0.25.0" />
     <script type="application/ld+json">
       {
@@ -139,6 +141,7 @@
             <a class="eco-pill" href="https://vstiago.github.io/atlas-risco-br/">atlas-risco-br</a>
           </div>
           <div class="eco-microbar-utils">
+            <button type="button" class="eco-util-btn" id="btn-cmd-palette" aria-label="Busca rápida (Ctrl+K)" title="Busca rápida (Ctrl+K)">Buscar</button>
             <button type="button" class="eco-util-btn" id="btn-font-dec" aria-label="Diminuir tamanho da letra" title="Diminuir fonte">A−</button>
             <button type="button" class="eco-util-btn" id="btn-font-reset" aria-label="Tamanho padrão da letra" title="Fonte padrão">A</button>
             <button type="button" class="eco-util-btn" id="btn-font-inc" aria-label="Aumentar tamanho da letra" title="Aumentar fonte">A+</button>
@@ -4892,6 +4895,8 @@
           <div class="sheet" aria-live="polite" id="justica-results"></div>
         </div>
       </section>
+
+      <div id="eco-compare-slot" class="no-print" hidden></div>
 
       <!-- BUILD:CALC_REFERENCE -->
       <!-- BUILD:CALC_RELATED -->

@@ -69,59 +69,30 @@ import {
   evaluatePrioridadesMeiaEntrada,
   evaluateTransitoCtb,
 } from "./engines/mobilidade_cidadania.js";
+import { containsPiiInInput as coreContainsPiiInInput } from "./vendor/ecobr/pii-guard.js";
 
-const FORMATTED_CPF_RE = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/;
-const FORMATTED_CNPJ_RE = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/;
-const ELEVEN_DIGITS_RE = /(?<!\d)\d{11}(?!\d)/;
-const FOURTEEN_DIGITS_RE = /(?<!\d)\d{14}(?!\d)/;
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
-const PHONE_RE = /(?<!\d)(?:\+55\s*)?\(?\d{2}\)?\s*9?\d{4}-\d{4}(?!\d)/;
-const CEP_RE = /\b\d{5}-\d{3}\b/;
-const PIX_UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
-const PII_KEY_RE =
-  /^(cpf|cnpj|nis|pis|pasep|nit|nome|nome_completo|name|full_name|endereco|address|logradouro|rg|telefone|celular|phone|email|cep|data_nascimento|birth_date|cns|titulo_eleitor|ctps|placa|chassi|renavam|numero_cnh|cnh|chave_pix|conta_bancaria|numero_conta|agencia|ait|numero_ait|numero_ciptea|ciptea|cid|cid10|cid11)$/i;
+const WEBMCP_PII_OPTIONS = Object.freeze({ extraForbiddenKeys: ["ciptea"] });
 
-export function containsPiiInInput(value, seen = new Set()) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "string") {
-    if (FORMATTED_CPF_RE.test(value)) return "Possível CPF formatado detectado.";
-    if (FORMATTED_CNPJ_RE.test(value)) return "Possível CNPJ formatado detectado.";
-    if (ELEVEN_DIGITS_RE.test(value)) return "Sequência de 11 dígitos (possível CPF/NIS/telefone) detectada.";
-    if (FOURTEEN_DIGITS_RE.test(value)) return "Sequência de 14 dígitos (possível CNPJ) detectada.";
-    if (EMAIL_RE.test(value)) return "Possível endereço de e-mail detectado.";
-    if (PHONE_RE.test(value)) return "Possível telefone brasileiro detectado.";
-    if (CEP_RE.test(value)) return "Possível CEP formatado detectado.";
-    if (PIX_UUID_RE.test(value)) return "Possível chave Pix aleatória (UUID) detectada.";
-    return null;
+function findNumericPiiInValue(val, visited = new Set()) {
+  if (val === null || val === undefined) return null;
+  if (typeof val === "number" && Number.isFinite(val)) {
+    return coreContainsPiiInInput(String(val), new Set(), WEBMCP_PII_OPTIONS);
   }
-  if (typeof value === "number" && Number.isFinite(value)) {
-    const str = String(value);
-    if (ELEVEN_DIGITS_RE.test(str)) {
-      return "Sequência de 11 dígitos (possível CPF/NIS/telefone) detectada.";
-    }
-    if (FOURTEEN_DIGITS_RE.test(str)) {
-      return "Sequência de 14 dígitos (possível CNPJ) detectada.";
-    }
-    return null;
-  }
-  if (typeof value !== "object") return null;
-  if (seen.has(value)) return null;
-  seen.add(value);
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const reason = containsPiiInInput(item, seen);
-      if (reason) return reason;
-    }
-    return null;
-  }
-  for (const [k, v] of Object.entries(value)) {
-    if (PII_KEY_RE.test(String(k)) && v !== null && v !== undefined && String(v).trim() !== "") {
-      return `Campo identificador '${k}' não é permitido pela política zero-PII.`;
-    }
-    const reason = containsPiiInInput(v, seen);
-    if (reason) return reason;
+  if (typeof val !== "object") return null;
+  if (visited.has(val)) return null;
+  visited.add(val);
+  const children = Array.isArray(val) ? val : Object.values(val);
+  for (const child of children) {
+    const hit = findNumericPiiInValue(child, visited);
+    if (hit) return hit;
   }
   return null;
+}
+
+export function containsPiiInInput(value, seen = new Set()) {
+  return (
+    coreContainsPiiInInput(value, seen, WEBMCP_PII_OPTIONS) || findNumericPiiInValue(value)
+  );
 }
 
 function sanitizeJsonValue(val) {

@@ -4,6 +4,17 @@
  */
 
 import { createQrSvgElement } from "./qrcode.js";
+import {
+  buildIcsCalendar,
+  triggerIcsDownload,
+} from "./vendor/ecobr/report-core.js";
+import {
+  CARD_PALETTES,
+  buildSafeCardPayload,
+  downloadResultCardPng,
+} from "./vendor/ecobr/share-card.js";
+
+export { buildIcsCalendar, triggerIcsDownload };
 
 function isElementHidden(el, stopAt) {
   let cur = el;
@@ -583,10 +594,13 @@ export function mountReportToolbar(
   hostEl,
   {
     includeQrOnPrint = true,
+    hasPinnedScenario = false,
     onPrint = () => {},
     onCopySummary = async () => false,
     onOpenProtocol = () => {},
     onOpenShare = () => {},
+    onPinCompare = null,
+    onClearCompare = null,
     onTogglePrintQr = () => {},
   } = {},
 ) {
@@ -637,6 +651,26 @@ export function mountReportToolbar(
   btnShare.addEventListener("click", () => onOpenShare());
 
   actions.append(btnPrint, btnCopy, btnProtocol, btnShare);
+
+  if (typeof onPinCompare === "function") {
+    const btnCompare = doc.createElement("button");
+    btnCompare.type = "button";
+    btnCompare.id = "btn-report-compare";
+    btnCompare.className = hasPinnedScenario ? "btn btn-sm is-active" : "btn btn-sm";
+    btnCompare.textContent = hasPinnedScenario ? "Atualizar Cenário A" : "Comparar A×B";
+    btnCompare.addEventListener("click", () => onPinCompare());
+    actions.append(btnCompare);
+  }
+
+  if (hasPinnedScenario && typeof onClearCompare === "function") {
+    const btnClearCompare = doc.createElement("button");
+    btnClearCompare.type = "button";
+    btnClearCompare.id = "btn-report-clear-compare";
+    btnClearCompare.className = "btn btn-sm";
+    btnClearCompare.textContent = "Limpar A×B";
+    btnClearCompare.addEventListener("click", () => onClearCompare());
+    actions.append(btnClearCompare);
+  }
 
   const opts = doc.createElement("div");
   opts.className = "report-toolbar-opts";
@@ -898,7 +932,65 @@ export function renderSummaryCardPngDataUrl(
   return canvas.toDataURL("image/png");
 }
 
+export function buildDireitosShareCardPayload({
+  slug = "",
+  calcTitle = "",
+  calcCategory = "Simulador Cívico Offline",
+  category = "",
+  refDateLabel = "",
+  resultEl = null,
+  highlights = null,
+  legalNotice = "",
+  legalBasis = "",
+  shareUrl = "",
+} = {}) {
+  const extracted =
+    Array.isArray(highlights) && highlights.length > 0
+      ? highlights
+      : resultEl
+        ? extractResultLines(resultEl, 4)
+        : [];
+  return buildSafeCardPayload({
+    siteId: "direitos",
+    appName: "direitos-br",
+    slug: slug || "resumo",
+    title: calcTitle || "Simulação de Direitos",
+    category: calcCategory || category || "Simulador Cívico Offline",
+    competencia: refDateLabel,
+    highlights: extracted,
+    legalBasis:
+      legalNotice ||
+      legalBasis ||
+      "Regras federais vigentes · Cálculo informativo feito no seu aparelho, sem cadastro.",
+    shareUrl,
+  });
+}
+
+export function downloadDireitosShareCardPng({
+  doc = null,
+  format = "square",
+  filename = "",
+  ...cardOpts
+} = {}) {
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  const res = buildDireitosShareCardPayload(cardOpts);
+  if (!res.ok) {
+    throw new Error(res.error || "Não foi possível gerar o cartão PNG.");
+  }
+  const cleanSlug = cleanText(cardOpts.slug || "resumo").replace(/[^a-z0-9-]+/gi, "-");
+  return downloadResultCardPng(res.payload, {
+    format,
+    filename: filename || `direitos-br-${cleanSlug || "resumo"}.png`,
+    palette: CARD_PALETTES.direitos,
+    doc: d,
+  });
+}
+
 export function downloadSummaryCardPng(doc, options = {}) {
+  if (options.shareUrl) {
+    const res = downloadDireitosShareCardPng({ ...options, doc });
+    return Boolean(res?.ok);
+  }
   const dataUrl = renderSummaryCardPngDataUrl(doc, options);
   if (!dataUrl || !doc.body) return false;
   const slug = cleanText(options.slug || "resumo").replace(/[^a-z0-9-]+/gi, "-");

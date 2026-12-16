@@ -34,10 +34,18 @@ import {
 import { createSharedStateStore } from "./shared-state.js";
 import { createQrSvgElement } from "./qrcode.js";
 import { encodeShareFragment, parseShareFragment } from "./share-state.js";
+import { initEcoPrefs } from "./vendor/ecobr/prefs.js";
+import { createCommandPalette } from "./vendor/ecobr/eco-shell.js";
+import {
+  compareScenarios,
+  createScenarioSnapshot,
+  renderCompareTable,
+} from "./vendor/ecobr/compare-core.js";
 import {
   buildPlainTextSummary,
   buildProtocolDraft,
   collectPanelParameters,
+  downloadDireitosShareCardPng,
   downloadSummaryCardPng,
   mountReportToolbar,
   populatePrintDossier,
@@ -7716,12 +7724,140 @@ function triggerPrintDossier() {
 }
 
 let activeReportToolbarEl = null;
+let pinnedScenario = null;
 
 function getActiveReportToolbarEl() {
   if (!activeReportToolbarEl) {
     activeReportToolbarEl = el("active-report-toolbar");
   }
   return activeReportToolbarEl;
+}
+
+function getCompareScopeKey(ctx) {
+  if (!ctx) return "";
+  return `${ctx.calcKey || ""}:${ctx.submode || ""}`;
+}
+
+function extractKpiSnapshot(ctx) {
+  if (!ctx || !ctx.resultEl) return null;
+  const boxes = Array.from(ctx.resultEl.querySelectorAll(".kpi-box"));
+  const metrics = [];
+  const usedKeys = new Set();
+  for (const box of boxes) {
+    const label = String(box.querySelector(".kpi-label")?.textContent || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const rawVal = String(box.querySelector(".kpi-value")?.textContent || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!label || !rawVal) continue;
+    const baseKey =
+      label
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_|_$/g, "") || `kpi_${metrics.length + 1}`;
+    let key = baseKey;
+    let suffix = 2;
+    while (usedKeys.has(key)) {
+      key = `${baseKey}_${suffix++}`;
+    }
+    usedKeys.add(key);
+
+    const moneyMatch = rawVal.match(/^(-?\s*)?R\$\s*([\d.]+,\d{2})/);
+    if (moneyMatch) {
+      const sign = moneyMatch[1] && moneyMatch[1].includes("-") ? "-" : "";
+      const valStr = `${sign}${moneyMatch[2].replaceAll(".", "").replace(",", ".")}`;
+      metrics.push({ key, label, kind: "money", value: valStr, better: "neutral" });
+      continue;
+    }
+    const pctMatch = rawVal.match(/^(-?[\d.]+(?:,\d+)?)\s*%$/);
+    if (pctMatch) {
+      const valStr = pctMatch[1].replaceAll(".", "").replace(",", ".");
+      metrics.push({ key, label, kind: "pct", value: valStr, better: "neutral" });
+      continue;
+    }
+    const intMatch = rawVal.match(/^(\d+)$/);
+    if (intMatch) {
+      metrics.push({ key, label, kind: "int", value: intMatch[1], better: "neutral" });
+    }
+  }
+  return createScenarioSnapshot({
+    id: getCompareScopeKey(ctx),
+    label: ctx.meta?.title || "Simulação",
+    summary: ctx.refDateLabel || "",
+    metrics,
+  });
+}
+
+function renderCompareSlot(ctx = getActiveCalcContext()) {
+  const slotEl = el("eco-compare-slot");
+  const mainHost = el("main-content");
+  if (!slotEl) return;
+  const scopeKey = getCompareScopeKey(ctx);
+  if (!pinnedScenario || !ctx || !ctx.resultEl || pinnedScenario.scopeKey !== scopeKey) {
+    slotEl.hidden = true;
+    slotEl.innerHTML = "";
+    if (mainHost && slotEl.parentElement !== mainHost) {
+      mainHost.appendChild(slotEl);
+    }
+    return;
+  }
+  const currentSnapshot = extractKpiSnapshot(ctx);
+  if (!currentSnapshot) {
+    slotEl.hidden = true;
+    slotEl.innerHTML = "";
+    return;
+  }
+  const comparison = compareScenarios(pinnedScenario.snapshot, currentSnapshot);
+  if (!comparison.rows.length) {
+    slotEl.hidden = true;
+    slotEl.innerHTML = "";
+    return;
+  }
+  if (ctx.resultEl.parentElement && slotEl.previousElementSibling !== ctx.resultEl) {
+    ctx.resultEl.after(slotEl);
+  }
+  renderCompareTable(slotEl, comparison, {
+    titleA: `Cenário A (${pinnedScenario.label})`,
+    titleB: `Cenário B (Atual · ${ctx.refDateLabel || "vigente"})`,
+    heading: `Comparação A×B · ${ctx.meta?.title || ""}`,
+    doc: document,
+  });
+  slotEl.hidden = false;
+}
+
+function mountActiveReportToolbar(ctx = getActiveCalcContext()) {
+  const scopeKey = getCompareScopeKey(ctx);
+  const hasPin = Boolean(pinnedScenario && scopeKey && pinnedScenario.scopeKey === scopeKey);
+  mountReportToolbar(getActiveReportToolbarEl(), {
+    includeQrOnPrint,
+    hasPinnedScenario: hasPin,
+    onPrint: triggerPrintDossier,
+    onCopySummary: copyCurrentSummary,
+    onOpenProtocol: openProtocolModal,
+    onOpenShare: openShareModal,
+    onPinCompare: () => {
+      const curCtx = getActiveCalcContext();
+      const snapshot = extractKpiSnapshot(curCtx);
+      if (!curCtx || !snapshot || !snapshot.metrics.length) return;
+      pinnedScenario = {
+        scopeKey: getCompareScopeKey(curCtx),
+        label: curCtx.refDateLabel || "A",
+        snapshot,
+      };
+      refreshActiveReportChrome();
+    },
+    onClearCompare: () => {
+      pinnedScenario = null;
+      refreshActiveReportChrome();
+    },
+    onTogglePrintQr: (checked) => {
+      includeQrOnPrint = checked;
+      refreshPrintDossierOnly();
+    },
+  });
 }
 
 function refreshActiveReportChrome() {
@@ -7734,6 +7870,7 @@ function refreshActiveReportChrome() {
         mainHost.prepend(toolbarHost);
       }
     }
+    renderCompareSlot(null);
     refreshPrintDossierOnly();
     return;
   }
@@ -7747,6 +7884,7 @@ function refreshActiveReportChrome() {
   const shouldShow = Boolean(resultEl && contentChildren.length > 0 && !hasOnlyError);
   if (toolbarHost) {
     if (shouldShow && resultEl) {
+      mountActiveReportToolbar(getActiveCalcContext());
       if (toolbarHost.parentElement !== resultEl || resultEl.firstElementChild !== toolbarHost) {
         resultEl.prepend(toolbarHost);
       }
@@ -7758,6 +7896,7 @@ function refreshActiveReportChrome() {
       }
     }
   }
+  renderCompareSlot(shouldShow ? getActiveCalcContext() : null);
   refreshPrintDossierOnly();
 }
 
@@ -7936,13 +8075,23 @@ function bindCitizenUxControls() {
       const ctx = getActiveCalcContext();
       if (!ctx) return;
       const slug = getActiveCanonicalSlug() || ctx.canonicalHash || "resumo";
-      const ok = downloadSummaryCardPng(document, {
+      let shareUrl = "";
+      try {
+        shareUrl = buildCurrentShareUrl();
+      } catch {
+        shareUrl = "";
+      }
+      const res = downloadDireitosShareCardPng({
+        doc: document,
         calcTitle: ctx.meta.title,
+        calcCategory: ctx.meta.category,
         refDateLabel: ctx.refDateLabel,
         resultEl: ctx.resultEl,
+        legalNotice: ctx.legalNotice,
         slug,
+        shareUrl,
       });
-      if (ok) {
+      if (res?.ok) {
         downloadCardBtn.textContent = "Imagem baixada ✓";
         setTimeout(() => {
           downloadCardBtn.textContent = "Baixar imagem resumo (PNG)";
@@ -7969,153 +8118,22 @@ function bindCitizenUxControls() {
     });
   }
 
-  mountReportToolbar(getActiveReportToolbarEl(), {
-    includeQrOnPrint,
-    onPrint: triggerPrintDossier,
-    onCopySummary: copyCurrentSummary,
-    onOpenProtocol: openProtocolModal,
-    onOpenShare: openShareModal,
-    onTogglePrintQr: (checked) => {
-      includeQrOnPrint = checked;
-      refreshPrintDossierOnly();
-    },
-  });
+  mountActiveReportToolbar(getActiveCalcContext());
 
   window.addEventListener("beforeprint", refreshPrintDossierOnly);
 }
 
-const FONT_SCALES = ["sm", "md", "lg", "xl"];
-const FONT_SCALE_STORAGE_KEY = "ecobr:font";
-const LEGACY_FONT_STORAGE_KEY = "direitos-br:font-scale";
-const THEME_STORAGE_KEY = "ecobr:theme";
-
-function getPreferredTheme() {
-  const explicit = document?.documentElement?.getAttribute("data-theme");
-  if (explicit === "light" || explicit === "dark") return explicit;
-  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches) {
-    return "dark";
-  }
-  return "light";
-}
-
-function applyThemePreference(theme, { persist = true } = {}) {
-  const next = theme === "dark" ? "dark" : "light";
-  document.documentElement.setAttribute("data-theme", next);
-  const btn = el("btn-theme-toggle");
-  if (btn) {
-    btn.setAttribute("aria-pressed", String(next === "dark"));
-    btn.textContent = next === "dark" ? "Tema: Escuro" : "Tema: Claro";
-  }
-  if (persist) {
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch {
-      // Ignore storage failures
-    }
-  }
-}
-
-function applyFontScale(scale, { persist = true } = {}) {
-  const validScale = FONT_SCALES.includes(scale) ? scale : "md";
-  document.documentElement.dataset.fontScale = validScale;
-
-  const decBtn = el("btn-font-dec");
-  const resetBtn = el("btn-font-reset");
-  const incBtn = el("btn-font-inc");
-  if (decBtn) {
-    decBtn.disabled = validScale === "sm";
-    decBtn.classList.toggle("is-active", validScale === "sm");
-    decBtn.setAttribute("aria-pressed", String(validScale === "sm"));
-  }
-  if (resetBtn) {
-    resetBtn.classList.toggle("is-active", validScale === "md");
-    resetBtn.setAttribute("aria-pressed", String(validScale === "md"));
-  }
-  if (incBtn) {
-    incBtn.disabled = validScale === "xl";
-    const isLarge = validScale === "lg" || validScale === "xl";
-    incBtn.classList.toggle("is-active", isLarge);
-    incBtn.setAttribute("aria-pressed", String(isLarge));
-  }
-
-  if (persist) {
-    try {
-      window.localStorage.setItem(FONT_SCALE_STORAGE_KEY, validScale);
-    } catch {
-      // Ignore storage failures in restricted browsing modes
-    }
-  }
-}
-
-function syncUxFromStorage() {
-  try {
-    const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (savedTheme === "light" || savedTheme === "dark") {
-      applyThemePreference(savedTheme, { persist: false });
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-      const btn = el("btn-theme-toggle");
-      if (btn) {
-        const pref = getPreferredTheme();
-        btn.setAttribute("aria-pressed", String(pref === "dark"));
-        btn.textContent = pref === "dark" ? "Tema: Escuro" : "Tema: Claro";
-      }
-    }
-    const rawFont =
-      window.localStorage.getItem(FONT_SCALE_STORAGE_KEY) ||
-      window.localStorage.getItem(LEGACY_FONT_STORAGE_KEY);
-    applyFontScale(rawFont && FONT_SCALES.includes(rawFont) ? rawFont : "md", { persist: false });
-  } catch {
-    applyFontScale("md", { persist: false });
-  }
-}
+let ecoPrefsController = null;
 
 function bindFontScale() {
-  syncUxFromStorage();
-
-  const decBtn = el("btn-font-dec");
-  const resetBtn = el("btn-font-reset");
-  const incBtn = el("btn-font-inc");
-  if (decBtn) {
-    decBtn.addEventListener("click", () => {
-      const current = document.documentElement.dataset.fontScale || "md";
-      const idx = FONT_SCALES.indexOf(current);
-      const next = FONT_SCALES[Math.max(0, (idx === -1 ? 1 : idx) - 1)];
-      applyFontScale(next);
-    });
-  }
-  if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
-      applyFontScale("md");
-    });
-  }
-  if (incBtn) {
-    incBtn.addEventListener("click", () => {
-      const current = document.documentElement.dataset.fontScale || "md";
-      const idx = FONT_SCALES.indexOf(current);
-      const next = FONT_SCALES[Math.min(FONT_SCALES.length - 1, (idx === -1 ? 1 : idx) + 1)];
-      applyFontScale(next);
-    });
-  }
-
-  const themeBtn = el("btn-theme-toggle");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const next = getPreferredTheme() === "dark" ? "light" : "dark";
-      applyThemePreference(next);
-    });
-  }
-
-  if (typeof window !== "undefined") {
-    window.addEventListener("storage", (evt) => {
-      if (evt.key === null || evt.key === THEME_STORAGE_KEY || evt.key === FONT_SCALE_STORAGE_KEY) {
-        syncUxFromStorage();
-      }
-    });
-    window.addEventListener("pageshow", () => {
-      syncUxFromStorage();
-    });
-  }
+  ecoPrefsController = initEcoPrefs({
+    cycle: "tri",
+    legacyFontKey: "direitos-br:font-scale",
+    themeButton: el("btn-theme-toggle"),
+    fontDecBtn: el("btn-font-dec"),
+    fontResetBtn: el("btn-font-reset"),
+    fontIncBtn: el("btn-font-inc"),
+  });
 }
 
 function normalizeSearchText(value) {
@@ -8178,6 +8196,36 @@ function bindHubAndNavigation() {
         activateTab(quickSelect.value, { updateHash: true, scrollTop: true });
       }
     });
+
+    const hubKwBySlug = new Map();
+    document.querySelectorAll(".hub-card[data-open-calc]").forEach((card) => {
+      const target = card.dataset.openCalc || "";
+      const prev = hubKwBySlug.get(target) || "";
+      hubKwBySlug.set(
+        target,
+        `${prev} ${card.dataset.searchTerms || ""} ${card.textContent || ""}`,
+      );
+    });
+    const paletteItems = Array.from(quickSelect.querySelectorAll("option"))
+      .filter((opt) => Boolean(opt.value))
+      .map((opt) => ({
+        id: opt.value,
+        title: String(opt.textContent || "").replace(/\s+/g, " ").trim(),
+        category: opt.closest("optgroup")?.getAttribute("label") || "Calculadoras",
+        keywords: hubKwBySlug.get(opt.value) || opt.value,
+      }));
+    if (paletteItems.length > 0) {
+      createCommandPalette({
+        items: paletteItems,
+        triggerEl: el("btn-cmd-palette"),
+        placeholder: "Buscar entre as 46 calculadoras (ex.: Bolsa Família, IRPF, INSS)...",
+        onSelect: (item) => {
+          if (item?.id) {
+            activateTab(item.id, { updateHash: true, scrollTop: true });
+          }
+        },
+      });
+    }
   }
 
   const jumpResultBtn = el("btn-jump-result");

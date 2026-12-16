@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-eco-site="direitos">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,33 +8,14 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#146341" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    />
     <link rel="icon" href="/direitos-br/icons/icon.svg" type="image/svg+xml" />
+    <script src="/direitos-br/vendor/ecobr/theme-init.js" data-legacy-font-key="direitos-br:font-scale"></script>
+    <link rel="stylesheet" href="/direitos-br/vendor/ecobr/tokens.css" />
     <style>
-      :root {
-        color-scheme: light dark;
-        --bg: #faf8f3;
-        --surface: #ffffff;
-        --subtle: #f3efe6;
-        --ink: #182430;
-        --muted: #3d4c5c;
-        --border: #e2dacb;
-        --green: #146341;
-        --green-btn: #146341;
-        --green-btn-hover: #0e4a30;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #0f1620;
-          --surface: #16202d;
-          --subtle: #1e2a3a;
-          --ink: #edf2f7;
-          --muted: #c2cfdd;
-          --border: #2a384a;
-          --green: #56d6a0;
-          --green-btn: #16734a;
-          --green-btn-hover: #1b8052;
-        }
-      }
       * { box-sizing: border-box; }
       body {
         margin: 0;
@@ -43,25 +24,25 @@
         align-items: center;
         justify-content: center;
         padding: 24px;
-        background: var(--bg);
-        color: var(--ink);
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg-canvas);
+        color: var(--ink-primary);
+        font-family: var(--font-sans);
         line-height: 1.55;
       }
       .card {
         width: 100%;
         max-width: 720px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 14px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
         padding: 28px;
       }
       .badge {
         display: inline-block;
         padding: 3px 10px;
         border-radius: 999px;
-        background: var(--subtle);
-        color: var(--green);
+        background: var(--bg-subtle);
+        color: var(--civic-green);
         font-size: 0.82rem;
         font-weight: 700;
         margin-bottom: 10px;
@@ -73,19 +54,19 @@
       }
       p {
         margin: 0 0 18px;
-        color: var(--muted);
+        color: var(--ink-secondary);
       }
       .btn-home {
         display: inline-block;
         padding: 10px 18px;
         border-radius: 8px;
-        background: var(--green-btn);
+        background: var(--civic-green-btn);
         color: #ffffff;
         text-decoration: none;
         font-weight: 600;
         margin-bottom: 20px;
       }
-      .btn-home:hover { background: var(--green-btn-hover); }
+      .btn-home:hover { background: var(--civic-green-btn-hover); }
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -95,19 +76,19 @@
       .link-item {
         display: block;
         padding: 10px 12px;
-        border: 1px solid var(--border);
+        border: 1px solid var(--border-hairline);
         border-radius: 8px;
-        background: var(--subtle);
-        color: var(--ink);
+        background: var(--bg-subtle);
+        color: var(--ink-primary);
         text-decoration: none;
         font-weight: 600;
         font-size: 0.92rem;
       }
-      .link-item:hover { border-color: var(--green); }
+      .link-item:hover { border-color: var(--civic-green); }
       .note {
         margin-top: 20px;
         font-size: 0.82rem;
-        color: var(--muted);
+        color: var(--ink-secondary);
       }
     </style>
   </head>
