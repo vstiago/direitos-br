@@ -367,6 +367,28 @@ function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
 }
 
+function humanizeCitizenText(value) {
+  return String(value ?? "")
+    .replace(/\((coorte post_2025_07)\)/gi, "(regra atual)")
+    .replace(/\((coorte pre_2025_07)\)/gi, "(regra anterior a jul/2025)")
+    .replace(/\(coorte post_2025_07,\s*/gi, "(regra atual, ")
+    .replace(/\(coorte pre_2025_07,\s*/gi, "(regra anterior a jul/2025, ")
+    .replace(/\b(?:CBAF|CESAF|CEAF)\s*[—–-]\s*/g, "")
+    .replace(/\s*\((?:CBAF|CESAF|CEAF)\b([^)]*)\)/g, (_, rest) =>
+      rest && rest.trim() ? ` (${rest.replace(/^\s*[—–-]\s*/, "").trim()})` : "",
+    )
+    .replace(/\b(?:no|para o|do)\s+CEAF\b/g, "na Farmácia de Alto Custo")
+    .replace(/\bCEAF estadual\b/gi, "Farmácia de Alto Custo estadual")
+    .replace(/\bCEAF\b/g, "Farmácia de Alto Custo")
+    .replace(/\bCBAF\b/g, "Posto de Saúde (UBS)")
+    .replace(/\bCESAF\b/g, "Programa Especial do Ministério da Saúde")
+    .replace(/\bRENAME\s*[—–-]\s*/g, "")
+    .replace(/\b(?:na|da|à)\s+RENAME\/PCDT\b/g, "na lista oficial e protocolo do SUS")
+    .replace(/\b(?:na|da|à)\s+RENAME\b/g, "na lista oficial do SUS")
+    .replace(/\bRENAME\/SUS\b/g, "lista oficial do SUS")
+    .replace(/\bRENAME\b/g, "lista oficial do SUS");
+}
+
 function renderErrorBox(target, err) {
   if (!target) return;
   const box = document.createElement("div");
@@ -713,11 +735,11 @@ function renderFamiliaResults() {
 
         const pendHtml =
           prog.pendencias && prog.pendencias.length
-            ? `<ul class="program-sublist">${prog.pendencias.map((x) => `<li><strong>Pendência:</strong> ${esc(x)}</li>`).join("")}</ul>`
+            ? `<ul class="program-sublist">${prog.pendencias.map((x) => `<li><strong>Pendência:</strong> ${esc(humanizeCitizenText(x))}</li>`).join("")}</ul>`
             : "";
         const passHtml =
           prog.proximos_passos && prog.proximos_passos.length
-            ? `<ul class="program-sublist">${prog.proximos_passos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+            ? `<ul class="program-sublist">${prog.proximos_passos.map((x) => `<li>${esc(humanizeCitizenText(x))}</li>`).join("")}</ul>`
             : "";
 
         return `
@@ -729,7 +751,7 @@ function renderFamiliaResults() {
               ${statusBadge(prog.status)}
             </div>
           </div>
-          <p class="program-summary">${esc(prog.resumo)}</p>
+          <p class="program-summary">${esc(humanizeCitizenText(prog.resumo))}</p>
           ${extraHtml}
           ${pendHtml}
           ${passHtml}
@@ -791,7 +813,7 @@ function renderEmpregoResults() {
         </div>
       </div>
 
-      <p class="program-summary">${esc(sim.resumo)}</p>
+      <p class="program-summary">${esc(humanizeCitizenText(sim.resumo))}</p>
 
       <div class="bar-group">
         <div>
@@ -810,7 +832,7 @@ function renderEmpregoResults() {
 
       ${
         sim.alertas_outros_programas.length
-          ? `<div class="section-sub">Alertas de faixas em outros benefícios</div><ul class="program-sublist">${sim.alertas_outros_programas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`
+          ? `<div class="section-sub">Alertas de faixas em outros benefícios</div><ul class="program-sublist">${sim.alertas_outros_programas.map((a) => `<li>${esc(humanizeCitizenText(a))}</li>`).join("")}</ul>`
           : ""
       }
       <div class="program-legal">${esc(sim.base_legal)}</div>
@@ -3505,6 +3527,9 @@ function recomputeAll() {
       .catch((err) => {
         if (token === recomputeToken) {
           renderErrorBox(el(CALC_META[calcKey]?.resultsId), err);
+          if (typeof refreshActiveReportChrome === "function") {
+            refreshActiveReportChrome();
+          }
         }
       });
     syncActiveCalcExtensions();
@@ -3905,21 +3930,21 @@ function syncSaudeGroupVisibility(mode) {
 
 function renderSaudeResultCard(target, title, kpisHtml, res, extraHtml = "") {
   const prazosHtml = res.prazos_legais.length
-    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais / Validades</span></div><ul class="program-sublist">${res.prazos_legais.map((p) => `<li><strong>${esc(p.descricao)}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Prazos Legais / Validades</span></div><ul class="program-sublist">${res.prazos_legais.map((p) => `<li><strong>${esc(humanizeCitizenText(p.descricao))}:</strong> ${esc(formatUnitPt(p.prazo_quantidade, p.unidade))}${p.data_limite ? ` · até ${esc(p.data_limite)}` : ""} <span class="mono" style="font-size:0.78rem">(${esc(p.base_legal)})</span></li>`).join("")}</ul></div>`
     : "";
   const criterios = res.criterios_atendidos || res.fundamentos_principais || [];
   const criteriosHtml = criterios.length
-    ? `<ul class="program-sublist">${criterios.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`
+    ? `<ul class="program-sublist">${criterios.map((c) => `<li>${esc(humanizeCitizenText(c))}</li>`).join("")}</ul>`
     : "";
   const docs = res.documentos_necessarios || res.documentos_dossie_defensoria || [];
   const docsHtml = docs.length
-    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Documentação Orientativa</span></div><ul class="program-sublist">${docs.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>`
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Documentação Orientativa</span></div><ul class="program-sublist">${docs.map((d) => `<li>${esc(humanizeCitizenText(d))}</li>`).join("")}</ul></div>`
     : "";
   const pendenciasHtml = res.pendencias.length
-    ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(p)}</li>`).join("")}</ul>`
+    ? `<ul class="program-sublist">${res.pendencias.map((p) => `<li><strong>Pendência:</strong> ${esc(humanizeCitizenText(p))}</li>`).join("")}</ul>`
     : "";
   const passosHtml = res.passos_praticos.length
-    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Roteiro prático no SUS</span></div><ul class="program-sublist">${res.passos_praticos.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(s.acao)}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
+    ? `<div class="rule-row"><div class="program-head"><span class="program-name">Roteiro prático no SUS</span></div><ul class="program-sublist">${res.passos_praticos.map((s) => `<li><strong>${s.ordem}. ${esc(s.canal)}:</strong> ${esc(humanizeCitizenText(s.acao))}${s.url_oficial ? ` <a href="${esc(s.url_oficial)}" target="_blank" rel="noopener noreferrer">Canal oficial</a>` : ""}</li>`).join("")}</ul></div>`
     : "";
   const citacoesHtml = res.citacoes
     .map((c) => `${c.norma} (${c.dispositivo})`)
@@ -3927,10 +3952,10 @@ function renderSaudeResultCard(target, title, kpisHtml, res, extraHtml = "") {
 
   target.innerHTML = `
     <div class="sheet-header">
-      <h2>${esc(title)}</h2>
+      <h2>${esc(humanizeCitizenText(title))}</h2>
       ${statusBadge(res.status)}
     </div>
-    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
+    <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(humanizeCitizenText(res.resumo))}</p>
     <div class="kpi-strip">${kpisHtml}</div>
     ${extraHtml}
     ${criteriosHtml}
@@ -4034,10 +4059,18 @@ function renderSaudeResults() {
         },
         refDate,
       );
+      const componentMap = {
+        cbaf: "Posto de Saúde (UBS)",
+        cesaf: "Programa Especial (MS)",
+        ceaf: "Farmácia de Alto Custo",
+      };
+      const componentLabel =
+        componentMap[res.componente_roteado] ||
+        humanizeCitizenText(res.nome_componente || res.componente_roteado);
       const kpisHtml = `
         <div class="kpi-box highlight">
-          <span class="kpi-label">Componente SUS</span>
-          <span class="kpi-value">${esc(res.componente_roteado.toUpperCase())}</span>
+          <span class="kpi-label">Onde retirar no SUS</span>
+          <span class="kpi-value">${esc(componentLabel)}</span>
         </div>
         <div class="kpi-box">
           <span class="kpi-label">Exige LME / PCDT</span>
@@ -4054,15 +4087,15 @@ function renderSaudeResults() {
       `;
       const extraHtml = `
         <div class="rule-row">
-          <div class="program-head"><span class="program-name">${esc(res.nome_componente)}</span></div>
+          <div class="program-head"><span class="program-name">${esc(humanizeCitizenText(res.nome_componente))}</span></div>
           <div style="font-size:0.86rem;color:var(--ink-secondary)">
-            <strong>Financiamento:</strong> ${esc(res.ente_financiador)}<br/>
-            <strong>Dispensação:</strong> ${esc(res.ente_dispensador)}<br/>
-            <strong>Onde retirar:</strong> ${esc(res.local_retirada)}
+            <strong>Financiamento:</strong> ${esc(humanizeCitizenText(res.ente_financiador))}<br/>
+            <strong>Dispensação:</strong> ${esc(humanizeCitizenText(res.ente_dispensador))}<br/>
+            <strong>Onde retirar:</strong> ${esc(humanizeCitizenText(res.local_retirada))}
           </div>
         </div>
       `;
-      renderSaudeResultCard(target, "RENAME — Roteamento de Medicamentos no SUS", kpisHtml, res, extraHtml);
+      renderSaudeResultCard(target, "Onde Retirar Remédio no SUS", kpisHtml, res, extraHtml);
     } else {
       const res = evaluateFaltaSus(
         saudeBundle,
@@ -4907,7 +4940,7 @@ const CALC_META = {
     panelId: "panel-saude",
     resultsId: "saude-results",
     category: "Saúde e SUS",
-    title: "Saúde & SUS (Farmácia Popular, RENAME e Falta no SUS)",
+    title: "Saúde & SUS (Farmácia Popular, Remédios no SUS e Falta no SUS)",
     hash: "saude",
   },
   "tab-btn-financeiro": {
@@ -5325,12 +5358,13 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
   const hero = el("hero-section");
   if (hero) {
     hero.hidden = false;
-    hero.classList.remove("is-compact");
     const h1 = hero.querySelector("h1");
     if (h1) h1.textContent = DEFAULT_HERO_H1;
     const sub = hero.querySelector(".hero-subtitle");
     if (sub) sub.textContent = DEFAULT_HERO_SUBTITLE;
   }
+  const activeTitle = el("active-calc-title");
+  if (activeTitle) activeTitle.hidden = true;
   const paramBar = el("param-bar");
   if (paramBar) paramBar.hidden = true;
 
@@ -5410,13 +5444,25 @@ function activateTab(
 
   const hero = el("hero-section");
   if (hero) {
-    hero.classList.add("is-compact");
     hero.hidden = true;
   }
 
   const paramBar = el("param-bar");
   if (paramBar) {
     paramBar.hidden = !PARAM_BAR_PANELS.has(meta.panelId);
+  }
+
+  const activeTitle = el("active-calc-title");
+  if (activeTitle) {
+    const isSameSingleSubpage =
+      document.body?.dataset?.pageMode === "single" &&
+      canonicalTargetSlug &&
+      canonicalTargetSlug === document.body.dataset.initialCalc &&
+      activeTitle.textContent.trim().length > 0;
+    if (!isSameSingleSubpage) {
+      activeTitle.textContent = meta.title;
+    }
+    activeTitle.hidden = false;
   }
 
   const activeBar = el("active-calc-bar");
@@ -7986,6 +8032,7 @@ function syncUxFromStorage() {
     if (savedTheme === "light" || savedTheme === "dark") {
       applyThemePreference(savedTheme, { persist: false });
     } else {
+      document.documentElement.removeAttribute("data-theme");
       const btn = el("btn-theme-toggle");
       if (btn) {
         const pref = getPreferredTheme();

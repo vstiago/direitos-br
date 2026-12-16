@@ -223,7 +223,7 @@ export function buildPlainTextSummary({
   generatedAtLabel = "",
 }) {
   const sections = [
-    "DIREITOS BR — RESUMO DE SIMULAÇÃO (ZERO-PII)",
+    "DIREITOS BR — RESUMO DE SIMULAÇÃO (SEM CADASTRO)",
     `Calculadora: ${cleanText(calcTitle) || "Simulação"}`,
   ];
 
@@ -320,7 +320,7 @@ function detectChannelDescriptor(calcKey, submode) {
     }
     if (mode === "rename") {
       return {
-        orgao: "UBS / Farmácia de Alto Custo (CEAF) / Ouvidoria SUS (136)",
+        orgao: "UBS / Farmácia de Alto Custo / Ouvidoria SUS (136)",
         referencia: "Relação Nacional de Medicamentos Essenciais (RENAME / SUS)",
         alvoPlaceholder: "[INSIRA UNIDADE DE SAÚDE E COMPONENTE DO MEDICAMENTO]",
       };

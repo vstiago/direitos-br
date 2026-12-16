@@ -833,7 +833,7 @@ const summary = buildPlainTextSummary({
   resultEl: mockResultEl,
   disclaimer: "Simulador educacional.",
 });
-assert.ok(summary.includes("DIREITOS BR — RESUMO DE SIMULAÇÃO (ZERO-PII)"));
+assert.ok(summary.includes("DIREITOS BR — RESUMO DE SIMULAÇÃO (SEM CADASTRO)"));
 assert.ok(summary.includes("CadÚnico: Sim"));
 
 const consDraft = buildProtocolDraft({

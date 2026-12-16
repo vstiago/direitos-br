@@ -286,6 +286,8 @@
         <div class="param-banner" id="param-banner"></div>
       </div>
 
+      <h1 id="active-calc-title" class="active-calc-title" hidden></h1>
+
       <div id="session-sync-bar" class="session-sync-bar no-print" hidden>
         <div class="session-sync-info">
           <span class="session-sync-badge">Sessão anônima</span>
@@ -1241,7 +1243,7 @@
                 <label for="fam-coorte-bf">Quando entrou na Regra de Proteção</label>
                 <select id="fam-coorte-bf">
                   <option value="post_2025_07">Atual (18 meses, até R$ 706)</option>
-                  <option value="pre_2025_07">Legada pré-jul/2025 (24 meses, R$ 759)</option>
+                  <option value="pre_2025_07">Anterior a jul/2025 (24 meses, R$ 759)</option>
                 </select>
               </div>
               <div class="field">
@@ -4046,10 +4048,10 @@
                 <button type="button" class="btn btn-sm" data-tab-preset="saude-fp-hipertensao">PFPB Hipertensão/41</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="saude-fp-fralda">Fralda Geriátrica</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="saude-fp-dignidade">Dignidade Menstrual</button>
-                <button type="button" class="btn btn-sm" data-tab-preset="saude-rename-cbaf">RENAME UBS + PFPB</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-rename-cbaf">Remédio na UBS + Farmácia Popular</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="saude-rename-ceaf">Alto Custo (Estado) / LME</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="saude-falta-incorporado">Falta SUS / Ouvidoria 136</button>
-                <button type="button" class="btn btn-sm" data-tab-preset="saude-falta-tema6">Fora RENAME (STF Tema 6)</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="saude-falta-tema6">Fora da lista SUS (STF Tema 6)</button>
               </div>
             </div>
 
@@ -4189,7 +4191,7 @@
                     <option value="doenca_rara_cronica_alto_custo">Doença rara ou crônica complexa (LME / PCDT)</option>
                     <option value="cancer_oncologia">Câncer / tratamento oncológico</option>
                     <option value="internacao_hospitalar">Internação ou hospital-dia</option>
-                    <option value="fora_pcdt_ou_sem_incorporacao">Fora do PCDT ou sem incorporação na RENAME</option>
+                    <option value="fora_pcdt_ou_sem_incorporacao">Fora do protocolo clínico ou da lista do SUS</option>
                   </select>
                 </div>
                 <div class="field">
@@ -4210,7 +4212,7 @@
               <div class="checks-grid">
                 <label class="check-label">
                   <input id="saude-ren-consta" type="checkbox" checked />
-                  <span>Medicamento consta na RENAME / SUS</span>
+                  <span>Medicamento consta na lista oficial do SUS</span>
                 </label>
                 <label class="check-label">
                   <input id="saude-ren-anvisa" type="checkbox" checked />
@@ -4248,7 +4250,7 @@
                 <div class="field full">
                   <label for="saude-fal-sit">Situação do medicamento</label>
                   <select id="saude-fal-sit">
-                    <option value="incorporado_em_falta" selected>Incorporado na RENAME em falta de estoque</option>
+                    <option value="incorporado_em_falta" selected>Na lista oficial do SUS, mas em falta de estoque</option>
                     <option value="incorporado_atraso_ceaf">Lista de Alto Custo do Estado (atraso ou suspensão)</option>
                     <option value="nao_incorporado_com_anvisa">Não incorporado (com registro Anvisa — STF Tema 6)</option>
                     <option value="sem_registro_anvisa">Sem registro na Anvisa (STF Tema 500)</option>
@@ -4303,7 +4305,7 @@
                 </label>
                 <label class="check-label">
                   <input id="saude-fal-sem-subst" type="checkbox" />
-                  <span>Tema 6/500: sem substituto na RENAME</span>
+                  <span>Tema 6/500: sem substituto na lista oficial do SUS</span>
                 </label>
                 <label class="check-label">
                   <input id="saude-fal-evidencia" type="checkbox" />

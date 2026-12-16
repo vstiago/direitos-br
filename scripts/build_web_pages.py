@@ -1641,7 +1641,6 @@ def render_calculator_html(
     esc_title = html.escape(page.title)
     esc_cat = html.escape(category_label)
     esc_page_title = html.escape(page_title, quote=True)
-    esc_desc = html.escape(page.description)
     esc_page_desc = html.escape(page_desc, quote=True)
     esc_url = html.escape(canonical_url, quote=True)
     esc_og_img = html.escape(og_image_url, quote=True)
@@ -1778,12 +1777,15 @@ def render_calculator_html(
         out,
         "<body>",
     )
-    out = _sub_once(
-        r'<section class="hero" id="hero-section">',
-        '<section class="hero is-compact" id="hero-section" hidden>',
+    out, hero_removed = re.subn(
+        r'<section\b[^>]*\bid="hero-section"[^>]*>.*?</section>\s*',
+        "",
         out,
-        "hero-section",
+        count=1,
+        flags=re.DOTALL,
     )
+    if hero_removed != 1:
+        raise ValueError("Seção #hero-section não encontrada para poda em subpágina.")
     if page.spec.panel_id in {
         "panel-familia",
         "panel-emprego",
@@ -1800,13 +1802,11 @@ def render_calculator_html(
             '<div id="param-bar" class="param-bar no-print">',
             1,
         )
-    out = _sub_once(r"<h1>.*?</h1>", f"<h1>{esc_title}</h1>", out, "<h1>", flags=re.DOTALL)
     out = _sub_once(
-        r'<p class="hero-subtitle">.*?</p>',
-        f'<p class="hero-subtitle">{esc_desc}</p>',
+        r'<h1 id="active-calc-title" class="active-calc-title" hidden></h1>',
+        f'<h1 id="active-calc-title" class="active-calc-title">{esc_title}</h1>',
         out,
-        "hero-subtitle",
-        flags=re.DOTALL,
+        "active-calc-title",
     )
     out = _sub_once(
         r'<div id="active-calc-bar" class="active-calc-bar" hidden>',

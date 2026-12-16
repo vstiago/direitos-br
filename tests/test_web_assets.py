@@ -978,10 +978,16 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     active_bar_slice = index_html.split('id="active-calc-bar"', 1)[1].split("<main", 1)[0]
     assert 'id="ref-date-select"' in active_bar_slice
 
-    # 4. Mobile responsive active-calc-bar & 1-row filter chips
+    # 4. Mobile responsive active-calc-bar, session-sync-bar at 920px, norm-picker & triage chevron
     mob_match = re.search(r"@media \(max-width:\s*920px\)\s*\{(.*?)\n\}", styles_css, re.DOTALL)
     assert mob_match is not None
     assert "position: static;" in mob_match.group(1)
+    assert ".session-sync-bar" in mob_match.group(1)
+    assert ".norm-picker" in styles_css and "max-width: 100%;" in styles_css
+    assert "max-width: min(100%, 280px);" in styles_css
+    assert ".triage-head::after" in styles_css
+    assert ':root:not([data-theme="light"])' in styles_css.split("@media print", 1)[1]
+    assert "direitos-br-v0.25.0-eco2" in sw_js
 
     # 5. Plain-language hygiene (excluding internal search keywords, option values, and element IDs)
     visible_html = re.sub(r'\s(?:data-search-terms|value|id|for)="[^"]*"', "", index_html)
@@ -995,18 +1001,24 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
         "CESAF",
         "CEAF",
         "Coorte",
+        "RENAME",
+        "Legada",
     ):
         assert forbidden not in visible_html, f"Jargon {forbidden!r} left in web/index.html"
     assert "Zero-PII" not in page_404 and "zero-PII" not in page_404
     assert "Zero-PII" not in json.dumps(manifest)
+    assert "humanizeCitizenText" in app_js
 
-    # 6. Subroute build hides hero & selectively unhides #param-bar
+    # 6. Subroute build strips #hero-section, sets visible H1, and unhides #param-bar
     out_dir = tmp_path / "_site"
     build_site(WEB_DIR, out_dir)
     sub_bf = (out_dir / "bolsa-familia" / "index.html").read_text(encoding="utf-8")
     sub_cdc = (out_dir / "cdc" / "index.html").read_text(encoding="utf-8")
     assert '<script src="../theme-init.js"></script>' in sub_bf
-    assert '<section class="hero is-compact" id="hero-section" hidden>' in sub_bf
-    assert '<section class="hero is-compact" id="hero-section" hidden>' in sub_cdc
+    assert 'id="hero-section"' not in sub_bf
+    assert 'id="hero-section"' not in sub_cdc
+    assert '<h1 id="active-calc-title" class="active-calc-title">' in sub_bf
+    assert '<h1 id="active-calc-title" class="active-calc-title">' in sub_cdc
+    assert 'id="active-calc-title" class="active-calc-title" hidden' not in sub_bf
     assert '<div id="param-bar" class="param-bar no-print">' in sub_bf
     assert '<div id="param-bar" class="param-bar no-print" hidden>' in sub_cdc
