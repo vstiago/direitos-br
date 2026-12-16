@@ -109,23 +109,44 @@ async function ensureSharedStore() {
   return sharedStorePromise;
 }
 
+function makeSpan(cls, prefix, strongText) {
+  const span = document.createElement("span");
+  if (cls) span.className = cls;
+  if (prefix != null) span.append(document.createTextNode(String(prefix)));
+  if (strongText != null) {
+    const strong = document.createElement("strong");
+    strong.textContent = String(strongText);
+    span.append(strong);
+  }
+  return span;
+}
+
 function renderParamBanner() {
   const banner = el("param-banner");
   if (!banner || !appState.paramsBundle) return;
   try {
     const { params: p, refDate } = loadParamsLite(appState.paramsBundle, getSelectedRefDate());
     const badge = p.meta.provisional
-      ? '<span class="badge-prov">PROVISÓRIO</span>'
-      : `<span class="pill">Vigência ${p.meta.effective_from}</span>`;
-    banner.innerHTML =
-      `<span class="pill">Versão ${p.meta.version}</span> ${badge} ` +
-      `<span>Data: <strong>${refDate}</strong></span> ` +
-      `<span>Salário Mínimo: <strong>${formatBrlStr(p.salario_minimo.valor)}</strong></span> ` +
-      `<span>Teto INSS: <strong>${formatBrlStr(p.inss.teto_contribuicao_beneficio)}</strong></span> ` +
-      `<span>IRPF isenção: <strong>${formatBrlStr(p.irpf.isencao_total_mensal_ate)}</strong></span> ` +
-      `<span>${p.meta.source_summary}</span>`;
+      ? makeSpan("badge-prov", "PROVISÓRIO")
+      : makeSpan("pill", `Vigência ${p.meta.effective_from}`);
+    banner.replaceChildren(
+      makeSpan("pill", `Versão ${p.meta.version}`),
+      document.createTextNode(" "),
+      badge,
+      document.createTextNode(" "),
+      makeSpan("", "Data: ", refDate),
+      document.createTextNode(" "),
+      makeSpan("", "Salário Mínimo: ", formatBrlStr(p.salario_minimo.valor)),
+      document.createTextNode(" "),
+      makeSpan("", "Teto INSS: ", formatBrlStr(p.inss.teto_contribuicao_beneficio)),
+      document.createTextNode(" "),
+      makeSpan("", "IRPF isenção: ", formatBrlStr(p.irpf.isencao_total_mensal_ate)),
+      document.createTextNode(" "),
+      makeSpan("", p.meta.source_summary),
+    );
   } catch (err) {
-    banner.innerHTML = `<span class="error-box">${String(err?.message || err)}</span>`;
+    const msg = err instanceof Error ? err.message : String(err ?? "Erro inesperado.");
+    banner.replaceChildren(makeSpan("error-box", msg));
   }
 }
 
@@ -200,7 +221,9 @@ function renderSessionSyncBar(customStatus = "") {
         : "Dados comuns preenchidos aqui são reaproveitados nas outras calculadoras.");
   }
   const chipsEl = el("session-sync-chips");
-  if (chipsEl) chipsEl.innerHTML = chips.map((c) => `<span class="session-chip">${String(c)}</span>`).join("");
+  if (chipsEl) {
+    chipsEl.replaceChildren(...chips.map((c) => makeSpan("session-chip", String(c))));
+  }
 }
 
 async function applySharedPrefillForPanel(panelId) {
