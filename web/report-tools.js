@@ -659,7 +659,7 @@ export function mountReportToolbar(
     btnCompare.id = "btn-report-compare";
     btnCompare.className = hasPinnedScenario ? "btn btn-sm is-active" : "btn btn-sm";
     btnCompare.textContent = hasPinnedScenario ? "Atualizar Cenário A" : "Comparar A×B";
-    btnCompare.disabled = !canCompare && !hasPinnedScenario;
+    btnCompare.disabled = !canCompare;
     if (btnCompare.disabled) {
       btnCompare.title = "Sem métricas numéricas comparáveis neste resultado";
     }

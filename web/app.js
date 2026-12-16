@@ -7299,6 +7299,7 @@ function applySharedPrefillForPanel(panelId) {
 
 function resetAllSessionState() {
   sharedStore.clear();
+  pinnedScenario = null;
   isProgrammaticUpdate = true;
   try {
     for (const [id, spec] of defaultFormSnapshot.entries()) {
@@ -7771,9 +7772,12 @@ function extractKpiSnapshot(ctx) {
       metrics.push({ key, label, kind: "money", value: valStr, better: "neutral" });
       continue;
     }
-    const pctMatch = rawVal.match(/^([+-]?[\d.]+(?:,\d+)?)\s*%$/);
+    const pctMatch = rawVal.match(/^([+-]?(?:\d{1,3}(?:\.\d{3})*,\d+|\d+(?:[.,]\d+)?))\s*%$/);
     if (pctMatch) {
-      const valStr = pctMatch[1].replace(/^\+/, "").replaceAll(".", "").replace(",", ".");
+      const rawNum = pctMatch[1].replace(/^\+/, "");
+      const valStr = rawNum.includes(",")
+        ? rawNum.replaceAll(".", "").replace(",", ".")
+        : rawNum;
       metrics.push({ key, label, kind: "pct", value: valStr, better: "neutral" });
       continue;
     }
@@ -7845,11 +7849,10 @@ function mountActiveReportToolbar(ctx = getActiveCalcContext()) {
     if (btnCompare) {
       btnCompare.classList?.toggle?.("is-active", hasPin);
       btnCompare.textContent = hasPin ? "Atualizar Cenário A" : "Comparar A×B";
-      btnCompare.disabled = !canCompare && !hasPin;
-      btnCompare.title =
-        !canCompare && !hasPin
-          ? "Sem métricas numéricas comparáveis neste resultado"
-          : "";
+      btnCompare.disabled = !canCompare;
+      btnCompare.title = !canCompare
+        ? "Sem métricas numéricas comparáveis neste resultado"
+        : "";
     }
     const btnClear = hostEl.querySelector("#btn-report-clear-compare");
     if (btnClear) {

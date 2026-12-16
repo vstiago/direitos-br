@@ -1013,7 +1013,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     print_section = styles_css.split("@media print", 1)[1]
     assert ':root:not([data-theme="light"])' in print_section
     assert "#active-calc-title" in print_section
-    assert "direitos-br-v0.25.0-eco3" in sw_js
+    assert "direitos-br-v0.25.0-eco3r3" in sw_js
 
     # 5. Plain-language hygiene (excluding internal search keywords, option values, and element IDs)
     visible_html = re.sub(r'\s(?:data-search-terms|value|id|for)="[^"]*"', "", index_html)
@@ -1315,7 +1315,7 @@ def test_wave3_r1_regressions() -> None:
     import shutil
 
     sw_text = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco3r2"' in sw_text
+    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco3r3"' in sw_text
     for absent in (
         "./webmcp.js",
         "./vendor/ecobr/ecosystem.json",
@@ -1406,4 +1406,131 @@ console.log(JSON.stringify({ ok: true }));
         text=True,
         check=True,
     )
+    assert json.loads(proc.stdout)["ok"] is True
+
+
+def test_wave3_r2_regressions() -> None:
+    import shutil
+
+    app_text = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    reset_block = app_text.split("function resetAllSessionState()", 1)[1].split(
+        "isProgrammaticUpdate = true;", 1
+    )[0]
+    assert "pinnedScenario = null;" in reset_block
+
+    report_text = (WEB_DIR / "report-tools.js").read_text(encoding="utf-8")
+    assert "btnCompare.disabled = !canCompare;" in report_text
+    assert "!canCompare && !hasPinnedScenario" not in report_text
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    node_script = r"""
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import { createScenarioSnapshot } from "./vendor/ecobr/compare-core.js";
+import { mountReportToolbar } from "./report-tools.js";
+
+const appCode = fs.readFileSync("./app.js", "utf8");
+const start = appCode.indexOf("function extractKpiSnapshot(");
+const end = appCode.indexOf("\n\nfunction renderCompareSlot(", start);
+assert.ok(start !== -1 && end > start, "extractKpiSnapshot não encontrado em app.js");
+const fnCode = appCode.slice(start, end);
+
+const extractKpiSnapshot = vm.runInNewContext(
+  `${fnCode}\nextractKpiSnapshot;`,
+  { createScenarioSnapshot, getCompareScopeKey: () => "scope:main" },
+);
+
+const cases = [
+  ["Desconto", "-R$ 150,00"],
+  ["Estorno", "R$ -150,00"],
+  ["Saldo", "R$ 1.200,50"],
+  ["Aliquota BR", "12,5%"],
+  ["Acumulado BR", "1.234,50%"],
+  ["FGTS Dot", "116.03%"],
+  ["Adicional Pos", "+30.00%"],
+  ["Taxa Base", "25.00%"],
+  ["Razao", "66.67%"],
+  ["Dias Pos", "+5"],
+  ["Dias Neg", "-2"],
+];
+const boxes = cases.map(([label, value]) => ({
+  querySelector(sel) {
+    if (sel === ".kpi-label") return { textContent: label };
+    if (sel === ".kpi-value") return { textContent: value };
+    return null;
+  },
+}));
+const snap = extractKpiSnapshot({
+  calcKey: "teste",
+  submode: "",
+  meta: { title: "Simulação Teste" },
+  refDateLabel: "2026",
+  resultEl: {
+    querySelectorAll(sel) {
+      return sel === ".kpi-box" ? boxes : [];
+    },
+  },
+});
+
+assert.equal(snap.metrics.length, cases.length);
+const byLabel = new Map(snap.metrics.map((m) => [m.label, m]));
+assert.equal(byLabel.get("Desconto").rawCents, -15000n);
+assert.equal(byLabel.get("Estorno").rawCents, -15000n);
+assert.equal(byLabel.get("Saldo").rawCents, 120050n);
+assert.equal(byLabel.get("Aliquota BR").rawCents, 1250n);
+assert.equal(byLabel.get("Acumulado BR").rawCents, 123450n);
+assert.equal(byLabel.get("FGTS Dot").rawCents, 11603n);
+assert.equal(byLabel.get("FGTS Dot").formatted, "116,03%");
+assert.equal(byLabel.get("Adicional Pos").rawCents, 3000n);
+assert.equal(byLabel.get("Taxa Base").rawCents, 2500n);
+assert.equal(byLabel.get("Razao").rawCents, 6667n);
+assert.equal(byLabel.get("Dias Pos").rawCents, 5n);
+assert.equal(byLabel.get("Dias Pos").kind, "int");
+assert.equal(byLabel.get("Dias Neg").rawCents, -2n);
+assert.equal(byLabel.get("Dias Neg").kind, "int");
+
+// mountReportToolbar disables compare button when canCompare=false even if hasPinnedScenario=true
+function mkEl(tag) {
+  return {
+    tagName: tag,
+    children: [],
+    className: "",
+    id: "",
+    type: "",
+    textContent: "",
+    disabled: false,
+    hidden: false,
+    title: "",
+    dataset: {},
+    setAttribute() {},
+    addEventListener() {},
+    append(...xs) { this.children.push(...xs); },
+    appendChild(x) { this.children.push(x); return x; },
+    replaceChildren(...xs) { this.children = [...xs]; },
+    querySelectorAll() { return []; },
+  };
+}
+const host = mkEl("div");
+host.ownerDocument = { createElement: (t) => mkEl(t) };
+mountReportToolbar(host, {
+  hasPinnedScenario: true,
+  canCompare: false,
+  onPinCompare: () => {},
+  onClearCompare: () => {},
+});
+const btns = host.children[0].children[0].children;
+const btnCompare = btns.find((b) => b.id === "btn-report-compare");
+assert.equal(btnCompare.disabled, true);
+console.log(JSON.stringify({ ok: true }));
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", node_script],
+        cwd=WEB_DIR,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"STDERR:\n{proc.stderr}\nSTDOUT:\n{proc.stdout}"
     assert json.loads(proc.stdout)["ok"] is True
