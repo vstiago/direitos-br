@@ -75,7 +75,7 @@ const FORMATTED_CNPJ_RE = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/;
 const ELEVEN_DIGITS_RE = /(?<!\d)\d{11}(?!\d)/;
 const FOURTEEN_DIGITS_RE = /(?<!\d)\d{14}(?!\d)/;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
-const PHONE_RE = /(?:\+55\s?)?\(\d{2}\)\s?9?\d{4}-\d{4}/;
+const PHONE_RE = /(?<!\d)(?:\+55\s*)?\(?\d{2}\)?\s*9?\d{4}-\d{4}(?!\d)/;
 const CEP_RE = /\b\d{5}-\d{3}\b/;
 const PIX_UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const PII_KEY_RE =
@@ -92,6 +92,16 @@ export function containsPiiInInput(value, seen = new Set()) {
     if (PHONE_RE.test(value)) return "Possível telefone brasileiro detectado.";
     if (CEP_RE.test(value)) return "Possível CEP formatado detectado.";
     if (PIX_UUID_RE.test(value)) return "Possível chave Pix aleatória (UUID) detectada.";
+    return null;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const str = String(value);
+    if (ELEVEN_DIGITS_RE.test(str)) {
+      return "Sequência de 11 dígitos (possível CPF/NIS/telefone) detectada.";
+    }
+    if (FOURTEEN_DIGITS_RE.test(str)) {
+      return "Sequência de 14 dígitos (possível CNPJ) detectada.";
+    }
     return null;
   }
   if (typeof value !== "object") return null;

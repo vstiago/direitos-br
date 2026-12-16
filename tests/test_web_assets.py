@@ -833,23 +833,94 @@ const frag = encodeShareFragment({
   tabHash: "mcmv",
   fields: {
     "mcmv-renda": "2500.00",
+    "cep": "01310100",
+    "campo-num-11": 12345678901,
+    "campo-num-14": 12345678000195,
     "campo-livre-1": "123.456.789-00",
     "campo-livre-2": "pessoa@exemplo.com",
     "campo-livre-3": "(11) 99999-8888",
+    "campo-livre-4": "11 99876-5432",
+    "campo-livre-5": "+55 11 99876-5432",
   },
+  members: [
+    { renda_mensal: "123.456.789-00", modalidade_ensino_medio: "foo@bar.com", idade: 12345678901 },
+  ],
 });
 const parsed = parseShareFragment(frag);
 assert.equal(parsed.ok, true);
 assert.equal(parsed.fields["mcmv-renda"], "2500.00");
-assert.equal(parsed.fields["campo-livre-1"], undefined);
-assert.equal(parsed.fields["campo-livre-2"], undefined);
-assert.equal(parsed.fields["campo-livre-3"], undefined);
+for (const k of [
+  "cep",
+  "campo-num-11",
+  "campo-num-14",
+  "campo-livre-1",
+  "campo-livre-2",
+  "campo-livre-3",
+  "campo-livre-4",
+  "campo-livre-5",
+]) {
+  assert.equal(parsed.fields[k], undefined, `Expected ${k} to be stripped`);
+}
+assert.equal(parsed.members[0].renda_mensal, "0.00");
+assert.equal(parsed.members[0].modalidade_ensino_medio, "nenhuma");
+assert.equal(parsed.members[0].idade, 30);
+
+const craftedV2 =
+  "#bolsa-familia&s=" +
+  Buffer.from(
+    JSON.stringify({
+      v: 2,
+      f: {
+        cep: "01310100",
+        num11: 12345678901,
+        phone: "11 99876-5432",
+        renda: "1412.00",
+      },
+      m: [{ r: "123.456.789-00", em: "foo@bar.com", i: 12345678901 }],
+    }),
+  ).toString("base64url");
+const decodedV2 = parseShareFragment(craftedV2);
+assert.equal(decodedV2.ok, true);
+assert.equal(decodedV2.fields.cep, undefined);
+assert.equal(decodedV2.fields.num11, undefined);
+assert.equal(decodedV2.fields.phone, undefined);
+assert.equal(decodedV2.fields.renda, "1412.00");
+assert.equal(decodedV2.members[0].r ?? decodedV2.members[0].renda_mensal, "0.00");
+assert.equal(decodedV2.members[0].modalidade_ensino_medio, "nenhuma");
+assert.equal(decodedV2.members[0].idade, 30);
+
+const craftedV1 =
+  "#bolsa-familia&s=" +
+  Buffer.from(
+    JSON.stringify({
+      v: 1,
+      m: [
+        {
+          renda_mensal: "123.456.789-00",
+          modalidade_ensino_medio: "foo@bar.com",
+          idade: 12345678901,
+        },
+      ],
+    }),
+  ).toString("base64url");
+const decodedV1 = parseShareFragment(craftedV1);
+assert.equal(decodedV1.ok, true);
+assert.equal(decodedV1.members[0].renda_mensal, undefined);
+assert.equal(decodedV1.members[0].modalidade_ensino_medio, undefined);
+assert.equal(decodedV1.members[0].idade, undefined);
 
 assert.ok(containsPiiInInput({ texto: "12.345.678/0001-95" }));
 assert.ok(containsPiiInInput({ texto: "(11) 99876-5432" }));
+assert.ok(containsPiiInInput({ texto: "11 99876-5432" }));
+assert.ok(containsPiiInInput({ texto: "+55 11 99876-5432" }));
+assert.ok(containsPiiInInput({ renda_mensal: 12345678901 }));
+assert.ok(containsPiiInInput({ receita: 12345678000195 }));
 assert.ok(containsPiiInInput({ texto: "01310-100" }));
 assert.ok(containsPiiInInput({ texto: "123e4567-e89b-12d3-a456-426614174000" }));
-assert.equal(containsPiiInInput({ salario_bruto: "3500.00", uf: "SP" }), null);
+assert.equal(
+  containsPiiInInput({ salario_bruto: 3500.5, ibge: 3550308, data: "2026-10-01", uf: "SP" }),
+  null,
+);
 console.log(JSON.stringify({ ok: true }));
 """
     proc = subprocess.run(
