@@ -235,7 +235,7 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
         'id="btn-download-share-card"',
         'class="skip-link"',
         'href="https://vstiago.github.io/dev/"',
-        'class="norm-picker"',
+        'aria-label="Destaques do portal"',
         'property="og:site_name"',
         'property="og:locale"',
         'property="og:image:alt"',
@@ -594,7 +594,7 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         assert 'href="../manifest.webmanifest"' in sub_html
         assert 'href="../icons/icon.svg"' in sub_html
         assert 'href="../llms.txt"' in sub_html
-        assert '<a href="../" class="brand" id="brand-home-link">' in sub_html
+        assert '<a href="../" class="brand brand-home-link eco-brand-link" id="brand-home-link">' in sub_html
         assert '<a href="../" class="breadcrumb-home">Início</a>' in sub_html
         assert f'<option value="{page.slug}" selected>' in sub_html
         assert f">{page.title}<" in sub_html or page.title in html.unescape(sub_html)
@@ -970,10 +970,11 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert "ecobr:theme" in prefs_js and "ecobr:font" in prefs_js
     assert ':root[data-theme="dark"]' in tokens_css and ':root[data-theme="light"]' in tokens_css
 
-    # 2. Ecosystem Micro-Bar (Hub + atlas-risco-br), same-tab sibling links & Moradia CTA
+    # 2. Ecosystem Micro-Bar (Hub + atlas-risco-br + Dev & MCP), same-tab sibling links & Moradia CTA
     assert '<nav class="eco-microbar' in index_html
     assert 'href="https://vstiago.github.io/"' in index_html
     assert 'href="https://vstiago.github.io/atlas-risco-br/"' in index_html
+    assert 'href="https://vstiago.github.io/dev/"' in index_html
     assert not re.search(
         r'href="https://vstiago\.github\.io/[^"]*"[^>]*target="_blank"', index_html
     )
@@ -981,7 +982,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert 'href="https://vstiago.github.io/atlas-risco-br/"' in mcmv_slice
 
     # 3. Above-the-fold layout: search + chips before collapsed <details id="hub-triage">,
-    #    dev-section migrated to /dev/, hidden #param-bar & #ref-date-select in active-calc-bar
+    #    dev-section migrated to /dev/, hidden #param-bar & #ref-date-select in header
     hub_slice = index_html.split('id="calc-hub"', 1)[1].split('data-hub-cat="familia"', 1)[0]
     assert hub_slice.index('id="hub-search"') < hub_slice.index('<details id="hub-triage"')
     assert hub_slice.index('<details id="hub-triage"') < hub_slice.index(
@@ -992,14 +993,14 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert 'href="https://vstiago.github.io/dev/"' in index_html
     assert 'href="./llms.txt"' in index_html
 
-    hero_slice = index_html.split('id="hero-section"', 1)[1].split('id="active-calc-bar"', 1)[0]
-    assert 'class="param-bar' not in hero_slice
+    header_slice = index_html.split("<header", 1)[1].split("</header>", 1)[0]
+    assert 'id="hero-section"' not in index_html
+    assert 'id="ref-date-select"' in header_slice
+    assert 'class="badges-row"' in header_slice
     assert '<div id="param-bar" class="param-bar no-print" hidden>' in index_html
     assert '<div id="session-sync-bar" class="session-sync-bar no-print" hidden>' in index_html
-    active_bar_slice = index_html.split('id="active-calc-bar"', 1)[1].split("<main", 1)[0]
-    assert 'id="ref-date-select"' in active_bar_slice
 
-    # 4. Mobile responsive active-calc-bar, session-sync-bar at 920px, norm-picker & triage chevron
+    # 4. Mobile responsive active-calc-bar, session-sync-bar at 920px & triage chevron
     assert styles_css.index(".session-sync-bar {") < styles_css.index("@media (max-width: 920px)")
     mob_match = re.search(r"@media \(max-width:\s*920px\)\s*\{(.*?)\n\}", styles_css, re.DOTALL)
     assert mob_match is not None
@@ -1007,8 +1008,6 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert ".session-sync-bar" in mob_match.group(1)
     assert ".eco-util-btn:disabled" in combined_css
     assert ".dev-grid" not in styles_css and ".font-controls" not in styles_css
-    assert ".norm-picker" in styles_css and "max-width: 100%;" in styles_css
-    assert "max-width: min(100%, 280px);" in styles_css
     assert ".triage-head::after" in styles_css
     print_section = styles_css.split("@media print", 1)[1]
     assert ':root:not([data-theme="light"])' in print_section
@@ -1042,7 +1041,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert "k === null ||" in prefs_js
     assert "snippet-cloudrun" not in all_app_js and "data-copy-target" not in all_app_js
 
-    # 6. Subroute build strips #hero-section, sets visible H1, and unhides #param-bar
+    # 6. Subroute build sets visible H1 (single), is-tool-mode, fixed footer Direitos link & #param-bar
     out_dir = tmp_path / "_site"
     build_site(WEB_DIR, out_dir)
     sub_bf = (out_dir / "bolsa-familia" / "index.html").read_text(encoding="utf-8")
@@ -1051,6 +1050,9 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert '<script src="../vendor/ecobr/theme-init.js"' in sub_bf
     assert 'id="hero-section"' not in sub_bf
     assert 'id="hero-section"' not in sub_cdc
+    assert 'class="is-tool-mode"' in sub_bf
+    assert '<a href="../">Direitos</a>' in sub_bf
+    assert sub_bf.count("<h1") == 1
     assert '<h1 id="active-calc-title" class="active-calc-title">' in sub_bf
     assert '<h1 id="active-calc-title" class="active-calc-title">' in sub_cdc
     assert 'id="active-calc-title" class="active-calc-title" hidden' not in sub_bf
@@ -1332,7 +1334,7 @@ def test_wave3_r1_regressions() -> None:
     assert "ZERO-PII" not in og_script
 
     styles_text = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
-    assert "background: transparent;" in styles_text
+    assert ".eco-microbar {" not in styles_text
     assert ".btn.is-active" in styles_text
     assert "#eco-compare-slot" in styles_text
 

@@ -165,14 +165,17 @@ function normalizeParamsLines(paramsSummary) {
 /**
  * Extrai linhas legíveis do resultado renderizado ignorando barras de ação.
  */
-export function extractResultLines(resultEl) {
+export function extractResultLines(resultEl, opts = {}) {
   if (!resultEl) return [];
+  const maxLines = typeof opts === "number" ? opts : Number(opts?.maxLines) || 28;
+  const includeHeader = typeof opts === "object" && opts !== null ? opts.includeHeader !== false : true;
 
   if (typeof resultEl.cloneNode !== "function") {
     return cleanText(resultEl.textContent || "")
       .split(/\n+/)
       .map((l) => cleanText(l))
-      .filter(Boolean);
+      .filter(Boolean)
+      .slice(0, maxLines);
   }
 
   const clone = resultEl.cloneNode(true);
@@ -188,31 +191,36 @@ export function extractResultLines(resultEl) {
   const seen = new Set();
   const pushLine = (txt) => {
     const cleaned = cleanText(txt);
-    if (!cleaned || seen.has(cleaned)) return;
+    if (!cleaned || seen.has(cleaned) || lines.length >= maxLines) return;
     seen.add(cleaned);
     lines.push(cleaned);
   };
 
   if (typeof clone.querySelectorAll === "function") {
-    const header = clone.querySelector(".sheet-header");
-    if (header) {
-      pushLine(header.textContent);
+    if (includeHeader) {
+      const header = clone.querySelector(".sheet-header");
+      if (header) {
+        pushLine(header.textContent);
+      }
     }
 
     for (const kpi of clone.querySelectorAll(".kpi-box")) {
       const label = cleanText(kpi.querySelector(".kpi-label")?.textContent);
       const val = cleanText(kpi.querySelector(".kpi-value")?.textContent);
       if (label && val) {
-        pushLine(`${label}: ${val}`);
+        pushLine(`${label.replace(/:$/, "")}: ${val}`);
       } else {
         pushLine(kpi.textContent);
       }
     }
 
-    for (const summary of clone.querySelectorAll(
-      ".program-summary, .alert-banner, .program-card-head, .program-sublist li, .program-legal",
-    )) {
-      pushLine(summary.textContent);
+    if (lines.length < maxLines) {
+      for (const summary of clone.querySelectorAll(
+        ".program-summary, .alert-banner, .program-card-head, .program-sublist li, .program-legal",
+      )) {
+        pushLine(summary.textContent);
+        if (lines.length >= maxLines) break;
+      }
     }
   }
 
@@ -954,7 +962,7 @@ export function buildDireitosShareCardPayload({
     Array.isArray(highlights) && highlights.length > 0
       ? highlights
       : resultEl
-        ? extractResultLines(resultEl, 4)
+        ? extractResultLines(resultEl, { includeHeader: false, maxLines: 4 })
         : [];
   return buildSafeCardPayload({
     siteId: "direitos",

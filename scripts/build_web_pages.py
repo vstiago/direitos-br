@@ -1735,8 +1735,16 @@ def render_calculator_html(
             '<a class="eco-pill" href="../" aria-current="page">',
         ),
         (
-            '<a href="./" class="brand" id="brand-home-link">',
-            '<a href="../" class="brand" id="brand-home-link">',
+            '<a href="./" class="brand brand-home-link eco-brand-link" id="brand-home-link">',
+            '<a href="../" class="brand brand-home-link eco-brand-link" id="brand-home-link">',
+        ),
+        (
+            '<a href="./" aria-current="page">Direitos</a>',
+            '<a href="../">Direitos</a>',
+        ),
+        (
+            '<h1 class="brand-title">direitos-br</h1>',
+            '<span class="brand-title">direitos-br</span>',
         ),
     )
     for old, new in asset_replacements:
@@ -1831,12 +1839,10 @@ def render_calculator_html(
     # Estado inicial single-panel, Hero compacto, Barra ativa e remoção do Hub
     out = _sub_once(
         r"<body>",
-        f'<body data-initial-calc="{esc_slug}" data-page-mode="single">',
+        f'<body class="is-tool-mode" data-initial-calc="{esc_slug}" data-page-mode="single">',
         out,
         "<body>",
     )
-    if 'id="hero-section"' not in out:
-        raise ValueError("Seção #hero-section não encontrada para poda em subpágina.")
     if page.spec.panel_id in {
         "panel-familia",
         "panel-emprego",
@@ -1902,7 +1908,6 @@ def render_calculator_html(
     if page.spec.panel_id not in panel_ids:
         raise ValueError(f"Painel alvo esperado '{page.spec.panel_id}', encontrados: {panel_ids}")
     prune_ids = [
-        "hero-section",
         "calc-hub",
         *[pid for pid in panel_ids if pid != page.spec.panel_id],
     ]

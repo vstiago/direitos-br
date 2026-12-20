@@ -1,6 +1,10 @@
 /** Orquestrador modular Zero-PII do direitos-br com carregamento dinâmico por rota. */
 
-import { createCommandPalette, normalizeSearchText } from "./vendor/ecobr/eco-shell.js";
+import {
+  createCommandPalette,
+  formatShortcutLabel,
+  normalizeSearchText,
+} from "./vendor/ecobr/eco-shell.js";
 import { initEcoPrefs } from "./vendor/ecobr/prefs.js";
 import {
   ensureResources,
@@ -17,8 +21,6 @@ import {
 } from "./app/loaders.js";
 import {
   CALC_META,
-  DEFAULT_HERO_H1,
-  DEFAULT_HERO_SUBTITLE,
   DEFAULT_PAGE_TITLE,
   DISPATCH,
   HASH_SUBMODE_MAP,
@@ -308,9 +310,9 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
   appState.recomputeToken += 1;
   document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = true; });
   hub.hidden = false;
-  if (el("hero-section")) el("hero-section").hidden = false;
   if (el("active-calc-bar")) el("active-calc-bar").hidden = true;
   if (el("param-bar")) el("param-bar").hidden = true;
+  document.body?.classList?.remove("is-tool-mode");
   const titleEl = el("active-calc-title");
   if (titleEl) { titleEl.hidden = true; titleEl.textContent = ""; }
   el("print-dossier-header")?.replaceChildren();
@@ -319,10 +321,6 @@ function showHub({ updateHash = true, scrollTop = true } = {}) {
   syncCardByAttr("calc-reference-card", "refSlug", null);
   syncCardByAttr("calc-related-card", "relatedSlug", null);
 
-  const heroH1 = document.querySelector(".hero h1");
-  const heroSub = document.querySelector(".hero .hero-subtitle");
-  if (heroH1) heroH1.textContent = DEFAULT_HERO_H1;
-  if (heroSub) heroSub.textContent = DEFAULT_HERO_SUBTITLE;
   document.title = DEFAULT_PAGE_TITLE;
 
   if (appState.activeReportToolbarEl || !el("eco-compare-slot")?.hidden) {
@@ -356,7 +354,7 @@ async function activateTab(calcKey, { updateHash = true, scrollTop = true, skipP
   appState.activeCalcKey = calcKey;
   document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== meta.panelId; });
   if (el("calc-hub")) el("calc-hub").hidden = true;
-  if (el("hero-section")) el("hero-section").hidden = true;
+  document.body?.classList?.add("is-tool-mode");
   if (el("active-calc-bar")) el("active-calc-bar").hidden = false;
   const breadcrumb = el("active-calc-breadcrumb");
   if (breadcrumb) {
@@ -561,9 +559,10 @@ function bindHubAndNavigation() {
     groups.forEach((g) => { g.hidden = !g.querySelector(".hub-card:not([hidden])"); });
     if (emptyBox) emptyBox.hidden = visible > 0 || cards.length === 0;
     if (statusEl && cards.length > 0) {
-      statusEl.textContent = !query && activeCategory === "all"
-        ? `Exibindo ${visible} de ${cards.length} calculadoras · Pressione / para buscar`
-        : `Exibindo ${visible} de ${cards.length} calculadoras`;
+      statusEl.textContent =
+        visible === 1
+          ? `Exibindo 1 de ${cards.length} ferramentas`
+          : `Exibindo ${visible} de ${cards.length} ferramentas`;
     }
   };
 
@@ -657,10 +656,13 @@ function bindHubAndNavigation() {
   }));
 
   const cmdTrigger = el("btn-cmd-palette");
+  if (cmdTrigger) {
+    cmdTrigger.textContent = `Buscar (${formatShortcutLabel()})`;
+  }
   const palette = createCommandPalette({
     items: baseItems,
     triggerEl: cmdTrigger,
-    placeholder: "Buscar calculadora, direito ou assunto…",
+    placeholder: "Buscar ferramenta, direito ou assunto…",
     onSelect: (item) => { if (item?.id) void applyHashOrShareState(`#${item.id}`, { updateHash: true, scrollTop: true }); },
   });
 

@@ -87,6 +87,7 @@ export function getCurrentCanonicalTabHash() {
   const activeCalcKey = appState.activeCalcKey;
   if (!activeCalcKey || !CALC_META[activeCalcKey]) return "";
   const canonicalBase = TAB_CANONICAL_HASH[activeCalcKey] || CALC_META[activeCalcKey].hash;
+  if (activeCalcKey === "tab-btn-familia") return "bolsa-familia";
   if (activeCalcKey === "tab-btn-clt") {
     const mode = el("clt-mode")?.value;
     if (mode === "fgts_saque_aniversario") return "fgts-saque-aniversario";
@@ -417,7 +418,12 @@ export function bindReportModals() {
         const { collectPanelParameters, downloadDireitosShareCardPng } = await loadReportTools();
         const ctx = await getActiveCalcContext(collectPanelParameters);
         if (!ctx) return;
-        const slug = ctx.calcKey || ctx.canonicalHash || "resumo";
+        const slug = ctx.canonicalHash || ctx.calcKey || "resumo";
+        const activeTitle =
+          el("active-calc-title")?.textContent?.trim() || ctx.meta.title;
+        const shortLegal =
+          ctx.resultEl?.querySelector(".program-legal")?.textContent?.trim() ||
+          "Regras federais vigentes · direitos-br";
         let shareUrl = "";
         try {
           shareUrl = await buildCurrentShareUrl(ctx);
@@ -426,11 +432,11 @@ export function bindReportModals() {
         }
         const res = downloadDireitosShareCardPng({
           doc: document,
-          calcTitle: ctx.meta.title,
+          calcTitle: activeTitle,
           calcCategory: ctx.meta.category,
           refDateLabel: ctx.refDateLabel,
           resultEl: ctx.resultEl,
-          legalNotice: ctx.legalNotice,
+          legalNotice: shortLegal,
           slug,
           shareUrl,
         });

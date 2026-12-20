@@ -21,7 +21,6 @@ def main() -> int:
         expected_maintainer="vstiago",
         readme_rel="README.md",
         require_mcp_name_in_readme=True,
-        index_html_rel="web/index.html",
         sw_js_rel="web/sw.js",
         sw_cache_prefix="direitos-br-",
     )
