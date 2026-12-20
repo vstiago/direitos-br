@@ -80,6 +80,18 @@ def evaluate_abono_salarial(
             f"{ab.ano_base_referencia})."
         )
 
+    proximos_passos = [
+        "Consultar lote de pagamento e conta destino na Carteira de Trabalho Digital "
+        "(PIS via Caixa / Caixa Tem; PASEP via Banco do Brasil)."
+    ]
+    if params.meta.version.startswith("2027"):
+        proximos_passos.append(
+            "Calendário oficial MTE 2027 (09/12/2026): consulta em 05/02/2027; pagamentos "
+            "por mês de nascimento em 15/02 (jan), 15/03 (fev), 15/04 (mar/abr), 17/05 "
+            "(mai/jun), 15/06 (jul/ago), 15/07 (set/out) e 16/08 (nov/dez); saque até "
+            "30/12/2027."
+        )
+
     return AbonoSalarialResult(
         versao_parametros=params.meta.version,
         provisional=params.meta.provisional,
@@ -92,8 +104,5 @@ def evaluate_abono_salarial(
         pendencias=pendencias,
         base_legal=ab.legal_basis,
         resumo=resumo,
-        proximos_passos=[
-            "Consultar lote de pagamento e conta destino na Carteira de Trabalho Digital "
-            "(PIS via Caixa / Caixa Tem; PASEP via Banco do Brasil)."
-        ],
+        proximos_passos=proximos_passos,
     )

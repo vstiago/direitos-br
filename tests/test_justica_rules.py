@@ -47,7 +47,7 @@ def test_justica_params_version_date_routing() -> None:
     jan27 = load_justica_params(date(2027, 1, 15))
     assert jan27.meta.version == "2027-01"
     assert jan27.meta.provisional is True
-    assert jan27.gratuidade_acesso.salario_minimo == Decimal("1744.00")
+    assert jan27.gratuidade_acesso.salario_minimo == Decimal("1743.00")
 
     with pytest.raises(ValueError, match="anterior à primeira tabela"):
         load_justica_params(date(2025, 12, 31))

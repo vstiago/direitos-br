@@ -45,7 +45,10 @@ def test_load_params_date_routing() -> None:
     jan_2027 = load_params(date(2027, 1, 1))
     assert jan_2027.meta.version == "2027-01"
     assert jan_2027.meta.provisional is True
-    assert jan_2027.salario_minimo.valor == Decimal("1744.00")
+    assert jan_2027.salario_minimo.valor == Decimal("1743.00")
+    assert jan_2027.abono_salarial.limite_remuneracao_mensal == Decimal("2874.00")
+    assert jan_2027.simples_nacional.anexo_3_faixa_6_aliquota == Decimal("0.329")
+    assert jan_2027.simples_nacional.anexo_5_faixa_6_aliquota == Decimal("0.304")
     assert jan_2027.inss_aposentadoria.pontos_mulher == 94
     assert jan_2027.inss_aposentadoria.pontos_homem == 104
 

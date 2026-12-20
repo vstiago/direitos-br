@@ -747,6 +747,14 @@ export function evaluateCashbackReforma(input, paramsBundle, referenceDate = nul
         "(LC nº 214/2025, art. 123).",
     );
   }
+  if (String(params.meta.version || "").startsWith("2027")) {
+    ressalvas.push(
+      "Status no STF (19/12/2026): o Plenário manteve o início em 01/01/2027 " +
+        "(18/12/2026), mas Fazenda/AGU/CG-IBS propuseram acordo judicial para estender " +
+        "os testes até 01/03/2027 (pendente de homologação). Até decisão final do STF, " +
+        "01/01/2027 segue vigente.",
+    );
+  }
 
   const passos = [
     {

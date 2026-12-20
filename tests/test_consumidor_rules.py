@@ -119,9 +119,9 @@ def test_cdc_arrependimento_and_jec_routing() -> None:
         ),
         reference_date=date(2027, 1, 15),
     )
-    assert high_2027.juizado_especial.salario_minimo_referencia == Decimal("1744.00")
-    assert high_2027.juizado_especial.limite_jec_sem_advogado == Decimal("34880.00")
-    assert high_2027.juizado_especial.limite_jec_com_advogado == Decimal("69760.00")
+    assert high_2027.juizado_especial.salario_minimo_referencia == Decimal("1743.00")
+    assert high_2027.juizado_especial.limite_jec_sem_advogado == Decimal("34860.00")
+    assert high_2027.juizado_especial.limite_jec_com_advogado == Decimal("69720.00")
     assert high_2027.juizado_especial.via_recomendada == "justica_comum"
     _assert_no_double_brl(high_2027.model_dump())
 

@@ -200,6 +200,8 @@ def test_cashback_reforma_rules_across_years() -> None:
     assert ativo_2027.status == TributarioStatus.ELEGIVEL
     assert ativo_2027.cashback_cbs_ativo_na_data is True
     assert ativo_2027.cashback_mensal_vigente_na_data == ativo_2027.cashback_mensal_fase_2027_cbs
+    assert any("10.40%" in r for r in ativo_2027.ressalvas)
+    assert any("01/03/2027" in r for r in ativo_2027.ressalvas)
 
     sem_cadunico = run_cashback_reforma(
         CashbackReformaInput(

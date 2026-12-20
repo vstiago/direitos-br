@@ -16,6 +16,152 @@ import {
 
 export { buildIcsCalendar, triggerIcsDownload };
 
+export function buildDireitosCalendar2027Ics({ scope = "all" } = {}) {
+  const normScope = String(scope || "all").toLowerCase();
+  const includeInss = normScope === "all" || normScope === "inss" || normScope === "incapacidade";
+  const includeAbono = normScope === "all" || normScope === "abono";
+  const includePdm =
+    normScope === "all" || normScope === "bolsa-familia" || normScope === "pe-de-meia";
+  const includeBfNote = normScope === "all" || normScope === "bolsa-familia";
+
+  const events = [];
+  if (includeInss) {
+    events.push(
+      {
+        uid: "inss-dez2026-fim@direitos-br",
+        dateCompact: "20270108",
+        summary: "INSS — Último dia da folha dez/2026 (valores de 2026)",
+        description:
+          "Calendário oficial INSS (08/12/2026): a competência dezembro/2026 paga até 08/01/2027 ainda utiliza os valores vigentes em 2026.",
+      },
+      {
+        uid: "inss-jan2027-ate1sm-1a5@direitos-br",
+        dateCompact: "20270125",
+        dateEndCompact: "20270130",
+        summary: "INSS 2027 — Jan/2027 até 1 SM (finais 1 a 5)",
+        description:
+          "Calendário oficial INSS 2027 (08/12/2026): pagamentos de 25/01 a 29/01/2027 para benefícios de até 1 salário mínimo (já com reajuste 2027).",
+      },
+      {
+        uid: "inss-jan2027-ate1sm-6a0@direitos-br",
+        dateCompact: "20270201",
+        dateEndCompact: "20270206",
+        summary: "INSS 2027 — Jan/2027 até 1 SM (finais 6 a 0) e acima de 1 SM",
+        description:
+          "Calendário oficial INSS 2027 (08/12/2026): pagamentos de 01/02 a 05/02/2027 para finais 6–0 (até 1 SM) e pares 1/6 a 5/0 (acima de 1 SM).",
+      },
+    );
+  }
+  if (includeAbono) {
+    events.push(
+      {
+        uid: "abono-2026-prazo-final@direitos-br",
+        dateCompact: "20261230",
+        summary: "Abono Salarial PIS/PASEP 2026 — Prazo final de saque",
+        description:
+          "Último dia para saque do Abono Salarial ano-base 2024 (calendário 2026) na Caixa/BB.",
+      },
+      {
+        uid: "abono-2027-consulta@direitos-br",
+        dateCompact: "20270205",
+        summary: "Abono Salarial 2027 — Abertura da consulta (Carteira Digital)",
+        description:
+          "MTE (09/12/2026): consulta oficial ao Abono 2027 (ano-base 2025, teto mensal R$ 2.874,00) na Carteira de Trabalho Digital e Gov.br.",
+      },
+      {
+        uid: "abono-2027-lote-jan@direitos-br",
+        dateCompact: "20270215",
+        summary: "Abono Salarial 2027 — Pagamento nascidos em Janeiro",
+        description: "Lote oficial MTE/CODEFAT 2027 (Res. nº 1.032/2025).",
+      },
+      {
+        uid: "abono-2027-lote-fev@direitos-br",
+        dateCompact: "20270315",
+        summary: "Abono Salarial 2027 — Pagamento nascidos em Fevereiro",
+        description: "Lote oficial MTE/CODEFAT 2027 (Res. nº 1.032/2025).",
+      },
+      {
+        uid: "abono-2027-lote-mar-abr@direitos-br",
+        dateCompact: "20270415",
+        summary: "Abono Salarial 2027 — Pagamento nascidos em Março e Abril",
+        description: "Lote oficial MTE/CODEFAT 2027 (Res. nº 1.032/2025).",
+      },
+      {
+        uid: "abono-2027-lote-mai-jun@direitos-br",
+        dateCompact: "20270517",
+        summary: "Abono Salarial 2027 — Pagamento nascidos em Maio e Junho",
+        description: "Lote oficial MTE/CODEFAT 2027 (Res. nº 1.032/2025).",
+      },
+      {
+        uid: "abono-2027-lote-jul-ago@direitos-br",
+        dateCompact: "20270615",
+        summary: "Abono Salarial 2027 — Pagamento nascidos em Julho e Agosto",
+        description: "Lote oficial MTE/CODEFAT 2027 (Res. nº 1.032/2025).",
+      },
+      {
+        uid: "abono-2027-lote-set-out@direitos-br",
+        dateCompact: "20270715",
+        summary: "Abono Salarial 2027 — Pagamento nascidos em Setembro e Outubro",
+        description: "Lote oficial MTE/CODEFAT 2027 (Res. nº 1.032/2025).",
+      },
+      {
+        uid: "abono-2027-lote-nov-dez@direitos-br",
+        dateCompact: "20270816",
+        summary: "Abono Salarial 2027 — Pagamento nascidos em Novembro e Dezembro",
+        description: "Lote oficial MTE/CODEFAT 2027 (Res. nº 1.032/2025).",
+      },
+      {
+        uid: "abono-2027-prazo-final@direitos-br",
+        dateCompact: "20271230",
+        summary: "Abono Salarial 2027 — Prazo final de saque",
+        description: "Data limite para saque do Abono Salarial 2027 (ano-base 2025).",
+      },
+    );
+  }
+  if (includePdm) {
+    events.push(
+      {
+        uid: "pe-de-meia-9a-parcela-2026@direitos-br",
+        dateCompact: "20261221",
+        dateEndCompact: "20261229",
+        summary: "Pé-de-Meia — 9ª parcela frequência (21 a 28/12/2026)",
+        description: "Portaria MEC nº 169/2026: parcela mensal de R$ 200 (frequência >= 80%).",
+      },
+      {
+        uid: "pe-de-meia-10a-parcela-2027@direitos-br",
+        dateCompact: "20270125",
+        dateEndCompact: "20270202",
+        summary: "Pé-de-Meia — 10ª parcela frequência (25/01 a 01/02/2027)",
+        description: "Portaria MEC nº 169/2026: parcela mensal de R$ 200 (frequência >= 80%).",
+      },
+      {
+        uid: "pe-de-meia-conclusao-2027@direitos-br",
+        dateCompact: "20270222",
+        dateEndCompact: "20270302",
+        summary: "Pé-de-Meia — Conclusão R$ 1.000 + ENEM R$ 200 (22/02 a 01/03/2027)",
+        description:
+          "Portaria MEC nº 169/2026: depósito na poupança Caixa Tem; os R$ 1.000 de conclusão só podem ser sacados após concluir o 3º ano do Ensino Médio.",
+      },
+    );
+  }
+  if (includeBfNote) {
+    events.push({
+      uid: "bolsa-familia-2027-status-mds@direitos-br",
+      dateCompact: "20270104",
+      summary: "Bolsa Família 2027 — Conferir calendário oficial do MDS",
+      description:
+        "Aviso: em 20/12/2026 o MDS ainda não publicou o calendário oficial de 2027. Não existe 13º salário federal nem empréstimo consignado do Bolsa Família (Lei nº 14.601/2023).",
+    });
+  }
+
+  return buildIcsCalendar({
+    prodId: "-//direitos-br//Calendario Beneficios 2027//PT",
+    calName: "direitos-br Calendário 2027",
+    events,
+    dtStamp: "20261220T120000Z",
+  });
+}
+
 function isElementHidden(el, stopAt) {
   let cur = el;
   while (cur && cur !== stopAt) {
@@ -610,6 +756,8 @@ export function mountReportToolbar(
     onOpenShare = () => {},
     onPinCompare = null,
     onClearCompare = null,
+    onDownloadCalendar = null,
+    calendarLabel = "Agenda 2027 (.ics)",
     onTogglePrintQr = () => {},
   } = {},
 ) {
@@ -660,6 +808,16 @@ export function mountReportToolbar(
   btnShare.addEventListener("click", () => onOpenShare());
 
   actions.append(btnPrint, btnCopy, btnProtocol, btnShare);
+
+  if (typeof onDownloadCalendar === "function") {
+    const btnCal = doc.createElement("button");
+    btnCal.type = "button";
+    btnCal.id = "btn-report-calendar-2027";
+    btnCal.className = "btn btn-sm";
+    btnCal.textContent = calendarLabel;
+    btnCal.addEventListener("click", () => onDownloadCalendar());
+    actions.append(btnCal);
+  }
 
   if (typeof onPinCompare === "function") {
     const btnCompare = doc.createElement("button");

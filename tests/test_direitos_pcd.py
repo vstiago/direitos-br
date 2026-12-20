@@ -46,10 +46,10 @@ def test_passe_livre_pcd_eligible_and_2027_sm_scaling() -> None:
     assert res_2026.portal_solicitacao == "https://passelivre.antt.gov.br"
     _assert_no_duplicate_rs(res_2026.model_dump(mode="json"))
 
-    # Renda de R$ 1.744,00 para 1 pessoa: inelegível em 2026-10, elegível no scaffold 2027-01
+    # Renda de R$ 1.743,00 para 1 pessoa: inelegível em 2026-10, elegível no scaffold 2027-01
     res_2026_over = run_passe_livre_pcd(
         PasseLivrePcdInput(
-            renda_familiar_bruta_mensal=Decimal("1744.00"),
+            renda_familiar_bruta_mensal=Decimal("1743.00"),
             membros_familia=1,
             cadunico_ativo=True,
         ),
@@ -59,7 +59,7 @@ def test_passe_livre_pcd_eligible_and_2027_sm_scaling() -> None:
 
     res_2027_ok = run_passe_livre_pcd(
         PasseLivrePcdInput(
-            renda_familiar_bruta_mensal=Decimal("1744.00"),
+            renda_familiar_bruta_mensal=Decimal("1743.00"),
             membros_familia=1,
             cadunico_ativo=True,
         ),
@@ -68,7 +68,7 @@ def test_passe_livre_pcd_eligible_and_2027_sm_scaling() -> None:
     assert res_2027_ok.parameter_version == "2027-01"
     assert res_2027_ok.provisional is True
     assert res_2027_ok.status == EligibilityStatus.ELIGIBLE
-    assert res_2027_ok.limite_renda_per_capita == Decimal("1744.00")
+    assert res_2027_ok.limite_renda_per_capita == Decimal("1743.00")
 
 
 def test_passe_livre_pcd_inss_api_companions_and_statuses() -> None:

@@ -682,7 +682,7 @@ export async function mountActiveReportToolbar(ctx = null, expectedToken = null)
   const hostEl = getActiveReportToolbarEl();
   const activeKey = appState.activeCalcKey;
   if (!hostEl) return;
-  const [{ mountReportToolbar }, { createScenarioSnapshot }] = await Promise.all([
+  const [{ mountReportToolbar, buildDireitosCalendar2027Ics, triggerIcsDownload }, { createScenarioSnapshot }] = await Promise.all([
     loadReportTools(),
     loadCompareCore(),
   ]);
@@ -693,6 +693,9 @@ export async function mountActiveReportToolbar(ctx = null, expectedToken = null)
   if ((expectedToken !== null && appState.recomputeToken !== expectedToken) || appState.activeCalcKey !== activeKey) {
     return;
   }
+  const tabHash = getCurrentCanonicalTabHash();
+  const calendarScopes = new Set(["bolsa-familia", "inss", "abono", "incapacidade"]);
+  const showCalendar = calendarScopes.has(tabHash);
   const scopeKey = getCompareScopeKey(resolvedCtx);
   const hasPin = Boolean(appState.pinnedScenario && scopeKey && appState.pinnedScenario.scopeKey === scopeKey);
   const canCompare = Boolean(
@@ -711,6 +714,8 @@ export async function mountActiveReportToolbar(ctx = null, expectedToken = null)
     }
     const btnClear = hostEl.querySelector("#btn-report-clear-compare");
     if (btnClear) btnClear.hidden = !hasPin;
+    const btnCal = hostEl.querySelector("#btn-report-calendar-2027");
+    if (btnCal) btnCal.hidden = !showCalendar;
     const chkPrintQr = hostEl.querySelector("#chk-print-qr");
     if (chkPrintQr) chkPrintQr.checked = Boolean(appState.includeQrOnPrint);
     return;
@@ -723,6 +728,12 @@ export async function mountActiveReportToolbar(ctx = null, expectedToken = null)
     onCopySummary: copyCurrentSummary,
     onOpenProtocol: () => { void openProtocolModal(); },
     onOpenShare: () => { void openShareModal(); },
+    onDownloadCalendar: () => {
+      const curHash = getCurrentCanonicalTabHash();
+      const scope = calendarScopes.has(curHash) ? curHash : "all";
+      const ics = buildDireitosCalendar2027Ics({ scope });
+      triggerIcsDownload("direitos-br-calendario-2027.ics", ics);
+    },
     onPinCompare: async () => {
       const curCtx = await getActiveCalcContext();
       const { createScenarioSnapshot: createSnap } = await loadCompareCore();
@@ -744,6 +755,8 @@ export async function mountActiveReportToolbar(ctx = null, expectedToken = null)
       void refreshPrintDossierOnly();
     },
   });
+  const mountedCalBtn = hostEl.querySelector?.("#btn-report-calendar-2027");
+  if (mountedCalBtn) mountedCalBtn.hidden = !showCalendar;
 }
 
 export async function refreshActiveReportChrome(expectedToken = null) {

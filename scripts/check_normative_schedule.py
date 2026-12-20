@@ -17,6 +17,9 @@ DATA_DIRS: tuple[tuple[str, Path], ...] = (
     ("social_trabalho", Path("src/direitos_br/data")),
     ("consumidor", Path("src/direitos_br/domains/consumidor/data")),
     ("saude", Path("src/direitos_br/domains/saude/data")),
+    ("financeiro", Path("src/direitos_br/domains/financeiro/data")),
+    ("tributario", Path("src/direitos_br/domains/tributario/data")),
+    ("justica", Path("src/direitos_br/domains/justica/data")),
 )
 
 
