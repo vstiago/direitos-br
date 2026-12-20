@@ -544,7 +544,10 @@ def render_footer_directory(
 
     return "\n".join(
         [
-            '        <nav class="footer-directory tool-directory" aria-label="Mapa das 46 ferramentas">',
+            (
+                '        <nav class="footer-directory tool-directory" '
+                'aria-label="Mapa das 46 ferramentas">'
+            ),
             '          <div class="tool-directory-grid">',
             *groups_html,
             "          </div>",

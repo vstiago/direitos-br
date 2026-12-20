@@ -594,7 +594,10 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         assert 'href="../manifest.webmanifest"' in sub_html
         assert 'href="../icons/icon.svg"' in sub_html
         assert 'href="../llms.txt"' in sub_html
-        assert '<a href="../" class="brand brand-home-link eco-brand-link" id="brand-home-link">' in sub_html
+        assert (
+            '<a href="../" class="brand brand-home-link eco-brand-link" id="brand-home-link">'
+            in sub_html
+        )
         assert '<a href="../" class="breadcrumb-home">Início</a>' in sub_html
         assert f'<option value="{page.slug}" selected>' in sub_html
         assert f">{page.title}<" in sub_html or page.title in html.unescape(sub_html)
@@ -970,7 +973,8 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert "ecobr:theme" in prefs_js and "ecobr:font" in prefs_js
     assert ':root[data-theme="dark"]' in tokens_css and ':root[data-theme="light"]' in tokens_css
 
-    # 2. Ecosystem Micro-Bar (Hub + atlas-risco-br + Dev & MCP), same-tab sibling links & Moradia CTA
+    # 2. Ecosystem Micro-Bar (Hub + atlas-risco-br + Dev & MCP),
+    #    same-tab sibling links & Moradia CTA
     assert '<nav class="eco-microbar' in index_html
     assert 'href="https://vstiago.github.io/"' in index_html
     assert 'href="https://vstiago.github.io/atlas-risco-br/"' in index_html
@@ -1041,7 +1045,8 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     assert "k === null ||" in prefs_js
     assert "snippet-cloudrun" not in all_app_js and "data-copy-target" not in all_app_js
 
-    # 6. Subroute build sets visible H1 (single), is-tool-mode, fixed footer Direitos link & #param-bar
+    # 6. Subroute build sets visible H1 (single), is-tool-mode,
+    #    fixed footer Direitos link & #param-bar
     out_dir = tmp_path / "_site"
     build_site(WEB_DIR, out_dir)
     sub_bf = (out_dir / "bolsa-familia" / "index.html").read_text(encoding="utf-8")
