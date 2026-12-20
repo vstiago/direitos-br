@@ -195,14 +195,14 @@
           "Lei nº 7.713/1988, art. 6º, XIV e XXI; Lei nº 9.250/1995, art. 30 e art. 16-A, § 1º, X",
           "CTN (Lei nº 5.172/1966), arts. 111 e 168, I; STF ADI 6.025; STJ Temas 250 e 1.037 e Súmulas 598 e 627",
           "Lei nº 9.250/1995, arts. 8º, 10 (inc. X), 11-A e 16-A (redação da Lei nº 15.270/2025)",
-          "Lei Complementar nº 214/2025, arts. 112–124 (início CBS em jan/2027; IBS em jan/2029), Decreto nº 12.955/2026 e Resolução CGIBS nº 6/2026"
+          "Lei Complementar nº 214/2025, arts. 112–124 e 347 (CBS em jan/2027; IBS em jan/2029), Decreto nº 12.955/2026, Resolução CGIBS nº 6/2026, Resolução do Senado Federal nº 61/2026 (DOU 11/12/2026) e Nota Conjunta MF/AGU/CG-IBS (19/12/2026, proposta STF 01/03/2027 pendente)"
         ]
       },
       "ir_doenca_grave": {
         "prazo_restituicao_anos": 5,
         "prazo_restituicao_meses": 60,
         "jef_teto_sm": 60,
-        "salario_minimo": "1744.00",
+        "salario_minimo": "1743.00",
         "doencas_rol_taxativo": [
           "acidente_em_servico",
           "molestia_profissional",
@@ -259,13 +259,13 @@
         "legal_basis": "Lei nº 9.250/1995, arts. 8º, 10 (inc. X), 11-A e 16-A (redação Lei nº 15.270/2025); Lei nº 15.191/2025 (tabela anual vigente salvo nova atualização)"
       },
       "cashback_reforma": {
-        "salario_minimo": "1744.00",
+        "salario_minimo": "1743.00",
         "limite_renda_per_capita_sm": "0.50",
         "cbs_essenciais_devolucao_pct": "100.00",
         "ibs_essenciais_devolucao_pct": "20.00",
         "cbs_geral_devolucao_pct": "20.00",
         "ibs_geral_devolucao_pct": "20.00",
-        "aliquota_ref_cbs_estimada_pct": "8.80",
+        "aliquota_ref_cbs_estimada_pct": "10.40",
         "aliquota_ref_ibs_estimada_pct": "17.70",
         "cashback_cbs_ativo": true,
         "cashback_ibs_ativo": false,
@@ -273,7 +273,7 @@
         "ano_inicio_ibs": 2029,
         "dia_pagamento_mes_seguinte": 25,
         "prazo_utilizacao_meses": 24,
-        "legal_basis": "LC nº 214/2025, arts. 112–124 (início da CBS em 01/01/2027; IBS em 01/01/2029); Decreto nº 12.955/2026 e Resolução CGIBS nº 6/2026"
+        "legal_basis": "LC nº 214/2025, arts. 112–124 e 347 (CBS efetiva 2027: 10,4% = 10,5% Res. Senado nº 61/2026 − 0,1 p.p.; IBS em 2029); Decreto nº 12.955/2026; Res. CGIBS nº 6/2026; Nota Conjunta MF/AGU/CG-IBS (19/12/2026, proposta STF 01/03/2027 pendente)"
       }
     }
   ]

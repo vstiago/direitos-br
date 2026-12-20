@@ -87,7 +87,7 @@ def test_mei_proporcional_desenquadramento_irpf_e_transicao_2027() -> None:
     assert retro.limite_tolerancia_20_porcento == Decimal("97200.00")
     assert retro.enquadramento_status == "desenquadramento_retroativo"
 
-    # Tabela provisoria 2027 (LC 238/2026: R$ 110 mil, 2 empregados, SM R$ 1.744)
+    # Tabela provisoria 2027 (LC 238/2026: R$ 110 mil, 2 empregados, SM R$ 1.743)
     params_27 = load_params(REF_2027)
     res_27 = evaluate_mei(
         MeiInput(categoria="servicos", faturamento_anual_acumulado=Decimal("95000.00")),
@@ -95,8 +95,8 @@ def test_mei_proporcional_desenquadramento_irpf_e_transicao_2027() -> None:
         REF_2027,
     )
     assert res_27.provisional is True
-    assert res_27.das_inss == Decimal("87.20")
-    assert res_27.das_mensal_total == Decimal("92.20")
+    assert res_27.das_inss == Decimal("87.15")
+    assert res_27.das_mensal_total == Decimal("92.15")
     assert res_27.limite_anual_integral == Decimal("110000.00")
     assert res_27.max_empregados == 2
     assert res_27.enquadramento_status == "regular"

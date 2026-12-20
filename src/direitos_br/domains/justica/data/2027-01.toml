@@ -2,7 +2,7 @@
 version = "2027-01"
 effective_from = 2027-01-01
 provisional = true
-description = "Projeção provisória 2027 de Acesso à Justiça e Pensão Alimentícia com salário mínimo projetado (R$ 1.744,00) e teto RGPS provisório."
+description = "Projeção provisória 2027 de Acesso à Justiça e Pensão Alimentícia com salário mínimo projetado (R$ 1.743,00) e teto RGPS provisório."
 legal_sources = [
   "Lei nº 13.105/2015 (CPC, arts. 98–102, 523, 528, 529 § 3º e 833 § 2º)",
   "Lei Complementar nº 80/1994 e Resolução CSDPU nº 240/2025",
@@ -11,7 +11,7 @@ legal_sources = [
 ]
 
 [gratuidade_acesso]
-salario_minimo = "1744.00"
+salario_minimo = "1743.00"
 teto_rgps = "8475.55"
 dpu_renda_familiar_max_sm = "2.00"
 dpu_renda_per_capita_max_sm = "0.50"
@@ -30,7 +30,7 @@ jefp_teto_sm = 60
 legal_basis = "CPC (Lei nº 13.105/2015), arts. 98–102; LC nº 80/1994; Resolução CSDPU nº 240/2025 (indexada ao SM); CLT art. 790 § 3º; Leis 9.099/95, 10.259/01 e 12.153/09"
 
 [pensao_alimenticia]
-salario_minimo = "1744.00"
+salario_minimo = "1743.00"
 salario_minimo_anterior = "1621.00"
 prazo_pagamento_ou_justificativa_dias = 3
 max_parcelas_anteriores_rito_prisao = 3

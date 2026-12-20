@@ -294,6 +294,17 @@ function evaluateBolsaFamiliaInternal(profile, params) {
     status = "eligible_pending_cadunico";
   }
 
+  let avisoBf =
+    "Atenção contra golpes e boatos: não existe 13º salário federal do Bolsa Família " +
+    "(Lei nº 14.601/2023) e o empréstimo consignado com desconto no benefício está " +
+    "proibido/extinto (alternativa oficial de crédito produtivo no CadÚnico: Acredita no " +
+    "Primeiro Passo, Lei nº 14.995/2024). Desconfie de links por SMS ou WhatsApp";
+  avisoBf +=
+    params.meta.version >= "2026-10"
+      ? "; o calendário oficial de 2027 aguarda publicação pelo MDS."
+      : ".";
+  proximosPassos.push(avisoBf);
+
   const valorAnual = valorMensal * 12n;
   return {
     status,
@@ -1310,6 +1321,13 @@ function evaluatePeDeMeiaInternal(profile, params) {
     "Conferir situação de pagamento no aplicativo Jornada do Estudante (MEC) e conta " +
       "Caixa Tem; garantir frequência >= 80% e participação no ENEM no 3º ano.",
   ];
+  if (params.meta.version >= "2026-10") {
+    passos.push(
+      "Janelas oficiais de pagamento (Portaria MEC nº 169/2026): 9ª parcela frequência " +
+        "em 21-28/12/2026; 10ª parcela em 25/01-01/02/2027; Conclusão R$ 1.000 + ENEM " +
+        "R$ 200 em 22/02-01/03/2027 (saque dos R$ 1.000 somente após concluir o 3º ano).",
+    );
+  }
   if (status === "eligible_pending_cadunico") {
     passos.unshift("Inscrever ou atualizar o CadÚnico no CRAS com o CPF do(a) estudante.");
   }

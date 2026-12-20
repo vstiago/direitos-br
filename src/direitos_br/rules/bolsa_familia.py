@@ -199,6 +199,18 @@ def evaluate_bolsa_familia(
     if not cad_atualizado and status == EligibilityStatus.ELIGIBLE:
         status = EligibilityStatus.ELIGIBLE_PENDING_CADUNICO
 
+    aviso_bf = (
+        "Atenção contra golpes e boatos: não existe 13º salário federal do Bolsa Família "
+        "(Lei nº 14.601/2023) e o empréstimo consignado com desconto no benefício está "
+        "proibido/extinto (alternativa oficial de crédito produtivo no CadÚnico: Acredita no "
+        "Primeiro Passo, Lei nº 14.995/2024). Desconfie de links por SMS ou WhatsApp"
+    )
+    if params.meta.version >= "2026-10":
+        aviso_bf += "; o calendário oficial de 2027 aguarda publicação pelo MDS."
+    else:
+        aviso_bf += "."
+    proximos_passos.append(aviso_bf)
+
     valor_anual = quantize_brl(valor_mensal * Decimal(12))
     return BolsaFamiliaResult(
         status=status,

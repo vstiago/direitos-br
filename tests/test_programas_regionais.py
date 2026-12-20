@@ -83,7 +83,7 @@ def test_cnh_social_toxicologico_age_literacy_and_cadunico() -> None:
     )
     assert pending_cad.parameter_version == "2027-01"
     assert pending_cad.status == EligibilityStatus.ELIGIBLE_PENDING_CADUNICO
-    assert pending_cad.limite_per_capita_cadunico == Decimal("872.00")
+    assert pending_cad.limite_per_capita_cadunico == Decimal("871.50")
 
     underage = run_cnh_social(
         CnhSocialInput(idade=17),
@@ -126,8 +126,8 @@ def test_seguro_defeso_mte_5_parcel_cap_and_calendar_caveat() -> None:
     )
     assert ok_2027_pensao.parameter_version == "2027-01"
     assert ok_2027_pensao.status == EligibilityStatus.ELIGIBLE
-    assert ok_2027_pensao.valor_parcela_mensal == Decimal("1744.00")
-    assert ok_2027_pensao.valor_total_estimado == Decimal("8720.00")
+    assert ok_2027_pensao.valor_parcela_mensal == Decimal("1743.00")
+    assert ok_2027_pensao.valor_total_estimado == Decimal("8715.00")
 
 
 def test_seguro_defeso_cadunico_window_and_disqualifications() -> None:

@@ -142,6 +142,13 @@ def evaluate_cashback_reforma(
             f"de janeiro/{cb.ano_inicio_cbs} e a do IBS em janeiro/{cb.ano_inicio_ibs} "
             "(LC nº 214/2025, art. 123)."
         )
+    if params.meta.version.startswith("2027"):
+        ressalvas.append(
+            "Status no STF (19/12/2026): o Plenário manteve o início em 01/01/2027 "
+            "(18/12/2026), mas Fazenda/AGU/CG-IBS propuseram acordo judicial para estender "
+            "os testes até 01/03/2027 (pendente de homologação). Até decisão final do STF, "
+            "01/01/2027 segue vigente."
+        )
 
     passos: list[ActionStep] = [
         ActionStep(

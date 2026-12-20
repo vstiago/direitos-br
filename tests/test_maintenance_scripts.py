@@ -91,8 +91,8 @@ def test_audit_normative_tables_2026_vs_2027_and_markdown() -> None:
         require_next_year_scaffold=True,
     )
     assert report_2027["needs_action"] is True
-    assert len(report_2027["provisional_tables"]) == 3
-    assert len(report_2027["missing_next_year_scaffolds"]) == 3
+    assert len(report_2027["provisional_tables"]) == 6
+    assert len(report_2027["missing_next_year_scaffolds"]) == 6
 
     md = render_audit_markdown(report_2027)
     assert "2027-01" in md

@@ -1302,7 +1302,7 @@ def test_web_js_matches_python_passe_livre_pcd(ref_date_str: str) -> None:
             cadunico_ativo=True,
         ),
         PasseLivrePcdInput(
-            renda_familiar_bruta_mensal=Decimal("1744.00"),
+            renda_familiar_bruta_mensal=Decimal("1743.00"),
             membros_familia=1,
             cadunico_ativo=False,
             consta_api_renda_inss_ate_1sm=True,
