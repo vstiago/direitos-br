@@ -17,7 +17,16 @@ import {
 export { buildIcsCalendar, triggerIcsDownload };
 
 export function buildDireitosCalendar2027Ics({ scope = "all" } = {}) {
-  const normScope = String(scope || "all").toLowerCase();
+  const validScopes = new Set([
+    "all",
+    "inss",
+    "incapacidade",
+    "abono",
+    "bolsa-familia",
+    "pe-de-meia",
+  ]);
+  const rawScope = String(scope || "all").toLowerCase();
+  const normScope = validScopes.has(rawScope) ? rawScope : "all";
   const includeInss = normScope === "all" || normScope === "inss" || normScope === "incapacidade";
   const includeAbono = normScope === "all" || normScope === "abono";
   const includePdm =
