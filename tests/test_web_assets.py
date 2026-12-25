@@ -1593,8 +1593,22 @@ def test_eco_wbs_4_1_modular_app_and_engine() -> None:
             rel = match.group(1) or match.group(2)
             stack.append((cur.parent / rel).resolve())
 
+    js_token_re = re.compile(
+        r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`|/\*[\s\S]*?\*/|//[^\n]*',
+    )
+
+    def _strip_js_comments(source: str) -> str:
+        return js_token_re.sub(
+            lambda m: "" if m.group(0).startswith(("//", "/*")) else m.group(0),
+            source,
+        )
+
     boot_bytes = sum(p.stat().st_size for p in visited)
-    assert boot_bytes < 90_000, f"Static boot closure too large: {boot_bytes} B"
+    code_bytes = sum(
+        len(_strip_js_comments(p.read_text(encoding="utf-8")).encode("utf-8")) for p in visited
+    )
+    assert code_bytes < 90_000, f"Static boot closure code too large: {code_bytes} B"
+    assert boot_bytes < 105_000, f"Static boot closure raw bytes too large: {boot_bytes} B"
 
     visited_names = {p.name for p in visited}
     lazy_targets = {

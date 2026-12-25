@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Estado compartilhado mínimo da aplicação e helpers DOM/monetários usados no boot.
  * Utilitários pesados de renderização e casos de demonstração ficam em render-utils.js (lazy).
@@ -11,6 +12,7 @@ export const AVISO_LEGAL =
   "instituições financeiras, distribuidoras ou Defensoria Pública, nem constitui parecer " +
   "jurídico.";
 
+/** @type {DireitosAppState} */
 export const appState = {
   paramsBundle: null,
   consumidorBundle: null,
@@ -34,10 +36,12 @@ export const appState = {
   cachedAllowedFieldsByTab: null,
 };
 
+/** @param {string} id @returns {HTMLElement | null} */
 export function el(id) {
   return document.getElementById(id);
 }
 
+/** @type {Record<string, string>} */
 const HTML_ESCAPE_MAP = {
   "&": "&amp;",
   "<": "&lt;",
@@ -46,10 +50,12 @@ const HTML_ESCAPE_MAP = {
   "'": "&#39;",
 };
 
+/** @param {unknown} value @returns {string} */
 export function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
 }
 
+/** @param {HTMLElement | null | undefined} target @param {unknown} err */
 export function renderErrorBox(target, err) {
   if (!target) return;
   const box = document.createElement("div");
@@ -58,10 +64,13 @@ export function renderErrorBox(target, err) {
   target.replaceChildren(box);
 }
 
+/** @returns {string} */
 export function getSelectedRefDate() {
-  return el("ref-date-select")?.value || "2026-11-01";
+  const select = /** @type {HTMLSelectElement | null} */ (el("ref-date-select"));
+  return select?.value || "2026-11-01";
 }
 
+/** @returns {string} */
 export function getPathnameSlug() {
   if (typeof window === "undefined") return "";
   const basePath = APP_BASE_URL.pathname;
@@ -72,19 +81,23 @@ export function getPathnameSlug() {
   return rel.toLowerCase();
 }
 
+/** @param {HTMLElement | null | undefined} panelEl */
 export function resetPanelFieldsToDefaults(panelEl) {
   if (!panelEl) return;
   panelEl.querySelectorAll("input, select, textarea").forEach((node) => {
-    if (!node.id || !appState.defaultFormSnapshot.has(node.id)) return;
+    if (!node.id) return;
     const spec = appState.defaultFormSnapshot.get(node.id);
+    if (!spec) return;
+    const field = /** @type {HTMLInputElement} */ (node);
     if (spec.kind === "checked") {
-      node.checked = spec.value;
+      field.checked = spec.value;
     } else {
-      node.value = spec.value;
+      field.value = spec.value;
     }
   });
 }
 
+/** @param {string | number | bigint | null | undefined} decimalStr @returns {string} */
 export function formatBrlStr(decimalStr) {
   let str = String(decimalStr ?? "0").trim();
   if (!str) str = "0";
@@ -114,6 +127,7 @@ export function formatBrlStr(decimalStr) {
   return `R$ ${neg ? "-" : ""}${grp},${s.slice(s.length - 2)}`;
 }
 
+/** @param {ParamsBundleLike | null | undefined} bundle @param {string | null} [referenceDateIso] @returns {{ params: ParamsVersionLike, refDate: string }} */
 export function loadParamsLite(bundle, referenceDateIso = null) {
   if (!bundle || !Array.isArray(bundle.versions) || bundle.versions.length === 0) {
     throw new Error("Pacote de parâmetros normativos inválido ou vazio.");

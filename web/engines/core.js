@@ -1,9 +1,25 @@
+// @ts-check
 /**
  * Motor determinístico, 100% offline e zero-PII para avaliação de direitos sociais,
  * trabalhistas, previdenciários e rurais federais do Brasil.
  *
  * Toda a aritmética monetária utiliza BigInt em centavos / escala decimal exata
  * (equivalente a `decimal.Decimal` com ROUND_HALF_UP e ROUND_CEILING), sem uso de floats.
+ */
+
+/** @typedef {string | number | bigint | null | undefined} DecimalInput */
+/** @typedef {{ intVal: bigint, scale: number }} DecimalParts */
+/** @typedef {{ meta: { effective_from: string }, [key: string]: unknown }} ParamsVersionLike */
+/** @typedef {{ versions: ParamsVersionLike[] }} ParamsBundleLike */
+/** @typedef {{ limite_sem_advogado_sm: number, limite_com_advogado_sm: number }} JecParamsLike */
+/**
+ * @typedef {object} JecRoutingResult
+ * @property {string | null} valor_causa_referencia
+ * @property {string} salario_minimo_referencia
+ * @property {string} limite_jec_sem_advogado
+ * @property {string} limite_jec_com_advogado
+ * @property {"valor_nao_informado" | "jec_sem_advogado" | "jec_com_advogado" | "justica_comum"} via_recomendada
+ * @property {string} resumo
  */
 
 export const FORBIDDEN_PII_KEYS = new Set([
@@ -130,6 +146,10 @@ export const AVISO_LEGAL =
 // Utilitários decimais exatos com BigInt (zero ponto flutuante)
 // ---------------------------------------------------------------------------
 
+/**
+ * @param {unknown} value
+ * @returns {void}
+ */
 export function assertZeroPii(value) {
   if (Array.isArray(value)) {
     for (const item of value) {
@@ -153,6 +173,8 @@ export function assertZeroPii(value) {
 
 /**
  * Faz o parse de uma string ou inteiro decimal para { intVal: BigInt, scale: number }.
+ * @param {DecimalInput} raw
+ * @returns {DecimalParts}
  */
 export function parseDecimalParts(raw) {
   if (raw === null || raw === undefined || raw === "") {
@@ -182,6 +204,11 @@ export function parseDecimalParts(raw) {
   };
 }
 
+/**
+ * @param {bigint} numerator
+ * @param {bigint} denominator
+ * @returns {bigint}
+ */
 export function divHalfUpBigInt(numerator, denominator) {
   if (denominator <= 0n) {
     throw new Error("Divisor deve ser positivo.");
@@ -197,6 +224,11 @@ export function divHalfUpBigInt(numerator, denominator) {
   return negative ? -rounded : rounded;
 }
 
+/**
+ * @param {DecimalInput} raw
+ * @param {number} targetScale
+ * @returns {bigint}
+ */
 export function toScaled(raw, targetScale) {
   const { intVal, scale } = parseDecimalParts(raw);
   if (scale === targetScale) {
@@ -208,10 +240,19 @@ export function toScaled(raw, targetScale) {
   return divHalfUpBigInt(intVal, 10n ** BigInt(scale - targetScale));
 }
 
+/**
+ * @param {DecimalInput} raw
+ * @returns {bigint}
+ */
 export function toCents(raw) {
   return toScaled(raw, 2);
 }
 
+/**
+ * @param {bigint} scaledVal
+ * @param {number} [scale]
+ * @returns {string}
+ */
 export function fromScaled(scaledVal, scale = 2) {
   const negative = scaledVal < 0n;
   const absVal = negative ? -scaledVal : scaledVal;
@@ -222,10 +263,18 @@ export function fromScaled(scaledVal, scale = 2) {
   return scale > 0 ? `${prefix}${intPart}.${fracPart}` : `${prefix}${intPart}`;
 }
 
+/**
+ * @param {bigint} cents
+ * @returns {string}
+ */
 export function fromCents(cents) {
   return fromScaled(cents, 2);
 }
 
+/**
+ * @param {bigint} cents
+ * @returns {string}
+ */
 export function formatBrlFromCents(cents) {
   const negative = cents < 0n;
   const absVal = negative ? -cents : cents;
@@ -237,10 +286,19 @@ export function formatBrlFromCents(cents) {
   return `R$ ${prefix}${groupedInt},${fracPart}`;
 }
 
+/**
+ * @param {DecimalInput} decimalStr
+ * @returns {string}
+ */
 export function formatBrlStr(decimalStr) {
   return formatBrlFromCents(toCents(decimalStr));
 }
 
+/**
+ * @param {DecimalInput} rawA
+ * @param {DecimalInput} rawB
+ * @returns {-1 | 0 | 1}
+ */
 export function compareDecimal(rawA, rawB) {
   const a = parseDecimalParts(rawA);
   const b = parseDecimalParts(rawB);
@@ -252,12 +310,22 @@ export function compareDecimal(rawA, rawB) {
   return 0;
 }
 
+/**
+ * @param {bigint} cents
+ * @param {DecimalInput} factorRaw
+ * @returns {bigint}
+ */
 export function mulDecimalHalfUp(cents, factorRaw) {
   const factor = parseDecimalParts(factorRaw);
   const denom = 10n ** BigInt(factor.scale);
   return divHalfUpBigInt(cents * factor.intVal, denom);
 }
 
+/**
+ * @param {bigint} totalCents
+ * @param {number} memberCount
+ * @returns {bigint}
+ */
 export function perCapitaCents(totalCents, memberCount) {
   if (memberCount <= 0) {
     throw new Error("Número de membros deve ser positivo.");
@@ -265,6 +333,12 @@ export function perCapitaCents(totalCents, memberCount) {
   return divHalfUpBigInt(totalCents, BigInt(memberCount));
 }
 
+/**
+ * @param {bigint} totalCents
+ * @param {number} memberCount
+ * @param {bigint} limitCents
+ * @returns {boolean}
+ */
 export function withinPerCapitaLimit(totalCents, memberCount, limitCents) {
   if (memberCount <= 0) {
     return false;
@@ -272,6 +346,7 @@ export function withinPerCapitaLimit(totalCents, memberCount, limitCents) {
   return totalCents <= limitCents * BigInt(memberCount);
 }
 
+/** @returns {string} */
 export function todayIsoLocal() {
   const now = new Date();
   const y = now.getFullYear();
@@ -280,6 +355,11 @@ export function todayIsoLocal() {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * @param {ParamsBundleLike | null | undefined} bundle
+ * @param {string | null} [referenceDateIso]
+ * @returns {{ params: ParamsVersionLike, refDate: string }}
+ */
 export function loadParams(bundle, referenceDateIso = null) {
   if (!bundle || !Array.isArray(bundle.versions) || bundle.versions.length === 0) {
     throw new Error("Pacote de parâmetros normativos inválido ou vazio.");
@@ -309,6 +389,11 @@ export function loadParams(bundle, referenceDateIso = null) {
 
 export const SCALE18 = 10n ** 18n;
 
+/**
+ * @param {bigint} baseScaled
+ * @param {number | bigint} exp
+ * @returns {bigint}
+ */
 export function powScaled18(baseScaled, exp) {
   let result = SCALE18;
   let power = baseScaled;
@@ -323,6 +408,11 @@ export function powScaled18(baseScaled, exp) {
   return result;
 }
 
+/**
+ * @param {bigint} partCents
+ * @param {bigint} totalCents
+ * @returns {string}
+ */
 export function percentFromCents(partCents, totalCents) {
   if (totalCents <= 0n) {
     return "0.00";
@@ -330,6 +420,14 @@ export function percentFromCents(partCents, totalCents) {
   return fromCents(divHalfUpBigInt(partCents * 10_000n, totalCents));
 }
 
+/**
+ * @param {unknown} raw
+ * @param {number} fallback
+ * @param {number} min
+ * @param {number} max
+ * @param {string} label
+ * @returns {number}
+ */
 export function toIntInRange(raw, fallback, min, max, label) {
   const val = raw === undefined || raw === null || String(raw).trim() === "" ? fallback : Number(raw);
   if (!Number.isInteger(val) || val < min || val > max) {
@@ -338,6 +436,11 @@ export function toIntInRange(raw, fallback, min, max, label) {
   return val;
 }
 
+/**
+ * @param {DecimalInput} raw
+ * @param {string} label
+ * @returns {bigint}
+ */
 export function parsePositiveCentsRequired(raw, label) {
   if (raw === undefined || raw === null || String(raw).trim() === "") {
     throw new Error(`${label} deve ser maior que zero.`);
@@ -349,6 +452,12 @@ export function parsePositiveCentsRequired(raw, label) {
   return cents;
 }
 
+/**
+ * @param {DecimalInput} raw
+ * @param {DecimalInput} fallback
+ * @param {string} label
+ * @returns {bigint}
+ */
 export function parseNonNegativeCents(raw, fallback, label) {
   const cents = toCents(raw ?? fallback);
   if (cents < 0n) {
@@ -357,6 +466,11 @@ export function parseNonNegativeCents(raw, fallback, label) {
   return cents;
 }
 
+/**
+ * @param {Record<string, unknown> | null | undefined} rawInput
+ * @param {string | null | undefined} referenceDate
+ * @returns {string}
+ */
 export function resolveRefDateStr(rawInput, referenceDate) {
   if (referenceDate && String(referenceDate).trim()) {
     return String(referenceDate).trim();
@@ -367,6 +481,14 @@ export function resolveRefDateStr(rawInput, referenceDate) {
   return todayIsoLocal();
 }
 
+/**
+ * @param {unknown} rawVal
+ * @param {number} fallback
+ * @param {number} minVal
+ * @param {number} maxVal
+ * @param {string} label
+ * @returns {number}
+ */
 export function parseIntRange(rawVal, fallback, minVal, maxVal, label) {
   const val = rawVal === undefined || rawVal === null || rawVal === "" ? fallback : Number(rawVal);
   if (!Number.isInteger(val) || val < minVal || val > maxVal) {
@@ -375,6 +497,12 @@ export function parseIntRange(rawVal, fallback, minVal, maxVal, label) {
   return val;
 }
 
+/**
+ * @param {Record<string, unknown> | null | undefined} rawObj
+ * @param {string} key
+ * @param {boolean} defaultVal
+ * @returns {boolean}
+ */
 export function parseBoolDefault(rawObj, key, defaultVal) {
   if (!rawObj || rawObj[key] === undefined || rawObj[key] === null) {
     return defaultVal;
@@ -382,6 +510,12 @@ export function parseBoolDefault(rawObj, key, defaultVal) {
   return Boolean(rawObj[key]);
 }
 
+/**
+ * @param {DecimalInput} valorCausaRaw
+ * @param {DecimalInput} salarioMinimoRaw
+ * @param {JecParamsLike} jecParams
+ * @returns {JecRoutingResult}
+ */
 export function evaluateJecRouting(valorCausaRaw, salarioMinimoRaw, jecParams) {
   const smCents = toCents(salarioMinimoRaw);
   const limiteSemCents = smCents * BigInt(jecParams.limite_sem_advogado_sm);
@@ -389,6 +523,7 @@ export function evaluateJecRouting(valorCausaRaw, salarioMinimoRaw, jecParams) {
   const refCents =
     valorCausaRaw !== null && valorCausaRaw !== undefined ? toCents(valorCausaRaw) : null;
 
+  /** @type {"valor_nao_informado" | "jec_sem_advogado" | "jec_com_advogado" | "justica_comum"} */
   let via;
   let resumo;
   if (refCents === null || refCents <= 0n) {

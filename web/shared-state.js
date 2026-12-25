@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Perfil compartilhado de sessão (sem dados pessoais) para reaproveitar dados comuns entre calculadoras.
  * Armazena apenas valores numéricos e flags cadastrais genéricas em memória / sessionStorage.
@@ -5,12 +6,65 @@
 
 import { containsPiiValue } from "./vendor/ecobr/pii-guard.js";
 
+/** @typedef {"money" | "int" | "bool"} SharedFieldType */
+/** @typedef {keyof typeof SHARED_FIELD_LINKS} SharedFieldKey */
+/** @typedef {string | boolean} SharedFieldValue */
+
+/**
+ * @typedef {object} SharedFieldDef
+ * @property {string} label
+ * @property {SharedFieldType} type
+ * @property {readonly string[]} controls
+ */
+
+/**
+ * @typedef {object} SharedStorageLike
+ * @property {(key: string) => string | null} getItem
+ * @property {(key: string, value: string) => void} setItem
+ * @property {(key: string) => void} removeItem
+ */
+
+/**
+ * @typedef {object} SharedPrefillUpdate
+ * @property {string} id
+ * @property {SharedFieldKey} canonicalKey
+ * @property {SharedFieldType} type
+ * @property {SharedFieldValue} value
+ */
+
+/**
+ * @typedef {object} SharedPrefillResult
+ * @property {SharedPrefillUpdate[]} updates
+ * @property {string[]} reusedLabels
+ */
+
+/**
+ * @typedef {object} SharedStateSnapshot
+ * @property {boolean} syncEnabled
+ * @property {Record<string, SharedFieldValue>} values
+ * @property {string[]} editedControls
+ */
+
+/**
+ * @typedef {object} DireitosSharedStateStore
+ * @property {(controlId: string, rawValue: unknown, options?: { isUserEdit?: boolean }) => boolean} capture
+ * @property {(totalIncomeRaw: unknown, memberCount: unknown, options?: { isUserEdit?: boolean }) => boolean} captureHousehold
+ * @property {(controlId: string) => void} markEdited
+ * @property {(controlIds: Iterable<string>) => void} resetEditedForControls
+ * @property {(enabled: boolean) => void} setSyncEnabled
+ * @property {() => boolean} isSyncEnabled
+ * @property {(panelControlIds: Iterable<string>) => SharedPrefillResult} computePanelPrefill
+ * @property {() => string[]} getSummaryChips
+ * @property {() => SharedStateSnapshot} getStateSnapshot
+ * @property {() => void} clear
+ */
+
 export const SHARED_STORAGE_KEY = "direitos_br_shared_v1";
 
 export const SHARED_FIELD_LINKS = {
   renda_familiar: {
     label: "Renda familiar",
-    type: "money",
+    type: /** @type {SharedFieldType} */ ("money"),
     controls: [
       "mcmv-renda",
       "rcb-renda",
@@ -26,7 +80,7 @@ export const SHARED_FIELD_LINKS = {
   },
   membros_familia: {
     label: "Membros da família",
-    type: "int",
+    type: /** @type {SharedFieldType} */ ("int"),
     controls: [
       "edu-membros",
       "pcd-pl-membros",
@@ -38,7 +92,7 @@ export const SHARED_FIELD_LINKS = {
   },
   cadunico: {
     label: "CadÚnico",
-    type: "bool",
+    type: /** @type {SharedFieldType} */ ("bool"),
     controls: [
       "fam-cad-inscrito",
       "edu-cadunico",
@@ -54,17 +108,17 @@ export const SHARED_FIELD_LINKS = {
   },
   bolsa_familia: {
     label: "Bolsa Família / BPC",
-    type: "bool",
+    type: /** @type {SharedFieldType} */ ("bool"),
     controls: ["fam-recebe-bf", "acr-bolsa-familia", "mcmv-bf-bpc", "just-grat-bf-bpc"],
   },
   pcd: {
     label: "PcD",
-    type: "bool",
+    type: /** @type {SharedFieldType} */ ("bool"),
     controls: ["acr-pcd", "pcd-pl-possui", "prio-pcd", "saude-fp-pcd"],
   },
   salario_bruto: {
     label: "Salário bruto",
-    type: "money",
+    type: /** @type {SharedFieldType} */ ("money"),
     controls: [
       "irrf-bruto",
       "clt-r-bruto",
@@ -83,7 +137,7 @@ export const SHARED_FIELD_LINKS = {
   },
   idade: {
     label: "Idade",
-    type: "int",
+    type: /** @type {SharedFieldType} */ ("int"),
     controls: [
       "inss-idade-anos",
       "rcb-idade",
@@ -97,7 +151,7 @@ export const SHARED_FIELD_LINKS = {
   },
   dependentes: {
     label: "Dependentes",
-    type: "int",
+    type: /** @type {SharedFieldType} */ ("int"),
     controls: [
       "irrf-dependentes",
       "clt-r-deps",
@@ -110,28 +164,35 @@ export const SHARED_FIELD_LINKS = {
   },
   saldo_fgts: {
     label: "Saldo FGTS",
-    type: "money",
+    type: /** @type {SharedFieldType} */ ("money"),
     controls: ["clt-r-fgts", "fgts-saldo"],
   },
   anos_trabalho: {
     label: "Tempo de trabalho",
-    type: "int",
+    type: /** @type {SharedFieldType} */ ("int"),
     controls: ["clt-r-anos", "inss-tempo"],
   },
   renda_liquida: {
     label: "Renda líquida",
-    type: "money",
+    type: /** @type {SharedFieldType} */ ("money"),
     controls: ["fin-sup-renda", "fin-consig-renda", "just-pen-renda-liq"],
   },
 };
 
+/** @type {Map<string, SharedFieldKey>} */
 const CONTROL_TO_GROUP = new Map();
-for (const [canonicalKey, def] of Object.entries(SHARED_FIELD_LINKS)) {
+for (const [rawKey, def] of Object.entries(SHARED_FIELD_LINKS)) {
+  const canonicalKey = /** @type {SharedFieldKey} */ (rawKey);
   for (const controlId of def.controls) {
     CONTROL_TO_GROUP.set(controlId, canonicalKey);
   }
 }
 
+/**
+ * @param {SharedFieldType} type
+ * @param {unknown} rawValue
+ * @returns {SharedFieldValue | null}
+ */
 function normalizeSharedValue(type, rawValue) {
   if (type === "bool") {
     return Boolean(rawValue);
@@ -154,6 +215,10 @@ function normalizeSharedValue(type, rawValue) {
   return str;
 }
 
+/**
+ * @param {SharedFieldValue} raw
+ * @returns {string}
+ */
 function formatMoneyChip(raw) {
   const num = Number(String(raw).replace(",", "."));
   if (!Number.isFinite(num)) return String(raw);
@@ -165,11 +230,18 @@ function formatMoneyChip(raw) {
   });
 }
 
+/**
+ * @param {{ storage?: SharedStorageLike | null }} [options]
+ * @returns {DireitosSharedStateStore}
+ */
 export function createSharedStateStore({ storage = null } = {}) {
   let syncEnabled = true;
+  /** @type {Record<string, SharedFieldValue>} */
   let values = {};
+  /** @type {Set<string>} */
   let editedControls = new Set();
 
+  /** @returns {void} */
   function load() {
     if (!storage || typeof storage.getItem !== "function") return;
     try {
@@ -181,6 +253,7 @@ export function createSharedStateStore({ storage = null } = {}) {
         syncEnabled = parsed.syncEnabled;
       }
       if (parsed.values && typeof parsed.values === "object") {
+        /** @type {Record<string, SharedFieldValue>} */
         const nextValues = {};
         for (const [key, def] of Object.entries(SHARED_FIELD_LINKS)) {
           if (Object.prototype.hasOwnProperty.call(parsed.values, key)) {
@@ -194,7 +267,7 @@ export function createSharedStateStore({ storage = null } = {}) {
       }
       if (Array.isArray(parsed.editedControls)) {
         editedControls = new Set(
-          parsed.editedControls.filter((id) => CONTROL_TO_GROUP.has(String(id))),
+          parsed.editedControls.filter((/** @type {unknown} */ id) => CONTROL_TO_GROUP.has(String(id))),
         );
       }
     } catch {
@@ -203,6 +276,7 @@ export function createSharedStateStore({ storage = null } = {}) {
     }
   }
 
+  /** @returns {void} */
   function save() {
     if (!storage || typeof storage.setItem !== "function") return;
     try {
@@ -221,6 +295,12 @@ export function createSharedStateStore({ storage = null } = {}) {
 
   load();
 
+  /**
+   * @param {string} controlId
+   * @param {unknown} rawValue
+   * @param {{ isUserEdit?: boolean }} [options]
+   * @returns {boolean}
+   */
   function capture(controlId, rawValue, { isUserEdit = true } = {}) {
     const canonicalKey = CONTROL_TO_GROUP.get(controlId);
     if (!canonicalKey || !isUserEdit) return false;
@@ -242,6 +322,12 @@ export function createSharedStateStore({ storage = null } = {}) {
     return true;
   }
 
+  /**
+   * @param {unknown} totalIncomeRaw
+   * @param {unknown} memberCount
+   * @param {{ isUserEdit?: boolean }} [options]
+   * @returns {boolean}
+   */
   function captureHousehold(totalIncomeRaw, memberCount, { isUserEdit = true } = {}) {
     if (!isUserEdit || !syncEnabled) return false;
     let changed = false;
@@ -259,6 +345,10 @@ export function createSharedStateStore({ storage = null } = {}) {
     return changed;
   }
 
+  /**
+   * @param {string} controlId
+   * @returns {void}
+   */
   function markEdited(controlId) {
     if (CONTROL_TO_GROUP.has(controlId)) {
       editedControls.add(controlId);
@@ -266,6 +356,10 @@ export function createSharedStateStore({ storage = null } = {}) {
     }
   }
 
+  /**
+   * @param {Iterable<string>} controlIds
+   * @returns {void}
+   */
   function resetEditedForControls(controlIds) {
     for (const id of controlIds) {
       editedControls.delete(id);
@@ -273,20 +367,31 @@ export function createSharedStateStore({ storage = null } = {}) {
     save();
   }
 
+  /**
+   * @param {boolean} enabled
+   * @returns {void}
+   */
   function setSyncEnabled(enabled) {
     syncEnabled = Boolean(enabled);
     save();
   }
 
+  /** @returns {boolean} */
   function isSyncEnabled() {
     return syncEnabled;
   }
 
+  /**
+   * @param {Iterable<string>} panelControlIds
+   * @returns {SharedPrefillResult}
+   */
   function computePanelPrefill(panelControlIds) {
     if (!syncEnabled) {
       return { updates: [], reusedLabels: [] };
     }
+    /** @type {SharedPrefillUpdate[]} */
     const updates = [];
+    /** @type {Set<string>} */
     const seenLabels = new Set();
     for (const controlId of panelControlIds) {
       const canonicalKey = CONTROL_TO_GROUP.get(controlId);
@@ -305,7 +410,9 @@ export function createSharedStateStore({ storage = null } = {}) {
     return { updates, reusedLabels: [...seenLabels] };
   }
 
+  /** @returns {string[]} */
   function getSummaryChips() {
+    /** @type {string[]} */
     const chips = [];
     if (values.renda_familiar) {
       chips.push(`Renda: ${formatMoneyChip(values.renda_familiar)}`);
@@ -340,6 +447,7 @@ export function createSharedStateStore({ storage = null } = {}) {
     return chips;
   }
 
+  /** @returns {void} */
   function clear() {
     values = {};
     editedControls = new Set();
@@ -352,6 +460,7 @@ export function createSharedStateStore({ storage = null } = {}) {
     }
   }
 
+  /** @returns {SharedStateSnapshot} */
   function getStateSnapshot() {
     return {
       syncEnabled,

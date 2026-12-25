@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Gerador offline de QR Code (reexportado de vendor/ecobr/qrcode.js).
  */

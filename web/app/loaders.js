@@ -1,14 +1,19 @@
-/**
- * Carregadores dinâmicos memoizados por rota/domínio com limpeza automática em caso de falha.
- */
+// @ts-check
+/** Carregadores dinâmicos memoizados por rota/domínio. */
 
 import { APP_BASE_URL, appState } from "./state.js";
 
+/** @type {Map<string, DynamicModule>} */
 const engineCache = new Map();
+/** @type {Map<string, Promise<DynamicModule>>} */
 const enginePromises = new Map();
+/** @type {Map<string, DynamicModule>} */
 const rendererCache = new Map();
+/** @type {Map<string, Promise<DynamicModule>>} */
 const rendererPromises = new Map();
+/** @type {Map<string, Promise<Record<string, unknown>>>} */
 const bundlePromises = new Map();
+/** @type {Map<string, Promise<unknown>>} */
 const modCache = new Map();
 
 const KNOWN_ENGINES = new Set([
@@ -35,6 +40,7 @@ const KNOWN_RENDERERS = new Set([
   "render-fin-trib-justica.js",
 ]);
 
+/** @type {Record<string, string>} */
 const BUNDLE_ERROR_LABELS = {
   consumidor: "parâmetros de consumidor",
   saude: "parâmetros de saúde SUS",
@@ -43,28 +49,37 @@ const BUNDLE_ERROR_LABELS = {
   justica: "parâmetros de justiça",
 };
 
+/** @template T @param {string} key @param {() => Promise<T>} loader @returns {Promise<T>} */
 function memoizeMod(key, loader) {
-  if (!modCache.has(key)) {
-    const p = Promise.resolve()
-      .then(loader)
-      .catch((err) => {
-        if (modCache.get(key) === p) modCache.delete(key);
-        throw err;
-      });
-    modCache.set(key, p);
+  const existing = modCache.get(key);
+  if (existing) {
+    return /** @type {Promise<T>} */ (existing);
   }
-  return modCache.get(key);
+  const p = Promise.resolve()
+    .then(loader)
+    .catch((err) => {
+      if (modCache.get(key) === p) modCache.delete(key);
+      throw err;
+    });
+  modCache.set(key, p);
+  return p;
 }
 
+/** @param {string} filename @returns {Promise<DynamicModule>} */
 export function loadDomainEngine(filename) {
   if (!KNOWN_ENGINES.has(filename)) {
     return Promise.reject(new Error(`Motor desconhecido: '${filename}'.`));
   }
-  if (engineCache.has(filename)) {
-    return Promise.resolve(engineCache.get(filename));
+  const cached = engineCache.get(filename);
+  if (cached) {
+    return Promise.resolve(cached);
   }
-  if (!enginePromises.has(filename)) {
-    const promise = import(new URL(`engines/${filename}`, APP_BASE_URL).href)
+  const inflight = enginePromises.get(filename);
+  if (inflight) {
+    return inflight;
+  }
+  const promise = /** @type {Promise<DynamicModule>} */ (
+    import(new URL(`engines/${filename}`, APP_BASE_URL).href)
       .then((mod) => {
         engineCache.set(filename, mod);
         if (enginePromises.get(filename) === promise) enginePromises.delete(filename);
@@ -73,12 +88,13 @@ export function loadDomainEngine(filename) {
       .catch((err) => {
         if (enginePromises.get(filename) === promise) enginePromises.delete(filename);
         throw err;
-      });
-    enginePromises.set(filename, promise);
-  }
-  return enginePromises.get(filename);
+      })
+  );
+  enginePromises.set(filename, promise);
+  return promise;
 }
 
+/** @param {string} filename @returns {DynamicModule} */
 export function getDomainEngine(filename) {
   const mod = engineCache.get(filename);
   if (!mod) {
@@ -87,15 +103,21 @@ export function getDomainEngine(filename) {
   return mod;
 }
 
+/** @param {string} filename @returns {Promise<DynamicModule>} */
 export function loadRendererChunk(filename) {
   if (!KNOWN_RENDERERS.has(filename)) {
     return Promise.reject(new Error(`Renderizador desconhecido: '${filename}'.`));
   }
-  if (rendererCache.has(filename)) {
-    return Promise.resolve(rendererCache.get(filename));
+  const cached = rendererCache.get(filename);
+  if (cached) {
+    return Promise.resolve(cached);
   }
-  if (!rendererPromises.has(filename)) {
-    const promise = import(new URL(`app/${filename}`, APP_BASE_URL).href)
+  const inflight = rendererPromises.get(filename);
+  if (inflight) {
+    return inflight;
+  }
+  const promise = /** @type {Promise<DynamicModule>} */ (
+    import(new URL(`app/${filename}`, APP_BASE_URL).href)
       .then((mod) => {
         rendererCache.set(filename, mod);
         if (rendererPromises.get(filename) === promise) rendererPromises.delete(filename);
@@ -104,12 +126,13 @@ export function loadRendererChunk(filename) {
       .catch((err) => {
         if (rendererPromises.get(filename) === promise) rendererPromises.delete(filename);
         throw err;
-      });
-    rendererPromises.set(filename, promise);
-  }
-  return rendererPromises.get(filename);
+      })
+  );
+  rendererPromises.set(filename, promise);
+  return promise;
 }
 
+/** @param {string} filename @returns {DynamicModule} */
 export function getRendererChunk(filename) {
   const mod = rendererCache.get(filename);
   if (!mod) {
@@ -118,6 +141,7 @@ export function getRendererChunk(filename) {
   return mod;
 }
 
+/** @param {string} name @returns {Record<string, unknown> | null} */
 export function getCachedBundle(name) {
   if (name === "consumidor") return appState.consumidorBundle;
   if (name === "saude") return appState.saudeBundle;
@@ -127,6 +151,7 @@ export function getCachedBundle(name) {
   return null;
 }
 
+/** @param {string} name @param {Record<string, unknown>} data */
 export function setCachedBundle(name, data) {
   if (name === "consumidor") appState.consumidorBundle = data;
   else if (name === "saude") appState.saudeBundle = data;
@@ -135,14 +160,19 @@ export function setCachedBundle(name, data) {
   else if (name === "justica") appState.justicaBundle = data;
 }
 
+/** @param {string} name @returns {Promise<Record<string, unknown>>} */
 export function loadDomainBundle(name) {
   const existing = getCachedBundle(name);
   if (existing) return Promise.resolve(existing);
   if (!BUNDLE_ERROR_LABELS[name]) {
     return Promise.reject(new Error(`Bundle desconhecido: '${name}'.`));
   }
-  if (!bundlePromises.has(name)) {
-    const promise = fetch(new URL(`data/${name}.json`, APP_BASE_URL))
+  const inflight = bundlePromises.get(name);
+  if (inflight) {
+    return inflight;
+  }
+  const promise = /** @type {Promise<Record<string, unknown>>} */ (
+    fetch(new URL(`data/${name}.json`, APP_BASE_URL))
       .then((resp) => {
         if (!resp.ok) {
           throw new Error(
@@ -159,12 +189,13 @@ export function loadDomainBundle(name) {
       .catch((err) => {
         if (bundlePromises.get(name) === promise) bundlePromises.delete(name);
         throw err;
-      });
-    bundlePromises.set(name, promise);
-  }
-  return bundlePromises.get(name);
+      })
+  );
+  bundlePromises.set(name, promise);
+  return promise;
 }
 
+/** @param {string} calcKey @param {string | null | undefined} submodeValue @returns {CalcResourceRequirements} */
 export function getRequiredResourcesForCalc(calcKey, submodeValue) {
   const sub = String(submodeValue || "");
   if (calcKey === "tab-btn-familia" || calcKey === "tab-btn-emprego") {
@@ -230,6 +261,7 @@ export function getRequiredResourcesForCalc(calcKey, submodeValue) {
   return { engines: [], renderers: [], bundles: [] };
 }
 
+/** @param {CalcResourceRequirements} req @returns {boolean} */
 export function hasRequiredResources(req) {
   return (
     req.engines.every((file) => engineCache.has(file)) &&
@@ -238,6 +270,7 @@ export function hasRequiredResources(req) {
   );
 }
 
+/** @param {CalcResourceRequirements} req @returns {Promise<Array<Record<string, unknown>>>} */
 export function ensureResources(req) {
   const tasks = [
     ...req.engines.map((file) => loadDomainEngine(file)),
@@ -247,34 +280,42 @@ export function ensureResources(req) {
   return tasks.length ? Promise.all(tasks) : Promise.resolve([]);
 }
 
+/** @returns {Promise<DynamicModule>} */
 export function loadPresetsModule() {
   return memoizeMod("app:presets", () => import("./presets.js"));
 }
 
+/** @returns {Promise<DynamicModule>} */
 export function loadReportActions() {
   return memoizeMod("app:report-actions", () => import("./report-actions.js"));
 }
 
+/** @returns {Promise<typeof import("../share-state.js")>} */
 export function loadShareState() {
   return memoizeMod("mod:share-state", () => import("../share-state.js"));
 }
 
+/** @returns {Promise<typeof import("../shared-state.js")>} */
 export function loadSharedState() {
   return memoizeMod("mod:shared-state", () => import("../shared-state.js"));
 }
 
+/** @returns {Promise<DynamicModule>} */
 export function loadReportTools() {
   return memoizeMod("mod:report-tools", () => import("../report-tools.js"));
 }
 
+/** @returns {Promise<typeof import("../qrcode.js")>} */
 export function loadQrCode() {
   return memoizeMod("mod:qrcode", () => import("../qrcode.js"));
 }
 
+/** @returns {Promise<DynamicModule>} */
 export function loadCompareCore() {
   return memoizeMod("mod:compare-core", () => import("../vendor/ecobr/compare-core.js"));
 }
 
+/** @returns {void} */
 export function clearLoaderCacheForTests() {
   engineCache.clear();
   enginePromises.clear();

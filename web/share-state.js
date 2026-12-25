@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Serialização sem dados pessoais de configuração de calculadora em URL fragment (`#...&s=...`).
  * Nunca utiliza query string (`?`) para que nenhum parâmetro chegue a servidores HTTP.
@@ -13,11 +14,42 @@ import {
   base64UrlEncodeUtf8,
 } from "./vendor/ecobr/share-state-core.js";
 
+/** @typedef {string | number | boolean | null} MemberValue */
+/** @typedef {Record<string, MemberValue>} MemberRecord */
+/** @typedef {keyof typeof DEFAULT_MEMBER_VALUES} MemberKey */
+
+/**
+ * @typedef {object} SharePayloadV2
+ * @property {number} v
+ * @property {string} [d]
+ * @property {Record<string, string | boolean>} [f]
+ * @property {Array<Record<string, MemberValue>>} [m]
+ */
+
+/**
+ * @typedef {object} EncodeShareFragmentInput
+ * @property {string} tabHash
+ * @property {string | null} [refDate]
+ * @property {Record<string, unknown>} [fields]
+ * @property {readonly MemberRecord[] | null} [members]
+ * @property {Iterable<string> | null} [allowedFieldIds]
+ * @property {Map<string, unknown> | Record<string, unknown> | null} [defaultFields]
+ */
+
+/**
+ * @typedef {object} ParseShareFragmentOptions
+ * @property {Record<string, Iterable<string>> | null} [allowedFieldIdsByTab]
+ */
+
+/**
+ * @typedef {{ ok: true, version: number, tabHash: string, refDate: string | null, fields: Record<string, string | boolean>, members: MemberRecord[] | null } | { ok: false, error: string }} ParseShareFragmentResult
+ */
+
 export { MAX_SHARE_PAYLOAD_CHARS, PII_FIELD_DENYLIST_RE };
 
 export const DEFAULT_MEMBER_VALUES = Object.freeze({
   idade: 30,
-  idade_meses: null,
+  idade_meses: /** @type {number | null} */ (null),
   renda_mensal: "0.00",
   renda_aprendiz_ou_estagio: "0.00",
   pcd: false,
@@ -28,15 +60,16 @@ export const DEFAULT_MEMBER_VALUES = Object.freeze({
   recebe_auxilio_inclusao: false,
   estudante_ensino_medio_publico: false,
   modalidade_ensino_medio: "nenhuma",
-  ano_ensino_medio: null,
+  ano_ensino_medio: /** @type {number | null} */ (null),
   frequencia_escolar_adequada: true,
   doador_medula_ossea: false,
   pessoa_que_menstrua: false,
   usa_aparelho_medico_eletrico: false,
-  proposta_emprego_formal_salario: null,
+  proposta_emprego_formal_salario: /** @type {string | null} */ (null),
   cpf_regular: true,
 });
 
+/** @type {Readonly<Record<MemberKey, string>>} */
 export const MEMBER_SHORT_KEYS = Object.freeze({
   idade: "i",
   idade_meses: "im",
@@ -59,6 +92,7 @@ export const MEMBER_SHORT_KEYS = Object.freeze({
   cpf_regular: "cr",
 });
 
+/** @type {Readonly<Record<MemberKey, string>>} */
 const MEMBER_FIELD_TYPES = Object.freeze({
   idade: "int",
   idade_meses: "int_nullable",
@@ -83,14 +117,23 @@ const MEMBER_FIELD_TYPES = Object.freeze({
 
 export const ALLOWED_MEMBER_KEYS = new Set(Object.keys(DEFAULT_MEMBER_VALUES));
 
+/** @type {Readonly<Record<string, MemberKey>>} */
 const SHORT_TO_MEMBER_KEY = Object.freeze(
   Object.fromEntries(
-    Object.entries(MEMBER_SHORT_KEYS).map(([fullKey, shortKey]) => [shortKey, fullKey]),
+    Object.entries(MEMBER_SHORT_KEYS).map(([fullKey, shortKey]) => [
+      shortKey,
+      /** @type {MemberKey} */ (fullKey),
+    ]),
   ),
 );
 
+/**
+ * @param {MemberKey} fullKey
+ * @param {unknown} rawVal
+ * @returns {MemberValue}
+ */
 function normalizeMemberField(fullKey, rawVal) {
-  const def = DEFAULT_MEMBER_VALUES[fullKey];
+  const def = /** @type {MemberValue} */ (DEFAULT_MEMBER_VALUES[fullKey]);
   if (rawVal === undefined) {
     return def;
   }
@@ -147,10 +190,18 @@ function normalizeMemberField(fullKey, rawVal) {
   return def;
 }
 
+/**
+ * @param {unknown} text
+ * @returns {boolean}
+ */
 function containsPiiValue(text) {
   return Boolean(coreContainsPiiValue(text ?? ""));
 }
 
+/**
+ * @param {unknown} val
+ * @returns {string | boolean | null}
+ */
 function sanitizeFieldValue(val) {
   if (typeof val === "boolean") return val;
   if (typeof val === "number") {
@@ -165,17 +216,26 @@ function sanitizeFieldValue(val) {
   return null;
 }
 
+/**
+ * @param {unknown} members
+ * @returns {MemberRecord[]}
+ */
 export function sanitizeMembers(members) {
   if (!Array.isArray(members)) return [];
+  /** @type {MemberRecord[]} */
   const cleaned = [];
   for (const member of members.slice(0, 20)) {
     if (!member || typeof member !== "object" || Array.isArray(member)) continue;
+    const src = /** @type {Record<string, unknown>} */ (member);
+    /** @type {MemberRecord} */
     const entry = {};
     for (const key of ALLOWED_MEMBER_KEYS) {
-      if (!Object.prototype.hasOwnProperty.call(member, key)) continue;
-      const val = member[key];
+      if (!Object.prototype.hasOwnProperty.call(src, key)) continue;
+      const val = src[key];
       if (val === undefined) continue;
-      if (typeof val === "boolean" || val === null) {
+      if (val === null) {
+        entry[key] = null;
+      } else if (typeof val === "boolean") {
         entry[key] = val;
       } else if (typeof val === "number") {
         if (Number.isFinite(val) && !containsPiiValue(String(val))) {
@@ -190,15 +250,23 @@ export function sanitizeMembers(members) {
   return cleaned;
 }
 
+/**
+ * @param {unknown} members
+ * @returns {Array<Record<string, MemberValue>>}
+ */
 export function encodeCompactMembers(members) {
   if (!Array.isArray(members)) return [];
+  /** @type {Array<Record<string, MemberValue>>} */
   const compact = [];
   for (const member of members.slice(0, 20)) {
     if (!member || typeof member !== "object" || Array.isArray(member)) continue;
+    const src = /** @type {Record<string, unknown>} */ (member);
+    /** @type {Record<string, MemberValue>} */
     const entry = {};
-    for (const [fullKey, shortKey] of Object.entries(MEMBER_SHORT_KEYS)) {
-      if (!Object.prototype.hasOwnProperty.call(member, fullKey)) continue;
-      const normalized = normalizeMemberField(fullKey, member[fullKey]);
+    for (const [rawFullKey, shortKey] of Object.entries(MEMBER_SHORT_KEYS)) {
+      const fullKey = /** @type {MemberKey} */ (rawFullKey);
+      if (!Object.prototype.hasOwnProperty.call(src, fullKey)) continue;
+      const normalized = normalizeMemberField(fullKey, src[fullKey]);
       if (normalized !== DEFAULT_MEMBER_VALUES[fullKey]) {
         entry[shortKey] =
           MEMBER_FIELD_TYPES[fullKey] === "bool" ? (normalized ? 1 : 0) : normalized;
@@ -209,37 +277,59 @@ export function encodeCompactMembers(members) {
   return compact;
 }
 
+/**
+ * @param {unknown} compactList
+ * @returns {MemberRecord[]}
+ */
 export function decodeCompactMembers(compactList) {
   if (!Array.isArray(compactList)) return [];
+  /** @type {MemberRecord[]} */
   const expanded = [];
   for (const rawEntry of compactList.slice(0, 20)) {
     if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) continue;
+    const src = /** @type {Record<string, unknown>} */ (rawEntry);
+    /** @type {MemberRecord} */
     const member = { ...DEFAULT_MEMBER_VALUES };
     for (const [shortKey, fullKey] of Object.entries(SHORT_TO_MEMBER_KEY)) {
-      if (!Object.prototype.hasOwnProperty.call(rawEntry, shortKey)) continue;
-      member[fullKey] = normalizeMemberField(fullKey, rawEntry[shortKey]);
+      if (!Object.prototype.hasOwnProperty.call(src, shortKey)) continue;
+      member[fullKey] = normalizeMemberField(fullKey, src[shortKey]);
     }
     expanded.push(member);
   }
   return expanded;
 }
 
+/**
+ * @param {Map<string, unknown> | Record<string, unknown> | null | undefined} defaultFields
+ * @param {string} key
+ * @returns {{ hasDefault: boolean, value: unknown }}
+ */
 function getDefaultFieldValue(defaultFields, key) {
   if (!defaultFields) return { hasDefault: false, value: null };
   if (defaultFields instanceof Map) {
     if (!defaultFields.has(key)) return { hasDefault: false, value: null };
     const spec = defaultFields.get(key);
-    const val = spec && typeof spec === "object" && "value" in spec ? spec.value : spec;
+    const val =
+      spec && typeof spec === "object" && "value" in spec
+        ? /** @type {{ value: unknown }} */ (spec).value
+        : spec;
     return { hasDefault: true, value: val };
   }
   if (typeof defaultFields === "object" && Object.prototype.hasOwnProperty.call(defaultFields, key)) {
     const spec = defaultFields[key];
-    const val = spec && typeof spec === "object" && "value" in spec ? spec.value : spec;
+    const val =
+      spec && typeof spec === "object" && "value" in spec
+        ? /** @type {{ value: unknown }} */ (spec).value
+        : spec;
     return { hasDefault: true, value: val };
   }
   return { hasDefault: false, value: null };
 }
 
+/**
+ * @param {EncodeShareFragmentInput} input
+ * @returns {string}
+ */
 export function encodeShareFragment({
   tabHash,
   refDate = null,
@@ -257,6 +347,7 @@ export function encodeShareFragment({
   }
 
   const allowSet = allowedFieldIds ? new Set(allowedFieldIds) : null;
+  /** @type {Record<string, string | boolean>} */
   const safeFields = {};
   for (const [key, rawVal] of Object.entries(fields || {})) {
     if (PII_FIELD_DENYLIST_RE.test(key)) continue;
@@ -270,6 +361,7 @@ export function encodeShareFragment({
     safeFields[key] = safeVal;
   }
 
+  /** @type {SharePayloadV2} */
   const payload = { v: 2 };
   if (refDate && /^\d{4}-\d{2}-\d{2}$/.test(String(refDate))) {
     payload.d = String(refDate);
@@ -288,6 +380,11 @@ export function encodeShareFragment({
   return `#${cleanTab}&s=${encoded}`;
 }
 
+/**
+ * @param {string | null | undefined} rawHash
+ * @param {ParseShareFragmentOptions} [options]
+ * @returns {ParseShareFragmentResult | null}
+ */
 export function parseShareFragment(rawHash, { allowedFieldIdsByTab = null } = {}) {
   const trimmed = String(rawHash ?? "")
     .replace(/^#/, "")
@@ -309,9 +406,10 @@ export function parseShareFragment(rawHash, { allowedFieldIdsByTab = null } = {}
     return { ok: false, error: "Parâmetro compartilhado inválido ou muito longo." };
   }
 
+  /** @type {Record<string, unknown>} */
   let parsed;
   try {
-    parsed = JSON.parse(base64UrlDecodeUtf8(encoded));
+    parsed = /** @type {Record<string, unknown>} */ (JSON.parse(base64UrlDecodeUtf8(encoded)));
   } catch {
     return { ok: false, error: "Não foi possível decodificar os dados do link compartilhado." };
   }
@@ -325,6 +423,7 @@ export function parseShareFragment(rawHash, { allowedFieldIdsByTab = null } = {}
       ? new Set(allowedFieldIdsByTab[tabHash])
       : null;
 
+  /** @type {Record<string, string | boolean>} */
   const safeFields = {};
   if (parsed.f && typeof parsed.f === "object" && !Array.isArray(parsed.f)) {
     for (const [key, rawVal] of Object.entries(parsed.f)) {
@@ -339,6 +438,7 @@ export function parseShareFragment(rawHash, { allowedFieldIdsByTab = null } = {}
 
   const refDate =
     typeof parsed.d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.d) ? parsed.d : null;
+  /** @type {MemberRecord[] | null} */
   let members = null;
   if (Array.isArray(parsed.m)) {
     members = parsed.v === 2 ? decodeCompactMembers(parsed.m) : sanitizeMembers(parsed.m);
@@ -346,7 +446,7 @@ export function parseShareFragment(rawHash, { allowedFieldIdsByTab = null } = {}
 
   return {
     ok: true,
-    version: parsed.v,
+    version: /** @type {number} */ (parsed.v),
     tabHash,
     refDate,
     fields: safeFields,
