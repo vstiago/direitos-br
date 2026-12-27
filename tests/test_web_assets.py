@@ -977,6 +977,7 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     #    same-tab sibling links & Moradia CTA
     assert '<nav class="eco-microbar' in index_html
     assert 'href="https://vstiago.github.io/"' in index_html
+    assert 'href="https://vstiago.github.io/campo-br/"' in index_html
     assert 'href="https://vstiago.github.io/atlas-risco-br/"' in index_html
     assert 'href="https://vstiago.github.io/dev/"' in index_html
     assert not re.search(
