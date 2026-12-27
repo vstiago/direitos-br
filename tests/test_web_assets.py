@@ -2540,3 +2540,23 @@ console.log(JSON.stringify({
     assert payload["ok"] is True
     assert payload["slugs"] == 46
     assert payload["presets"] == 103
+
+
+def test_contextual_crosslinks_to_campo_br_and_saude_br() -> None:
+    index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    expected_urls = (
+        "https://vstiago.github.io/campo-br/compras-publicas/",
+        "https://vstiago.github.io/campo-br/contratos-agrarios/",
+        "https://vstiago.github.io/campo-br/trabalho-rural/",
+        "https://vstiago.github.io/campo-br/energia-irrigacao/",
+        "https://vstiago.github.io/campo-br/renegociacao-credito/",
+        "https://vstiago.github.io/campo-br/irpf-lcdpr/",
+        "https://vstiago.github.io/campo-br/reforma-rural/",
+        "https://vstiago.github.io/saude-br/manutencao-demitido-aposentado-ans/",
+        "https://vstiago.github.io/saude-br/vacinas/",
+    )
+    for url in expected_urls:
+        assert f'href="{url}"' in index_html, f"Cross-link contextual ausente: {url}"
+    assert not re.search(
+        r'href="https://vstiago\.github\.io/[^"]*"[^>]*target="_blank"', index_html
+    )
