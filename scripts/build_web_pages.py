@@ -1863,7 +1863,7 @@ def render_calculator_html(
             1,
         )
     out = _sub_once(
-        r'<h1 id="active-calc-title" class="active-calc-title" hidden></h1>',
+        r'<h2 id="active-calc-title" class="active-calc-title" hidden></h2>',
         f'<h1 id="active-calc-title" class="active-calc-title">{esc_title}</h1>',
         out,
         "active-calc-title",
