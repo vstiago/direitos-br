@@ -8,7 +8,13 @@ import os
 from dataclasses import dataclass
 from typing import Any
 
-import httpx
+try:
+    import httpx
+except ImportError as exc:
+    raise ImportError(
+        "Adaptador WhatsApp requer o extra opcional 'http'. "
+        "Instale com: pip install 'direitos-br[http]'"
+    ) from exc
 
 from direitos_br.bot.engine import BotReply
 

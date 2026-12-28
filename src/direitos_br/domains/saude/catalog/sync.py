@@ -11,7 +11,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
-import httpx
+try:
+    import httpx
+except ImportError as exc:
+    raise ImportError(
+        "Sincronização de catálogo de saúde requer o extra opcional 'saude-dados'. "
+        "Instale com: pip install 'direitos-br[saude-dados]'"
+    ) from exc
 
 from direitos_br.domains.saude.catalog.models import SaudeSyncResult
 from direitos_br.domains.saude.catalog.store import get_saude_data_dir

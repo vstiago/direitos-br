@@ -11,7 +11,13 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-import httpx
+try:
+    import httpx
+except ImportError as exc:
+    raise ImportError(
+        "Adaptador Telegram requer o extra opcional 'http'. "
+        "Instale com: pip install 'direitos-br[http]'"
+    ) from exc
 
 from direitos_br.bot.engine import BotButton, BotReply, ChatEngine
 
