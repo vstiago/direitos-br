@@ -121,3 +121,36 @@ def test_wave4_pcd_cnh_social_and_seguro_defeso_params_versioning() -> None:
     assert out.seguro_defeso.valor_parcela_sm == Decimal("1.00")
     assert out.seguro_defeso.max_parcelas_anuais == 5
     assert "MTE" in out.seguro_defeso.orgao_gestor
+
+
+def test_normativa_parity_with_ecobr_core() -> None:
+    from ecobr_core.normativa import load_federal_normativa
+
+    for version, ref_date in (
+        ("2026-01", date(2026, 1, 15)),
+        ("2026-10", date(2026, 10, 15)),
+        ("2027-01", date(2027, 1, 15)),
+    ):
+        local = load_params(ref_date)
+        core = load_federal_normativa(version)
+
+        assert local.salario_minimo.valor == core.salario_minimo.valor, version
+        assert local.inss_contribuicao.faixa_1_limite == core.inss.piso, version
+        assert local.inss_contribuicao.faixa_4_limite == core.inss.teto, version
+
+        assert local.irrf.faixa_1_limite == core.irpf.faixas_mensais[0].limite, version
+        assert local.irrf.faixa_2_limite == core.irpf.faixas_mensais[1].limite, version
+        assert local.irrf.faixa_3_limite == core.irpf.faixas_mensais[2].limite, version
+        assert local.irrf.faixa_4_limite == core.irpf.faixas_mensais[3].limite, version
+        assert local.irrf.deducao_por_dependente == core.irpf.deducao_mensal_dependente, version
+        assert local.irrf.desconto_simplificado_mensal == core.irpf.desconto_simplificado_mensal, (
+            version
+        )
+
+        bf_local = local.bolsa_familia
+        bf_core = core.cadunico_bolsa_familia
+        assert bf_local.limite_entrada_per_capita == bf_core.limite_entrada_per_capita, version
+        assert bf_local.brc_por_pessoa == bf_core.brc_por_pessoa, version
+        assert bf_local.piso_familiar == bf_core.piso_familiar, version
+        assert bf_local.bpi_menor_7_anos == bf_core.bpi_menor_7_anos, version
+        assert bf_local.bvf_7_a_17_gestante_nutriz == bf_core.bvf_7_a_17_gestante_nutriz, version

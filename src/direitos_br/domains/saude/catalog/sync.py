@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import os
@@ -10,6 +9,13 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
+
+from ecobr_core.snapshots import (
+    compute_file_sha256 as _sha256_file,
+)
+from ecobr_core.snapshots import (
+    extract_gzip_file_bounded,
+)
 
 try:
     import httpx
@@ -24,14 +30,7 @@ from direitos_br.domains.saude.catalog.store import get_saude_data_dir
 
 DEFAULT_GITHUB_REPO = "vstiago/direitos-br"
 _DATA_TAG_PREFIX = "data-saude-"
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1_048_576), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+_MAX_DECOMPRESSED_SQLITE_BYTES = 1024 * 1024 * 1024
 
 
 def _validate_manifest(manifest: dict[str, Any]) -> None:
@@ -98,12 +97,8 @@ def _download_streaming(client: httpx.Client, url: str, dest: Path) -> str:
 
 
 def _decompress_and_hash(gz_path: Path, sqlite_tmp: Path) -> str:
-    digest = hashlib.sha256()
-    with gzip.open(gz_path, "rb") as src_fh, sqlite_tmp.open("wb") as out_fh:
-        for chunk in iter(lambda: src_fh.read(1_048_576), b""):
-            out_fh.write(chunk)
-            digest.update(chunk)
-    return digest.hexdigest()
+    extract_gzip_file_bounded(gz_path, sqlite_tmp, max_bytes=_MAX_DECOMPRESSED_SQLITE_BYTES)
+    return _sha256_file(sqlite_tmp)
 
 
 def _inspect_sqlite_counts(sqlite_path: Path) -> tuple[int, int]:
