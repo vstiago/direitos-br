@@ -6,6 +6,9 @@
 import { createQrSvgElement } from "./qrcode.js";
 import {
   buildIcsCalendar,
+  buildPlainTextSummary as coreBuildPlainTextSummary,
+  collectPanelParameters as coreCollectPanelParameters,
+  extractResultLines as coreExtractResultLines,
   triggerIcsDownload,
 } from "./vendor/ecobr/report-core.js";
 import {
@@ -171,74 +174,10 @@ export function buildDireitosCalendar2027Ics({ scope = "all" } = {}) {
   });
 }
 
-function isElementHidden(el, stopAt) {
-  let cur = el;
-  while (cur && cur !== stopAt) {
-    if (typeof cur.hasAttribute === "function" && cur.hasAttribute("hidden")) {
-      return true;
-    }
-    if (cur.style && cur.style.display === "none") {
-      return true;
-    }
-    cur = cur.parentElement || cur.parentNode || null;
-  }
-  return false;
-}
-
 function cleanText(text) {
   return String(text ?? "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function resolveControlLabel(control, panelEl) {
-  const id = control.id || "";
-  if (id && panelEl && typeof panelEl.querySelectorAll === "function") {
-    for (const lbl of panelEl.querySelectorAll("label[for]")) {
-      if (typeof lbl.getAttribute === "function" && lbl.getAttribute("for") === id) {
-        return cleanText(lbl.textContent);
-      }
-    }
-  }
-
-  let cur = control.parentElement || null;
-  for (let depth = 0; depth < 3 && cur; depth += 1) {
-    const tag = (cur.tagName || "").toUpperCase();
-    if (tag === "LABEL") {
-      const span =
-        typeof cur.querySelector === "function" ? cur.querySelector("span") : null;
-      if (span) return cleanText(span.textContent);
-      return cleanText(cur.textContent);
-    }
-    if (cur.classList && typeof cur.classList.contains === "function") {
-      if (cur.classList.contains("field")) {
-        const lbl =
-          typeof cur.querySelector === "function" ? cur.querySelector("label") : null;
-        if (lbl) return cleanText(lbl.textContent);
-      }
-    }
-    cur = cur.parentElement || null;
-  }
-
-  return cleanText(control.getAttribute?.("aria-label") || id || "Parâmetro");
-}
-
-function readControlDisplayValue(control) {
-  const tag = (control.tagName || "").toUpperCase();
-  const type = String(control.type || "").toLowerCase();
-
-  if (type === "checkbox" || type === "radio") {
-    return control.checked ? "Sim" : "Não";
-  }
-
-  if (tag === "SELECT") {
-    const options = Array.from(control.options || []);
-    const selected = options.find((opt) => opt.selected || opt.value === control.value);
-    const label = selected ? cleanText(selected.textContent) : "";
-    return label || cleanText(control.value);
-  }
-
-  return cleanText(control.value);
 }
 
 /**
@@ -253,68 +192,55 @@ export function collectPanelParameters(panelEl) {
     (typeof panelEl.querySelector === "function" && panelEl.querySelector(".split-grid > .sheet")) ||
     panelEl;
 
-  const controls = Array.from(
-    formScope.querySelectorAll("input, select, textarea"),
-  );
-  const seenIds = new Set();
-  const items = [];
-
-  for (const control of controls) {
-    if (!control) continue;
-    const type = String(control.type || "").toLowerCase();
-    if (type === "button" || type === "submit" || type === "reset" || type === "hidden") {
-      continue;
-    }
-    if (
-      typeof control.closest === "function" &&
-      (control.closest("[data-report-ignore]") ||
-        control.closest("[data-report-toolbar]") ||
-        control.closest("#members-container"))
-    ) {
-      continue;
-    }
-    if (isElementHidden(control, panelEl)) {
-      continue;
-    }
-
-    const id = control.id || "";
-    if (id && seenIds.has(id)) continue;
-    if (id) seenIds.add(id);
-
-    const value = readControlDisplayValue(control);
-    if (value === "") continue;
-
-    const label = resolveControlLabel(control, panelEl);
-    if (!label) continue;
-
-    items.push({ id, label, value });
-  }
-
-  return items;
+  return coreCollectPanelParameters(formScope, {
+    ignoreSelector:
+      '[data-no-persist="true"], [data-report-ignore="true"], input[type="hidden"], input[type="reset"]',
+    ignoreContainerSelector: "[data-report-toolbar], [data-report-ignore], #members-container",
+  });
 }
 
-function normalizeParamsLines(paramsSummary) {
+function normalizeParamItems(paramsSummary) {
   if (!paramsSummary) return [];
   if (typeof paramsSummary === "string") {
     return paramsSummary
       .split(/\r?\n/)
       .map((l) => cleanText(l))
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((line) => {
+        const idx = line.indexOf(":");
+        return idx > 0
+          ? { label: cleanText(line.slice(0, idx)), value: cleanText(line.slice(idx + 1)) }
+          : { label: line, value: "" };
+      });
   }
   if (Array.isArray(paramsSummary)) {
     return paramsSummary
       .map((item) => {
-        if (typeof item === "string") return cleanText(item);
+        if (typeof item === "string") {
+          const txt = cleanText(item);
+          if (!txt) return null;
+          const idx = txt.indexOf(":");
+          return idx > 0
+            ? { label: cleanText(txt.slice(0, idx)), value: cleanText(txt.slice(idx + 1)) }
+            : { label: txt, value: "" };
+        }
         if (item && typeof item === "object") {
           const lbl = cleanText(item.label);
           const val = cleanText(item.value);
-          return lbl && val ? `${lbl}: ${val}` : lbl || val;
+          if (lbl) return { label: lbl, value: val };
+          if (val) return { label: val, value: "" };
         }
-        return "";
+        return null;
       })
       .filter(Boolean);
   }
   return [];
+}
+
+function normalizeParamsLines(paramsSummary) {
+  return normalizeParamItems(paramsSummary).map(({ label, value }) =>
+    label && value ? `${label}: ${value}` : label || value,
+  );
 }
 
 /**
@@ -323,69 +249,14 @@ function normalizeParamsLines(paramsSummary) {
 export function extractResultLines(resultEl, opts = {}) {
   if (!resultEl) return [];
   const maxLines = typeof opts === "number" ? opts : Number(opts?.maxLines) || 28;
-  const includeHeader = typeof opts === "object" && opts !== null ? opts.includeHeader !== false : true;
+  const includeHeader =
+    typeof opts === "object" && opts !== null ? opts.includeHeader !== false : true;
 
-  if (typeof resultEl.cloneNode !== "function") {
-    return cleanText(resultEl.textContent || "")
-      .split(/\n+/)
-      .map((l) => cleanText(l))
-      .filter(Boolean)
-      .slice(0, maxLines);
-  }
-
-  const clone = resultEl.cloneNode(true);
-  if (typeof clone.querySelectorAll === "function") {
-    for (const node of clone.querySelectorAll(
-      "[data-report-toolbar], .report-toolbar, .no-print, button",
-    )) {
-      node.remove();
-    }
-  }
-
-  const lines = [];
-  const seen = new Set();
-  const pushLine = (txt) => {
-    const cleaned = cleanText(txt);
-    if (!cleaned || seen.has(cleaned) || lines.length >= maxLines) return;
-    seen.add(cleaned);
-    lines.push(cleaned);
-  };
-
-  if (typeof clone.querySelectorAll === "function") {
-    if (includeHeader) {
-      const header = clone.querySelector(".sheet-header");
-      if (header) {
-        pushLine(header.textContent);
-      }
-    }
-
-    for (const kpi of clone.querySelectorAll(".kpi-box")) {
-      const label = cleanText(kpi.querySelector(".kpi-label")?.textContent);
-      const val = cleanText(kpi.querySelector(".kpi-value")?.textContent);
-      if (label && val) {
-        pushLine(`${label.replace(/:$/, "")}: ${val}`);
-      } else {
-        pushLine(kpi.textContent);
-      }
-    }
-
-    if (lines.length < maxLines) {
-      for (const summary of clone.querySelectorAll(
-        ".program-summary, .alert-banner, .program-card-head, .program-sublist li, .program-legal",
-      )) {
-        pushLine(summary.textContent);
-        if (lines.length >= maxLines) break;
-      }
-    }
-  }
-
-  if (lines.length === 0) {
-    for (const chunk of String(clone.textContent || "").split(/\r?\n/)) {
-      pushLine(chunk);
-    }
-  }
-
-  return lines;
+  return coreExtractResultLines(resultEl, {
+    ignoreContainerSelector: "[data-report-toolbar], .report-toolbar, .no-print, button",
+    maxLines,
+    includeHeader,
+  });
 }
 
 export function buildPlainTextSummary({
@@ -396,45 +267,22 @@ export function buildPlainTextSummary({
   disclaimer = "",
   generatedAtLabel = "",
 }) {
-  const sections = [
-    "DIREITOS BR — RESUMO DE SIMULAÇÃO (SEM CADASTRO)",
-    `Calculadora: ${cleanText(calcTitle) || "Simulação"}`,
-  ];
+  const titleText = cleanText(calcTitle) || "Simulação";
+  const competencia = [
+    refDateLabel ? cleanText(refDateLabel) : "",
+    generatedAtLabel ? `Emitido localmente: ${cleanText(generatedAtLabel)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-  if (refDateLabel) {
-    sections.push(`Data de referência dos parâmetros: ${cleanText(refDateLabel)}`);
-  }
-  if (generatedAtLabel) {
-    sections.push(`Emitido localmente: ${cleanText(generatedAtLabel)}`);
-  }
-
-  const paramLines = normalizeParamsLines(paramsSummary);
-  if (paramLines.length > 0) {
-    sections.push("");
-    sections.push("Parâmetros informados:");
-    for (const line of paramLines) {
-      sections.push(`- ${line}`);
-    }
-  }
-
-  const resultLines = extractResultLines(resultEl);
-  if (resultLines.length > 0) {
-    sections.push("");
-    sections.push("Resultado estimado:");
-    for (const line of resultLines) {
-      sections.push(`- ${line}`);
-    }
-  }
-
-  sections.push("");
-  sections.push(
-    "Privacidade: simulação anônima gerada 100% no navegador (sem CPF, nome ou envio a servidor).",
-  );
-  if (disclaimer) {
-    sections.push(cleanText(disclaimer));
-  }
-
-  return sections.join("\n");
+  return coreBuildPlainTextSummary({
+    appName: "DIREITOS BR — RESUMO DE SIMULAÇÃO (SEM CADASTRO)",
+    title: `DIREITOS BR — RESUMO DE SIMULAÇÃO (SEM CADASTRO) · ${titleText}`,
+    competencia,
+    paramsLines: normalizeParamItems(paramsSummary),
+    resultLines: extractResultLines(resultEl),
+    legalNotice: disclaimer,
+  });
 }
 
 function detectChannelDescriptor(calcKey, submode) {
