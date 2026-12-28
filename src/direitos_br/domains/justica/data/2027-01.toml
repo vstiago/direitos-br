@@ -2,7 +2,7 @@
 version = "2027-01"
 effective_from = 2027-01-01
 provisional = true
-description = "Projeção provisória 2027 de Acesso à Justiça e Pensão Alimentícia com salário mínimo projetado (R$ 1.743,00) e teto RGPS provisório."
+description = "Projeção provisória 2027 de Acesso à Justiça e Pensão Alimentícia com salário mínimo definitivo de R$ 1.743,00 (Decreto nº 13.219, de 23/12/2026) e teto RGPS provisório."
 legal_sources = [
   "Lei nº 13.105/2015 (CPC, arts. 98–102, 523, 528, 529 § 3º e 833 § 2º)",
   "Lei Complementar nº 80/1994 e Resolução CSDPU nº 240/2025",

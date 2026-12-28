@@ -2,7 +2,7 @@
 version = "2027-01"
 effective_from = 2027-01-01
 provisional = true
-description = "Scaffold provisório 2027 para direitos do consumidor (alinhado ao salário mínimo provisório 2027 para alçadas JEC de 20 e 40 SM)."
+description = "Scaffold provisório 2027 para direitos do consumidor (alinhado ao salário mínimo definitivo de 2027 — R$ 1.743,00, Decreto nº 13.219, de 23/12/2026 — para alçadas JEC de 20 e 40 SM)."
 legal_sources = [
   "Lei nº 8.078/1990 (Código de Defesa do Consumidor)",
   "Lei nº 9.099/1995 (Juizados Especiais Cíveis)",
