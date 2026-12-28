@@ -7,7 +7,7 @@ import json
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
 from ecobr_core.snapshots import (
@@ -17,16 +17,23 @@ from ecobr_core.snapshots import (
     extract_gzip_file_bounded,
 )
 
-try:
-    import httpx
-except ImportError as exc:
-    raise ImportError(
-        "Sincronização de catálogo de saúde requer o extra opcional 'saude-dados'. "
-        "Instale com: pip install 'direitos-br[saude-dados]'"
-    ) from exc
-
 from direitos_br.domains.saude.catalog.models import SaudeSyncResult
 from direitos_br.domains.saude.catalog.store import get_saude_data_dir
+
+if TYPE_CHECKING:
+    import httpx
+
+
+def _require_httpx() -> Any:
+    try:
+        import httpx as _httpx
+    except ImportError as exc:
+        raise ImportError(
+            "Sincronização de catálogo de saúde requer o extra opcional 'saude-dados'. "
+            "Instale com: pip install 'direitos-br[saude-dados]'"
+        ) from exc
+    return _httpx
+
 
 DEFAULT_GITHUB_REPO = "vstiago/direitos-br"
 _DATA_TAG_PREFIX = "data-saude-"
@@ -136,15 +143,15 @@ def sync_saude_catalog(
     dest_manifest = dest_dir / "manifest.json"
 
     own_client = client is None
-    active_client = (
-        httpx.Client(
+    if client is None:
+        httpx_mod = _require_httpx()
+        active_client: httpx.Client = httpx_mod.Client(
             timeout=180.0,
             follow_redirects=True,
             headers={"Accept": "application/vnd.github+json", "User-Agent": "direitos-br"},
         )
-        if client is None
-        else client
-    )
+    else:
+        active_client = client
 
     tmp_gz = dest_dir / "saude.sqlite.gz.tmp"
     tmp_sqlite = dest_dir / "saude.sqlite.tmp"

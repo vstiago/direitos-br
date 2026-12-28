@@ -529,3 +529,67 @@ def test_conditional_mcp_http_and_cli_with_and_without_catalog(
         assert payload["result"].get("isError", False) is False
         cnes_mcp = json.loads(payload["result"]["content"][0]["text"])
         assert cnes_mcp["unidades"][0]["co_cnes"] == "1000002"
+
+
+def test_lazy_httpx_imports_without_optional_extras(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    script = f"""
+import sys
+from pathlib import Path
+sys.modules["httpx"] = None
+
+import direitos_br
+import direitos_br.bot
+import direitos_br.bot.engine
+from direitos_br.bot.telegram import (
+    TelegramBotClient,
+    TelegramConfig,
+    build_telegram_reply_markup,
+    extract_telegram_event,
+    verify_telegram_secret,
+)
+from direitos_br.bot.whatsapp import (
+    WhatsAppCloudClient,
+    WhatsAppConfig,
+    build_whatsapp_payload,
+    extract_whatsapp_events,
+    verify_whatsapp_signature,
+)
+from direitos_br.domains.saude.catalog.sync import sync_saude_catalog
+
+assert verify_telegram_secret("abc", "abc") is True
+assert extract_telegram_event({{"message": {{"chat": {{"id": 1}}, "text": "oi"}}}}) is not None
+assert build_telegram_reply_markup(()) is None
+assert verify_whatsapp_signature(b"body", None, "secret") is False
+assert extract_whatsapp_events({{}}) == []
+assert callable(build_whatsapp_payload)
+
+for fn, expected_extra in (
+    (lambda: sync_saude_catalog(target_dir=Path({str(tmp_path)!r})), "direitos-br[saude-dados]"),
+    (lambda: TelegramBotClient(TelegramConfig(bot_token="tok")), "direitos-br[http]"),
+    (
+        lambda: WhatsAppCloudClient(
+            WhatsAppConfig(
+                access_token="tok",
+                phone_number_id="id",
+                verify_token="ver",
+                app_secret="sec",
+            )
+        ),
+        "direitos-br[http]",
+    ),
+):
+    try:
+        fn()
+    except ImportError as exc:
+        assert expected_extra in str(exc), f"{{exc}} missing {{expected_extra}}"
+    else:
+        raise AssertionError(f"Expected ImportError mentioning {{expected_extra}}")
+print("LAZY_HTTPX_OK")
+"""
+    proc = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, check=True
+    )
+    assert proc.stdout.strip() == "LAZY_HTTPX_OK"

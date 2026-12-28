@@ -9,17 +9,24 @@ import logging
 import os
 import re
 from dataclasses import dataclass
-from typing import Any
-
-try:
-    import httpx
-except ImportError as exc:
-    raise ImportError(
-        "Adaptador Telegram requer o extra opcional 'http'. "
-        "Instale com: pip install 'direitos-br[http]'"
-    ) from exc
+from typing import TYPE_CHECKING, Any
 
 from direitos_br.bot.engine import BotButton, BotReply, ChatEngine
+
+if TYPE_CHECKING:
+    import httpx
+
+
+def _require_httpx() -> Any:
+    try:
+        import httpx as _httpx
+    except ImportError as exc:
+        raise ImportError(
+            "Adaptador Telegram requer o extra opcional 'http'. "
+            "Instale com: pip install 'direitos-br[http]'"
+        ) from exc
+    return _httpx
+
 
 logger = logging.getLogger(__name__)
 
@@ -216,9 +223,13 @@ class TelegramBotClient:
         _silence_httpx_token_logs()
         self._config = config
         self._owns_client = client is None
-        self._client = (
-            client if client is not None else httpx.AsyncClient(timeout=httpx.Timeout(timeout))
-        )
+        if client is None:
+            httpx_mod = _require_httpx()
+            self._client: httpx.AsyncClient = httpx_mod.AsyncClient(
+                timeout=httpx_mod.Timeout(timeout)
+            )
+        else:
+            self._client = client
 
     async def __aenter__(self) -> TelegramBotClient:
         return self
@@ -234,15 +245,16 @@ class TelegramBotClient:
         return f"{self._config.api_base_url}/bot{self._config.bot_token}/{method}"
 
     async def _call(self, method: str, payload: dict[str, Any] | None = None) -> Any:
+        httpx_mod = _require_httpx()
         try:
             resp = await self._client.post(self._method_url(method), json=payload or {})
             resp.raise_for_status()
             data = resp.json()
-        except httpx.HTTPStatusError as exc:
+        except httpx_mod.HTTPStatusError as exc:
             raise RuntimeError(
                 f"Falha HTTP ({exc.response.status_code}) na chamada Telegram '{method}'."
             ) from None
-        except httpx.HTTPError as exc:
+        except httpx_mod.HTTPError as exc:
             raise RuntimeError(
                 f"Falha HTTP ({type(exc).__name__}) na chamada Telegram '{method}'."
             ) from None
