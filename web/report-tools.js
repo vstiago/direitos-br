@@ -6,6 +6,7 @@
 import { createQrSvgElement } from "./qrcode.js";
 import {
   buildIcsCalendar,
+  collectPanelParameters as coreCollectPanelParameters,
   triggerIcsDownload,
 } from "./vendor/ecobr/report-core.js";
 import {
@@ -171,74 +172,10 @@ export function buildDireitosCalendar2027Ics({ scope = "all" } = {}) {
   });
 }
 
-function isElementHidden(el, stopAt) {
-  let cur = el;
-  while (cur && cur !== stopAt) {
-    if (typeof cur.hasAttribute === "function" && cur.hasAttribute("hidden")) {
-      return true;
-    }
-    if (cur.style && cur.style.display === "none") {
-      return true;
-    }
-    cur = cur.parentElement || cur.parentNode || null;
-  }
-  return false;
-}
-
 function cleanText(text) {
   return String(text ?? "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function resolveControlLabel(control, panelEl) {
-  const id = control.id || "";
-  if (id && panelEl && typeof panelEl.querySelectorAll === "function") {
-    for (const lbl of panelEl.querySelectorAll("label[for]")) {
-      if (typeof lbl.getAttribute === "function" && lbl.getAttribute("for") === id) {
-        return cleanText(lbl.textContent);
-      }
-    }
-  }
-
-  let cur = control.parentElement || null;
-  for (let depth = 0; depth < 3 && cur; depth += 1) {
-    const tag = (cur.tagName || "").toUpperCase();
-    if (tag === "LABEL") {
-      const span =
-        typeof cur.querySelector === "function" ? cur.querySelector("span") : null;
-      if (span) return cleanText(span.textContent);
-      return cleanText(cur.textContent);
-    }
-    if (cur.classList && typeof cur.classList.contains === "function") {
-      if (cur.classList.contains("field")) {
-        const lbl =
-          typeof cur.querySelector === "function" ? cur.querySelector("label") : null;
-        if (lbl) return cleanText(lbl.textContent);
-      }
-    }
-    cur = cur.parentElement || null;
-  }
-
-  return cleanText(control.getAttribute?.("aria-label") || id || "Parâmetro");
-}
-
-function readControlDisplayValue(control) {
-  const tag = (control.tagName || "").toUpperCase();
-  const type = String(control.type || "").toLowerCase();
-
-  if (type === "checkbox" || type === "radio") {
-    return control.checked ? "Sim" : "Não";
-  }
-
-  if (tag === "SELECT") {
-    const options = Array.from(control.options || []);
-    const selected = options.find((opt) => opt.selected || opt.value === control.value);
-    const label = selected ? cleanText(selected.textContent) : "";
-    return label || cleanText(control.value);
-  }
-
-  return cleanText(control.value);
 }
 
 /**
@@ -253,44 +190,11 @@ export function collectPanelParameters(panelEl) {
     (typeof panelEl.querySelector === "function" && panelEl.querySelector(".split-grid > .sheet")) ||
     panelEl;
 
-  const controls = Array.from(
-    formScope.querySelectorAll("input, select, textarea"),
-  );
-  const seenIds = new Set();
-  const items = [];
-
-  for (const control of controls) {
-    if (!control) continue;
-    const type = String(control.type || "").toLowerCase();
-    if (type === "button" || type === "submit" || type === "reset" || type === "hidden") {
-      continue;
-    }
-    if (
-      typeof control.closest === "function" &&
-      (control.closest("[data-report-ignore]") ||
-        control.closest("[data-report-toolbar]") ||
-        control.closest("#members-container"))
-    ) {
-      continue;
-    }
-    if (isElementHidden(control, panelEl)) {
-      continue;
-    }
-
-    const id = control.id || "";
-    if (id && seenIds.has(id)) continue;
-    if (id) seenIds.add(id);
-
-    const value = readControlDisplayValue(control);
-    if (value === "") continue;
-
-    const label = resolveControlLabel(control, panelEl);
-    if (!label) continue;
-
-    items.push({ id, label, value });
-  }
-
-  return items;
+  return coreCollectPanelParameters(formScope, {
+    ignoreSelector:
+      '[data-no-persist="true"], [data-report-ignore="true"], input[type="hidden"], input[type="reset"]',
+    ignoreContainerSelector: "[data-report-toolbar], [data-report-ignore], #members-container",
+  });
 }
 
 function normalizeParamsLines(paramsSummary) {
@@ -323,11 +227,12 @@ function normalizeParamsLines(paramsSummary) {
 export function extractResultLines(resultEl, opts = {}) {
   if (!resultEl) return [];
   const maxLines = typeof opts === "number" ? opts : Number(opts?.maxLines) || 28;
-  const includeHeader = typeof opts === "object" && opts !== null ? opts.includeHeader !== false : true;
+  const includeHeader =
+    typeof opts === "object" && opts !== null ? opts.includeHeader !== false : true;
 
   if (typeof resultEl.cloneNode !== "function") {
-    return cleanText(resultEl.textContent || "")
-      .split(/\n+/)
+    return String(resultEl.textContent || "")
+      .split(/\r?\n+/)
       .map((l) => cleanText(l))
       .filter(Boolean)
       .slice(0, maxLines);

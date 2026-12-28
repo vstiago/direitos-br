@@ -1,14 +1,14 @@
 # Tabela de parâmetros para 2027 (provisória / scaffold).
 # Regras constitucionais já vigentes (EC 103/2019: 94/104 pontos, 60/65 anos na idade progressiva)
-# estão aplicadas; valores dependentes de INPC dez/2026 e decreto presidencial estão sinalizados com TODO.
+# estão aplicadas; valores dependentes de INPC dez/2026 e portarias de 2027 estão sinalizados com TODO.
 
 [meta]
 version = "2027-01"
 effective_from = "2027-01-01"
 provisional = true
-description = "Scaffold 2027-01 (provisório: SM estimado em R$ 1.743,00 conforme MPO/Agência Brasil 18/12/2026, Abono Salarial oficial MTE 09/12/2026 e escalonamento automático da EC 103/2019 no INSS)."
+description = "Scaffold 2027-01 (parcialmente provisório: SM definitivo de R$ 1.743,00 pelo Decreto nº 13.219, de 23/12/2026, Abono Salarial oficial MTE 09/12/2026 e escalonamento automático da EC 103/2019 no INSS)."
 legal_sources = [
-  "TODO(2027-decreto): Decreto presidencial do Salário Mínimo 2027 (MPO/Agência Brasil 18/12/2026: R$ 1.743,00 — aguarda publicação no DOU)",
+  "Decreto nº 13.219, de 23/12/2026 (DOU 23/12/2026 - Edição extra): Salário Mínimo 2027 definitivo em R$ 1.743,00/mês",
   "EC nº 103/2019, arts. 15 e 16 (Escalonamento automático 2027: 94/104 pontos e idade progressiva 60/65 anos)",
   "EC nº 135/2024 e Resolução CODEFAT/MTE nº 1.032/2025 (Abono Salarial 2027 ano-base 2025: teto oficial R$ 2.874,00 publicado em 09/12/2026)",
   "Lei nº 14.601/2023 e Decreto nº 13.120/2026 (Bolsa Família vigente até nova revisão)",
@@ -16,7 +16,7 @@ legal_sources = [
   "Lei nº 14.620/2023 e Portaria MCID nº 333/2026 (Minha Casa, Minha Vida — mantidos tetos de 2026 até eventual revisão)",
   "TODO(2027-mps-rfb): Lei nº 15.270/2025 (isenção/redução IRRF até R$ 5.000 / R$ 7.350 mantida; faixas INSS 2027 aguardam Portaria MPS/MF)",
   "LC nº 123/2006, LC nº 238/2026 e Res. CGSN nº 196/2026 (MEI 2027 com teto provisório R$ 110 mil e até 2 empregados; Simples Nacional Anexos III/V 6ª faixa 2027-2028)",
-  "TODO(2027-mec): Lei nº 11.096/2005, Lei nº 10.260/2001 e Portaria CAPES nº 6/2025 (tetos ProUni/FIES atualizados pelo SM provisório R$ 1.743,00; editais MEC/CAPES 2027 aguardam publicação)",
+  "TODO(2027-mec): Lei nº 11.096/2005, Lei nº 10.260/2001 e Portaria CAPES nº 6/2025 (tetos ProUni/FIES atualizados pelo SM 2027 R$ 1.743,00 — Decreto nº 13.219/2026; editais MEC/CAPES 2027 aguardam publicação)",
   "Lei nº 14.628/2023, Decreto nº 11.802/2023 (redação Dec. 12.089/2024 e 13.099/2026) e Resolução GGPAA nº 20/2025 (PAA)",
   "Lei nº 14.995/2024 e Lei nº 13.999/2020, art. 12-A (Programa Acredita no Primeiro Passo e ProCred 360)",
   "Lei nº 15.503/2026 e Resolução CMN nº 5.304/2026 (Move Brasil permanente)",
@@ -26,20 +26,20 @@ legal_sources = [
   "EC nº 132/2023, LC nº 214/2025 (arts. 149-155 e 420, redação LC nº 227/2026), Lei nº 8.383/1991 (art. 72, IV), STF ADIs nº 7.779/7.790 e Convênios ICMS nº 38/2012 e 133/2026 (Isenção de Veículo PcD)",
   "Lei nº 15.153/2025 e CTB arts. 140, 148-A (§ 10) e 320 (CNH Social)",
   "Lei nº 10.779/2003, Lei nº 15.265/2025 (art. 37) e Lei nº 15.399/2026 (Seguro-Defeso do Pescador Artesanal)",
-  "Lei nº 8.245/1991 (Lei do Inquilinato: arts. 4º, 22, 23, 37, 38, 43, 46 e 47 — alçadas JEC sobre SM provisório 2027)",
+  "Lei nº 8.245/1991 (Lei do Inquilinato: arts. 4º, 22, 23, 37, 38, 43, 46 e 47 — alçadas JEC sobre SM 2027 — Decreto nº 13.219/2026)",
   "Lei nº 13.786/2018 (Lei nº 4.591/1964, arts. 43-A e 67-A; Lei nº 6.766/1979, art. 32-A — Distrato Imobiliário)",
-  "LC nº 150/2015 e Lei nº 14.438/2022 (Empregado Doméstico e Guia DAE eSocial — SM/INSS provisório 2027)",
+  "LC nº 150/2015 e Lei nº 14.438/2022 (Empregado Doméstico e Guia DAE eSocial — SM 2027 Decreto nº 13.219/2026 / INSS provisório 2027)",
   "CLT (arts. 59, 73, 165, 192, 193, 391-A e 543), Lei nº 5.889/1973 e Lei nº 8.213/1991 art. 118 (Adicionais e Estabilidades)",
 ]
 
 [salario_minimo]
-# TODO(2027-decreto): confirmar após publicação do Decreto Presidencial no DOU
+# Consolidado pelo Decreto nº 13.219, de 23/12/2026 (DOU 23/12/2026 - Edição extra)
 valor = "1743.00"
 um_quarto = "435.75"
 meio = "871.50"
 dois = "3486.00"
 tres = "5229.00"
-legal_basis = "Provisório (MPO/Agência Brasil 18/12/2026: R$ 1.743,00 — aguarda Decreto no DOU)"
+legal_basis = "Decreto nº 13.219, de 23/12/2026 (DOU 23/12/2026 - Edição extra): R$ 1.743,00/mês a partir de 01/01/2027"
 
 [bolsa_familia]
 limite_entrada_per_capita = "218.00"
@@ -57,7 +57,7 @@ cadunico_max_meses_atualizacao = 24
 legal_basis = "Lei nº 14.601/2023; Decreto nº 13.120/2026; Portaria MDS nº 1.191/2026"
 
 [bpc_loas]
-# TODO(2027-decreto): atualizado automaticamente pelo novo Salário Mínimo após decreto
+# Consolidado pelo Decreto nº 13.219/2026 (SM definitivo R$ 1.743,00)
 valor_mensal = "1743.00"
 parcelas_anuais = 12
 limite_per_capita_administrativo = "435.75"
@@ -65,7 +65,7 @@ idade_minima_idoso = 65
 auxilio_inclusao_valor = "871.50"
 auxilio_inclusao_limite_remuneracao = "3486.00"
 cadunico_max_meses_atualizacao = 24
-legal_basis = "Lei nº 8.742/1993; Lei nº 15.077/2024; Decreto nº 12.534/2025; Lei nº 14.176/2021 (SM provisório 2027)"
+legal_basis = "Lei nº 8.742/1993; Lei nº 15.077/2024; Decreto nº 12.534/2025; Lei nº 14.176/2021 (SM 2027 — Decreto nº 13.219/2026)"
 
 [tarifa_social_energia]
 tsee_faixa_gratuita_kwh = 80
@@ -75,14 +75,14 @@ desconto_social_faixa_cde_kwh = 120
 desconto_social_limite_per_capita_min_exclusivo = "871.50"
 desconto_social_limite_per_capita_max = "1743.00"
 cadunico_max_meses_atualizacao = 24
-legal_basis = "Lei nº 15.235/2025 (Programa Luz do Povo — SM provisório 2027)"
+legal_basis = "Lei nº 15.235/2025 (Programa Luz do Povo — SM 2027 — Decreto nº 13.219/2026)"
 
 [tarifa_social_agua]
 desconto_percentual = "0.50"
 faixa_consumo_m3 = 15
 limite_per_capita_cadunico = "871.50"
 cadunico_max_meses_atualizacao = 24
-legal_basis = "Lei nº 14.898/2024 (SM provisório 2027)"
+legal_basis = "Lei nº 14.898/2024 (SM 2027 — Decreto nº 13.219/2026)"
 
 [gas_do_povo]
 limite_per_capita_cadunico = "871.50"
@@ -90,7 +90,7 @@ cadunico_max_meses_atualizacao = 24
 minimo_membros_familia = 2
 recargas_ano_2_a_3_membros = 4
 recargas_ano_4_ou_mais_membros = 6
-legal_basis = "Lei nº 15.348/2026; Decreto nº 12.649/2025 (SM provisório 2027)"
+legal_basis = "Lei nº 15.348/2026; Decreto nº 12.649/2025 (SM 2027 — Decreto nº 13.219/2026)"
 
 [pe_de_meia]
 limite_per_capita_cadunico = "871.50"
@@ -108,7 +108,7 @@ eja_frequencia_parcela = "225.00"
 eja_frequencia_parcelas_semestre = 4
 eja_conclusao = "1000.00"
 eja_enem = "200.00"
-legal_basis = "Lei nº 14.818/2024; Portaria MEC nº 169/2026 (SM provisório 2027)"
+legal_basis = "Lei nº 14.818/2024; Portaria MEC nº 169/2026 (SM 2027 — Decreto nº 13.219/2026)"
 
 [extras]
 farmacia_popular_itens_gratuitos = 41
@@ -124,9 +124,9 @@ carteira_idoso_idade_min = 60
 carteira_idoso_limite_renda_individual = "3486.00"
 isencao_concursos_limite_per_capita = "871.50"
 legal_basis_farmacia_popular = "Decreto nº 5.090/2004; Portaria GM/MS"
-legal_basis_id_jovem = "Lei nº 12.852/2013; Decreto nº 8.537/2015 (SM provisório 2027)"
-legal_basis_carteira_idoso = "Lei nº 10.741/2003, art. 40 (SM provisório 2027)"
-legal_basis_isencao_concursos = "Lei nº 13.656/2018; Decreto nº 11.016/2022 (SM provisório 2027)"
+legal_basis_id_jovem = "Lei nº 12.852/2013; Decreto nº 8.537/2015 (SM 2027 — Decreto nº 13.219/2026)"
+legal_basis_carteira_idoso = "Lei nº 10.741/2003, art. 40 (SM 2027 — Decreto nº 13.219/2026)"
+legal_basis_isencao_concursos = "Lei nº 13.656/2018; Decreto nº 11.016/2022 (SM 2027 — Decreto nº 13.219/2026)"
 
 [seguro_desemprego]
 # TODO(2027-mte): atualizar teto e limites das faixas após portaria MTE/CODEFAT jan/2027
@@ -140,16 +140,16 @@ faixa_2_base = "1777.74"
 parcelas_domestico = 3
 parcelas_resgatado = 3
 meses_min_domestico = 15
-legal_basis = "Lei nº 7.998/1990 (piso provisório 2027; faixas/teto aguardam portaria MTE jan/2027)"
+legal_basis = "Lei nº 7.998/1990 (piso definitivo SM 2027 — Decreto nº 13.219/2026; faixas/teto aguardam portaria MTE jan/2027)"
 
 [abono_salarial]
-# Teto mensal oficial divulgado pelo MTE em 09/12/2026 (Res. CODEFAT nº 1.032/2025); valor acompanha Decreto SM 2027
+# Teto mensal oficial divulgado pelo MTE em 09/12/2026 (Res. CODEFAT nº 1.032/2025); valor acompanha Decreto nº 13.219/2026
 ano_base_referencia = 2025
 limite_remuneracao_mensal = "2874.00"
 min_anos_cadastro = 5
 min_dias_trabalhados = 30
 valor_maximo = "1743.00"
-legal_basis = "Lei nº 7.998/1990, art. 9º; EC nº 135/2024; Res. CODEFAT/MTE nº 1.032/2025 (MTE 09/12/2026: teto R$ 2.874,00, consulta 05/02/2027, pagamentos 15/02–16/08/2027; valor acompanha SM provisório)"
+legal_basis = "Lei nº 7.998/1990, art. 9º; EC nº 135/2024; Res. CODEFAT/MTE nº 1.032/2025 (MTE 09/12/2026: teto R$ 2.874,00, consulta 05/02/2027, pagamentos 15/02–16/08/2027; valor acompanha SM 2027 — Decreto nº 13.219/2026)"
 
 [inss_aposentadoria]
 # Escalonamento constitucional 2027 já vigente pela EC 103/2019; teto RGPS aguarda INPC/Portaria MPS jan/2027
@@ -173,7 +173,7 @@ pedagio_100_idade_homem = 60
 idade_rural_mulher = 55
 idade_rural_homem = 60
 tempo_rural_anos = 15
-legal_basis = "EC nº 103/2019 (regra 2027 vigente: 94/104 pts e 60/65 anos); piso/teto provisórios"
+legal_basis = "EC nº 103/2019 (regra 2027 vigente: 94/104 pts e 60/65 anos); piso definitivo pelo Decreto nº 13.219/2026; teto RGPS provisório"
 
 [pronaf]
 # Plano Safra 2026/2027 vigora até 30/06/2027
@@ -348,7 +348,7 @@ pensao_idade_vitalicia_min = 45
 legal_basis = "Lei nº 8.213/1991; EC nº 103/2019, art. 23; Portaria ME nº 424/2020; STF ADI 2.110 / IN PRES/INSS nº 188/2025 (cota Salário-Família aguarda Portaria MPS/MF 2027)"
 
 [educacao_superior]
-# TODO(2027-decreto): atualizar tetos vinculados ao SM (1,5 SM, 3,0 SM, 0,5 SM) e editais MEC/CAPES 2027
+# TODO(2027-mec): tetos vinculados ao SM consolidados pelo Decreto nº 13.219/2026; aguarda editais MEC/CAPES 2027
 prouni_limite_integral_per_capita = "2614.50"
 prouni_limite_parcial_per_capita = "5229.00"
 prouni_nota_minima_enem = "450.00"
@@ -568,7 +568,7 @@ prazo_retomada_contrato_curto_anos = 5
 prazo_acao_revisional_anos = 3
 jec_sem_advogado_sm = 20
 jec_com_advogado_sm = 40
-legal_basis = "Lei nº 8.245/1991 (arts. 4º, 6º, 17-19, 22, 23, 37, 38, 43, 46 e 47) e Lei nº 9.099/1995 (alçadas JEC sobre SM provisório 2027)"
+legal_basis = "Lei nº 8.245/1991 (arts. 4º, 6º, 17-19, 22, 23, 37, 38, 43, 46 e 47) e Lei nº 9.099/1995 (alçadas JEC sobre SM 2027 — Decreto nº 13.219/2026)"
 
 [distrato_imovel]
 arrependimento_estande_dias = 7
@@ -596,7 +596,7 @@ vale_transporte_desconto_max_pct = "0.06"
 dia_vencimento_dae = 20
 dia_pagamento_salario = 7
 dias_semana_vinculo_min = 3
-legal_basis = "LC nº 150/2015 (arts. 1º, 19, 22, 34 e 35), Lei nº 14.438/2022 (vencimento DAE dia 20), Lei nº 7.418/1985, Lei nº 15.270/2025 e tabela SM/INSS provisória 2027"
+legal_basis = "LC nº 150/2015 (arts. 1º, 19, 22, 34 e 35), Lei nº 14.438/2022 (vencimento DAE dia 20), Lei nº 7.418/1985, Lei nº 15.270/2025, SM 2027 (Decreto nº 13.219/2026) e tabela INSS provisória 2027"
 
 [adicionais_clt]
 hora_extra_padrao_pct = "50.00"
@@ -612,7 +612,7 @@ estabilidade_gestante_meses_pos_parto = 5
 estabilidade_acidentaria_meses = 12
 estabilidade_cipa_meses_pos_mandato = 12
 estabilidade_sindical_meses_pos_mandato = 12
-legal_basis = "CF/88 art. 7º IX/XVI/XXIII e ADCT art. 10 II; CLT arts. 59, 73, 165, 192, 193, 391-A e 543; Lei nº 5.889/1973 art. 7º; Lei nº 8.213/1991 art. 118; TST IRR Tema 17 e Súmulas 146, 172, 244, 339 e 378 (SM provisório 2027)"
+legal_basis = "CF/88 art. 7º IX/XVI/XXIII e ADCT art. 10 II; CLT arts. 59, 73, 165, 192, 193, 391-A e 543; Lei nº 5.889/1973 art. 7º; Lei nº 8.213/1991 art. 118; TST IRR Tema 17 e Súmulas 146, 172, 244, 339 e 378 (SM 2027 — Decreto nº 13.219/2026)"
 
 [onibus_antt]
 # Valor UMRP mantido provisoriamente ate atualizacao anual ANTT de 2027.
@@ -643,7 +643,7 @@ umrp_valor_brl = "0.292308"
 indenizacao_dano_parcial_umrp = 3000
 indenizacao_extravio_umrp = 10000
 prazo_indenizacao_bagagem_dias = 30
-legal_basis = "Resolução ANTT nº 6.033/2023 (Marco Regulatório TRIP), Lei nº 11.975/2009, Lei nº 10.741/2003 (art. 40), Decreto nº 8.537/2015, Resolução ANTT nº 5.063/2016, Lei nº 8.899/1994 e CDC (SM/UMRP provisório 2027)"
+legal_basis = "Resolução ANTT nº 6.033/2023 (Marco Regulatório TRIP), Lei nº 11.975/2009, Lei nº 10.741/2003 (art. 40), Decreto nº 8.537/2015, Resolução ANTT nº 5.063/2016, Lei nº 8.899/1994 e CDC (SM 2027 — Decreto nº 13.219/2026; UMRP provisório 2027)"
 
 [transito_ctb]
 multa_leve = "88.38"
@@ -682,5 +682,5 @@ id_jovem_idade_max_anos = 29
 id_jovem_renda_familiar_max_sm = "2.00"
 vagas_estacionamento_idoso_pct = "5.00"
 vagas_estacionamento_pcd_pct = "2.00"
-legal_basis = "Lei nº 10.048/2000 (redação Lei nº 14.626/2023), Lei nº 10.741/2003 (Estatuto da Pessoa Idosa + Lei nº 13.466/2017), Lei nº 12.933/2013, Decreto nº 8.537/2015, Lei nº 13.146/2015 (LBI), CPC art. 1.048 e Lei nº 9.784/1999 art. 69-A (SM provisório 2027)"
+legal_basis = "Lei nº 10.048/2000 (redação Lei nº 14.626/2023), Lei nº 10.741/2003 (Estatuto da Pessoa Idosa + Lei nº 13.466/2017), Lei nº 12.933/2013, Decreto nº 8.537/2015, Lei nº 13.146/2015 (LBI), CPC art. 1.048 e Lei nº 9.784/1999 art. 69-A (SM 2027 — Decreto nº 13.219/2026)"
 

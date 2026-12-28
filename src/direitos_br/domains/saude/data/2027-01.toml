@@ -2,7 +2,7 @@
 version = "2027-01"
 effective_from = 2027-01-01
 provisional = true
-description = "Parâmetros provisórios de saúde e SUS para 2027 (aguardando eventual revisão da RENAME ou portarias DOU de 2027; tetos em SM acompanham salário mínimo de 2027)."
+description = "Parâmetros provisórios de saúde e SUS para 2027 (aguardando eventual revisão da RENAME ou portarias DOU de 2027; tetos em SM seguem o Decreto nº 13.219, de 23/12/2026 — R$ 1.743,00/mês)."
 legal_sources = [
   "Constituição Federal de 1988, arts. 196 e 198 (Direito à Saúde e SUS)",
   "Lei nº 8.080/1990 (Lei Orgânica da Saúde, arts. 19-M a 19-U - RENAME/PCDT/CONITEC)",
