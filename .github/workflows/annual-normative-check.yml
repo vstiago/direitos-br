@@ -40,7 +40,7 @@ jobs:
       - name: Verify web params and version sync
         run: |
           uv run python scripts/export_web_params.py --check
-          uv run python scripts/check_versions.py
+          uv run ecobr-kit check-versions --init-file src/direitos_br/__init__.py --mcp-server src/direitos_br/mcp_server.py --expected-mcp-name io.github.vstiago/direitos-br --glama-json glama.json --expected-maintainer vstiago --readme README.md --require-mcp-name-in-readme --sw-js web/sw.js --sw-cache-prefix direitos-br-
 
       - name: Run normative schedule audit
         id: audit
