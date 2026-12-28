@@ -229,8 +229,8 @@ def test_isencao_veiculo_pcd_adaptation_adis_carencia_iof_and_icms_refs() -> Non
 
 
 def test_direitos_pcd_zero_pii_rejection() -> None:
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         PasseLivrePcdInput.model_validate({"cpf": "12345678900"})
 
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         IsencaoVeiculoPcdInput.model_validate({"preco_publico_veiculo": "120000.00", "nome": "Ana"})

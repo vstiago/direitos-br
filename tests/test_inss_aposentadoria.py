@@ -83,7 +83,7 @@ def test_inss_pedagio_50_100_rural_ceiling_and_pii() -> None:
     assert regras_r["aposentadoria_idade_rural"].elegivel is True
     assert regras_r["aposentadoria_idade_rural"].rmi_estimada == Decimal("1621.00")
 
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         InssProfile.model_validate(
             {
                 "sexo": "F",

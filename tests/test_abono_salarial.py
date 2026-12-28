@@ -82,7 +82,7 @@ def test_abono_salarial_disqualifiers_pending_docs_and_pii() -> None:
     assert pending_docs.status == EligibilityStatus.ELIGIBLE_PENDING_DOCUMENTATION
     assert pending_docs.valor_abono == Decimal("811.00")
 
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         AbonoSalarialInput.model_validate(
             {
                 "anos_cadastro_pis_pasep": 5,

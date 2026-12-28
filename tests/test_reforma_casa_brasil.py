@@ -165,5 +165,5 @@ def test_reforma_sem_escritura_inquilino_composicao_renda_e_impedimentos() -> No
 
 
 def test_reforma_rejeita_zero_pii() -> None:
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         ReformaCasaBrasilInput.model_validate({"cpf": "12345678900"})

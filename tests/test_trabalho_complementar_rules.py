@@ -169,7 +169,7 @@ def test_adicionais_clt_he_noturno_nao_cumulacao_dsr_e_estabilidade() -> None:
 
 @pytest.mark.parametrize("pii_key", V022_PII_KEYS)
 def test_trabalho_complementar_inputs_reject_v022_pii_keys(pii_key: str) -> None:
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         EmpregadoDomesticoInput.model_validate({"salario_bruto": "1621.00", pii_key: "SENSITIVE"})
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         AdicionaisCltInput.model_validate({"salario_base": "2500.00", pii_key: "SENSITIVE"})

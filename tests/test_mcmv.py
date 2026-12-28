@@ -163,7 +163,7 @@ def test_mcmv_rejects_property_over_cap_second_home_and_pii() -> None:
     assert res_second.isencao_parcelas_faixa_1_subsidiada is False
     assert any("não possua imóvel" in m for m in res_second.motivos_inelegibilidade)
 
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         McmvInput.model_validate({"renda_familiar_bruta_mensal": "2500.00", "cpf": "12345678900"})
 
 

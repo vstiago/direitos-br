@@ -178,5 +178,5 @@ def test_paa_documentation_exemption_pending_and_ineligible() -> None:
 
 
 def test_paa_zero_pii_rejects_identifiers() -> None:
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         PaaInput(cpf="12345678900")  # type: ignore[call-arg]

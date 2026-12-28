@@ -522,5 +522,5 @@ def test_consumidor_inputs_enforce_zero_pii(
     pii_key: str,
 ) -> None:
     payload = {**base_kwargs, pii_key: "VALOR-PII-SENSIVEL"}
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         model_cls.model_validate(payload)

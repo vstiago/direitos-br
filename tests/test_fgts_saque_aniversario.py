@@ -134,5 +134,5 @@ def test_fgts_retorno_25_meses_antecipacao_e_transicao_ccfgts_2027() -> None:
 
 
 def test_fgts_rejeita_zero_pii() -> None:
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         FgtsSaqueAniversarioInput.model_validate({"nis": "12345678900"})

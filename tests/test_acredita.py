@@ -147,5 +147,6 @@ def test_acredita_procred360_geral_mulher_e_teto_150k() -> None:
 
 
 def test_acredita_zero_pii_rejects_identifiers() -> None:
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii") as exc_info:
         AcreditaInput(cnpj="12345678000199")  # type: ignore[call-arg]
+    assert "<chave-omitida>" in str(exc_info.value)

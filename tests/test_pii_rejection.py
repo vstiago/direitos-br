@@ -24,7 +24,7 @@ from direitos_br.models import HouseholdProfile, PersonProfile
 )
 def test_person_profile_rejects_pii_keys(pii_key: str, pii_value: str) -> None:
     payload: dict[str, object] = {"idade": 30, pii_key: pii_value}
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         PersonProfile.model_validate(payload)
 
 
@@ -43,7 +43,7 @@ def test_household_profile_rejects_pii_keys(pii_key: str, pii_value: str) -> Non
         "membros": [{"idade": 40}],
         pii_key: pii_value,
     }
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         HouseholdProfile.model_validate(payload)
 
 
@@ -76,5 +76,5 @@ def test_extra_forbid_rejects_arbitrary_unknown_fields() -> None:
 )
 def test_extended_consumer_and_health_pii_keys_rejected(pii_key: str, pii_value: str) -> None:
     payload: dict[str, object] = {"idade": 35, pii_key: pii_value}
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         PersonProfile.model_validate(payload)

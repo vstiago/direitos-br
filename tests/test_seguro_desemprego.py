@@ -105,7 +105,7 @@ def test_seguro_desemprego_domestico_resgatado_disqualifiers_and_pii() -> None:
     assert inelig.status == EligibilityStatus.INELIGIBLE
     assert inelig.elegivel is False
 
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         SeguroDesempregoInput.model_validate(
             {
                 "media_ultimos_3_salarios": "2000.00",
