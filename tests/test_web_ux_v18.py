@@ -1071,3 +1071,59 @@ console.log(JSON.stringify({ checkedGroups: Object.keys(SHARED_FIELD_LINKS).leng
 """
     data = _run_node_module_script(script)
     assert int(str(data["checkedGroups"])) >= 10
+
+
+def test_report_tools_extract_and_summary_v0210_parity() -> None:
+    script = r"""
+import assert from "node:assert/strict";
+import { buildPlainTextSummary, extractResultLines } from "./report-tools.js";
+
+// 1. extractResultLines preserves .sheet-header h2 and <div class="program-legal">
+const mockClone = {
+  textContent: "fallback",
+  querySelector(sel) {
+    if (sel === ".sheet-header") return { textContent: "Resumo Bolsa Família 2027" };
+    return null;
+  },
+  querySelectorAll(sel) {
+    if (sel.includes(".program-legal")) {
+      return [
+        { textContent: "Elegível ao programa." },
+        { textContent: "Lei nº 14.601/2023; Decreto nº 13.120/2026" },
+      ];
+    }
+    return [];
+  },
+};
+const domLines = extractResultLines({ cloneNode: () => mockClone });
+assert.deepEqual(domLines, [
+  "Resumo Bolsa Família 2027",
+  "Elegível ao programa.",
+  "Lei nº 14.601/2023; Decreto nº 13.120/2026",
+]);
+
+// Multiline text-only elements split on newlines and honor maxLines
+const textLines = extractResultLines({ textContent: "L1\nL2\nL3\nL4" }, 2);
+assert.deepEqual(textLines, ["L1", "L2"]);
+
+// 2. buildPlainTextSummary keeps >20 params (P21-P24) and omits dangling ': ' on valueless params
+const manyParams = Array.from({ length: 24 }, (_, idx) => ({
+  label: `P${idx + 1}`,
+  value: idx === 2 ? "" : `V${idx + 1}`,
+}));
+const summary = buildPlainTextSummary({
+  calcTitle: "Teste Completo",
+  paramsSummary: manyParams,
+  resultEl: { textContent: "Linha A\nLinha B" },
+});
+for (const token of ["- P21: V21", "- P22: V22", "- P23: V23", "- P24: V24"]) {
+  assert.ok(summary.includes(token), `Esperado ${token} no resumo`);
+}
+assert.ok(summary.includes("- P3\n"));
+assert.ok(!summary.includes("- P3:"));
+assert.ok(summary.includes("- Linha A\n- Linha B"));
+
+console.log(JSON.stringify({ ok: true }));
+"""
+    data = _run_node_module_script(script)
+    assert data["ok"] is True

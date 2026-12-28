@@ -6,9 +6,7 @@
 import { createQrSvgElement } from "./qrcode.js";
 import {
   buildIcsCalendar,
-  buildPlainTextSummary as coreBuildPlainTextSummary,
   collectPanelParameters as coreCollectPanelParameters,
-  extractResultLines as coreExtractResultLines,
   triggerIcsDownload,
 } from "./vendor/ecobr/report-core.js";
 import {
@@ -199,48 +197,28 @@ export function collectPanelParameters(panelEl) {
   });
 }
 
-function normalizeParamItems(paramsSummary) {
+function normalizeParamsLines(paramsSummary) {
   if (!paramsSummary) return [];
   if (typeof paramsSummary === "string") {
     return paramsSummary
       .split(/\r?\n/)
       .map((l) => cleanText(l))
-      .filter(Boolean)
-      .map((line) => {
-        const idx = line.indexOf(":");
-        return idx > 0
-          ? { label: cleanText(line.slice(0, idx)), value: cleanText(line.slice(idx + 1)) }
-          : { label: line, value: "" };
-      });
+      .filter(Boolean);
   }
   if (Array.isArray(paramsSummary)) {
     return paramsSummary
       .map((item) => {
-        if (typeof item === "string") {
-          const txt = cleanText(item);
-          if (!txt) return null;
-          const idx = txt.indexOf(":");
-          return idx > 0
-            ? { label: cleanText(txt.slice(0, idx)), value: cleanText(txt.slice(idx + 1)) }
-            : { label: txt, value: "" };
-        }
+        if (typeof item === "string") return cleanText(item);
         if (item && typeof item === "object") {
           const lbl = cleanText(item.label);
           const val = cleanText(item.value);
-          if (lbl) return { label: lbl, value: val };
-          if (val) return { label: val, value: "" };
+          return lbl && val ? `${lbl}: ${val}` : lbl || val;
         }
-        return null;
+        return "";
       })
       .filter(Boolean);
   }
   return [];
-}
-
-function normalizeParamsLines(paramsSummary) {
-  return normalizeParamItems(paramsSummary).map(({ label, value }) =>
-    label && value ? `${label}: ${value}` : label || value,
-  );
 }
 
 /**
@@ -252,11 +230,67 @@ export function extractResultLines(resultEl, opts = {}) {
   const includeHeader =
     typeof opts === "object" && opts !== null ? opts.includeHeader !== false : true;
 
-  return coreExtractResultLines(resultEl, {
-    ignoreContainerSelector: "[data-report-toolbar], .report-toolbar, .no-print, button",
-    maxLines,
-    includeHeader,
-  });
+  if (typeof resultEl.cloneNode !== "function") {
+    return String(resultEl.textContent || "")
+      .split(/\r?\n+/)
+      .map((l) => cleanText(l))
+      .filter(Boolean)
+      .slice(0, maxLines);
+  }
+
+  const clone = resultEl.cloneNode(true);
+  if (typeof clone.querySelectorAll === "function") {
+    for (const node of clone.querySelectorAll(
+      "[data-report-toolbar], .report-toolbar, .no-print, button",
+    )) {
+      node.remove();
+    }
+  }
+
+  const lines = [];
+  const seen = new Set();
+  const pushLine = (txt) => {
+    const cleaned = cleanText(txt);
+    if (!cleaned || seen.has(cleaned) || lines.length >= maxLines) return;
+    seen.add(cleaned);
+    lines.push(cleaned);
+  };
+
+  if (typeof clone.querySelectorAll === "function") {
+    if (includeHeader) {
+      const header = clone.querySelector(".sheet-header");
+      if (header) {
+        pushLine(header.textContent);
+      }
+    }
+
+    for (const kpi of clone.querySelectorAll(".kpi-box")) {
+      const label = cleanText(kpi.querySelector(".kpi-label")?.textContent);
+      const val = cleanText(kpi.querySelector(".kpi-value")?.textContent);
+      if (label && val) {
+        pushLine(`${label.replace(/:$/, "")}: ${val}`);
+      } else {
+        pushLine(kpi.textContent);
+      }
+    }
+
+    if (lines.length < maxLines) {
+      for (const summary of clone.querySelectorAll(
+        ".program-summary, .alert-banner, .program-card-head, .program-sublist li, .program-legal",
+      )) {
+        pushLine(summary.textContent);
+        if (lines.length >= maxLines) break;
+      }
+    }
+  }
+
+  if (lines.length === 0) {
+    for (const chunk of String(clone.textContent || "").split(/\r?\n/)) {
+      pushLine(chunk);
+    }
+  }
+
+  return lines;
 }
 
 export function buildPlainTextSummary({
@@ -267,22 +301,45 @@ export function buildPlainTextSummary({
   disclaimer = "",
   generatedAtLabel = "",
 }) {
-  const titleText = cleanText(calcTitle) || "Simulação";
-  const competencia = [
-    refDateLabel ? cleanText(refDateLabel) : "",
-    generatedAtLabel ? `Emitido localmente: ${cleanText(generatedAtLabel)}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const sections = [
+    "DIREITOS BR — RESUMO DE SIMULAÇÃO (SEM CADASTRO)",
+    `Calculadora: ${cleanText(calcTitle) || "Simulação"}`,
+  ];
 
-  return coreBuildPlainTextSummary({
-    appName: "DIREITOS BR — RESUMO DE SIMULAÇÃO (SEM CADASTRO)",
-    title: `DIREITOS BR — RESUMO DE SIMULAÇÃO (SEM CADASTRO) · ${titleText}`,
-    competencia,
-    paramsLines: normalizeParamItems(paramsSummary),
-    resultLines: extractResultLines(resultEl),
-    legalNotice: disclaimer,
-  });
+  if (refDateLabel) {
+    sections.push(`Data de referência dos parâmetros: ${cleanText(refDateLabel)}`);
+  }
+  if (generatedAtLabel) {
+    sections.push(`Emitido localmente: ${cleanText(generatedAtLabel)}`);
+  }
+
+  const paramLines = normalizeParamsLines(paramsSummary);
+  if (paramLines.length > 0) {
+    sections.push("");
+    sections.push("Parâmetros informados:");
+    for (const line of paramLines) {
+      sections.push(`- ${line}`);
+    }
+  }
+
+  const resultLines = extractResultLines(resultEl);
+  if (resultLines.length > 0) {
+    sections.push("");
+    sections.push("Resultado estimado:");
+    for (const line of resultLines) {
+      sections.push(`- ${line}`);
+    }
+  }
+
+  sections.push("");
+  sections.push(
+    "Privacidade: simulação anônima gerada 100% no navegador (sem CPF, nome ou envio a servidor).",
+  );
+  if (disclaimer) {
+    sections.push(cleanText(disclaimer));
+  }
+
+  return sections.join("\n");
 }
 
 function detectChannelDescriptor(calcKey, submode) {
