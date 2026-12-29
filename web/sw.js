@@ -20,6 +20,8 @@ const PRECACHE_URLS = [
   "./vendor/ecobr/share-card.js",
   "./vendor/ecobr/share-state-core.js",
   "./vendor/ecobr/sw-runtime.js",
+  "./vendor/ecobr/catalog-loader.js",
+  "./vendor/ecobr/text-params.js",
   "./app.js",
   "./app/loaders.js",
   "./app/meta.js",

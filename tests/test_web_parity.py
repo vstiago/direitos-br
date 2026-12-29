@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 from datetime import date
@@ -11,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
+from ecobr_kit.parity import NodeParityRunner
 
 from direitos_br.cli import _demo_cases
 from direitos_br.engine import (
@@ -175,14 +175,9 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "});\n"
         "process.stdout.write(JSON.stringify(out));\n"
     )
-    proc = subprocess.run(
-        [node_bin, "--input-type=module", "-e", harness],
-        input=json.dumps(tasks, ensure_ascii=False),
-        text=True,
-        capture_output=True,
-        check=True,
+    parsed: list[dict[str, Any]] = NodeParityRunner(ROOT_DIR, min_node_major=22).run_esm(
+        harness, tasks
     )
-    parsed: list[dict[str, Any]] = json.loads(proc.stdout)
     return parsed
 
 

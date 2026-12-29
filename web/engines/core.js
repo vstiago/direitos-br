@@ -7,6 +7,8 @@
  * (equivalente a `decimal.Decimal` com ROUND_HALF_UP e ROUND_CEILING), sem uso de floats.
  */
 
+import { powScaledBigInt, selectParamsByDate } from "../vendor/ecobr/text-params.js";
+
 /** @typedef {string | number | bigint | null | undefined} DecimalInput */
 /** @typedef {{ intVal: bigint, scale: number }} DecimalParts */
 /** @typedef {{ meta: { effective_from: string }, [key: string]: unknown }} ParamsVersionLike */
@@ -371,16 +373,16 @@ export function loadParams(bundle, referenceDateIso = null) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(refDate)) {
     throw new Error(`Data de referência inválida: '${refDate}'. Use YYYY-MM-DD.`);
   }
-  const sorted = [...bundle.versions].sort((a, b) =>
-    a.meta.effective_from.localeCompare(b.meta.effective_from),
+  const earliest = bundle.versions.reduce(
+    (min, item) => (item.meta.effective_from < min ? item.meta.effective_from : min),
+    bundle.versions[0].meta.effective_from,
   );
-  const applicable = sorted.filter((item) => item.meta.effective_from <= refDate);
-  if (applicable.length === 0) {
+  if (refDate < earliest) {
     throw new Error(
-      `Data de referência ${refDate} é anterior à primeira tabela vigente disponível (${sorted[0].meta.effective_from}).`,
+      `Data de referência ${refDate} é anterior à primeira tabela vigente disponível (${earliest}).`,
     );
   }
-  return { params: applicable[applicable.length - 1], refDate };
+  return { params: selectParamsByDate(bundle, refDate), refDate };
 }
 
 // ---------------------------------------------------------------------------
@@ -395,17 +397,7 @@ export const SCALE18 = 10n ** 18n;
  * @returns {bigint}
  */
 export function powScaled18(baseScaled, exp) {
-  let result = SCALE18;
-  let power = baseScaled;
-  let remaining = BigInt(exp);
-  while (remaining > 0n) {
-    if (remaining & 1n) {
-      result = (result * power) / SCALE18;
-    }
-    power = (power * power) / SCALE18;
-    remaining >>= 1n;
-  }
-  return result;
+  return powScaledBigInt(baseScaled, Number(exp), 18);
 }
 
 /**
