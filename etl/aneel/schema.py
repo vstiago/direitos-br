@@ -80,7 +80,7 @@ TOP_20_CONCESSIONARIAS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("NEOENERGIA_ELEKTRO", ("ELEKTRO", "NEOENERGIA ELEKTRO")),
     ("EQUATORIAL_MA", ("EQUATORIAL MA", "CEMAR")),
     ("ENERGISA_MT", ("EMT", "ENERGISA MT", "ENERGISA MATO GROSSO")),
-    ("CPFL_PIRATININGA", ("CPFL PIRATININGA",)),
+    ("CPFL_PIRATININGA", ("CPFL PIRATININGA", "CPFL PIRATINING")),
     ("EDP_SP", ("EDP SP", "BANDEIRANTE", "EDP SAO PAULO")),
     ("CEEE_EQUATORIAL", ("CEEE D", "CEEE EQUATORIAL", "CEEE")),
     ("EDP_ES", ("EDP ES", "ESCELSA", "EDP ESPIRITO SANTO")),
@@ -169,14 +169,41 @@ def normalize_compact(value: str) -> str:
     return normalize_text(value).replace(" ", "")
 
 
+def _is_valid_cnpj_check_digits(cnpj14: str) -> bool:
+    """Valida dígitos verificadores mod-11 de um CNPJ de 14 dígitos (sem dígitos iguais)."""
+    if len(cnpj14) != 14 or not cnpj14.isdigit() or len(set(cnpj14)) == 1:
+        return False
+    weights_1 = (5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)
+    weights_2 = (6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)
+    s1 = sum(int(d) * w for d, w in zip(cnpj14[:12], weights_1, strict=True))
+    r1 = s1 % 11
+    d1 = 0 if r1 < 2 else 11 - r1
+    if int(cnpj14[12]) != d1:
+        return False
+    s2 = sum(int(d) * w for d, w in zip(cnpj14[:13], weights_2, strict=True))
+    r2 = s2 % 11
+    d2 = 0 if r2 < 2 else 11 - r2
+    return int(cnpj14[13]) == d2
+
+
+def normalize_cnpj_with_recovery(value: str | None) -> tuple[str | None, bool]:
+    """Extrai CNPJ (14 dígitos ou 12-13 com recovery mod-11; nunca zfill em <= 11 dígitos)."""
+    if not value:
+        return None, False
+    digits = "".join(ch for ch in value if ch.isdigit())
+    if len(digits) == 14 and digits != "0" * 14:
+        return digits, False
+    if len(digits) in {12, 13}:
+        padded = digits.zfill(14)
+        if _is_valid_cnpj_check_digits(padded):
+            return padded, True
+    return None, False
+
+
 def normalize_cnpj(value: str | None) -> str | None:
     """Extrai CNPJ numérico com 14 dígitos (Zero-PII: rejeita CPF de 11 dígitos e inválidos)."""
-    if not value:
-        return None
-    digits = "".join(ch for ch in value if ch.isdigit())
-    if len(digits) != 14 or digits == "0" * 14:
-        return None
-    return digits
+    cnpj, _ = normalize_cnpj_with_recovery(value)
+    return cnpj
 
 
 def is_cpf_like(value: str | None) -> bool:
@@ -475,6 +502,7 @@ __all__ = [
     "is_valid_peak_window",
     "load_postos_ponta",
     "normalize_cnpj",
+    "normalize_cnpj_with_recovery",
     "normalize_compact",
     "normalize_text",
     "parse_decimal_br_or_en",
