@@ -14,14 +14,22 @@ from typing import Any
 
 import httpx
 import pytest
-from etl.aneel.build import build_aneel_snapshot, validate_circuit_breakers
+from etl.aneel.build import (
+    _reh_sort_key,
+    _select_component_window,
+    build_aneel_snapshot,
+    validate_circuit_breakers,
+)
 from etl.aneel.schema import (
     ARCHIVE_FILENAME,
+    IRRIGACAO_DESCONTOS_ART186,
     SCALE_DEMAND,
     SCALE_ENERGY,
     SCHEMA_VERSION,
     VALID_PONTA_STATUSES,
+    classify_unit,
     compute_median_int,
+    compute_semantic_sha256,
     encode_demand_to_int_checked,
     encode_energy_to_int_checked,
     is_cpf_like,
@@ -33,8 +41,10 @@ from etl.aneel.schema import (
 )
 from etl.aneel.sources import (
     CkanResource,
+    ParseStats,
     download_file_safe,
     fetch_ckan_resources,
+    parse_tarifas_file,
     select_componentes_resources,
     select_tarifas_resource,
     should_use_parquet,
@@ -225,9 +235,22 @@ def test_build_join_encoding_vigencia_zero_pii_and_inspect(tmp_path: Path) -> No
     _assert_no_floats(payload)
     assert payload["sources"]["rounding_applied_count"] == 1
     assert payload["sources"]["fio_b_components_matched"] == ["TUSD_FioB"]
-    assert "TUSD_CDE" in payload["sources"]["cde_components_matched"]
-    assert "TE_CDE" in payload["sources"]["cde_components_matched"]
+    assert payload["sources"]["cde_components_matched"] == ["TE_CDE", "TUSD_CDE"]
+    assert payload["sources"]["cde_components_ignored"] == ["TUSD_CDE_GD"]
+    assert payload["sources"]["tarifas_origin"] == "tarifas.csv"
+    assert "/" not in payload["sources"]["tarifas_origin"]
+    assert payload["sources"]["indqual_origin"] == "indqual.csv"
+    assert payload["sources"]["dropped_pii_count"] >= 2
     assert payload["bandeiras_ref"]["vermelha_p2"] == 7877
+
+    # Blocker 1: grupo_b_pct / grupo_a_pct + Portaria MME 137/2026
+    irr = payload["irrigacao_descontos_art186"]
+    assert irr["max_intervalos"] == 3
+    assert irr["multiplo_min"] == 30
+    assert "local" in irr["janela_bloqueada"]
+    assert irr["regioes"]["ne_mg_seca_jequitinhonha"] == {"grupo_b_pct": 73, "grupo_a_pct": 90}
+    assert irr["regioes"]["n_co_demais_mg"] == {"grupo_b_pct": 67, "grupo_a_pct": 80}
+    assert irr["regioes"]["demais_regioes"] == {"grupo_b_pct": 60, "grupo_a_pct": 70}
 
     by_sigla = {d["sigla"]: d for d in payload["distribuidoras"]}
     assert set(by_sigla.keys()) == {"CPFL-PAULISTA", "ENEL CE"}  # CPF descartado
@@ -257,7 +280,8 @@ def test_build_join_encoding_vigencia_zero_pii_and_inspect(tmp_path: Path) -> No
     enel_ce = by_sigla["ENEL CE"]
     assert enel_ce["prorrogada"] is True
     assert enel_ce["ufs"] == ["CE"]
-    assert enel_ce["b1"]["cde"] == 1500  # fallback para TUSD_CDE_GD sem TUSD_CDE exato
+    # Blocker 4: sem TUSD_CDE/TE_CDE exatos, variantes não são somadas cegamente
+    assert enel_ce["b1"]["cde"] is None
 
     # Mediana exata sem float
     assert payload["resumo_nacional"]["b1_tusd_mediana"] == 39711
@@ -313,17 +337,89 @@ def test_decimal_parsing_encoding_and_zero_pii_helpers() -> None:
     assert is_cpf_like("33.050.196/0001-88") is False
 
 
+def test_semantic_sha256_ignores_as_of_and_volatile_sources() -> None:
+    base: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "dataset": "aneel-tarifas",
+        "snapshot_tag": "data-aneel-2026-12",
+        "as_of": "2026-12-29",
+        "generated_at": "2026-12-29T10:00:00Z",
+        "scale_energy": SCALE_ENERGY,
+        "scale_demand": SCALE_DEMAND,
+        "bandeiras_ref": {"verde": 0},
+        "irrigacao_descontos_art186": IRRIGACAO_DESCONTOS_ART186,
+        "resumo_nacional": {"b1_total_mediana": 67526},
+        "distribuidoras": [{"id": "1", "b1": {"conv": {"tusd": 38421, "te": 29105}}}],
+        "sources": {"tarifas_last_modified": "2026-12-28T00:00:00+00:00"},
+    }
+    mutated = {
+        **base,
+        "snapshot_tag": "data-aneel-2027-01",
+        "as_of": "2027-01-02",
+        "generated_at": "2027-01-02T07:00:00Z",
+        "sources": {"tarifas_last_modified": "2027-01-01T00:00:00+00:00"},
+    }
+    assert compute_semantic_sha256(base) == compute_semantic_sha256(mutated)
+
+
+def test_strict_csv_filters_missing_columns_and_invalid_values(tmp_path: Path) -> None:
+    bad_header_csv = _write_csv(tmp_path / "bad.csv", "SigAgente;VlrTUSD", ["A;100,00"])
+    with pytest.raises(ValueError, match="Colunas obrigatórias ausentes"):
+        list(parse_tarifas_file(bad_header_csv))
+
+    header = (
+        "DscREH;SigAgente;NumCNPJDistribuidora;DatInicioVigencia;DatFimVigencia;"
+        "DscBaseTarifaria;DscSubGrupo;DscModalidadeTarifaria;DscClasse;DscSubClasse;"
+        "DscDetalhe;NomPostoTarifario;DscUnidadeTerciaria;SigAgenteAcessante;VlrTUSD;VlrTE"
+    )
+    rows = [
+        # Base vazia deve ser rejeitada (sem fail-open)
+        "REH 1/2026;DIST A;33050196000188;2026-01-01;2027-01-01;;B1;Convencional;"
+        "Residencial;Residencial;Não se aplica;Não se aplica;R$/MWh;Não se aplica;300,00;200,00",
+        # Valor malformado ("ERRO") deve ser descartado e contabilizado
+        "REH 1/2026;DIST B;33050196000188;2026-01-01;2027-01-01;Tarifa de Aplicação;B1;"
+        "Convencional;Residencial;Residencial;Não se aplica;Não se aplica;R$/MWh;Não se aplica;"
+        "ERRO;200,00",
+        # Unidade desconhecida deve ser descartada e contabilizada
+        "REH 1/2026;DIST C;33050196000188;2026-01-01;2027-01-01;Tarifa de Aplicação;B1;"
+        "Convencional;Residencial;Residencial;Não se aplica;Não se aplica;R$/kg;Não se aplica;"
+        "300,00;200,00",
+        # Sigla parecida com CPF descartada
+        "REH 1/2026;123.456.789-01;;2026-01-01;2027-01-01;Tarifa de Aplicação;B1;"
+        "Convencional;Residencial;Residencial;Não se aplica;Não se aplica;R$/MWh;Não se aplica;"
+        "300,00;200,00",
+    ]
+    csv_path = _write_csv(tmp_path / "strict.csv", header, rows)
+    stats = ParseStats()
+    parsed = list(parse_tarifas_file(csv_path, stats=stats))
+    assert parsed == []
+    assert stats.dropped_invalid_value_count == 1
+    assert stats.dropped_unknown_unit_count == 1
+    assert stats.dropped_pii_count == 1
+    assert classify_unit("R$/kg") is None
+    assert _reh_sort_key("REH 3.500/2025") > _reh_sort_key("REH 999/2025")
+    assert _select_component_window(
+        [], target_inicio=date(2026, 1, 1), target_reh="REH 1/2026"
+    ) == (
+        [],
+        False,
+    )
+
+
 def test_circuit_breakers() -> None:
     sample = [
         {
             "id": "1",
             "sigla": "CPFL-PAULISTA",
-            "b1": {"conv": {"tusd": 100, "te": 50}, "fio_b": 101},
-            "b2": None,
-            "a4": None,
+            "b1": {"conv": {"tusd": 40_000, "te": 30_000}, "fio_b": 40_400},
+            "b2": {"conv": {"tusd": 35_000, "te": 25_000}, "fio_b": 35_000},
+            "a4": {
+                "verde": {"fp": {"tusd": 20_000, "te": 25_000}, "fio_b": 10_000},
+                "azul": {"fp": {"tusd": 18_000, "te": 25_000}, "fio_b": 9_000},
+            },
         }
     ]
-    # fio_b = 101 com tusd = 100 (exatamente +1% tolerância) deve passar
+    # fio_b = 40_400 com tusd = 40_000 (exatamente +1% tolerância) deve passar
     validate_circuit_breakers(
         sample,
         archive_bytes=500,
@@ -360,12 +456,74 @@ def test_circuit_breakers() -> None:
         {
             "id": "1",
             "sigla": "CPFL-PAULISTA",
-            "b1": {"conv": {"tusd": 100, "te": 50}, "fio_b": 102},
+            "b1": {"conv": {"tusd": 40_000, "te": 30_000}, "fio_b": 40_401},
         }
     ]
-    with pytest.raises(RuntimeError, match=r"fio_b > tusd"):
+    with pytest.raises(RuntimeError, match=r"b1\.conv"):
         validate_circuit_breakers(
             over_fio_b,
+            archive_bytes=500,
+            min_distribuidoras=1,
+            require_top_concessionarias=False,
+        )
+
+    zero_b1 = [
+        {
+            "id": "1",
+            "sigla": "CPFL-PAULISTA",
+            "b1": {"conv": {"tusd": 0, "te": 0}, "fio_b": 0},
+        }
+    ]
+    with pytest.raises(RuntimeError, match=r"b1\.conv\.tusd deve ser > 0"):
+        validate_circuit_breakers(
+            zero_b1,
+            archive_bytes=500,
+            min_distribuidoras=1,
+            require_top_concessionarias=False,
+        )
+
+    over_b2 = [
+        {
+            "id": "1",
+            "sigla": "CPFL-PAULISTA",
+            "b1": {"conv": {"tusd": 40_000, "te": 30_000}, "fio_b": 15_000},
+            "b2": {"conv": {"tusd": 20_000, "te": 25_000}, "fio_b": 25_000},
+        }
+    ]
+    with pytest.raises(RuntimeError, match=r"b2\.conv"):
+        validate_circuit_breakers(
+            over_b2,
+            archive_bytes=500,
+            min_distribuidoras=1,
+            require_top_concessionarias=False,
+        )
+
+    over_a4 = [
+        {
+            "id": "1",
+            "sigla": "CPFL-PAULISTA",
+            "b1": {"conv": {"tusd": 40_000, "te": 30_000}, "fio_b": 15_000},
+            "a4": {"verde": {"fp": {"tusd": 10_000, "te": 20_000}, "fio_b": 12_000}},
+        }
+    ]
+    with pytest.raises(RuntimeError, match=r"a4\.verde\.fp"):
+        validate_circuit_breakers(
+            over_a4,
+            archive_bytes=500,
+            min_distribuidoras=1,
+            require_top_concessionarias=False,
+        )
+
+    bad_median = [
+        {
+            "id": "1",
+            "sigla": "CPFL-PAULISTA",
+            "b1": {"conv": {"tusd": 2_000, "te": 1_000}, "fio_b": 500},
+        }
+    ]
+    with pytest.raises(RuntimeError, match="mediana nacional b1_total"):
+        validate_circuit_breakers(
+            bad_median,
             archive_bytes=500,
             min_distribuidoras=1,
             require_top_concessionarias=False,
@@ -375,7 +533,7 @@ def test_circuit_breakers() -> None:
         {
             "id": "1",
             "sigla": "CPFL-PAULISTA",
-            "b1": {"conv": {"tusd": 100, "te": -1}, "fio_b": 10},
+            "b1": {"conv": {"tusd": 40_000, "te": -1}, "fio_b": 10_000},
         }
     ]
     with pytest.raises(RuntimeError, match="valor negativo"):
@@ -518,6 +676,9 @@ def test_http_security_blocks_untrusted_hosts_and_redirects(tmp_path: Path) -> N
 
     with pytest.raises(ValueError, match=r"HTTPS|https"):
         download_file_safe("http://dadosabertos.aneel.gov.br/file.csv", tmp_path / "out.csv")
+
+    with pytest.raises(ValueError, match=r"package_id CKAN inválido"):
+        fetch_ckan_resources("abc&foo=bar")
 
 
 def test_postos_ponta_integrity() -> None:
