@@ -28,10 +28,11 @@ export function validateAneelManifest(rawManifest) {
   ) {
     throw new Error(`archive_filename não permitido no manifest ANEEL: '${archiveName}'.`);
   }
-  const archiveBytes = Number(m.archive_bytes);
-  const jsonBytes = Number(m.json_bytes);
-  const totalDist = Number(m.total_distribuidoras);
+  const archiveBytes = m.archive_bytes;
+  const jsonBytes = m.json_bytes;
+  const totalDist = m.total_distribuidoras;
   if (
+    typeof archiveBytes !== "number" ||
     !Number.isInteger(archiveBytes) ||
     archiveBytes <= 0 ||
     archiveBytes > ANEEL_CATALOG_MAX_RAW_BYTES
@@ -39,13 +40,14 @@ export function validateAneelManifest(rawManifest) {
     throw new Error("archive_bytes fora do limite seguro no manifest ANEEL.");
   }
   if (
+    typeof jsonBytes !== "number" ||
     !Number.isInteger(jsonBytes) ||
     jsonBytes <= 0 ||
     jsonBytes > ANEEL_CATALOG_MAX_DECOMPRESSED_BYTES
   ) {
     throw new Error("json_bytes fora do limite seguro no manifest ANEEL.");
   }
-  if (!Number.isInteger(totalDist) || totalDist <= 0) {
+  if (typeof totalDist !== "number" || !Number.isInteger(totalDist) || totalDist <= 0) {
     throw new Error("total_distribuidoras inválido no manifest ANEEL.");
   }
   if (!SHA256_HEX_RE.test(String(m.archive_sha256 ?? ""))) {
@@ -110,13 +112,15 @@ export async function loadAneelCatalog(options = {}) {
     const { fetchVerifyAndCacheJson } = await import(
       new URL("vendor/ecobr/catalog-loader.js", APP_BASE_URL).href
     );
+    const manifestJsonBytes = /** @type {number} */ (manifest.json_bytes);
+    // archive_sha256 cobre criptograficamente os bytes gzip antes da descompressão (sem editar vendor/ecobr).
     const parsed = /** @type {Record<string, unknown>} */ (
       await fetchVerifyAndCacheJson(archiveUrl, {
         cacheName: options.cacheName !== undefined ? options.cacheName : ANEEL_CATALOG_CACHE_NAME,
         expectedSha256: String(manifest.archive_sha256),
         expectedSizeBytes: Number(manifest.archive_bytes),
         maxRawBytes: ANEEL_CATALOG_MAX_RAW_BYTES,
-        maxDecompressedBytes: ANEEL_CATALOG_MAX_DECOMPRESSED_BYTES,
+        maxDecompressedBytes: Math.min(ANEEL_CATALOG_MAX_DECOMPRESSED_BYTES, manifestJsonBytes),
         gzip: true,
         label: "aneel-tarifas.v1.json.gz",
         fetchImpl: fetchFn,

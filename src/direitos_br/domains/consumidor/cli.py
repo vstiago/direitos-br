@@ -16,6 +16,7 @@ from direitos_br.domains.consumidor.catalog import (
     AneelDistribuidoraTarifa,
     find_distribuidora_by_cnpj,
     find_distribuidora_by_sigla,
+    get_aneel_catalog_status,
     list_distribuidoras_by_uf,
 )
 from direitos_br.domains.consumidor.engine import (
@@ -470,6 +471,11 @@ def consumidor_aneel_cmd(
         )
         tusd_fio_b_kwh: Decimal | None = None
         if resolved_eusdb is None and distribuidora is not None:
+            if tensao != "bt":
+                raise click.ClickException(
+                    f"Fallback `--distribuidora` usa TUSD_FioB B1 (Baixa Tensão) e não se aplica "
+                    f"a `--tensao {tensao}`. Informe `--eusdb` diretamente da fatura."
+                )
             if resolved_consumo is None:
                 raise click.ClickException(
                     "Informe `--consumo-kwh` junto com `--distribuidora` para estimar EUSDBmédio."
@@ -480,6 +486,18 @@ def consumidor_aneel_cmd(
                     f"Distribuidora '{dist.sigla}' sem TUSD Fio B B1 no catálogo offline."
                 )
             tusd_fio_b_kwh = dist.b1.fio_b_kwh
+            click.echo(
+                f"Aviso: EUSDBmédio estimado via TUSD_FioB B1 homologada de '{dist.sigla}' "
+                "(sem tributos, licença ODbL — não substitui o valor da fatura).",
+                err=True,
+            )
+
+        if dise_limite is not None:
+            click.echo(
+                "Aviso: `--dise-limite` é informativo e ignorado no cálculo (DISE usa o "
+                "gatilho regulamentar urbano/rural).",
+                err=True,
+            )
 
         eventos: list[ProdistEventoInput] = []
         if dicri is not None:
@@ -496,7 +514,6 @@ def consumidor_aneel_cmd(
                 )
             )
         if dise is not None:
-            _ = dise_limite  # gatilho DISE usa regra regulamentar urbana/rural
             eventos.append(
                 ProdistEventoInput(
                     duracao_horas=_parse_decimal(dise, label="dise"),
@@ -655,14 +672,34 @@ def consumidor_aneel_tarifa_branca_cmd(
         click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
         return
     click.echo("ANEEL — Simulador Conservador de Tarifa Branca")
+    click.echo(
+        "  Atenção: sem curva horária real de consumo, a Tarifa Branca pode encarecer a fatura."
+    )
+    if distribuidora is not None:
+        click.echo(
+            f"  Origem tarifas: catálogo offline ANEEL '{distribuidora}' "
+            "(valores homologados sem tributos, licença ODbL)."
+        )
     click.echo(f"  Recomendação: {res.recomendacao}")
     click.echo(f"  Resumo: {res.resumo}")
     if res.pct_ponta_equilibrio_max is not None:
         click.echo(f"  Break-even ponta máx.: {res.pct_ponta_equilibrio_max}%")
+    if res.cenarios:
+        click.echo("  Cenários simulados:")
+        for c in res.cenarios:
+            flag = "vantajosa" if c.vantajosa else "não vantajosa"
+            click.echo(
+                f"    - {c.nome}: Branca R$ {c.valor_branca_brl} vs. Conv. "
+                f"R$ {c.valor_convencional_brl} (dif. R$ {c.diferenca_brl} — {flag})"
+            )
     if res.aviso_hora_certa:
         click.echo(f"  Hora Certa: {res.aviso_hora_certa}")
     if res.aviso_geracao_distribuida:
         click.echo(f"  GD/SCEE: {res.aviso_geracao_distribuida}")
+    if res.ressalvas:
+        click.echo("  Ressalvas:")
+        for item in res.ressalvas:
+            click.echo(f"    - {item}")
 
 
 @consumidor_group.command("aneel-tarifas")
@@ -697,15 +734,25 @@ def consumidor_aneel_tarifas_cmd(
         else:
             assert uf is not None
             items = list_distribuidoras_by_uf(uf, data_dir=data_dir)
+        st = get_aneel_catalog_status(data_dir=data_dir)
     except (AneelCatalogUnavailableError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
 
+    nota_tributos = "Valores homologados sem tributos (ICMS, PIS/COFINS e COSIP)."
+    nota_a4 = (
+        "No Grupo A4 do snapshot v1, a4.*.fio_b == 0 em energia (R$/kWh), pois TUSD_FioB "
+        "no Grupo A4 incide sobre demanda (R$/kW); a4.*.cde > 0 em energia."
+    )
     if as_json:
         click.echo(
             json.dumps(
                 {
                     "total": len(items),
-                    "license": "ODbL",
+                    "license": st.license or "ODbL",
+                    "snapshot_tag": st.snapshot_tag,
+                    "as_of": st.as_of,
+                    "nota_tributos": nota_tributos,
+                    "nota_a4": nota_a4,
                     "distribuidoras": [d.model_dump(mode="json") for d in items],
                 },
                 ensure_ascii=False,
@@ -716,7 +763,12 @@ def consumidor_aneel_tarifas_cmd(
     if not items:
         click.echo("Nenhuma distribuidora encontrada para o filtro informado.")
         return
-    click.echo(f"Catálogo ANEEL (ODbL) — {len(items)} distribuidora(s):")
+    click.echo(
+        f"Catálogo ANEEL ({st.license or 'ODbL'}, {st.snapshot_tag}, as_of={st.as_of}) — "
+        f"{len(items)} distribuidora(s):"
+    )
+    click.echo(f"  Nota: {nota_tributos}")
+    click.echo(f"  Nota A4: {nota_a4}")
     for dist in items:
         b1_str = (
             f"B1={dist.b1.conv.total_kwh}/kWh"
@@ -728,7 +780,22 @@ def consumidor_aneel_tarifas_cmd(
             if dist.b1 is not None and dist.b1.fio_b_kwh is not None
             else "FioB=N/A"
         )
-        ponta_str = f"ponta={dist.ponta.ini}-{dist.ponta.fim}" if dist.ponta else "ponta=N/A"
+        if dist.ponta:
+            ia = (
+                f"{dist.ponta.inter_antes_min}m"
+                if dist.ponta.inter_antes_min is not None
+                else "não confirmado"
+            )
+            idp = (
+                f"{dist.ponta.inter_depois_min}m"
+                if dist.ponta.inter_depois_min is not None
+                else "não confirmado"
+            )
+            ponta_str = (
+                f"ponta={dist.ponta.ini}-{dist.ponta.fim} (interm. antes={ia}, depois={idp})"
+            )
+        else:
+            ponta_str = "ponta=N/A"
         click.echo(
             f"  - {dist.sigla} ({','.join(dist.ufs) or 'N/A'}) | {b1_str} | "
             f"{fio_b_str} | {ponta_str}"

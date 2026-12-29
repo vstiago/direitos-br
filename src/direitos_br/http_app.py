@@ -1108,7 +1108,12 @@ async def _consumidor_aneel_tarifas_endpoint(request: Request) -> Response:
             status_code=503,
         )
     except ValueError as exc:
-        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+        detail = (
+            "Parâmetro CNPJ inválido (informe 14 dígitos numéricos; CPF é rejeitado)."
+            if cnpj
+            else str(exc)
+        )
+        return JSONResponse({"error": "bad_request", "detail": detail}, status_code=400)
 
     return JSONResponse(
         {
@@ -1116,6 +1121,8 @@ async def _consumidor_aneel_tarifas_endpoint(request: Request) -> Response:
             "license": st.license or "ODbL",
             "snapshot_tag": st.snapshot_tag,
             "as_of": st.as_of,
+            "nota_tributos": "Valores homologados sem tributos (ICMS, PIS/COFINS e COSIP).",
+            "nota_cde": "b1.cde reflete apenas TUSD_CDE exato (piso conservador).",
             "nota_a4": (
                 "No Grupo A4 do snapshot v1, a4.*.fio_b representa apenas energia (R$/kWh); "
                 "TUSD_FioB em A4 incide em demanda (R$/kW)."

@@ -60,7 +60,56 @@ def test_cli_aneel_prodist_tarifa_branca_and_tarifas(
     p_json = json.loads(res_prodist.output)
     assert Decimal(p_json["calculo_compensacao"]["total_compensacao_estimada_brl"]) > 0
 
-    # 2) consumidor aneel-tarifa-branca manual e com distribuidora offline
+    # Blocker 1: --tensao mt sem --eusdb com --distribuidora deve ser rejeitado
+    res_mt_block = runner.invoke(
+        cli_main,
+        [
+            "consumidor",
+            "aneel",
+            "--tipo-ocorrencia",
+            "interrupcao_continuidade",
+            "--tensao",
+            "mt",
+            "--distribuidora",
+            "CPFL-PAULISTA",
+            "--consumo-kwh",
+            "500",
+        ],
+    )
+    assert res_mt_block.exit_code != 0
+    assert "Baixa Tensão" in res_mt_block.output
+
+    # Blocker 1 + M-117: fallback BT emite aviso e --dise-limite emite aviso
+    res_bt_warn = runner.invoke(
+        cli_main,
+        [
+            "consumidor",
+            "aneel",
+            "--tipo-ocorrencia",
+            "interrupcao_continuidade",
+            "--tensao",
+            "bt",
+            "--distribuidora",
+            "CPFL-PAULISTA",
+            "--consumo-kwh",
+            "200",
+            "--dic",
+            "20",
+            "--dic-limite",
+            "10",
+            "--dise",
+            "30",
+            "--dise-limite",
+            "24",
+            "--date",
+            "2026-06-15",
+        ],
+    )
+    assert res_bt_warn.exit_code == 0, res_bt_warn.output
+    assert "TUSD_FioB B1" in res_bt_warn.output
+    assert "dise-limite" in res_bt_warn.output
+
+    # 2) consumidor aneel-tarifa-branca manual e com distribuidora offline (texto + JSON)
     res_tb = runner.invoke(
         cli_main,
         [
@@ -92,7 +141,7 @@ def test_cli_aneel_prodist_tarifa_branca_and_tarifas(
     assert tb_json["tributos_divisor"] == "0.77"
     assert tb_json["custo_disponibilidade_kwh"] == 50
 
-    res_tb_dist = runner.invoke(
+    res_tb_txt = runner.invoke(
         cli_main,
         [
             "consumidor",
@@ -101,17 +150,26 @@ def test_cli_aneel_prodist_tarifa_branca_and_tarifas(
             "300",
             "--distribuidora",
             "CPFL-PAULISTA",
-            "--json",
         ],
     )
-    assert res_tb_dist.exit_code == 0, res_tb_dist.output
+    assert res_tb_txt.exit_code == 0, res_tb_txt.output
+    assert "Cenários simulados:" in res_tb_txt.output
+    assert "Ressalvas:" in res_tb_txt.output
+    assert "sem tributos" in res_tb_txt.output
 
-    # 3) consumidor aneel-tarifas com catálogo presente e erro quando ausente
+    # 3) consumidor aneel-tarifas com catálogo presente (JSON + texto) e erro quando ausente
     res_cat = runner.invoke(cli_main, ["consumidor", "aneel-tarifas", "--uf", "SP", "--json"])
     assert res_cat.exit_code == 0, res_cat.output
     cat_json = json.loads(res_cat.output)
     assert cat_json["license"] == "ODbL"
+    assert cat_json["as_of"] is not None
+    assert "nota_a4" in cat_json and "nota_tributos" in cat_json
     assert cat_json["total"] >= 1
+
+    res_cat_txt = runner.invoke(cli_main, ["consumidor", "aneel-tarifas", "--uf", "SP"])
+    assert res_cat_txt.exit_code == 0
+    assert "Nota A4:" in res_cat_txt.output
+    assert "interm. antes=" in res_cat_txt.output
 
     monkeypatch.setenv("DIREITOS_BR_ANEEL_DATA_DIR", str(tmp_path / "missing"))
     res_miss = runner.invoke(cli_main, ["consumidor", "aneel-tarifas", "--uf", "SP"])
@@ -163,10 +221,15 @@ def test_http_endpoints_openapi_and_503_when_missing(
         assert r_st.json()["disponivel"] is True
         assert r_st.json()["data_dir"] == "[local]"
 
-        # GET tarifas 200 / 400 / 404
-        assert client.get("/api/v1/consumidor/aneel/tarifas?uf=SP").status_code == 200
+        # GET tarifas 200 / 400 / 404 (incl. M-119 notas e M-122 sem eco de CNPJ bruto)
+        r_sp = client.get("/api/v1/consumidor/aneel/tarifas?uf=SP")
+        assert r_sp.status_code == 200
+        assert "nota_tributos" in r_sp.json() and "nota_cde" in r_sp.json()
         assert client.get("/api/v1/consumidor/aneel/tarifas").status_code == 400
         assert client.get("/api/v1/consumidor/aneel/tarifas?uf=XX").status_code == 400
+        r_bad_cnpj = client.get("/api/v1/consumidor/aneel/tarifas?cnpj=98765432100")
+        assert r_bad_cnpj.status_code == 400
+        assert "98765432100" not in r_bad_cnpj.text
         assert (
             client.get("/api/v1/consumidor/aneel/tarifas?sigla=INEXISTENTE_XYZ").status_code == 404
         )
@@ -203,16 +266,11 @@ def test_mcp_aneel_conditional_with_and_without_catalog(
     anyio.run(_check)
 
 
-def test_bot_eval_aneel_renders_with_prodist_compatible_output() -> None:
-    txt = _eval_aneel(
-        {
-            "ocorrencia": "interrupcao_continuidade",
-            "zona": "urbana",
-            "medida": Decimal("30.0"),
-        },
-        date(2026, 6, 15),
-    )
-    assert "ANEEL Res. 1.000" in txt
+def test_bot_eval_aneel_renders_with_prodist_compatible_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import direitos_br.bot.flows_domains as fd
+
     res = run_aneel_energia(
         AneelEnergiaInput(
             tipo_ocorrencia="interrupcao_continuidade",
@@ -226,6 +284,16 @@ def test_bot_eval_aneel_renders_with_prodist_compatible_output() -> None:
     )
     assert res.calculo_compensacao is not None
     assert res.calculo_compensacao.total_compensacao_estimada_brl > Decimal("0.00")
+    monkeypatch.setattr(fd, "run_aneel_energia", lambda *_args, **_kw: res)
+    txt = _eval_aneel(
+        {
+            "ocorrencia": "interrupcao_continuidade",
+            "zona": "urbana",
+            "medida": Decimal("30.0"),
+        },
+        date(2026, 6, 15),
+    )
+    assert "Crédito estimado PRODIST:" in txt
 
 
 def test_node_load_aneel_catalog_integrity_and_guards() -> None:
@@ -257,6 +325,12 @@ def test_node_load_aneel_catalog_integrity_and_guards() -> None:
         "gzBytes) }); out.badHashBlocked = false; } catch { out.badHashBlocked = true; }\n"
         "try { validateAneelManifest({ ...manifest, archive_bytes: 300000 }); "
         "out.badBytesBlocked = false; } catch { out.badBytesBlocked = true; }\n"
+        "try { validateAneelManifest({ ...manifest, archive_filename: '../evil.gz' }); "
+        "out.badTraversalBlocked = false; } catch { out.badTraversalBlocked = true; }\n"
+        "try { validateAneelManifest({ ...manifest, json_bytes: 3 * 1024 * 1024 }); "
+        "out.badJsonBytesBlocked = false; } catch { out.badJsonBytesBlocked = true; }\n"
+        "try { validateAneelManifest({ ...manifest, total_distribuidoras: '102' }); "
+        "out.badTypeBlocked = false; } catch { out.badTypeBlocked = true; }\n"
         "try { await loadAneelCatalog({ baseUrl: 'https://example.test/data/aneel/', "
         "cacheName: '', fetchImpl: makeFetch({ ...manifest, total_distribuidoras: 99999 }, "
         "gzBytes) }); out.badCountBlocked = false; } catch { out.badCountBlocked = true; }\n"
@@ -272,4 +346,7 @@ def test_node_load_aneel_catalog_integrity_and_guards() -> None:
     assert res["okCount"] >= 90
     assert res["badHashBlocked"] is True
     assert res["badBytesBlocked"] is True
+    assert res["badTraversalBlocked"] is True
+    assert res["badJsonBytesBlocked"] is True
+    assert res["badTypeBlocked"] is True
     assert res["badCountBlocked"] is True

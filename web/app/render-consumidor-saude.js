@@ -87,6 +87,67 @@ function bindAneelCatalogUiOnce() {
   /** @type {Array<Record<string, any>>} */
   let dists = [];
   let loaded = false;
+  /** @type {string | null} */
+  let catalogAsOf = null;
+  let lastAutofilledFioB = "";
+  const tensaoSel = /** @type {HTMLSelectElement | null} */ (el("cons-aneel-prodist-tensao"));
+
+  const applySelectedDist = () => {
+    const selected = dists.find((d) => String(d.id) === distSel.value);
+    if (!selected) return;
+    const scaleE = 100000;
+    const b1 = selected.b1 || {};
+    const conv = b1.conv || {};
+    const branca = b1.branca || {};
+    const setIf = (id, val) => {
+      const input = /** @type {HTMLInputElement | null} */ (el(id));
+      if (input && val) input.value = val;
+    };
+    const fioBInput = /** @type {HTMLInputElement | null} */ (el("cons-aneel-prodist-fiob"));
+    const tensao = tensaoSel?.value || "bt";
+    let fioBNote = "";
+    if (tensao === "bt" && typeof b1.fio_b === "number") {
+      const fioVal = formatScaledRate(b1.fio_b, scaleE);
+      if (fioBInput) fioBInput.value = fioVal;
+      lastAutofilledFioB = fioVal;
+      fioBNote = "Fio B B1 preenchido (sem tributos)";
+    } else if (tensao !== "bt") {
+      if (fioBInput && lastAutofilledFioB && fioBInput.value === lastAutofilledFioB) {
+        fioBInput.value = "";
+      }
+      lastAutofilledFioB = "";
+      fioBNote = `Grupo ${tensao.toUpperCase()}: informe EUSDBmédio diretamente da fatura (B1 não se aplica)`;
+    }
+    let tseeFilled = false;
+    if (typeof conv.tusd === "number" && typeof conv.te === "number") {
+      const total = formatScaledRate(conv.tusd + conv.te, scaleE);
+      setIf("cons-aneel-tb-conv", total);
+      setIf("fam-tarifa-b1-kwh", total);
+      tseeFilled = true;
+    }
+    if (typeof b1.cde === "number") {
+      setIf("fam-cde-kwh", formatScaledRate(b1.cde, scaleE));
+      tseeFilled = true;
+    }
+    if (branca.p && typeof branca.p.tusd === "number" && typeof branca.p.te === "number") {
+      setIf("cons-aneel-tb-ponta", formatScaledRate(branca.p.tusd + branca.p.te, scaleE));
+    }
+    if (branca.i && typeof branca.i.tusd === "number" && typeof branca.i.te === "number") {
+      setIf("cons-aneel-tb-inter", formatScaledRate(branca.i.tusd + branca.i.te, scaleE));
+    }
+    if (branca.fp && typeof branca.fp.tusd === "number" && typeof branca.fp.te === "number") {
+      setIf("cons-aneel-tb-fp", formatScaledRate(branca.fp.tusd + branca.fp.te, scaleE));
+    }
+    const p = selected.ponta;
+    const pontaTxt = p
+      ? `Ponta: ${p.ini}–${p.fim} (interm. antes: ${p.inter_antes_min !== null && p.inter_antes_min !== undefined ? `${p.inter_antes_min} min` : "não confirmado"}, depois: ${p.inter_depois_min !== null && p.inter_depois_min !== undefined ? `${p.inter_depois_min} min` : "não confirmado"})`
+      : "Ponta: não confirmado";
+    const vigTxt = `vigência ${selected.vigencia_ini || "N/A"}–${selected.vigencia_fim || "N/A"}${selected.prorrogada ? " (prorrogada)" : ""}`;
+    const tseeTxt = tseeFilled ? " · campos TSEE na aba Família preenchidos" : "";
+    infoEl.textContent =
+      `${selected.sigla} · ${pontaTxt} · ${vigTxt} · as_of ${catalogAsOf ?? "N/A"} · ` +
+      `tarifas B1 sem tributos (ODbL)${fioBNote ? ` · ${fioBNote}` : ""}${tseeTxt}`;
+  };
 
   const populateUfs = async () => {
     if (loaded) return;
@@ -95,13 +156,14 @@ function bindAneelCatalogUiOnce() {
       const cat = await loadAneelCatalog();
       const rawList = Array.isArray(cat.distribuidoras) ? cat.distribuidoras : [];
       dists = rawList;
+      catalogAsOf = typeof cat.as_of === "string" ? cat.as_of : null;
       const ufs = Array.from(
         new Set(rawList.flatMap((d) => (Array.isArray(d.ufs) ? d.ufs : []))),
       ).sort();
       ufSel.replaceChildren(new Option("Selecionar UF (opcional)", ""));
       ufs.forEach((uf) => ufSel.appendChild(new Option(String(uf), String(uf))));
       loaded = true;
-      infoEl.textContent = `Catálogo carregado (${rawList.length} distribuidoras, licença ODbL, as_of ${cat.as_of ?? "N/A"}).`;
+      infoEl.textContent = `Catálogo carregado (${rawList.length} distribuidoras, tarifas B1 sem tributos, ODbL, as_of ${catalogAsOf ?? "N/A"}).`;
     } catch {
       infoEl.textContent = "Catálogo offline indisponível agora — use preenchimento manual.";
     }
@@ -124,40 +186,12 @@ function bindAneelCatalogUiOnce() {
   });
 
   distSel.addEventListener("change", () => {
-    const selected = dists.find((d) => String(d.id) === distSel.value);
-    if (!selected) return;
-    const scaleE = 100000;
-    const b1 = selected.b1 || {};
-    const conv = b1.conv || {};
-    const branca = b1.branca || {};
-    const setIf = (id, val) => {
-      const input = /** @type {HTMLInputElement | null} */ (el(id));
-      if (input && val) input.value = val;
-    };
-    if (typeof b1.fio_b === "number") setIf("cons-aneel-prodist-fiob", formatScaledRate(b1.fio_b, scaleE));
-    if (typeof conv.tusd === "number" && typeof conv.te === "number") {
-      const total = formatScaledRate(conv.tusd + conv.te, scaleE);
-      setIf("cons-aneel-tb-conv", total);
-      setIf("fam-tarifa-b1-kwh", total);
-    }
-    if (typeof b1.cde === "number") setIf("fam-cde-kwh", formatScaledRate(b1.cde, scaleE));
-    if (branca.p && typeof branca.p.tusd === "number" && typeof branca.p.te === "number") {
-      setIf("cons-aneel-tb-ponta", formatScaledRate(branca.p.tusd + branca.p.te, scaleE));
-    }
-    if (branca.i && typeof branca.i.tusd === "number" && typeof branca.i.te === "number") {
-      setIf("cons-aneel-tb-inter", formatScaledRate(branca.i.tusd + branca.i.te, scaleE));
-    }
-    if (branca.fp && typeof branca.fp.tusd === "number" && typeof branca.fp.te === "number") {
-      setIf("cons-aneel-tb-fp", formatScaledRate(branca.fp.tusd + branca.fp.te, scaleE));
-    }
-    const p = selected.ponta;
-    if (p) {
-      const ia = p.inter_antes_min !== null && p.inter_antes_min !== undefined ? `${p.inter_antes_min} min` : "não confirmado";
-      const idp = p.inter_depois_min !== null && p.inter_depois_min !== undefined ? `${p.inter_depois_min} min` : "não confirmado";
-      infoEl.textContent = `${selected.sigla} · Ponta: ${p.ini}–${p.fim} (interm. antes: ${ia}, depois: ${idp}) · ODbL`;
-    } else {
-      infoEl.textContent = `${selected.sigla} · Ponta: não confirmado · ODbL`;
-    }
+    applySelectedDist();
+    renderConsumidorResults();
+  });
+
+  tensaoSel?.addEventListener("change", () => {
+    if (distSel.value) applySelectedDist();
     renderConsumidorResults();
   });
 }
@@ -382,48 +416,66 @@ export function renderConsumidorResults() {
               <strong>DISE:</strong> ${calcComp.compensacao_dise_brl === null ? "pendente AT" : esc(formatBrlStr(calcComp.compensacao_dise_brl))} ·
               <strong>Total:</strong> <strong class="mono">${esc(formatBrlStr(calcComp.total_compensacao_estimada_brl))}</strong>
             </div>
+            <div class="mono" style="font-size:0.79rem;color:var(--ink-secondary);margin-top:0.25rem">
+              DIC: ${esc(formatBrlStr(calcComp.compensacao_dic_brl))} ·
+              FIC: ${esc(formatBrlStr(calcComp.compensacao_fic_brl))} ·
+              DMIC: ${esc(formatBrlStr(calcComp.compensacao_dmic_brl))} ·
+              Abatido: ${esc(formatBrlStr(calcComp.ja_compensado_descontado_brl))} ·
+              Teto 18x: ${calcComp.teto_18x_eusdb_brl !== null ? esc(formatBrlStr(calcComp.teto_18x_eusdb_brl)) : "N/A"}${calcComp.teto_18x_atingido ? " (atingido)" : ""} ·
+              Abaixo piso: ${calcComp.abaixo_piso_minimo ? "sim" : "não"} ·
+              Expurgado: ${calcComp.expurgado ? "sim" : "não"}
+            </div>
           </div>`;
         target.insertAdjacentHTML("beforeend", prodistHtml);
       }
       if (el("cons-aneel-tb-ativar")?.checked) {
-        const tbRes = evaluateAneelTarifaBranca(
-          appState.consumidorBundle,
-          {
-            consumo_mensal_kwh: el("cons-aneel-tb-consumo")?.value || "0",
-            tipo_ligacao: el("cons-aneel-tb-ligacao")?.value || "monofasico",
-            tarifa_convencional_kwh: el("cons-aneel-tb-conv")?.value || "0.70",
-            tarifa_ponta_kwh: el("cons-aneel-tb-ponta")?.value || "1.40",
-            tarifa_intermediario_kwh: el("cons-aneel-tb-inter")?.value || "0.90",
-            tarifa_fora_ponta_kwh: el("cons-aneel-tb-fp")?.value || "0.55",
-            pct_ponta_informado: el("cons-aneel-tb-ponta-pct")?.value || null,
-            pct_inter_informado: el("cons-aneel-tb-inter-pct")?.value || null,
-            icms_aliquota: el("cons-aneel-tb-icms")?.value || null,
-            piscofins_aliquota: el("cons-aneel-tb-piscofins")?.value || null,
-            cosip_fixa_brl: el("cons-aneel-tb-cosip")?.value || "0.00",
-            possui_geracao_distribuida: Boolean(el("cons-aneel-tb-gd")?.checked),
-            elegivel_tsee_ou_desconto_social: Boolean(el("cons-aneel-tb-tsee")?.checked),
-          },
-          refDate,
-        );
-        const rowsHtml = tbRes.cenarios
-          .map(
-            (c) => `<li><strong>${esc(c.nome)}:</strong> Branca ${esc(formatBrlStr(c.valor_branca_brl))} vs. Conv. ${esc(formatBrlStr(c.valor_convencional_brl))} (dif. ${esc(formatBrlStr(c.diferenca_brl))}${c.vantajosa ? " — vantajosa" : ""})</li>`,
-          )
-          .join("");
-        const tbHtml = `
-          <div class="rule-row">
-            <div class="program-head">
-              <span class="program-name">Simulador Conservador de Tarifa Branca</span>
-              <span class="mono" style="font-size:0.82rem">${esc(tbRes.recomendacao)}</span>
-            </div>
-            <p style="font-size:0.86rem;margin:0.35rem 0"><strong>Atenção:</strong> ${esc(tbRes.resumo)}</p>
-            ${tbRes.pct_ponta_equilibrio_max !== null ? `<div style="font-size:0.84rem"><strong>Break-even ponta máx.:</strong> <span class="mono">${esc(tbRes.pct_ponta_equilibrio_max)}%</span> · Custo disp.: ${tbRes.custo_disponibilidade_kwh} kWh</div>` : ""}
-            ${rowsHtml ? `<ul class="program-sublist">${rowsHtml}</ul>` : ""}
-            ${tbRes.aviso_hora_certa ? `<div style="font-size:0.83rem;color:var(--ink-secondary);margin-top:0.35rem"><strong>Hora Certa:</strong> ${esc(tbRes.aviso_hora_certa)}</div>` : ""}
-            ${tbRes.aviso_geracao_distribuida ? `<div style="font-size:0.83rem;color:var(--ink-secondary);margin-top:0.25rem"><strong>GD/SCEE:</strong> ${esc(tbRes.aviso_geracao_distribuida)}</div>` : ""}
-            <ul class="program-sublist">${tbRes.ressalvas.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
-          </div>`;
-        target.insertAdjacentHTML("beforeend", tbHtml);
+        const tbWrap = document.createElement("div");
+        try {
+          const tbRes = evaluateAneelTarifaBranca(
+            appState.consumidorBundle,
+            {
+              consumo_mensal_kwh: el("cons-aneel-tb-consumo")?.value || "0",
+              tipo_ligacao: el("cons-aneel-tb-ligacao")?.value || "monofasico",
+              tarifa_convencional_kwh: el("cons-aneel-tb-conv")?.value || "0.70",
+              tarifa_ponta_kwh: el("cons-aneel-tb-ponta")?.value || "1.40",
+              tarifa_intermediario_kwh: el("cons-aneel-tb-inter")?.value || "0.90",
+              tarifa_fora_ponta_kwh: el("cons-aneel-tb-fp")?.value || "0.55",
+              pct_ponta_informado: el("cons-aneel-tb-ponta-pct")?.value || null,
+              pct_inter_informado: el("cons-aneel-tb-inter-pct")?.value || null,
+              icms_aliquota: el("cons-aneel-tb-icms")?.value || null,
+              piscofins_aliquota: el("cons-aneel-tb-piscofins")?.value || null,
+              cosip_fixa_brl: el("cons-aneel-tb-cosip")?.value || "0.00",
+              possui_geracao_distribuida: Boolean(el("cons-aneel-tb-gd")?.checked),
+              elegivel_tsee_ou_desconto_social: Boolean(el("cons-aneel-tb-tsee")?.checked),
+            },
+            refDate,
+          );
+          const rowsHtml = tbRes.cenarios
+            .map(
+              (c) => `<li><strong>${esc(c.nome)}:</strong> Branca ${esc(formatBrlStr(c.valor_branca_brl))} vs. Conv. ${esc(formatBrlStr(c.valor_convencional_brl))} (dif. ${esc(formatBrlStr(c.diferenca_brl))}${c.economia_percentual !== null ? `, econ. ${esc(c.economia_percentual)}%` : ""}${c.vantajosa ? " — vantajosa" : ""})</li>`,
+            )
+            .join("");
+          tbWrap.innerHTML = `
+            <div class="rule-row">
+              <div class="program-head">
+                <span class="program-name">Simulador Conservador de Tarifa Branca</span>
+                <span class="mono" style="font-size:0.82rem">${esc(tbRes.recomendacao)}</span>
+              </div>
+              <p style="font-size:0.86rem;margin:0.35rem 0"><strong>Atenção:</strong> ${esc(tbRes.resumo)}</p>
+              <div style="font-size:0.84rem">
+                <strong>Custo disp.:</strong> ${tbRes.custo_disponibilidade_kwh} kWh ·
+                <strong>Tributos aplicados:</strong> ${tbRes.tributos_aplicados ? "sim" : "não (tarifas sem tributos)"}
+                ${tbRes.pct_ponta_equilibrio_max !== null ? ` · <strong>Break-even ponta máx.:</strong> <span class="mono">${esc(tbRes.pct_ponta_equilibrio_max)}%</span>` : ""}
+              </div>
+              ${rowsHtml ? `<ul class="program-sublist">${rowsHtml}</ul>` : ""}
+              ${tbRes.aviso_hora_certa ? `<div style="font-size:0.83rem;color:var(--ink-secondary);margin-top:0.35rem"><strong>Hora Certa:</strong> ${esc(tbRes.aviso_hora_certa)}</div>` : ""}
+              ${tbRes.aviso_geracao_distribuida ? `<div style="font-size:0.83rem;color:var(--ink-secondary);margin-top:0.25rem"><strong>GD/SCEE:</strong> ${esc(tbRes.aviso_geracao_distribuida)}</div>` : ""}
+              <ul class="program-sublist">${tbRes.ressalvas.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+            </div>`;
+        } catch (tbErr) {
+          renderErrorBox(tbWrap, tbErr);
+        }
+        target.appendChild(tbWrap);
       }
     } else if (mode === "anatel") {
       const res = evaluateAnatelTelecom(

@@ -369,7 +369,7 @@ export function renderFamiliaResults() {
               refDate,
               opts,
             );
-            extraHtml = `<div class="program-legal mono">Economia estimada TSEE/Desconto Social: ${esc(formatBrlStr(tseeEst.valor_mensal_estimado))}/mês (${esc(formatBrlStr(tseeEst.valor_anual_estimado))}/ano)</div>`;
+            extraHtml = `<div class="program-legal mono">Economia estimada TSEE/Desconto Social: ${esc(formatBrlStr(tseeEst.valor_mensal_estimado))}/mês (${esc(formatBrlStr(tseeEst.valor_anual_estimado))}/ano) · estimativa sem tributos (cde_kwh = apenas TUSD_CDE exato)</div>`;
           }
         }
         if (prog.programa_id === "bpc_loas" && bpcDetail.auditorias_membros.length > 0) {

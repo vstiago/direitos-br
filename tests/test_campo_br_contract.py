@@ -77,12 +77,15 @@ def test_campo_br_contract_site_build_and_schema(tmp_path: Path) -> None:
             azul = a4.get("azul")
             if isinstance(verde, dict):
                 a4_verde_count += 1
+                assert "dem" in verde
+                assert isinstance(verde.get("cde"), int) and verde["cde"] > 0
                 # Nota M-109: no snapshot live v1, TUSD_FioB em A4 energia (R$/kWh) é 0
                 # pois Fio B do Grupo A4 incide sobre demanda (R$/kW); CDE > 0 em energia.
                 if verde.get("fio_b") is not None:
                     assert verde["fio_b"] >= 0
             if isinstance(azul, dict):
                 a4_azul_count += 1
+                assert "dem_p" in azul and "dem_fp" in azul
                 if azul.get("fio_b") is not None:
                     assert azul["fio_b"] >= 0
 

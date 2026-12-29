@@ -196,7 +196,7 @@ def register_consumidor_tools(server: MCPServer) -> int:
             sigla: str | None = None,
             cnpj: str | None = None,
         ) -> dict[str, Any]:
-            """Consulta tarifas B1/B2/A4, Fio B, CDE e ponta por UF, sigla ou CNPJ público."""
+            """Consulta tarifas B1/B2/A4 sem tributos, Fio B, CDE (TUSD_CDE exato) e ponta."""
             if not uf and not sigla and not cnpj:
                 raise ToolError("Informe ao menos um filtro: `uf`, `sigla` ou `cnpj`.")
             try:
@@ -210,13 +210,20 @@ def register_consumidor_tools(server: MCPServer) -> int:
                     assert uf is not None
                     items = list_distribuidoras_by_uf(uf)
                 st = get_aneel_catalog_status()
-            except (AneelCatalogUnavailableError, ValueError) as exc:
+            except AneelCatalogUnavailableError as exc:
+                raise ToolError("Catálogo offline ANEEL indisponível ou corrompido.") from exc
+            except ValueError as exc:
                 raise ToolError(str(exc)) from exc
             return {
                 "total": len(items),
                 "license": st.license or "ODbL",
                 "snapshot_tag": st.snapshot_tag,
                 "as_of": st.as_of,
+                "nota_tributos": "Valores homologados sem tributos (ICMS, PIS/COFINS e COSIP).",
+                "nota_a4": (
+                    "No Grupo A4 do snapshot v1, a4.*.fio_b representa apenas energia (R$/kWh); "
+                    "TUSD_FioB em A4 incide em demanda (R$/kW); b1.cde reflete TUSD_CDE exato."
+                ),
                 "distribuidoras": [d.model_dump(mode="json") for d in items],
             }
 
