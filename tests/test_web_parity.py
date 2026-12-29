@@ -81,6 +81,9 @@ PARAMS_JSON = WEB_DIR / "data" / "params.json"
 EXPORT_SCRIPT = ROOT_DIR / "scripts" / "export_web_params.py"
 
 
+_NODE_RUNNER: NodeParityRunner | None = None
+
+
 def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     node_bin = shutil.which("node")
     assert node_bin is not None, "Node.js precisa estar instalado para validar web/engine.js"
@@ -175,9 +178,10 @@ def _run_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "});\n"
         "process.stdout.write(JSON.stringify(out));\n"
     )
-    parsed: list[dict[str, Any]] = NodeParityRunner(ROOT_DIR, min_node_major=22).run_esm(
-        harness, tasks
-    )
+    global _NODE_RUNNER
+    if _NODE_RUNNER is None:
+        _NODE_RUNNER = NodeParityRunner(ROOT_DIR, min_node_major=22)
+    parsed: list[dict[str, Any]] = _NODE_RUNNER.run_esm(harness, tasks)
     return parsed
 
 
