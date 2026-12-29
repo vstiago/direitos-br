@@ -323,4 +323,5 @@ export function clearLoaderCacheForTests() {
   rendererPromises.clear();
   bundlePromises.clear();
   modCache.clear();
+  appState.aneelCatalog = null;
 }

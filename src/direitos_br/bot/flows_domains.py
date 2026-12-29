@@ -171,16 +171,24 @@ def _eval_aneel(answers: dict[str, Any], ref_date: date | None) -> str:
         ),
         reference_date=ref_date,
     )
+    lines = [
+        f"Vistoria: {res.prazo_vistoria_quantidade} {res.prazo_vistoria_unidade} | "
+        f"Resposta PID: {res.prazo_resposta_dias}d | "
+        f"Ressarcimento: {res.prazo_ressarcimento_dias}d",
+        f"Compensação na fatura: {'Sim' if res.compensacao_fatura_cabivel else 'Não'} | "
+        f"Religação gratuita: {'Sim' if res.religacao_gratuita else 'Não'}",
+    ]
+    if (
+        res.calculo_compensacao is not None
+        and res.calculo_compensacao.total_compensacao_estimada_brl > Decimal("0.00")
+    ):
+        lines.append(
+            f"Crédito estimado PRODIST: R$ {res.calculo_compensacao.total_compensacao_estimada_brl}"
+        )
     return format_bot_result(
         "Energia Elétrica (ANEEL Res. 1.000)",
         res.resumo,
-        [
-            f"Vistoria: {res.prazo_vistoria_quantidade} {res.prazo_vistoria_unidade} | "
-            f"Resposta PID: {res.prazo_resposta_dias}d | "
-            f"Ressarcimento: {res.prazo_ressarcimento_dias}d",
-            f"Compensação na fatura: {'Sim' if res.compensacao_fatura_cabivel else 'Não'} | "
-            f"Religação gratuita: {'Sim' if res.religacao_gratuita else 'Não'}",
-        ],
+        lines,
         web_slug="aneel",
         step=res.passos_acao[0].acao if res.passos_acao else None,
     )

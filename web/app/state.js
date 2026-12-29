@@ -20,6 +20,7 @@ export const appState = {
   financeiroBundle: null,
   tributarioBundle: null,
   justicaBundle: null,
+  aneelCatalog: null,
   membersState: [],
   householdFallback: null,
   activeCalcKey: null,

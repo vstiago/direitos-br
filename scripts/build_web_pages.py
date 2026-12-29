@@ -1196,6 +1196,10 @@ def _reference_entries_for_slug(
                 f"{an['emergencia_compensacao_urbana_horas']}h (urbana) ou "
                 f"{an['emergencia_compensacao_rural_horas']}h (rural) gera compensação automática "
                 f"na fatura em até {an['compensacao_fatura_meses']} meses.",
+                "Calculadora PRODIST Módulo 8 (DIC, FIC, DMIC, DICRI e DISE) com teto 18x "
+                "EUSDBmédio e preenchimento opcional pelo catálogo offline ANEEL (ODbL).",
+                "Simulador conservador de Tarifa Branca (piso art. 291, break-even e tributos "
+                "opcionais) com aviso de transição Tarifa Hora Certa (CP nº 46/2025).",
             ],
             str(an["legal_basis"]),
         )

@@ -24,7 +24,10 @@ from direitos_br.core import (
     parse_domains_spec,
 )
 from direitos_br.domains import DOMAIN_REGISTRY
-from direitos_br.domains.consumidor import CONSUMIDOR_TOOL_NAMES
+from direitos_br.domains.consumidor import (
+    CONSUMIDOR_CATALOG_TOOL_NAMES,
+    CONSUMIDOR_TOOL_NAMES,
+)
 from direitos_br.domains.financeiro import FINANCEIRO_TOOL_NAMES
 from direitos_br.domains.justica import JUSTICA_TOOL_NAMES
 from direitos_br.domains.saude import SAUDE_TOOL_NAMES
@@ -137,7 +140,7 @@ def test_domain_tool_partition_is_disjoint_and_complete() -> None:
     justica_set = set(JUSTICA_TOOL_NAMES)
     assert len(SOCIAL_TOOL_NAMES) == 23
     assert len(TRABALHO_TOOL_NAMES) == 15
-    assert len(CONSUMIDOR_TOOL_NAMES) == 5
+    assert len(CONSUMIDOR_TOOL_NAMES) == 6
     assert len(SAUDE_TOOL_NAMES) == 3
     assert len(FINANCEIRO_TOOL_NAMES) == 4
     assert len(TRIBUTARIO_TOOL_NAMES) == 3
@@ -165,18 +168,19 @@ def test_domain_tool_partition_is_disjoint_and_complete() -> None:
             | tributario_set
             | justica_set
         )
-        == 55
+        == 56
     )
 
 
 def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DIREITOS_BR_DOMAINS", raising=False)
+    monkeypatch.setenv("DIREITOS_BR_ANEEL_DATA_DIR", "/tmp/direitos-br-no-aneel-catalog-test")
 
     async def _run() -> None:
         all_srv = create_mcp_server()
         async with Client(all_srv) as client_all:
             tools_all = await client_all.list_tools()
-            assert len(tools_all.tools) == 55
+            assert len(tools_all.tools) == 56
 
         social_srv = create_mcp_server(domains=["social"])
         async with Client(social_srv) as client_social:
@@ -341,7 +345,7 @@ def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
     assert list_proc.returncode == 0
     assert "social (23 tools)" in list_proc.stdout
     assert "trabalho (15 tools)" in list_proc.stdout
-    assert "consumidor (5 tools)" in list_proc.stdout
+    assert "consumidor (6 tools)" in list_proc.stdout
     assert "saude (3 tools)" in list_proc.stdout
     assert "financeiro (4 tools)" in list_proc.stdout
     assert "tributario (3 tools)" in list_proc.stdout
@@ -381,7 +385,9 @@ def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
         )
         async with Client(consumidor_params) as client_cons:
             tools_cons = await client_cons.list_tools()
-            assert {t.name for t in tools_cons.tools} == set(CONSUMIDOR_TOOL_NAMES)
+            assert {t.name for t in tools_cons.tools} == (
+                set(CONSUMIDOR_TOOL_NAMES) | set(CONSUMIDOR_CATALOG_TOOL_NAMES)
+            )
 
         saude_params = StdioServerParameters(
             command=sys.executable,
@@ -463,10 +469,12 @@ def test_http_app_scoped_mcp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
             "justica": "/mcp/justica",
         }
 
-        assert len(_http_mcp_list_tools(client, "/mcp")) == 55
+        assert len(_http_mcp_list_tools(client, "/mcp")) == 57
         assert _http_mcp_list_tools(client, "/mcp/social") == set(SOCIAL_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/trabalho") == set(TRABALHO_TOOL_NAMES)
-        assert _http_mcp_list_tools(client, "/mcp/consumidor") == set(CONSUMIDOR_TOOL_NAMES)
+        assert _http_mcp_list_tools(client, "/mcp/consumidor") == (
+            set(CONSUMIDOR_TOOL_NAMES) | set(CONSUMIDOR_CATALOG_TOOL_NAMES)
+        )
         assert _http_mcp_list_tools(client, "/mcp/saude") == set(SAUDE_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/financeiro") == set(FINANCEIRO_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/tributario") == set(TRIBUTARIO_TOOL_NAMES)
