@@ -7,7 +7,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from direitos_br.core.citations import ActionStep, LegalCitation, StatutoryDeadline
 from direitos_br.core.zero_pii import StrictZeroPIIModel
@@ -551,6 +551,178 @@ class AneelEnergiaResult(BaseModel):
     aviso_legal: str
 
 
+class AneelTarifaBrancaInput(StrictZeroPIIModel):
+    """Entrada anônima para simulação conservadora da Tarifa Branca (REN ANEEL nº 1.000/2021)."""
+
+    consumo_mensal_kwh: Decimal = Field(
+        ge=Decimal("0.0"),
+        le=Decimal("1000000.0"),
+        description="Consumo médio mensal estimado (kWh).",
+    )
+    tipo_ligacao: Literal["monofasico", "bifasico", "trifasico"] = Field(
+        default="monofasico",
+        description=(
+            "Tipo de ligação para piso de custo de disponibilidade (art. 291: 30/50/100 kWh; "
+            "bifásico 2 condutores usa 30 kWh — informe 'monofasico' nesse caso)."
+        ),
+    )
+    tarifa_convencional_kwh: Decimal = Field(
+        gt=Decimal("0.0"),
+        le=Decimal("1000.0"),
+        description="Tarifa homologada Convencional (TUSD+TE, R$/kWh, sem tributos).",
+    )
+    tarifa_ponta_kwh: Decimal = Field(
+        ge=Decimal("0.0"),
+        le=Decimal("1000.0"),
+        description="Tarifa homologada Branca — posto Ponta (R$/kWh, sem tributos).",
+    )
+    tarifa_intermediario_kwh: Decimal = Field(
+        ge=Decimal("0.0"),
+        le=Decimal("1000.0"),
+        description="Tarifa homologada Branca — posto Intermediário (R$/kWh, sem tributos).",
+    )
+    tarifa_fora_ponta_kwh: Decimal = Field(
+        ge=Decimal("0.0"),
+        le=Decimal("1000.0"),
+        description="Tarifa homologada Branca — posto Fora Ponta (R$/kWh, sem tributos).",
+    )
+    pct_ponta_informado: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.0"),
+        le=Decimal("100.0"),
+        description="Percentual opcional de consumo na Ponta (0 a 100%).",
+    )
+    pct_inter_informado: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.0"),
+        le=Decimal("100.0"),
+        description="Percentual opcional de consumo no Intermediário (0 a 100%).",
+    )
+    elegivel_tsee_ou_desconto_social: bool = Field(
+        default=False,
+        description="Se True, bloqueia Tarifa Branca (vedada na Baixa Renda / TSEE / Desconto).",
+    )
+    possui_geracao_distribuida: bool = Field(
+        default=False,
+        description="Indica micro/minigeração distribuída (SCEE) para alerta Tarifa Hora Certa.",
+    )
+    icms_aliquota: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.0"),
+        lt=Decimal("1.0"),
+        description="Alíquota opcional de ICMS em fração decimal (ex.: 0.18 para 18%).",
+    )
+    pis_cofins_aliquota: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.0"),
+        lt=Decimal("1.0"),
+        description="Alíquota opcional de PIS/COFINS em fração decimal (ex.: 0.05 para 5%).",
+    )
+    cosip_fixa_brl: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        le=Decimal("10000.00"),
+        description="Valor fixo mensal opcional de COSIP/CIP (R$).",
+    )
+
+    @field_validator(
+        "consumo_mensal_kwh",
+        "tarifa_convencional_kwh",
+        "tarifa_ponta_kwh",
+        "tarifa_intermediario_kwh",
+        "tarifa_fora_ponta_kwh",
+        "pct_ponta_informado",
+        "pct_inter_informado",
+        "icms_aliquota",
+        "pis_cofins_aliquota",
+        "cosip_fixa_brl",
+        mode="before",
+    )
+    @classmethod
+    def _reject_non_finite(cls, value: object) -> object:
+        if isinstance(value, Decimal) and not value.is_finite():
+            raise ValueError("Valores decimais devem ser finitos (não NaN/Infinity).")
+        if isinstance(value, str) and value.strip().lower() in {
+            "nan",
+            "inf",
+            "+inf",
+            "-inf",
+            "infinity",
+            "+infinity",
+            "-infinity",
+        }:
+            raise ValueError("Valores decimais devem ser finitos (não NaN/Infinity).")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_rates_and_profile(self) -> AneelTarifaBrancaInput:
+        icms = self.icms_aliquota if self.icms_aliquota is not None else Decimal("0")
+        pis = self.pis_cofins_aliquota if self.pis_cofins_aliquota is not None else Decimal("0")
+        if icms + pis >= Decimal("1"):
+            raise ValueError(
+                "icms_aliquota + pis_cofins_aliquota deve ser estritamente menor que 1."
+            )
+        has_p = self.pct_ponta_informado is not None
+        has_i = self.pct_inter_informado is not None
+        if has_p != has_i:
+            raise ValueError(
+                "Informe `pct_ponta_informado` e `pct_inter_informado` juntos, ou omita ambos."
+            )
+        if (
+            self.pct_ponta_informado is not None
+            and self.pct_inter_informado is not None
+            and self.pct_ponta_informado + self.pct_inter_informado > Decimal("100")
+        ):
+            raise ValueError("pct_ponta_informado + pct_inter_informado não pode exceder 100%.")
+        return self
+
+
+class AneelTarifaBrancaCenario(BaseModel):
+    """Cenário comparativo determinístico entre Convencional e Tarifa Branca."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nome: Literal["conservador_estresse", "perfil_informado", "otimista"]
+    pct_ponta: Decimal
+    pct_intermediario: Decimal
+    pct_fora_ponta: Decimal
+    consumo_faturado_kwh: Decimal
+    valor_convencional_brl: Decimal
+    valor_branca_brl: Decimal
+    diferenca_brl: Decimal
+    economia_percentual: Decimal | None = None
+    vantajosa: bool
+    piso_disponibilidade_aplicado: bool
+
+
+class AneelTarifaBrancaResult(BaseModel):
+    """Resultado conservador da simulação de Tarifa Branca e aviso Tarifa Hora Certa."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    elegivel_tarifa_branca: bool
+    bloqueio_motivo: str | None = None
+    custo_disponibilidade_kwh: int
+    piso_disponibilidade_aplicado: bool
+    tributos_aplicados: bool
+    tributos_divisor: Decimal | None = None
+    cosip_aplicada_brl: Decimal
+    pct_ponta_equilibrio_max: Decimal | None = None
+    cenarios: list[AneelTarifaBrancaCenario]
+    recomendacao: Literal[
+        "bloqueada_baixa_renda",
+        "manter_convencional",
+        "avaliar_com_medicao_horaria",
+        "favoravel_com_cautela",
+    ]
+    aviso_hora_certa: str | None = None
+    aviso_geracao_distribuida: str | None = None
+    ressalvas: list[str]
+    resumo: str
+    aviso_legal: str
+
+
 class AnatelTelecomInput(StrictZeroPIIModel):
     """Entrada anônima para direitos em telecomunicações (Novo RGC Anatel Res. 765/2023)."""
 
@@ -788,6 +960,9 @@ __all__ = [
     "AnatelTelecomResult",
     "AneelEnergiaInput",
     "AneelEnergiaResult",
+    "AneelTarifaBrancaCenario",
+    "AneelTarifaBrancaInput",
+    "AneelTarifaBrancaResult",
     "AnsPlanoSaudeInput",
     "AnsPlanoSaudeResult",
     "CdcInput",

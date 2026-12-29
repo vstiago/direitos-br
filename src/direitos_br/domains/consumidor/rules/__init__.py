@@ -5,6 +5,7 @@ from direitos_br.domains.consumidor.rules.anatel import evaluate_anatel_telecom
 from direitos_br.domains.consumidor.rules.aneel import (
     calculate_prodist_compensation,
     evaluate_aneel_energia,
+    evaluate_aneel_tarifa_branca,
 )
 from direitos_br.domains.consumidor.rules.ans import evaluate_ans_plano_saude
 from direitos_br.domains.consumidor.rules.cdc import evaluate_cdc
@@ -15,6 +16,7 @@ __all__ = [
     "evaluate_anac_voo",
     "evaluate_anatel_telecom",
     "evaluate_aneel_energia",
+    "evaluate_aneel_tarifa_branca",
     "evaluate_ans_plano_saude",
     "evaluate_cdc",
     "evaluate_jec_routing",
