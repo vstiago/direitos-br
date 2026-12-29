@@ -7,15 +7,18 @@ import hashlib
 import importlib
 import importlib.util
 import io
+import json
 import os
+import re
 import sys
+import tempfile
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 import httpx
 from ecobr_core.snapshots import assert_safe_https_url
@@ -24,6 +27,7 @@ from etl.aneel.schema import (
     ANEEL_ALLOWED_HOSTS,
     ANEEL_CKAN_BASE_URL,
     VALID_UFS,
+    classify_unit,
     is_cpf_like,
     normalize_cnpj,
     normalize_compact,
@@ -31,6 +35,20 @@ from etl.aneel.schema import (
     parse_decimal_br_or_en,
     parse_iso_or_br_date,
 )
+
+_PACKAGE_ID_RE = re.compile(r"^[a-zA-Z0-9-]+$")
+_MAX_CKAN_JSON_BYTES = 10 * 1024 * 1024  # 10 MiB
+
+
+@dataclass
+class ParseStats:
+    """Contadores auditáveis de qualidade/descarte na ingestão."""
+
+    dropped_invalid_value_count: int = 0
+    dropped_unknown_unit_count: int = 0
+    dropped_pii_count: int = 0
+    componentes_has_acessante_col: bool | None = None
+
 
 csv.field_size_limit(min(sys.maxsize, 10_000_000))
 
@@ -217,8 +235,10 @@ def fetch_ckan_resources(
     timeout: float = 30.0,
 ) -> list[CkanResource]:
     """Consulta `package_show` na API CKAN da ANEEL com validação estrita de URL HTTPS."""
+    if not _PACKAGE_ID_RE.match(package_id):
+        raise ValueError(f"package_id CKAN inválido: {package_id!r}")
     url = assert_safe_https_url(
-        f"{ANEEL_CKAN_BASE_URL}?id={package_id}",
+        f"{ANEEL_CKAN_BASE_URL}?id={quote(package_id, safe='')}",
         allowed_hosts=allowed_hosts,
     )
     own_client = client is None
@@ -228,29 +248,41 @@ def fetch_ckan_resources(
     try:
         payload: Any = None
         for hop in range(_MAX_REDIRECTS + 1):
-            resp = active_client.get(
+            with active_client.stream(
+                "GET",
                 current_url,
                 follow_redirects=False,
                 headers={"User-Agent": "direitos-br-etl-aneel/1.0"},
-            )
-            if resp.status_code in _REDIRECT_STATUSES:
-                if hop >= _MAX_REDIRECTS:
-                    raise ValueError(
-                        f"Limite de redirects ({_MAX_REDIRECTS}) excedido para {current_url}."
+            ) as resp:
+                if resp.status_code in _REDIRECT_STATUSES:
+                    if hop >= _MAX_REDIRECTS:
+                        raise ValueError(
+                            f"Limite de redirects ({_MAX_REDIRECTS}) excedido para {current_url}."
+                        )
+                    location = resp.headers.get("location")
+                    if not location:
+                        raise ValueError(
+                            f"Redirect HTTP {resp.status_code} sem Location em {current_url}."
+                        )
+                    current_url = assert_safe_https_url(
+                        urljoin(current_url, location),
+                        allowed_hosts=allowed_hosts,
                     )
-                location = resp.headers.get("location")
-                if not location:
-                    raise ValueError(
-                        f"Redirect HTTP {resp.status_code} sem Location em {current_url}."
-                    )
-                current_url = assert_safe_https_url(
-                    urljoin(current_url, location),
-                    allowed_hosts=allowed_hosts,
-                )
-                continue
-            resp.raise_for_status()
-            payload = resp.json()
-            break
+                    continue
+                resp.raise_for_status()
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in resp.iter_bytes(chunk_size=65_536):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > _MAX_CKAN_JSON_BYTES:
+                        raise ValueError(
+                            f"Resposta CKAN excedeu limite de {_MAX_CKAN_JSON_BYTES} bytes."
+                        )
+                    chunks.append(chunk)
+                payload = json.loads(b"".join(chunks).decode("utf-8"))
+                break
     finally:
         if own_client:
             active_client.close()
@@ -303,7 +335,13 @@ def download_file_safe(
     """Baixa arquivo via streaming validando HTTPS/host em cada redirect e retorna SHA-256."""
     current_url = assert_safe_https_url(url, allowed_hosts=allowed_hosts)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = dest.with_name(f"{dest.name}.part")
+    with tempfile.NamedTemporaryFile(
+        dir=dest.parent,
+        prefix=f"{dest.name}.",
+        suffix=".part",
+        delete=False,
+    ) as tmp_fh:
+        tmp_path = Path(tmp_fh.name)
 
     own_client = client is None
     active_client = httpx.Client(timeout=timeout, follow_redirects=False) if own_client else client
@@ -399,9 +437,13 @@ def _get_cell(row: dict[str, Any], col: str | None) -> str:
 def _iter_csv_dicts(path: Path) -> tuple[list[str], Iterator[dict[str, str]]]:
     encoding, delimiter = detect_encoding_and_delimiter(path)
     fh = path.open("r", encoding=encoding, newline="", errors="replace")
-    wrapper: io.TextIOBase = fh
-    reader = csv.DictReader(wrapper, delimiter=delimiter)
-    fieldnames = list(reader.fieldnames or [])
+    try:
+        wrapper: io.TextIOBase = fh
+        reader = csv.DictReader(wrapper, delimiter=delimiter)
+        fieldnames = list(reader.fieldnames or [])
+    except Exception:
+        fh.close()
+        raise
 
     def _gen() -> Iterator[dict[str, str]]:
         try:
@@ -419,21 +461,32 @@ def _iter_parquet_dicts(
     pq = importlib.import_module("pyarrow.parquet")
 
     pf = pq.ParquetFile(path)
-    all_columns: list[str] = list(pf.schema.names)
-    fieldmap = _build_fieldmap(all_columns)
-    wanted_compact = {normalize_compact(a) for a in wanted_aliases}
-    selected_cols = [col for compact, col in fieldmap.items() if compact in wanted_compact]
-    read_cols = selected_cols if selected_cols else None
+    try:
+        all_columns: list[str] = list(pf.schema.names)
+        fieldmap = _build_fieldmap(all_columns)
+        wanted_compact = {normalize_compact(a) for a in wanted_aliases}
+        selected_cols = [col for compact, col in fieldmap.items() if compact in wanted_compact]
+        read_cols = selected_cols if selected_cols else None
+    except Exception:
+        close_fn = getattr(pf, "close", None)
+        if callable(close_fn):
+            close_fn()
+        raise
 
     def _gen() -> Iterator[dict[str, Any]]:
-        for batch in pf.iter_batches(batch_size=50_000, columns=read_cols):
-            batch_dict: dict[str, list[Any]] = batch.to_pydict()
-            col_names = list(batch_dict.keys())
-            if not col_names:
-                continue
-            num_rows = len(batch_dict[col_names[0]])
-            for idx in range(num_rows):
-                yield {name: batch_dict[name][idx] for name in col_names}
+        try:
+            for batch in pf.iter_batches(batch_size=50_000, columns=read_cols):
+                batch_dict: dict[str, list[Any]] = batch.to_pydict()
+                col_names = list(batch_dict.keys())
+                if not col_names:
+                    continue
+                num_rows = len(batch_dict[col_names[0]])
+                for idx in range(num_rows):
+                    yield {name: batch_dict[name][idx] for name in col_names}
+        finally:
+            close_fn = getattr(pf, "close", None)
+            if callable(close_fn):
+                close_fn()
 
     return all_columns, _gen()
 
@@ -459,20 +512,32 @@ def classify_component(raw_name: str) -> tuple[str | None, str | None, bool]:
     return None, None, False
 
 
+def _require_columns(
+    source_label: str,
+    cols: dict[str, str | None],
+    required_keys: Sequence[str],
+) -> None:
+    missing = [key for key in required_keys if cols.get(key) is None]
+    if missing:
+        raise ValueError(f"Colunas obrigatórias ausentes em {source_label}: {', '.join(missing)}.")
+
+
 def _is_tarifa_aplicacao(raw_base: str) -> bool:
-    norm = normalize_text(raw_base)
-    return not norm or norm == "TARIFA DE APLICACAO"
+    return normalize_text(raw_base) == "TARIFA DE APLICACAO"
 
 
 def _is_acessante_na(raw_acessante: str) -> bool:
     norm = normalize_text(raw_acessante)
-    return not norm or norm == "NAO SE APLICA"
+    # Em tarifas-distribuidoras ANEEL, célula vazia ou "Não se aplica" significa sem acessante;
+    # qualquer nome de cooperativa/acessante é estritamente rejeitado.
+    return norm in {"", "NAO SE APLICA", "NA", "N A"}
 
 
 def parse_tarifas_file(
     path: Path,
     *,
     inspector: SchemaInspector | None = None,
+    stats: ParseStats | None = None,
 ) -> Iterator[TarifaRow]:
     """Lê `tarifas-distribuidoras` em streaming filtrando `B1`/`B2`/`A4` e Tarifa de Aplicação."""
     if path.suffix.lower() == ".parquet":
@@ -487,6 +552,11 @@ def parse_tarifas_file(
 
     fieldmap = _build_fieldmap(fieldnames)
     cols = {key: _resolve_col(fieldmap, aliases) for key, aliases in TARIFA_COL_ALIASES.items()}
+    _require_columns(
+        source_key,
+        cols,
+        ("base", "subgrupo", "inicio", "tusd", "te", "acessante"),
+    )
 
     for row in row_iter:
         raw_base = _get_cell(row, cols["base"])
@@ -513,10 +583,19 @@ def parse_tarifas_file(
 
         sigla = _get_cell(row, cols["sigla"])
         raw_cnpj = _get_cell(row, cols["cnpj"])
-        if raw_cnpj and (is_cpf_like(raw_cnpj) or normalize_cnpj(raw_cnpj) is None):
+        if is_cpf_like(sigla) or (
+            raw_cnpj and (is_cpf_like(raw_cnpj) or normalize_cnpj(raw_cnpj) is None)
+        ):
+            if stats is not None:
+                stats.dropped_pii_count += 1
             continue
         cnpj = normalize_cnpj(raw_cnpj)
         if not sigla and cnpj is None:
+            continue
+
+        if classify_unit(raw_unidade) is None:
+            if stats is not None:
+                stats.dropped_unknown_unit_count += 1
             continue
 
         inicio = parse_iso_or_br_date(_get_cell(row, cols["inicio"]))
@@ -524,8 +603,12 @@ def parse_tarifas_file(
             continue
         fim = parse_iso_or_br_date(_get_cell(row, cols["fim"]))
 
-        tusd = parse_decimal_br_or_en(_get_cell(row, cols["tusd"])) or Decimal("0")
-        te = parse_decimal_br_or_en(_get_cell(row, cols["te"])) or Decimal("0")
+        tusd = parse_decimal_br_or_en(_get_cell(row, cols["tusd"]))
+        te = parse_decimal_br_or_en(_get_cell(row, cols["te"]))
+        if tusd is None or te is None:
+            if stats is not None:
+                stats.dropped_invalid_value_count += 1
+            continue
 
         yield TarifaRow(
             cnpj=cnpj,
@@ -549,6 +632,7 @@ def parse_componentes_file(
     path: Path,
     *,
     inspector: SchemaInspector | None = None,
+    stats: ParseStats | None = None,
 ) -> Iterator[ComponenteRow]:
     """Lê `componentes-tarifarias` (Parquet em batches ou CSV streaming) para Fio B e CDE."""
     if path.suffix.lower() == ".parquet":
@@ -563,6 +647,14 @@ def parse_componentes_file(
 
     fieldmap = _build_fieldmap(fieldnames)
     cols = {key: _resolve_col(fieldmap, aliases) for key, aliases in TARIFA_COL_ALIASES.items()}
+    _require_columns(
+        source_key,
+        cols,
+        ("base", "subgrupo", "inicio", "componente", "valor_componente"),
+    )
+    has_acessante = cols["acessante"] is not None
+    if stats is not None:
+        stats.componentes_has_acessante_col = has_acessante
 
     for row in row_iter:
         raw_base = _get_cell(row, cols["base"])
@@ -571,7 +663,7 @@ def parse_componentes_file(
         raw_classe = _get_cell(row, cols["classe"])
         raw_unidade = _get_cell(row, cols["unidade"])
         raw_comp = _get_cell(row, cols["componente"])
-        raw_acessante = _get_cell(row, cols["acessante"])
+        raw_acessante = _get_cell(row, cols["acessante"]) if has_acessante else ""
 
         if inspector is not None:
             inspector.record_value("componentes.DscComponenteTarifario", raw_comp)
@@ -582,7 +674,7 @@ def parse_componentes_file(
 
         if not _is_tarifa_aplicacao(raw_base):
             continue
-        if not _is_acessante_na(raw_acessante):
+        if has_acessante and not _is_acessante_na(raw_acessante):
             continue
         subgrupo = normalize_compact(raw_subgrupo)
         if subgrupo not in {"B1", "B2", "A4"}:
@@ -594,10 +686,19 @@ def parse_componentes_file(
 
         sigla = _get_cell(row, cols["sigla"])
         raw_cnpj = _get_cell(row, cols["cnpj"])
-        if raw_cnpj and (is_cpf_like(raw_cnpj) or normalize_cnpj(raw_cnpj) is None):
+        if is_cpf_like(sigla) or (
+            raw_cnpj and (is_cpf_like(raw_cnpj) or normalize_cnpj(raw_cnpj) is None)
+        ):
+            if stats is not None:
+                stats.dropped_pii_count += 1
             continue
         cnpj = normalize_cnpj(raw_cnpj)
         if not sigla and cnpj is None:
+            continue
+
+        if classify_unit(raw_unidade) is None:
+            if stats is not None:
+                stats.dropped_unknown_unit_count += 1
             continue
 
         inicio = parse_iso_or_br_date(_get_cell(row, cols["inicio"]))
@@ -606,6 +707,8 @@ def parse_componentes_file(
         fim = parse_iso_or_br_date(_get_cell(row, cols["fim"]))
         valor = parse_decimal_br_or_en(_get_cell(row, cols["valor_componente"]))
         if valor is None:
+            if stats is not None:
+                stats.dropped_invalid_value_count += 1
             continue
 
         yield ComponenteRow(
@@ -653,10 +756,13 @@ def parse_indqual_ufs(
         if uf not in VALID_UFS:
             continue
         raw_cnpj = _get_cell(row, col_cnpj)
-        if raw_cnpj and (is_cpf_like(raw_cnpj) or normalize_cnpj(raw_cnpj) is None):
+        raw_sigla = _get_cell(row, col_sigla)
+        if is_cpf_like(raw_sigla) or (
+            raw_cnpj and (is_cpf_like(raw_cnpj) or normalize_cnpj(raw_cnpj) is None)
+        ):
             continue
         cnpj = normalize_cnpj(raw_cnpj)
-        sigla = normalize_text(_get_cell(row, col_sigla))
+        sigla = normalize_text(raw_sigla)
         if cnpj:
             by_cnpj.setdefault(cnpj, set()).add(uf)
         if sigla:
@@ -741,6 +847,7 @@ __all__ = [
     "TARIFA_COL_ALIASES",
     "CkanResource",
     "ComponenteRow",
+    "ParseStats",
     "SchemaInspector",
     "TarifaRow",
     "classify_component",

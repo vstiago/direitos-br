@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -25,6 +26,8 @@ from etl.aneel.schema import (
     DEFAULT_FIO_B_TUSD_NUM,
     DEFAULT_MAX_ARCHIVE_BYTES,
     DEFAULT_MAX_MISSING_B1_RATIO,
+    DEFAULT_MEDIAN_B1_TOTAL_MAX,
+    DEFAULT_MEDIAN_B1_TOTAL_MIN,
     DEFAULT_MIN_DISTRIBUIDORAS,
     INDQUAL_PACKAGE_ID,
     IRRIGACAO_DESCONTOS_ART186,
@@ -36,6 +39,7 @@ from etl.aneel.schema import (
     TOP_20_CONCESSIONARIAS,
     PostoPontaEntry,
     canonical_json_bytes,
+    classify_unit,
     compute_median_int,
     compute_semantic_sha256,
     encode_demand_to_int_checked,
@@ -46,6 +50,7 @@ from etl.aneel.schema import (
 )
 from etl.aneel.sources import (
     ComponenteRow,
+    ParseStats,
     SchemaInspector,
     TarifaRow,
     classify_component,
@@ -58,6 +63,17 @@ from etl.aneel.sources import (
     select_indqual_resource,
     select_tarifas_resource,
 )
+
+_REH_NUM_YEAR_RE = re.compile(r"(\d[\d.]*)\s*/\s*(\d{4})")
+
+
+def _reh_sort_key(reh: str) -> tuple[int, int, str]:
+    match = _REH_NUM_YEAR_RE.search(reh)
+    if not match:
+        return (0, 0, reh)
+    num = int(match.group(1).replace(".", ""))
+    year = int(match.group(2))
+    return (year, num, reh)
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -79,10 +95,7 @@ def _agent_key(cnpj: str | None, sigla: str) -> str:
 
 
 def _is_demand_unit(unit: str) -> bool:
-    compact = unit.upper().replace(" ", "")
-    has_kw = "KW" in compact and "KWH" not in compact
-    has_mw = "MW" in compact and "MWH" not in compact
-    return has_kw or has_mw
+    return classify_unit(unit) in {"demand_kw", "demand_mw"}
 
 
 def _posto_bucket(posto: str) -> str:
@@ -196,11 +209,11 @@ class _CompAccumulator:
         return sum(self.fio_b_values.values())
 
     def cde_total(self) -> int | None:
-        tusd_map = self.cde_tusd_exact if self.cde_tusd_exact else self.cde_tusd_variant
-        te_map = self.cde_te_exact if self.cde_te_exact else self.cde_te_variant
-        if not tusd_map and not te_map:
+        # Soma estritamente rótulos exatos (TUSD_CDE / TE_CDE) para evitar dupla contagem
+        # entre variantes sobrepostas (ex.: ESCASSEZ vs. ESCASSEZ_HIDRICA vs. COVID).
+        if not self.cde_tusd_exact and not self.cde_te_exact:
             return None
-        return sum(tusd_map.values()) + sum(te_map.values())
+        return sum(self.cde_tusd_exact.values()) + sum(self.cde_te_exact.values())
 
 
 def _select_effective_window(
@@ -214,34 +227,28 @@ def _select_effective_window(
     active = [r for r in candidates if r.fim is None or r.fim >= as_of]
     pool = active if active else candidates
     prorrogada = not bool(active)
-    best = max(pool, key=lambda r: (r.inicio, r.reh))
+    best = max(pool, key=lambda r: (r.inicio, _reh_sort_key(r.reh)))
     return best.inicio, best.fim, best.reh, prorrogada
 
 
 def _select_component_window(
     rows: Sequence[ComponenteRow],
     *,
-    as_of: date,
     target_inicio: date,
     target_reh: str,
-) -> list[ComponenteRow]:
+) -> tuple[list[ComponenteRow], bool]:
+    """Seleciona somente componentes da mesma janela `vigencia_ini`/`reh` (sem cruzar anos)."""
     if not rows:
-        return []
+        return [], False
     exact = [
         r for r in rows if r.inicio == target_inicio and (not target_reh or r.reh == target_reh)
     ]
     if exact:
-        return exact
+        return exact, False
     same_start = [r for r in rows if r.inicio == target_inicio]
     if same_start:
-        return same_start
-    candidates = [r for r in rows if r.inicio <= as_of]
-    if not candidates:
-        return []
-    active = [r for r in candidates if r.fim is None or r.fim >= as_of]
-    pool = active if active else candidates
-    best_inicio = max(pool, key=lambda r: (r.inicio, r.reh)).inicio
-    return [r for r in pool if r.inicio == best_inicio]
+        return same_start, False
+    return [], True
 
 
 def _index_postos_ponta(
@@ -272,7 +279,7 @@ def _match_posto_ponta(
         sigla_norm = normalize_text(sigla)
         if sigla_norm in by_alias:
             entry = by_alias[sigla_norm]
-    if entry is None or not entry.has_valid_ponta:
+    if entry is None or not entry.has_valid_ponta or entry.status == "divergencia_a_confirmar":
         return None
     return {
         "ini": entry.ponta_ini,
@@ -322,11 +329,12 @@ def _compile_distribuidora(
     ponta_by_alias: dict[str, PostoPontaEntry],
     fio_b_matched: set[str],
     cde_matched: set[str],
-) -> tuple[dict[str, Any] | None, int]:
+    cde_ignored: set[str],
+) -> tuple[dict[str, Any] | None, int, bool]:
     rounding_count = 0
     window = _select_effective_window(tarifa_rows, as_of)
     if window is None:
-        return None, 0
+        return None, 0, False
     vig_ini, vig_fim, reh, prorrogada = window
     selected_tarifas = [r for r in tarifa_rows if r.inicio == vig_ini and r.reh == reh]
     if not selected_tarifas:
@@ -352,9 +360,8 @@ def _compile_distribuidora(
             rounding_count += int(r1) + int(r2)
             _put_tarifa(energy_store, f"{row.subgrupo}:{mod}:{posto}", priority, en_tusd, en_te)
 
-    selected_comps = _select_component_window(
+    selected_comps, comp_mismatch = _select_component_window(
         comp_rows,
-        as_of=as_of,
         target_inicio=vig_ini,
         target_reh=reh,
     )
@@ -370,8 +377,10 @@ def _compile_distribuidora(
             continue
         if family == "FIO_B":
             fio_b_matched.add(crow.componente_raw)
-        else:
+        elif is_exact:
             cde_matched.add(crow.componente_raw)
+        else:
+            cde_ignored.add(crow.componente_raw)
         posto = _posto_bucket(crow.posto)
         priority = _class_priority(crow.subgrupo, crow.classe, crow.subclasse, crow.detalhe)
         bucket_key = (crow.subgrupo, mod, posto)
@@ -450,7 +459,7 @@ def _compile_distribuidora(
     b1 = _bt_block("B1")
     b2 = _bt_block("B2")
     if b1 is None and b2 is None and a4 is None:
-        return None, rounding_count
+        return None, rounding_count, comp_mismatch
 
     sigla_norm = normalize_text(sigla)
     ufs_set: set[str] = set()
@@ -477,6 +486,7 @@ def _compile_distribuidora(
             "ponta": ponta,
         },
         rounding_count,
+        comp_mismatch,
     )
 
 
@@ -488,6 +498,19 @@ def _check_non_negative(dist_id: str, obj: Any, path: str = "") -> None:
         raise RuntimeError(f"Circuit breaker: valor negativo em {dist_id} ({path}={obj}).")
 
 
+def _check_fio_b_ratio(dist_id: str, label: str, fio_b: Any, tusd: Any) -> None:
+    if (
+        isinstance(fio_b, int)
+        and isinstance(tusd, int)
+        and tusd >= 0
+        and fio_b * DEFAULT_FIO_B_TUSD_DEN > tusd * DEFAULT_FIO_B_TUSD_NUM
+    ):
+        raise RuntimeError(
+            f"Circuit breaker: fio_b > tusd (+1%) em {dist_id} ({label}: fio_b={fio_b}, "
+            f"tusd={tusd})."
+        )
+
+
 def validate_circuit_breakers(
     distribuidoras: Sequence[dict[str, Any]],
     *,
@@ -497,8 +520,10 @@ def validate_circuit_breakers(
     max_missing_b1_ratio: Decimal = DEFAULT_MAX_MISSING_B1_RATIO,
     require_top_concessionarias: bool = True,
     top_concessionarias: Sequence[tuple[str, tuple[str, ...]]] = TOP_20_CONCESSIONARIAS,
+    median_b1_total_min: int = DEFAULT_MEDIAN_B1_TOTAL_MIN,
+    median_b1_total_max: int = DEFAULT_MEDIAN_B1_TOTAL_MAX,
 ) -> None:
-    """Valida limites de integridade, cobertura e tamanho antes de publicar snapshot."""
+    """Valida limites de integridade, cobertura, escala e tamanho antes de publicar snapshot."""
     total = len(distribuidoras)
     if total < min_distribuidoras:
         raise RuntimeError(
@@ -536,21 +561,33 @@ def validate_circuit_breakers(
         fio_b = b1.get("fio_b") if isinstance(b1, dict) else None
         if not isinstance(conv, dict):
             missing_b1_conv += 1
+        else:
+            b1_tusd = conv.get("tusd")
+            b1_te = conv.get("te")
+            if not isinstance(b1_tusd, int) or b1_tusd <= 0:
+                raise RuntimeError(
+                    f"Circuit breaker: b1.conv.tusd deve ser > 0 em {dist_id} ({b1_tusd!r})."
+                )
+            if not isinstance(b1_te, int) or b1_te <= 0:
+                raise RuntimeError(
+                    f"Circuit breaker: b1.conv.te deve ser > 0 em {dist_id} ({b1_te!r})."
+                )
+            _check_fio_b_ratio(dist_id, "b1.conv", fio_b, b1_tusd)
         if fio_b is None:
             missing_b1_fio_b += 1
 
-        if isinstance(conv, dict) and isinstance(fio_b, int):
-            tusd = conv.get("tusd")
-            # Tolerância exata de 1% sem float: fio_b * 100 <= tusd * 101
-            if (
-                isinstance(tusd, int)
-                and tusd >= 0
-                and fio_b * DEFAULT_FIO_B_TUSD_DEN > tusd * DEFAULT_FIO_B_TUSD_NUM
-            ):
-                raise RuntimeError(
-                    f"Circuit breaker: fio_b > tusd (+1%) em {dist_id} "
-                    f"(fio_b={fio_b}, tusd={tusd})."
-                )
+        b2 = dist.get("b2")
+        if isinstance(b2, dict) and isinstance(b2.get("conv"), dict):
+            _check_fio_b_ratio(dist_id, "b2.conv", b2.get("fio_b"), b2["conv"].get("tusd"))
+
+        a4 = dist.get("a4")
+        if isinstance(a4, dict):
+            for mod_name in ("verde", "azul"):
+                mod = a4.get(mod_name)
+                if isinstance(mod, dict) and isinstance(mod.get("fp"), dict):
+                    _check_fio_b_ratio(
+                        dist_id, f"a4.{mod_name}.fp", mod.get("fio_b"), mod["fp"].get("tusd")
+                    )
 
     if total > 0:
         if Decimal(missing_b1_conv) > max_missing_b1_ratio * Decimal(total):
@@ -563,6 +600,16 @@ def validate_circuit_breakers(
                 f"Circuit breaker: b1.fio_b ausente em {missing_b1_fio_b}/{total} "
                 f"(limite {max_missing_b1_ratio:.2%})."
             )
+
+    resumo = _compute_resumo_nacional(distribuidoras)
+    b1_total_med = resumo.get("b1_total_mediana")
+    if isinstance(b1_total_med, int) and not (
+        median_b1_total_min <= b1_total_med <= median_b1_total_max
+    ):
+        raise RuntimeError(
+            f"Circuit breaker: mediana nacional b1_total fora da faixa de sanidade "
+            f"({b1_total_med} fora de [{median_b1_total_min}, {median_b1_total_max}])."
+        )
 
 
 def _compute_resumo_nacional(distribuidoras: Sequence[dict[str, Any]]) -> dict[str, int | None]:
@@ -643,7 +690,7 @@ def build_aneel_snapshot(
 
         if tarifas_csv is not None:
             resolved_tarifas = tarifas_csv
-            source_meta["tarifas_origin"] = str(tarifas_csv)
+            source_meta["tarifas_origin"] = tarifas_csv.name
             source_meta["tarifas_format"] = tarifas_csv.suffix.lstrip(".").upper() or "CSV"
             source_meta["tarifas_sha256"] = _sha256_file(tarifas_csv)
         else:
@@ -668,7 +715,7 @@ def build_aneel_snapshot(
             resolved_componentes = list(componentes_inputs)
             source_meta["componentes_sources"] = [
                 {
-                    "origin": str(p),
+                    "origin": p.name,
                     "format": p.suffix.lstrip(".").upper() or "CSV",
                     "sha256": _sha256_file(p),
                 }
@@ -700,7 +747,7 @@ def build_aneel_snapshot(
         resolved_indqual: Path | None = None
         if indqual_csv is not None:
             resolved_indqual = indqual_csv
-            source_meta["indqual_origin"] = str(indqual_csv)
+            source_meta["indqual_origin"] = indqual_csv.name
             source_meta["indqual_sha256"] = _sha256_file(indqual_csv)
         elif tarifas_csv is None:
             iq_resources = fetch_ckan_resources(INDQUAL_PACKAGE_ID, allowed_hosts=allowed_hosts)
@@ -720,9 +767,10 @@ def build_aneel_snapshot(
                     iq_res.last_modified.isoformat() if iq_res.last_modified else None
                 )
 
+        parse_stats = ParseStats()
         tarifas_by_agent: dict[str, list[TarifaRow]] = {}
         agent_meta: dict[str, tuple[str | None, str]] = {}
-        for trow in parse_tarifas_file(resolved_tarifas, inspector=inspector):
+        for trow in parse_tarifas_file(resolved_tarifas, inspector=inspector, stats=parse_stats):
             key = _agent_key(trow.cnpj, trow.sigla)
             tarifas_by_agent.setdefault(key, []).append(trow)
             if key not in agent_meta:
@@ -730,7 +778,7 @@ def build_aneel_snapshot(
 
         comps_by_agent: dict[str, list[ComponenteRow]] = {}
         for comp_path in resolved_componentes:
-            for crow in parse_componentes_file(comp_path, inspector=inspector):
+            for crow in parse_componentes_file(comp_path, inspector=inspector, stats=parse_stats):
                 key = _agent_key(crow.cnpj, crow.sigla)
                 comps_by_agent.setdefault(key, []).append(crow)
 
@@ -748,11 +796,13 @@ def build_aneel_snapshot(
 
         fio_b_matched: set[str] = set()
         cde_matched: set[str] = set()
+        cde_ignored: set[str] = set()
         rounding_applied_count = 0
+        component_window_mismatch_count = 0
         distribuidoras: list[dict[str, Any]] = []
         for key in sorted(tarifas_by_agent.keys()):
             cnpj, sigla = agent_meta[key]
-            compiled, dist_roundings = _compile_distribuidora(
+            compiled, dist_roundings, comp_mismatch = _compile_distribuidora(
                 key=key,
                 cnpj=cnpj,
                 sigla=sigla,
@@ -765,14 +815,23 @@ def build_aneel_snapshot(
                 ponta_by_alias=ponta_by_alias,
                 fio_b_matched=fio_b_matched,
                 cde_matched=cde_matched,
+                cde_ignored=cde_ignored,
             )
             rounding_applied_count += dist_roundings
+            if comp_mismatch:
+                component_window_mismatch_count += 1
             if compiled is not None:
                 distribuidoras.append(compiled)
 
         source_meta["fio_b_components_matched"] = sorted(fio_b_matched)
         source_meta["cde_components_matched"] = sorted(cde_matched)
+        source_meta["cde_components_ignored"] = sorted(cde_ignored)
         source_meta["rounding_applied_count"] = rounding_applied_count
+        source_meta["component_window_mismatch_count"] = component_window_mismatch_count
+        source_meta["dropped_invalid_value_count"] = parse_stats.dropped_invalid_value_count
+        source_meta["dropped_unknown_unit_count"] = parse_stats.dropped_unknown_unit_count
+        source_meta["dropped_pii_count"] = parse_stats.dropped_pii_count
+        source_meta["componentes_has_acessante_col"] = parse_stats.componentes_has_acessante_col
 
         payload: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
