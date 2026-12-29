@@ -152,7 +152,8 @@
       "slug": "cpfl_piratininga",
       "aliases": [
         "CPFL-PIRATININGA",
-        "CPFL PIRATININGA"
+        "CPFL PIRATININGA",
+        "CPFL-PIRATINING"
       ],
       "cnpj": null,
       "ponta_ini": "18:00",
@@ -316,7 +317,8 @@
         "NEOENERGIA BRASILIA",
         "CEB",
         "CEB-D",
-        "CEB DIS"
+        "CEB DIS",
+        "Neoenergia Brasília"
       ],
       "cnpj": null,
       "ponta_ini": "18:00",
@@ -524,7 +526,8 @@
       "slug": "amazonas_energia",
       "aliases": [
         "AMAZONAS ENERGIA",
-        "AME"
+        "AME",
+        "Âmbar Amazonas"
       ],
       "cnpj": null,
       "ponta_ini": "20:00",
@@ -667,7 +670,8 @@
       "slug": "roraima_energia",
       "aliases": [
         "RORAIMA ENERGIA",
-        "BOA VISTA ENERGIA"
+        "BOA VISTA ENERGIA",
+        "Âmbar Roraima"
       ],
       "cnpj": null,
       "ponta_ini": null,

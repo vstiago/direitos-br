@@ -29,7 +29,7 @@ from etl.aneel.schema import (
     VALID_UFS,
     classify_unit,
     is_cpf_like,
-    normalize_cnpj,
+    normalize_cnpj_with_recovery,
     normalize_compact,
     normalize_text,
     parse_decimal_br_or_en,
@@ -38,6 +38,7 @@ from etl.aneel.schema import (
 
 _PACKAGE_ID_RE = re.compile(r"^[a-zA-Z0-9-]+$")
 _MAX_CKAN_JSON_BYTES = 10 * 1024 * 1024  # 10 MiB
+_PLACEHOLDER_SIGLAS: frozenset[str] = frozenset({"NAO INFORMADO", "NAO SE APLICA", "NA"})
 
 
 @dataclass
@@ -47,6 +48,7 @@ class ParseStats:
     dropped_invalid_value_count: int = 0
     dropped_unknown_unit_count: int = 0
     dropped_pii_count: int = 0
+    cnpj_leading_zero_recovered_count: int = 0
     componentes_has_acessante_col: bool | None = None
 
 
@@ -593,13 +595,19 @@ def parse_tarifas_file(
 
         sigla = _get_cell(row, cols["sigla"])
         raw_cnpj = _get_cell(row, cols["cnpj"])
-        if is_cpf_like(sigla) or (
-            raw_cnpj and (is_cpf_like(raw_cnpj) or normalize_cnpj(raw_cnpj) is None)
-        ):
+        if normalize_text(sigla) in _PLACEHOLDER_SIGLAS:
+            continue
+        if is_cpf_like(sigla) or (raw_cnpj and is_cpf_like(raw_cnpj)):
             if stats is not None:
                 stats.dropped_pii_count += 1
             continue
-        cnpj = normalize_cnpj(raw_cnpj)
+        cnpj, recovered = normalize_cnpj_with_recovery(raw_cnpj)
+        if raw_cnpj and cnpj is None:
+            if stats is not None:
+                stats.dropped_pii_count += 1
+            continue
+        if recovered and stats is not None:
+            stats.cnpj_leading_zero_recovered_count += 1
         if not sigla and cnpj is None:
             continue
 
@@ -700,13 +708,19 @@ def parse_componentes_file(
 
         sigla = _get_cell(row, cols["sigla"])
         raw_cnpj = _get_cell(row, cols["cnpj"])
-        if is_cpf_like(sigla) or (
-            raw_cnpj and (is_cpf_like(raw_cnpj) or normalize_cnpj(raw_cnpj) is None)
-        ):
+        if normalize_text(sigla) in _PLACEHOLDER_SIGLAS:
+            continue
+        if is_cpf_like(sigla) or (raw_cnpj and is_cpf_like(raw_cnpj)):
             if stats is not None:
                 stats.dropped_pii_count += 1
             continue
-        cnpj = normalize_cnpj(raw_cnpj)
+        cnpj, recovered = normalize_cnpj_with_recovery(raw_cnpj)
+        if raw_cnpj and cnpj is None:
+            if stats is not None:
+                stats.dropped_pii_count += 1
+            continue
+        if recovered and stats is not None:
+            stats.cnpj_leading_zero_recovered_count += 1
         if not sigla and cnpj is None:
             continue
 
@@ -774,12 +788,14 @@ def parse_indqual_ufs(
             continue
         raw_cnpj = _get_cell(row, col_cnpj)
         raw_sigla = _get_cell(row, col_sigla)
-        if is_cpf_like(raw_sigla) or (
-            raw_cnpj and (is_cpf_like(raw_cnpj) or normalize_cnpj(raw_cnpj) is None)
-        ):
-            continue
-        cnpj = normalize_cnpj(raw_cnpj)
         sigla = normalize_text(raw_sigla)
+        if sigla in _PLACEHOLDER_SIGLAS:
+            continue
+        if is_cpf_like(raw_sigla) or (raw_cnpj and is_cpf_like(raw_cnpj)):
+            continue
+        cnpj, _ = normalize_cnpj_with_recovery(raw_cnpj)
+        if raw_cnpj and cnpj is None:
+            continue
         if cnpj:
             by_cnpj.setdefault(cnpj, set()).add(uf)
         if sigla:

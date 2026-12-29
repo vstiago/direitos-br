@@ -216,11 +216,16 @@ class _CompAccumulator:
         return sum(self.cde_tusd_exact.values()) + sum(self.cde_te_exact.values())
 
 
+DEFAULT_MAX_PRORROGADA_DAYS = 540
+
+
 def _select_effective_window(
     rows: Sequence[TarifaRow],
     as_of: date,
+    *,
+    max_prorrogada_days: int = DEFAULT_MAX_PRORROGADA_DAYS,
 ) -> tuple[date, date | None, str, bool] | None:
-    """Seleciona vigência ativa para `as_of`, ou a última expirada (`prorrogada=True`)."""
+    """Seleciona vigência ativa para `as_of`, ou prorrogada recente (<= `max_prorrogada_days`)."""
     candidates = [r for r in rows if r.inicio <= as_of]
     if not candidates:
         return None
@@ -228,6 +233,8 @@ def _select_effective_window(
     pool = active if active else candidates
     prorrogada = not bool(active)
     best = max(pool, key=lambda r: (r.inicio, _reh_sort_key(r.reh)))
+    if prorrogada and (best.fim is None or (as_of - best.fim).days > max_prorrogada_days):
+        return None
     return best.inicio, best.fim, best.reh, prorrogada
 
 
@@ -808,6 +815,7 @@ def build_aneel_snapshot(
         cde_ignored: set[str] = set()
         rounding_applied_count = 0
         component_window_mismatch_count = 0
+        dropped_extinct_count = 0
         distribuidoras: list[dict[str, Any]] = []
         for key in sorted(tarifas_by_agent.keys()):
             cnpj, sigla = agent_meta[key]
@@ -831,6 +839,8 @@ def build_aneel_snapshot(
                 component_window_mismatch_count += 1
             if compiled is not None:
                 distribuidoras.append(compiled)
+            else:
+                dropped_extinct_count += 1
 
         source_meta["fio_b_components_matched"] = sorted(fio_b_matched)
         source_meta["cde_components_matched"] = sorted(cde_matched)
@@ -840,6 +850,10 @@ def build_aneel_snapshot(
         source_meta["dropped_invalid_value_count"] = parse_stats.dropped_invalid_value_count
         source_meta["dropped_unknown_unit_count"] = parse_stats.dropped_unknown_unit_count
         source_meta["dropped_pii_count"] = parse_stats.dropped_pii_count
+        source_meta["dropped_extinct_count"] = dropped_extinct_count
+        source_meta["cnpj_leading_zero_recovered_count"] = (
+            parse_stats.cnpj_leading_zero_recovered_count
+        )
         source_meta["componentes_has_acessante_col"] = parse_stats.componentes_has_acessante_col
 
         payload: dict[str, Any] = {
@@ -896,6 +910,22 @@ def build_aneel_snapshot(
             report_dict["present_siglas"] = sorted(
                 {str(d.get("sigla", "")) for d in distribuidoras if d.get("sigla")}
             )
+            report_dict["missing_b1_fio_b"] = [
+                {
+                    "sigla": d.get("sigla"),
+                    "vigencia_ini": d.get("vigencia_ini"),
+                    "vigencia_fim": d.get("vigencia_fim"),
+                    "prorrogada": d.get("prorrogada"),
+                }
+                for d in distribuidoras
+                if not (isinstance(d.get("b1"), dict) and d["b1"].get("fio_b") is not None)
+            ][:50]
+            report_dict["counts_diag"] = {
+                "dropped_extinct_count": dropped_extinct_count,
+                "cnpj_leading_zero_recovered_count": parse_stats.cnpj_leading_zero_recovered_count,
+                "dropped_pii_count": parse_stats.dropped_pii_count,
+                "component_window_mismatch_count": component_window_mismatch_count,
+            }
             (output_dir / "schema-report.json").write_text(
                 json.dumps(report_dict, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
