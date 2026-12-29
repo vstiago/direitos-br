@@ -552,7 +552,11 @@ def validate_circuit_breakers(
             if not any(normalize_text(alias) in present_siglas for alias in aliases):
                 missing_groups.append(group_name)
                 prefix = normalize_text(group_name.split("_", 1)[0])
-                near = sorted(s for s in present_siglas if prefix and (prefix in s or s in prefix))
+                near = sorted(
+                    s
+                    for s in present_siglas
+                    if prefix and len(s) >= 2 and (prefix in s or s in prefix)
+                )
                 if near:
                     hints.append(f"{group_name} ~ {near[:10]}")
         if missing_groups:
@@ -801,7 +805,9 @@ def build_aneel_snapshot(
         ufs_by_cnpj: dict[str, set[str]] = {}
         ufs_by_sigla: dict[str, set[str]] = {}
         if resolved_pdd is not None:
-            ufs_by_cnpj, ufs_by_sigla = parse_pdd_ufs(resolved_pdd, inspector=inspector)
+            ufs_by_cnpj, ufs_by_sigla = parse_pdd_ufs(
+                resolved_pdd, inspector=inspector, stats=parse_stats
+            )
 
         if inspector is not None:
             report_path = output_dir / "schema-report.json"
@@ -961,6 +967,7 @@ def build_aneel_snapshot(
             "com_b2": sum(1 for d in distribuidoras if d.get("b2") is not None),
             "com_a4": sum(1 for d in distribuidoras if d.get("a4") is not None),
             "com_ponta": sum(1 for d in distribuidoras if d.get("ponta") is not None),
+            "com_ufs": sum(1 for d in distribuidoras if bool(d.get("ufs"))),
             "prorrogadas": sum(1 for d in distribuidoras if d.get("prorrogada") is True),
         }
 
@@ -986,10 +993,12 @@ def build_aneel_snapshot(
             "sources": source_meta,
         }
         manifest_path = output_dir / "manifest.json"
-        manifest_path.write_text(
+        tmp_manifest = output_dir / ".manifest.json.tmp"
+        tmp_manifest.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
+        os.replace(tmp_manifest, manifest_path)
         return manifest
 
 

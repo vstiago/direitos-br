@@ -667,3 +667,55 @@ def test_tarifa_branca_parity_python_and_js(ref_date_str: str) -> None:
     for case, js_res in zip(cases, data["out"], strict=True):
         py_res = run_aneel_tarifa_branca(case, reference_date=ref_date).model_dump(mode="json")
         assert js_res == py_res
+
+
+def test_wbs226_js_bounds_calendar_date_length_cap_and_at_parity() -> None:
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    harness = (
+        f"import fs from 'node:fs';\n"
+        f"import {{ parseDecimalParts }} from {(WEB_DIR / 'engines' / 'core.js').as_uri()!r};\n"
+        f"import {{ calculateProdistCompensation, evaluateAneelEnergia }} from "
+        f"{CONSUMIDOR_JS.as_uri()!r};\n"
+        f"const consBundle = JSON.parse(fs.readFileSync({str(CONSUMIDOR_JSON)!r}, 'utf8'));\n"
+        f"const socialBundle = JSON.parse(fs.readFileSync({str(PARAMS_JSON)!r}, 'utf8'));\n"
+        "const out = {};\n"
+        "try { parseDecimalParts('1'.repeat(65)); out.lenBlocked = false; } "
+        "catch { out.lenBlocked = true; }\n"
+        "try { calculateProdistCompensation({ eventos: [{ duracao_horas: '30', "
+        "situacao_emergencia: true, data_evento: '2026-02-31' }] }, consBundle.versions[0]); "
+        "out.badCalBlocked = false; } catch { out.badCalBlocked = true; }\n"
+        "try { calculateProdistCompensation({ dic_apurado_horas: '9000' }, "
+        "consBundle.versions[0]); out.dicCapBlocked = false; } "
+        "catch { out.dicCapBlocked = true; }\n"
+        "try { calculateProdistCompensation({ fic_apurado: 10001 }, "
+        "consBundle.versions[0]); out.ficCapBlocked = false; } "
+        "catch { out.ficCapBlocked = true; }\n"
+        "try { calculateProdistCompensation({ eventos: [{ duracao_horas: '2500' }] }, "
+        "consBundle.versions[0]); out.durCapBlocked = false; } "
+        "catch { out.durCapBlocked = true; }\n"
+        "out.atNoEusdb = calculateProdistCompensation({ grupo_tensao: 'at', "
+        "eventos: [{ duracao_horas: '30', situacao_emergencia: true, "
+        "data_evento: '2026-02-01' }] }, consBundle.versions[0]);\n"
+        "out.preTrig = evaluateAneelEnergia(consBundle, socialBundle, { "
+        "tipo_ocorrencia: 'interrupcao_continuidade', horas_sem_energia: '30', "
+        "compensacao_prodist: { eusdb_medio_brl: '60.00', eventos: [{ duracao_horas: '30', "
+        "situacao_emergencia: true, data_evento: '2025-12-30' }] } }, '2026-06-15');\n"
+        "process.stdout.write(JSON.stringify(out));\n"
+    )
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", harness],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    res = json.loads(proc.stdout)
+    assert res["lenBlocked"] is True
+    assert res["badCalBlocked"] is True
+    assert res["dicCapBlocked"] is True
+    assert res["ficCapBlocked"] is True
+    assert res["durCapBlocked"] is True
+    assert res["atNoEusdb"]["compensacao_dise_brl"] is None
+    assert all(
+        "Gatilho emergencial vigente" not in d for d in res["preTrig"]["direitos_aplicaveis"]
+    )

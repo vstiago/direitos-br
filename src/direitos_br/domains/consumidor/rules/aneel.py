@@ -117,6 +117,7 @@ def _zero_prodist_result(
     aproximado: bool,
     expurgado: bool,
     ressalvas: list[str],
+    compensacao_dise_brl: Decimal | None = _ZERO,
 ) -> ProdistCompensacaoResult:
     return ProdistCompensacaoResult(
         modo_eusdb=modo,
@@ -132,7 +133,7 @@ def _zero_prodist_result(
         ja_compensado_descontado_brl=_ZERO,
         compensacao_janela_liquida_brl=_ZERO,
         compensacao_dicri_brl=_ZERO,
-        compensacao_dise_brl=_ZERO,
+        compensacao_dise_brl=compensacao_dise_brl,
         teto_18x_eusdb_brl=None,
         total_compensacao_estimada_brl=_ZERO,
         abaixo_piso_minimo=False,
@@ -163,6 +164,29 @@ def calculate_prodist_compensation(
 
     modo, eusdb, eusdb_aproximado = _resolve_eusdb(inp, ressalvas)
     if eusdb is None:
+        limite_emerg_pre = Decimal(
+            aneel.emergencia_compensacao_urbana_horas
+            if zona == "urbana"
+            else aneel.emergencia_compensacao_rural_horas
+        )
+        dise_at_no_eusdb = False
+        if inp.grupo_tensao == "at" and prodist.kei_dise_at is None:
+            for ev in inp.eventos:
+                if (
+                    ev.situacao_emergencia
+                    and not origem_externa_distribuicao
+                    and not ev.expurgo_item_178_180a
+                    and ev.duracao_horas > limite_emerg_pre
+                ):
+                    ev_d = ev.data_evento if ev.data_evento is not None else reference_date
+                    if ev_d is None or ev_d >= prodist.dise_efeitos_retroativos_inicio:
+                        dise_at_no_eusdb = True
+                        break
+        if dise_at_no_eusdb:
+            ressalvas.append(
+                "DISE em Alta Tensão (AT): coeficiente kei_dise_at (Eq. 52) pendente de "
+                "conferência literal no PDF PRODIST Módulo 8 v14 — valor monetário omitido (None)."
+            )
         return _zero_prodist_result(
             inp,
             modo=modo,
@@ -170,6 +194,7 @@ def calculate_prodist_compensation(
             aproximado=eusdb_aproximado,
             expurgado=origem_externa_distribuicao or inp.expurgo_item_178_180a,
             ressalvas=ressalvas,
+            compensacao_dise_brl=None if dise_at_no_eusdb else _ZERO,
         )
 
     if inp.janela == "mensal":
@@ -604,7 +629,21 @@ def evaluate_aneel_energia(
                 )
                 or calculo_comp.compensacao_dise_brl is None
             )
-            if superou_emergencia or tem_dise_vigente:
+            dise_events_explicit = (
+                [
+                    ev
+                    for ev in inp.compensacao_prodist.eventos
+                    if ev.situacao_emergencia and ev.data_evento is not None
+                ]
+                if inp.compensacao_prodist is not None
+                else []
+            )
+            somente_dise_pre_vigencia = bool(dise_events_explicit) and all(
+                ev.data_evento is not None
+                and ev.data_evento < aneel.prodist.dise_efeitos_retroativos_inicio
+                for ev in dise_events_explicit
+            )
+            if (superou_emergencia and not somente_dise_pre_vigencia) or tem_dise_vigente:
                 direitos.append(
                     f"Gatilho emergencial vigente desde 01/01/2026: interrupção acima de "
                     f"{gatilho_emerg}h na área {inp.zona}."

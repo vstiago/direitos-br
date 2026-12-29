@@ -433,3 +433,44 @@ def test_pr95_blockers_and_minors_regressions() -> None:
         reference_date=date(2026, 6, 15),
     )
     assert all("Gatilho emergencial vigente" not in d for d in out_normal.direitos_aplicaveis)
+
+
+def test_wbs226_at_dise_without_eusdb_and_pre_vigencia_trigger() -> None:
+    params = load_consumidor_params(date(2026, 6, 15))
+    # M-067/M-071: eusdb is None + grupo AT + DISE pós-2025-12-31 -> compensacao_dise_brl=None
+    res_at = calculate_prodist_compensation(
+        ProdistCompensacaoInput(
+            grupo_tensao="at",
+            eventos=[
+                ProdistEventoInput(
+                    duracao_horas=Decimal("30"),
+                    situacao_emergencia=True,
+                    data_evento=date(2026, 2, 1),
+                )
+            ],
+        ),
+        params,
+    )
+    assert res_at.eusdb_medio_utilizado_brl is None
+    assert res_at.compensacao_dise_brl is None
+    assert any("kei_dise_at" in r for r in res_at.ressalvas)
+
+    # M-070: horas > 24 com único evento DISE explícito pré-2025-12-31 não cita gatilho 2026
+    out_pre = run_aneel_energia(
+        AneelEnergiaInput(
+            tipo_ocorrencia="interrupcao_continuidade",
+            horas_sem_energia=Decimal("30"),
+            compensacao_prodist=ProdistCompensacaoInput(
+                eusdb_medio_brl=Decimal("60.00"),
+                eventos=[
+                    ProdistEventoInput(
+                        duracao_horas=Decimal("30"),
+                        situacao_emergencia=True,
+                        data_evento=date(2025, 12, 30),
+                    )
+                ],
+            ),
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert all("Gatilho emergencial vigente" not in d for d in out_pre.direitos_aplicaveis)

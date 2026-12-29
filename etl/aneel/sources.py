@@ -38,7 +38,19 @@ from etl.aneel.schema import (
 
 _PACKAGE_ID_RE = re.compile(r"^[a-zA-Z0-9-]+$")
 _MAX_CKAN_JSON_BYTES = 10 * 1024 * 1024  # 10 MiB
-_PLACEHOLDER_SIGLAS: frozenset[str] = frozenset({"NAO INFORMADO", "NAO SE APLICA", "NA"})
+_PLACEHOLDER_SIGLAS: frozenset[str] = frozenset({"NAO INFORMADO", "NAO SE APLICA", "NA", "N A"})
+_PLACEHOLDER_CNPJS: frozenset[str] = frozenset(
+    {"-", "N/A", "NA", "N A", "NULL", "NAO INFORMADO", "NAO SE APLICA"}
+)
+
+
+def _is_empty_cnpj_placeholder(raw_cnpj: str) -> bool:
+    stripped = raw_cnpj.strip()
+    if not stripped:
+        return True
+    if stripped == "-":
+        return True
+    return normalize_text(stripped) in _PLACEHOLDER_CNPJS
 
 
 @dataclass
@@ -564,11 +576,17 @@ def parse_tarifas_file(
 
     fieldmap = _build_fieldmap(fieldnames)
     cols = {key: _resolve_col(fieldmap, aliases) for key, aliases in TARIFA_COL_ALIASES.items()}
-    _require_columns(
-        source_key,
-        cols,
-        ("base", "subgrupo", "inicio", "unidade", "tusd", "te", "acessante"),
-    )
+    try:
+        _require_columns(
+            source_key,
+            cols,
+            ("base", "subgrupo", "inicio", "unidade", "tusd", "te", "acessante"),
+        )
+    except Exception:
+        close_fn = getattr(row_iter, "close", None)
+        if callable(close_fn):
+            close_fn()
+        raise
 
     for row in row_iter:
         raw_base = _get_cell(row, cols["base"])
@@ -595,6 +613,8 @@ def parse_tarifas_file(
 
         sigla = _get_cell(row, cols["sigla"])
         raw_cnpj = _get_cell(row, cols["cnpj"])
+        if _is_empty_cnpj_placeholder(raw_cnpj):
+            raw_cnpj = ""
         if normalize_text(sigla) in _PLACEHOLDER_SIGLAS:
             continue
         if is_cpf_like(sigla) or (raw_cnpj and is_cpf_like(raw_cnpj)):
@@ -665,11 +685,17 @@ def parse_componentes_file(
 
     fieldmap = _build_fieldmap(fieldnames)
     cols = {key: _resolve_col(fieldmap, aliases) for key, aliases in TARIFA_COL_ALIASES.items()}
-    _require_columns(
-        source_key,
-        cols,
-        ("base", "subgrupo", "inicio", "unidade", "componente", "valor_componente"),
-    )
+    try:
+        _require_columns(
+            source_key,
+            cols,
+            ("base", "subgrupo", "inicio", "unidade", "componente", "valor_componente"),
+        )
+    except Exception:
+        close_fn = getattr(row_iter, "close", None)
+        if callable(close_fn):
+            close_fn()
+        raise
     has_acessante = cols["acessante"] is not None
     if stats is not None:
         stats.componentes_has_acessante_col = (
@@ -708,6 +734,8 @@ def parse_componentes_file(
 
         sigla = _get_cell(row, cols["sigla"])
         raw_cnpj = _get_cell(row, cols["cnpj"])
+        if _is_empty_cnpj_placeholder(raw_cnpj):
+            raw_cnpj = ""
         if normalize_text(sigla) in _PLACEHOLDER_SIGLAS:
             continue
         if is_cpf_like(sigla) or (raw_cnpj and is_cpf_like(raw_cnpj)):
@@ -762,6 +790,7 @@ def parse_indqual_ufs(
     *,
     inspector: SchemaInspector | None = None,
     source_label: str = "pdd",
+    stats: ParseStats | None = None,
 ) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     """Extrai mapa de UFs por CNPJ e sigla normalizada (PDD ou fonte tabular compatível)."""
     if path.suffix.lower() == ".parquet":
@@ -770,46 +799,58 @@ def parse_indqual_ufs(
     else:
         fieldnames, row_iter = _iter_csv_dicts(path)
 
-    if inspector is not None:
-        inspector.record_headers(f"{source_label}:{path.name}", fieldnames)
+    close_fn = getattr(row_iter, "close", None)
+    try:
+        if inspector is not None:
+            inspector.record_headers(f"{source_label}:{path.name}", fieldnames)
 
-    fieldmap = _build_fieldmap(fieldnames)
-    col_cnpj = _resolve_col(fieldmap, INDQUAL_COL_ALIASES["cnpj"])
-    col_sigla = _resolve_col(fieldmap, INDQUAL_COL_ALIASES["sigla"])
-    col_uf = _resolve_col(fieldmap, INDQUAL_COL_ALIASES["uf"])
-    if col_uf is None or (col_cnpj is None and col_sigla is None):
-        return {}, {}
+        fieldmap = _build_fieldmap(fieldnames)
+        col_cnpj = _resolve_col(fieldmap, INDQUAL_COL_ALIASES["cnpj"])
+        col_sigla = _resolve_col(fieldmap, INDQUAL_COL_ALIASES["sigla"])
+        col_uf = _resolve_col(fieldmap, INDQUAL_COL_ALIASES["uf"])
+        if col_uf is None or (col_cnpj is None and col_sigla is None):
+            return {}, {}
 
-    by_cnpj: dict[str, set[str]] = {}
-    by_sigla: dict[str, set[str]] = {}
-    for row in row_iter:
-        uf = normalize_compact(_get_cell(row, col_uf))
-        if uf not in VALID_UFS:
-            continue
-        raw_cnpj = _get_cell(row, col_cnpj)
-        raw_sigla = _get_cell(row, col_sigla)
-        sigla = normalize_text(raw_sigla)
-        if sigla in _PLACEHOLDER_SIGLAS:
-            continue
-        if is_cpf_like(raw_sigla) or (raw_cnpj and is_cpf_like(raw_cnpj)):
-            continue
-        cnpj, _ = normalize_cnpj_with_recovery(raw_cnpj)
-        if raw_cnpj and cnpj is None:
-            continue
-        if cnpj:
-            by_cnpj.setdefault(cnpj, set()).add(uf)
-        if sigla:
-            by_sigla.setdefault(sigla, set()).add(uf)
-    return by_cnpj, by_sigla
+        by_cnpj: dict[str, set[str]] = {}
+        by_sigla: dict[str, set[str]] = {}
+        for row in row_iter:
+            uf = normalize_compact(_get_cell(row, col_uf))
+            if uf not in VALID_UFS:
+                continue
+            raw_cnpj = _get_cell(row, col_cnpj)
+            if _is_empty_cnpj_placeholder(raw_cnpj):
+                raw_cnpj = ""
+            raw_sigla = _get_cell(row, col_sigla)
+            sigla = normalize_text(raw_sigla)
+            if sigla in _PLACEHOLDER_SIGLAS:
+                continue
+            if is_cpf_like(raw_sigla) or (raw_cnpj and is_cpf_like(raw_cnpj)):
+                if stats is not None:
+                    stats.dropped_pii_count += 1
+                continue
+            cnpj, _ = normalize_cnpj_with_recovery(raw_cnpj)
+            if raw_cnpj and cnpj is None:
+                if stats is not None:
+                    stats.dropped_pii_count += 1
+                continue
+            if cnpj:
+                by_cnpj.setdefault(cnpj, set()).add(uf)
+            if sigla:
+                by_sigla.setdefault(sigla, set()).add(uf)
+        return by_cnpj, by_sigla
+    finally:
+        if callable(close_fn):
+            close_fn()
 
 
 def parse_pdd_ufs(
     path: Path,
     *,
     inspector: SchemaInspector | None = None,
+    stats: ParseStats | None = None,
 ) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     """Extrai mapa de UFs por CNPJ e sigla a partir de `pdd-distribuicao-aneel.csv`."""
-    return parse_indqual_ufs(path, inspector=inspector, source_label="pdd")
+    return parse_indqual_ufs(path, inspector=inspector, source_label="pdd", stats=stats)
 
 
 def select_tarifas_resource(resources: Sequence[CkanResource]) -> CkanResource:

@@ -249,16 +249,16 @@ def load_aneel_tarifas(data_dir: Path | None = None) -> AneelTarifasPayload:
 def is_aneel_catalog_available(data_dir: Path | None = None) -> bool:
     """Informa rapidamente se o catálogo ANEEL local existe e passa nas checagens mínimas."""
     effective_dir = resolve_aneel_data_dir(data_dir)
-    manifest_path = effective_dir / "manifest.json"
-    if not manifest_path.is_file():
-        return False
     try:
+        manifest_path = _assert_regular_child(effective_dir, "manifest.json")
+        if not manifest_path.is_file():
+            return False
         manifest = AneelTarifasManifest.model_validate(
             json.loads(manifest_path.read_text(encoding="utf-8"))
         )
+        archive_path = _assert_regular_child(effective_dir, manifest.archive_filename)
     except Exception:
         return False
-    archive_path = effective_dir / manifest.archive_filename
     return archive_path.is_file() and archive_path.stat().st_size > 0
 
 

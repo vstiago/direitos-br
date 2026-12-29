@@ -1036,6 +1036,15 @@ function assertIsoDateOrNull(raw, fieldName) {
   if (!ISO_DATE_RE.test(s)) {
     throw new Error(`Data inválida em '${fieldName}': '${s}'. Use YYYY-MM-DD.`);
   }
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() + 1 !== m ||
+    dt.getUTCDate() !== d
+  ) {
+    throw new Error(`Data inválida no calendário em '${fieldName}': '${s}'.`);
+  }
   return s;
 }
 
@@ -1054,6 +1063,19 @@ function subtractDaysIso(isoDate, days) {
   return dt.toISOString().slice(0, 10);
 }
 
+function assertBoundedOpt(raw, fieldName, maxVal, { gtZero = false } = {}) {
+  const val = assertNonNegativeOpt(raw, fieldName);
+  if (val !== null) {
+    if (gtZero && compareDecimal(val, "0") <= 0) {
+      throw new Error(`Campo '${fieldName}' deve ser estritamente positivo.`);
+    }
+    if (compareDecimal(val, String(maxVal)) > 0) {
+      throw new Error(`Campo '${fieldName}' excede o limite máximo (${maxVal}).`);
+    }
+  }
+  return val;
+}
+
 function normalizeProdistInput(raw) {
   if (raw === null || raw === undefined || typeof raw !== "object") {
     throw new Error("Entrada PRODIST inválida.");
@@ -1061,47 +1083,62 @@ function normalizeProdistInput(raw) {
   const eventosRaw = Array.isArray(raw.eventos) ? raw.eventos : [];
   const dicAp = normalizeDecimalField(raw.dic_apurado_horas, "0.0").rawStr;
   const dmicAp = normalizeDecimalField(raw.dmic_apurado_horas, "0.0").rawStr;
-  if (compareDecimal(dicAp, "0") < 0 || compareDecimal(dmicAp, "0") < 0) {
-    throw new Error("Indicadores DIC/DMIC não podem ser negativos.");
+  if (
+    compareDecimal(dicAp, "0") < 0 ||
+    compareDecimal(dmicAp, "0") < 0 ||
+    compareDecimal(dicAp, "8760") > 0 ||
+    compareDecimal(dmicAp, "8760") > 0
+  ) {
+    throw new Error("Indicadores DIC/DMIC devem estar entre 0 e 8760 horas.");
   }
   const ficAp = optInt(raw.fic_apurado);
   const ficLim = optInt(raw.fic_limite);
-  if (ficAp !== null && ficAp < 0) {
-    throw new Error("fic_apurado não pode ser negativo.");
+  if (ficAp !== null && (ficAp < 0 || ficAp > 10000)) {
+    throw new Error("fic_apurado deve estar entre 0 e 10000.");
   }
-  if (ficLim !== null && ficLim <= 0) {
-    throw new Error("fic_limite deve ser estritamente positivo.");
+  if (ficLim !== null && (ficLim <= 0 || ficLim > 10000)) {
+    throw new Error("fic_limite deve estar entre 1 e 10000.");
   }
   const jaComp = toCents(raw.ja_compensado_na_janela_brl ?? "0.00");
-  if (jaComp < 0n) {
-    throw new Error("ja_compensado_na_janela_brl não pode ser negativo.");
+  if (jaComp < 0n || jaComp > 10_000_000_000n) {
+    throw new Error("ja_compensado_na_janela_brl deve estar entre 0 e 100000000.");
   }
   return {
     grupo_tensao: raw.grupo_tensao ?? "bt",
     janela: raw.janela ?? "mensal",
     dic_apurado_horas: dicAp,
-    dic_limite_horas: assertNonNegativeOpt(raw.dic_limite_horas, "dic_limite_horas"),
+    dic_limite_horas: assertBoundedOpt(raw.dic_limite_horas, "dic_limite_horas", 8760, {
+      gtZero: true,
+    }),
     fic_apurado: ficAp,
     fic_limite: ficLim,
     dmic_apurado_horas: dmicAp,
-    dmic_limite_horas: assertNonNegativeOpt(raw.dmic_limite_horas, "dmic_limite_horas"),
+    dmic_limite_horas: assertBoundedOpt(raw.dmic_limite_horas, "dmic_limite_horas", 8760, {
+      gtZero: true,
+    }),
     ja_compensado_na_janela_brl: jaComp,
-    eusdb_medio_brl: assertNonNegativeOpt(raw.eusdb_medio_brl, "eusdb_medio_brl"),
-    consumo_medio_kwh: assertNonNegativeOpt(raw.consumo_medio_kwh, "consumo_medio_kwh"),
-    tusd_fio_b_kwh: assertNonNegativeOpt(raw.tusd_fio_b_kwh, "tusd_fio_b_kwh"),
-    demanda_contratada_kw: assertNonNegativeOpt(raw.demanda_contratada_kw, "demanda_contratada_kw"),
-    tusd_fio_b_kw: assertNonNegativeOpt(raw.tusd_fio_b_kw, "tusd_fio_b_kw"),
-    fatura_media_brl: assertNonNegativeOpt(raw.fatura_media_brl, "fatura_media_brl"),
+    eusdb_medio_brl: assertBoundedOpt(raw.eusdb_medio_brl, "eusdb_medio_brl", 100000000),
+    consumo_medio_kwh: assertBoundedOpt(raw.consumo_medio_kwh, "consumo_medio_kwh", 100000000),
+    tusd_fio_b_kwh: assertBoundedOpt(raw.tusd_fio_b_kwh, "tusd_fio_b_kwh", 1000),
+    demanda_contratada_kw: assertBoundedOpt(
+      raw.demanda_contratada_kw,
+      "demanda_contratada_kw",
+      1000000,
+    ),
+    tusd_fio_b_kw: assertBoundedOpt(raw.tusd_fio_b_kw, "tusd_fio_b_kw", 10000),
+    fatura_media_brl: assertBoundedOpt(raw.fatura_media_brl, "fatura_media_brl", 100000000),
     tsee_consumo_ate_80kwh: boolDefault(raw.tsee_consumo_ate_80kwh, false),
     expurgo_item_178_180a: boolDefault(raw.expurgo_item_178_180a, false),
     eventos: eventosRaw.map((ev) => {
       const dur = normalizeDecimalField(ev.duracao_horas, "0.0").rawStr;
-      if (compareDecimal(dur, "0") < 0) {
-        throw new Error("duracao_horas não pode ser negativa.");
+      if (compareDecimal(dur, "0") < 0 || compareDecimal(dur, "2000") > 0) {
+        throw new Error("duracao_horas deve estar entre 0 e 2000 horas.");
       }
       return {
         duracao_horas: dur,
-        dicri_limite_horas: assertNonNegativeOpt(ev.dicri_limite_horas, "dicri_limite_horas"),
+        dicri_limite_horas: assertBoundedOpt(ev.dicri_limite_horas, "dicri_limite_horas", 2000, {
+          gtZero: true,
+        }),
         dia_critico: boolDefault(ev.dia_critico, false),
         situacao_emergencia: boolDefault(ev.situacao_emergencia, false),
         data_evento: assertIsoDateOrNull(ev.data_evento, "data_evento"),
@@ -1131,6 +1168,37 @@ export function calculateProdistCompensation(
 
   const { modo, eusdbCents, aproximado } = resolveEusdbProdist(inp, ressalvas);
   if (eusdbCents === null) {
+    const limiteEmergPre = String(
+      zona === "urbana"
+        ? aneel.emergencia_compensacao_urbana_horas
+        : aneel.emergencia_compensacao_rural_horas,
+    );
+    let diseAtNoEusdb = false;
+    if (
+      inp.grupo_tensao === "at" &&
+      (prodist.kei_dise_at === undefined || prodist.kei_dise_at === null)
+    ) {
+      for (const ev of inp.eventos) {
+        if (
+          ev.situacao_emergencia &&
+          !origemExternaDistribuicao &&
+          !ev.expurgo_item_178_180a &&
+          compareDecimal(ev.duracao_horas, limiteEmergPre) > 0
+        ) {
+          const evD = ev.data_evento !== null ? ev.data_evento : referenceDateIso;
+          if (evD === null || evD >= prodist.dise_efeitos_retroativos_inicio) {
+            diseAtNoEusdb = true;
+            break;
+          }
+        }
+      }
+    }
+    if (diseAtNoEusdb) {
+      ressalvas.push(
+        "DISE em Alta Tensão (AT): coeficiente kei_dise_at (Eq. 52) pendente de " +
+          "conferência literal no PDF PRODIST Módulo 8 v14 — valor monetário omitido (None).",
+      );
+    }
     return {
       modo_eusdb: modo,
       eusdb_aproximado: aproximado,
@@ -1145,7 +1213,7 @@ export function calculateProdistCompensation(
       ja_compensado_descontado_brl: "0.00",
       compensacao_janela_liquida_brl: "0.00",
       compensacao_dicri_brl: "0.00",
-      compensacao_dise_brl: "0.00",
+      compensacao_dise_brl: diseAtNoEusdb ? null : "0.00",
       teto_18x_eusdb_brl: null,
       total_compensacao_estimada_brl: "0.00",
       abaixo_piso_minimo: false,
@@ -1632,7 +1700,18 @@ export function evaluateAneelEnergia(
         ((calculoComp.compensacao_dise_brl !== null &&
           toCents(calculoComp.compensacao_dise_brl) > 0n) ||
           calculoComp.compensacao_dise_brl === null);
-      if (superouEmerg || temDiseVigente) {
+      const diseEventsExplicit =
+        inp.compensacao_prodist !== null && Array.isArray(inp.compensacao_prodist.eventos)
+          ? inp.compensacao_prodist.eventos.filter(
+              (ev) => ev.situacao_emergencia && ev.data_evento !== null && ev.data_evento !== undefined,
+            )
+          : [];
+      const somenteDisePreVigencia =
+        diseEventsExplicit.length > 0 &&
+        diseEventsExplicit.every(
+          (ev) => String(ev.data_evento) < aneel.prodist.dise_efeitos_retroativos_inicio,
+        );
+      if ((superouEmerg && !somenteDisePreVigencia) || temDiseVigente) {
         direitos.push(
           `Gatilho emergencial vigente desde 01/01/2026: interrupção acima de ${gatilhoEmerg}h na área ${inp.zona}.`,
         );
@@ -1805,38 +1884,26 @@ function decFormatExact(d) {
   return (neg ? "-" : "") + padded.slice(0, idx) + "." + padded.slice(idx);
 }
 
-function decNormalizeStr(raw) {
-  let str = String(raw).trim();
-  if (str.includes(",") && !str.includes(".")) {
-    str = str.replace(",", ".");
-  } else if (str.includes(",") && str.includes(".")) {
-    str = str.replace(/\./g, "").replace(",", ".");
-  }
-  return str;
-}
-
 function reqNonNegDec(raw, fieldName, { gtZero = false } = {}) {
   if (raw === undefined || raw === null || String(raw).trim() === "") {
     throw new Error(`Campo obrigatório ausente: '${fieldName}'.`);
   }
-  const s = decNormalizeStr(raw);
-  const d = parseDecimalParts(s);
+  const d = parseDecimalParts(raw);
   if (gtZero ? d.intVal <= 0n : d.intVal < 0n) {
     throw new Error(`Campo '${fieldName}' fora do intervalo válido: '${raw}'.`);
   }
-  return { rawStr: s, dec: d };
+  return { rawStr: String(raw).trim(), dec: d };
 }
 
 function optNonNegDec(raw, fieldName) {
   if (raw === undefined || raw === null || String(raw).trim() === "") {
     return null;
   }
-  const s = decNormalizeStr(raw);
-  const d = parseDecimalParts(s);
+  const d = parseDecimalParts(raw);
   if (d.intVal < 0n) {
     throw new Error(`Campo '${fieldName}' não pode ser negativo: '${raw}'.`);
   }
-  return { rawStr: s, dec: d };
+  return { rawStr: String(raw).trim(), dec: d };
 }
 
 function formatBrDate(isoDate) {

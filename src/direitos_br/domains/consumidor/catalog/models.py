@@ -7,11 +7,20 @@ import unicodedata
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 ALLOWED_ARCHIVE_FILENAME = "aneel-tarifas.v1.json.gz"
 ALLOWED_JSON_FILENAME = "aneel-tarifas.v1.json"
+_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+VALID_PONTA_STATUSES: frozenset[str] = frozenset(
+    {
+        "verificado_oficial",
+        "verificado_secundario",
+        "divergencia_a_confirmar",
+        "pendente_reh",
+    }
+)
 _NON_ALNUM_RE = re.compile(r"[^A-Z0-9]+")
 
 VALID_UFS: frozenset[str] = frozenset(
@@ -74,6 +83,8 @@ def decode_energy_int(raw: int, scale_energy: int) -> Decimal:
     """Converte inteiro escalado (`scale_energy`) para `Decimal` exato em `R$/kWh`."""
     if scale_energy <= 0:
         raise ValueError("scale_energy deve ser estritamente positivo.")
+    if raw < 0:
+        raise ValueError(f"Valor inteiro negativo não permitido em energia: {raw}.")
     return Decimal(raw) / Decimal(scale_energy)
 
 
@@ -81,6 +92,8 @@ def decode_demand_int(raw: int, scale_demand: int) -> Decimal:
     """Converte inteiro escalado (`scale_demand`) para `Decimal` exato em `R$/kW`."""
     if scale_demand <= 0:
         raise ValueError("scale_demand deve ser estritamente positivo.")
+    if raw < 0:
+        raise ValueError(f"Valor inteiro negativo não permitido em demanda: {raw}.")
     return Decimal(raw) / Decimal(scale_demand)
 
 
@@ -346,6 +359,36 @@ class AneelPostoPonta(BaseModel):
     inter_depois_min: StrictInt | None = None
     status: str
 
+    @field_validator("status")
+    @classmethod
+    def _check_status(cls, value: str) -> str:
+        if value not in VALID_PONTA_STATUSES:
+            raise ValueError(f"Status de ponta inválido: {value!r}.")
+        return value
+
+    @field_validator("inter_antes_min", "inter_depois_min")
+    @classmethod
+    def _check_inter_min(cls, value: int | None) -> int | None:
+        if value is not None and value < 0:
+            raise ValueError("Duração intermediária não pode ser negativa.")
+        return value
+
+    @model_validator(mode="after")
+    def _check_window_180m(self) -> AneelPostoPonta:
+        m_ini = _HHMM_RE.match(self.ini)
+        m_fim = _HHMM_RE.match(self.fim)
+        if not m_ini or not m_fim:
+            raise ValueError(
+                f"Horário de ponta inválido (esperado HH:MM): {self.ini!r}-{self.fim!r}."
+            )
+        ini_min = int(m_ini.group(1)) * 60 + int(m_ini.group(2))
+        fim_min = int(m_fim.group(1)) * 60 + int(m_fim.group(2))
+        if (fim_min - ini_min) % 1440 != 180:
+            raise ValueError(
+                f"Janela de ponta deve ter exatamente 180 minutos: {self.ini}-{self.fim}."
+            )
+        return self
+
 
 class AneelDistribuidoraTarifa(BaseModel):
     """Registro tarifário decodificado de uma distribuidora (lossless `Decimal`)."""
@@ -447,6 +490,11 @@ class AneelTarifasPayload(BaseModel):
                 for reg_name, reg_val in regioes.items():
                     if not isinstance(reg_val, dict):
                         raise ValueError(f"Região '{reg_name}' inválida em irrigacao_descontos.")
+                    for legacy_key in ("irrigacao_pct", "aquicultura_pct"):
+                        if legacy_key in reg_val:
+                            raise ValueError(
+                                f"Chave legada '{legacy_key}' rejeitada em regioes.{reg_name}."
+                            )
                     if "grupo_b_pct" in reg_val:
                         _as_strict_int(reg_val["grupo_b_pct"], f"regioes.{reg_name}.grupo_b_pct")
                     if "grupo_a_pct" in reg_val:
