@@ -1,0 +1,834 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-29",
+  "audit_ref": "docs/aneel-wbs22-audit.md",
+  "convention": "Intervalo semiaberto canônico [ponta_ini, ponta_fim) em HH:MM com duração exata de 180 minutos na ponta (ex.: '18:00' a '21:00'). Para inter_antes_min/inter_depois_min: null = não mapeado/pendente na REH, 0 = inexistência de posto intermediário. CNPJ mantido null até verificação direta no CKAN/REH (Zero-PII: apenas CNPJ 14 dígitos).",
+  "distribuidoras": [
+    {
+      "slug": "energisa_to",
+      "aliases": [
+        "ETO",
+        "ENERGISA TO",
+        "ENERGISA TOCANTINS"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": 60,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial Energisa (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Intervalo semiaberto [18:00, 21:00). Inter: [17:00, 18:00) / [21:00, 22:00)."
+    },
+    {
+      "slug": "energisa_ms",
+      "aliases": [
+        "EMS",
+        "ENERGISA MS",
+        "ENERGISA MATO GROSSO DO SUL"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": 60,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial Energisa (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Intervalo semiaberto [18:00, 21:00). Inter: [17:00, 18:00) / [21:00, 22:00)."
+    },
+    {
+      "slug": "energisa_sul_sudeste",
+      "aliases": [
+        "ESS",
+        "ENERGISA SUL-SUDESTE",
+        "ENERGISA SUL SUDESTE"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": 60,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial Energisa (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Intervalo semiaberto [18:00, 21:00). Inter: [17:00, 18:00) / [21:00, 22:00)."
+    },
+    {
+      "slug": "energisa_ac",
+      "aliases": [
+        "EAC",
+        "ENERGISA AC",
+        "ENERGISA ACRE"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:30",
+      "ponta_fim": "21:30",
+      "inter_antes_min": 60,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial Energisa (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Intervalo semiaberto [18:30, 21:30). Inter: [17:30, 18:30) / [21:30, 22:30)."
+    },
+    {
+      "slug": "energisa_ro",
+      "aliases": [
+        "ERO",
+        "ENERGISA RO",
+        "ENERGISA RONDONIA"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:30",
+      "ponta_fim": "21:30",
+      "inter_antes_min": 60,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial Energisa (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Intervalo semiaberto [18:30, 21:30). Inter: [17:30, 18:30) / [21:30, 22:30)."
+    },
+    {
+      "slug": "energisa_mt",
+      "aliases": [
+        "EMT",
+        "ENERGISA MT",
+        "ENERGISA MATO GROSSO"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": 120,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial Energisa (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Intermediário assimétrico: [15:30, 17:30) (120 min) / [20:30, 21:30) (60 min). Ponta [17:30, 20:30)."
+    },
+    {
+      "slug": "cpfl_paulista",
+      "aliases": [
+        "CPFL-PAULISTA",
+        "CPFL PAULISTA",
+        "COMPANHIA PAULISTA DE FORCA E LUZ"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": 120,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial CPFL (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Intermediário assimétrico: [16:00, 18:00) (120 min) / [21:00, 22:00) (60 min)."
+    },
+    {
+      "slug": "rge",
+      "aliases": [
+        "RGE",
+        "RGE SUL",
+        "RGE SUL DISTRIBUIDORA DE ENERGIA"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": 120,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial CPFL/RGE (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Intermediário assimétrico: [16:00, 18:00) (120 min) / [21:00, 22:00) (60 min)."
+    },
+    {
+      "slug": "cpfl_piratininga",
+      "aliases": [
+        "CPFL-PIRATININGA",
+        "CPFL PIRATININGA"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": 60,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial CPFL (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Inter: [17:00, 18:00) / [21:00, 22:00)."
+    },
+    {
+      "slug": "cpfl_santa_cruz",
+      "aliases": [
+        "CPFL-SANTA CRUZ",
+        "CPFL SANTA CRUZ",
+        "CPFL-SC"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": 60,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial CPFL (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Inter: [17:00, 18:00) / [21:00, 22:00)."
+    },
+    {
+      "slug": "enel_sp",
+      "aliases": [
+        "ENEL SP",
+        "ELETROPAULO",
+        "ENEL DISTRIBUICAO SAO PAULO"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "enel.com.br/pt-saopaulo + Agência Brasil + Bulbe + EnergySeg",
+      "fonte_url": "https://www.enel.com.br/pt-saopaulo",
+      "status": "verificado_oficial",
+      "nota": "Ponta confirmada; confirmar duração do posto intermediário na REH."
+    },
+    {
+      "slug": "enel_ce",
+      "aliases": [
+        "ENEL CE",
+        "COELCE",
+        "ENEL DISTRIBUICAO CEARA"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "enel.com.br/pt-ceara + Bulbe",
+      "fonte_url": "https://www.enel.com.br/pt-ceara",
+      "status": "verificado_oficial",
+      "nota": "Ponta confirmada; confirmar duração do posto intermediário na REH."
+    },
+    {
+      "slug": "equatorial_al",
+      "aliases": [
+        "EQUATORIAL AL",
+        "CEAL",
+        "EQUATORIAL ALAGOAS"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": 60,
+      "inter_depois_min": 60,
+      "reh_ref": null,
+      "fonte": "Portal oficial Equatorial AL (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Inter: [16:30, 17:30) / [20:30, 21:30)."
+    },
+    {
+      "slug": "equatorial_pi",
+      "aliases": [
+        "EQUATORIAL PI",
+        "CEPISA",
+        "EQUATORIAL PIAUI"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": "REH 3292/2023",
+      "fonte": "REH 3292/2023 (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Ponta via REH; confirmar posto intermediário."
+    },
+    {
+      "slug": "equatorial_pa",
+      "aliases": [
+        "EQUATORIAL PA",
+        "CELPA",
+        "EQUATORIAL PARA"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:30",
+      "ponta_fim": "21:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": "REH 3243/2023",
+      "fonte": "REH 3243/2023 (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Ponta via REH; confirmar posto intermediário."
+    },
+    {
+      "slug": "equatorial_ma",
+      "aliases": [
+        "EQUATORIAL MA",
+        "CEMAR",
+        "EQUATORIAL MARANHAO"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Cartilha Equatorial MA (10/2025)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Confirmar nº da REH e posto intermediário."
+    },
+    {
+      "slug": "equatorial_go",
+      "aliases": [
+        "EQUATORIAL GO",
+        "CELG-D",
+        "CELG D",
+        "EQUATORIAL GOIAS"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "go.equatorialenergia.com.br",
+      "fonte_url": "https://go.equatorialenergia.com.br",
+      "status": "verificado_oficial",
+      "nota": "Confirmar nº da REH e posto intermediário."
+    },
+    {
+      "slug": "neoenergia_brasilia",
+      "aliases": [
+        "NEOENERGIA BRASILIA",
+        "CEB",
+        "CEB-D",
+        "CEB DIS"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Agência Brasil + neoenergia.com/web/brasilia",
+      "fonte_url": "https://www.neoenergia.com/web/brasilia",
+      "status": "verificado_oficial",
+      "nota": "Fora ponta 22:00-16:59; confirmar janelas intermediárias na REH."
+    },
+    {
+      "slug": "dme_pocos_de_caldas",
+      "aliases": [
+        "DMED",
+        "DME",
+        "DME POCOS DE CALDAS"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "dme-pc.com.br",
+      "fonte_url": "https://www.dme-pc.com.br",
+      "status": "verificado_oficial",
+      "nota": "Confirmar nº da REH e posto intermediário."
+    },
+    {
+      "slug": "ceprag",
+      "aliases": [
+        "CEPRAG"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:30",
+      "ponta_fim": "21:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": "REH 3.563/2025",
+      "fonte": "REH 3.563/2025 (docs/aneel-wbs22-audit.md)",
+      "fonte_url": null,
+      "status": "verificado_oficial",
+      "nota": "Permissionária com REH confirmada; confirmar posto intermediário."
+    },
+    {
+      "slug": "cegero",
+      "aliases": [
+        "CEGERO"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:30",
+      "ponta_fim": "21:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "cegero.coop.br",
+      "fonte_url": "https://www.cegero.coop.br",
+      "status": "verificado_oficial",
+      "nota": "Confirmar nº da REH e posto intermediário."
+    },
+    {
+      "slug": "cemig",
+      "aliases": [
+        "CEMIG-D",
+        "CEMIG D",
+        "CEMIG"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:00",
+      "ponta_fim": "20:00",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Agência Brasil + Bulbe (secundário)",
+      "fonte_url": null,
+      "status": "verificado_secundario",
+      "nota": "Confirmar REH oficial e posto intermediário."
+    },
+    {
+      "slug": "light",
+      "aliases": [
+        "LIGHT",
+        "LIGHT SESA"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Agência Brasil + Bulbe (secundário)",
+      "fonte_url": null,
+      "status": "verificado_secundario",
+      "nota": "Confirmar REH oficial e posto intermediário."
+    },
+    {
+      "slug": "copel",
+      "aliases": [
+        "COPEL-DIS",
+        "COPEL DIS",
+        "COPEL"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Agência Brasil (secundário)",
+      "fonte_url": null,
+      "status": "verificado_secundario",
+      "nota": "Confirmar REH oficial e posto intermediário."
+    },
+    {
+      "slug": "celesc",
+      "aliases": [
+        "CELESC-DIS",
+        "CELESC DIS",
+        "CELESC"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Agência Brasil (secundário)",
+      "fonte_url": null,
+      "status": "verificado_secundario",
+      "nota": "Confirmar REH oficial e posto intermediário."
+    },
+    {
+      "slug": "neoenergia_coelba",
+      "aliases": [
+        "COELBA",
+        "NEOENERGIA COELBA"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Agência Brasil + neoenergia.com/w/composicao-tarifaria (secundário)",
+      "fonte_url": "https://www.neoenergia.com/w/composicao-tarifaria",
+      "status": "verificado_secundario",
+      "nota": "Confirmar REH oficial e posto intermediário."
+    },
+    {
+      "slug": "neoenergia_elektro",
+      "aliases": [
+        "ELEKTRO",
+        "NEOENERGIA ELEKTRO"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "EnergySeg / Canal Solar (secundário)",
+      "fonte_url": null,
+      "status": "verificado_secundario",
+      "nota": "Confirmar REH oficial e posto intermediário."
+    },
+    {
+      "slug": "edp_sp",
+      "aliases": [
+        "EDP SP",
+        "BANDEIRANTE",
+        "EDP SAO PAULO"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Bulbe + EnergySeg (secundário)",
+      "fonte_url": null,
+      "status": "verificado_secundario",
+      "nota": "Confirmar REH oficial e posto intermediário."
+    },
+    {
+      "slug": "edp_es",
+      "aliases": [
+        "EDP ES",
+        "ESCELSA",
+        "EDP ESPIRITO SANTO"
+      ],
+      "cnpj": null,
+      "ponta_ini": "18:00",
+      "ponta_fim": "21:00",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Bulbe + A Gazeta (secundário)",
+      "fonte_url": null,
+      "status": "verificado_secundario",
+      "nota": "Confirmar REH oficial e posto intermediário."
+    },
+    {
+      "slug": "amazonas_energia",
+      "aliases": [
+        "AMAZONAS ENERGIA",
+        "AME"
+      ],
+      "cnpj": null,
+      "ponta_ini": "20:00",
+      "ponta_fim": "23:00",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Bulbe + Mobills (secundário)",
+      "fonte_url": null,
+      "status": "verificado_secundario",
+      "nota": "Confirmar REH oficial e posto intermediário."
+    },
+    {
+      "slug": "energisa_se",
+      "aliases": [
+        "ESE",
+        "ENERGISA SE",
+        "ENERGISA SERGIPE"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Site Energisa vs. Bulbe",
+      "fonte_url": null,
+      "status": "divergencia_a_confirmar",
+      "nota": "Divergência: site Energisa indica ponta 17:30-20:30 com inter 17:00-18:00 / 21:00-22:00 (inconsistente); Bulbe indica ponta 18:00-21:00."
+    },
+    {
+      "slug": "energisa_minas_rio",
+      "aliases": [
+        "EMR",
+        "ENERGISA MINAS RIO",
+        "ENERGISA MG"
+      ],
+      "cnpj": null,
+      "ponta_ini": "17:30",
+      "ponta_fim": "20:30",
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Site Energisa",
+      "fonte_url": null,
+      "status": "divergencia_a_confirmar",
+      "nota": "Ponta [17:30, 20:30) no site, mas faixa intermediária listada (16:00-18:00 / 21:00-22:00) sobrepõe 17:30-18:00; confirmar REH."
+    },
+    {
+      "slug": "energisa_pb",
+      "aliases": [
+        "EPB",
+        "ENERGISA PB",
+        "ENERGISA PARAIBA"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Site Energisa vs. Bulbe",
+      "fonte_url": null,
+      "status": "divergencia_a_confirmar",
+      "nota": "Erro de digitação no site Energisa repetindo inter 16:30-17:30 / 20:30-21:30 na linha de Ponta; Bulbe aponta 17:30-20:30."
+    },
+    {
+      "slug": "ceee_equatorial",
+      "aliases": [
+        "CEEE-D",
+        "CEEE D",
+        "CEEE EQUATORIAL",
+        "CEEE GRUPO EQUATORIAL"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "consumo-na-tarifa-branca vs. solicitar-informacoes",
+      "fonte_url": null,
+      "status": "divergencia_a_confirmar",
+      "nota": "Divergência interna: 18:00-20:59 em consumo-na-tarifa-branca vs. 17:30-20:30 em solicitar-informacoes."
+    },
+    {
+      "slug": "enel_rj",
+      "aliases": [
+        "ENEL RJ",
+        "AMPLA",
+        "ENEL DISTRIBUICAO RIO"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": "Bulbe vs. página genérica Enel Brasil",
+      "fonte_url": null,
+      "status": "divergencia_a_confirmar",
+      "nota": "Divergência: Bulbe lista 18:00-20:59; página genérica Enel Brasil lista 18:00-21:00 com inter 16:00-18:00 / 21:00-22:00."
+    },
+    {
+      "slug": "energisa_borborema",
+      "aliases": [
+        "EBO",
+        "ENERGISA BORBOREMA"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "equatorial_ap",
+      "aliases": [
+        "CEA",
+        "EQUATORIAL AP",
+        "CEA EQUATORIAL"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "roraima_energia",
+      "aliases": [
+        "RORAIMA ENERGIA",
+        "BOA VISTA ENERGIA"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "neoenergia_pernambuco",
+      "aliases": [
+        "CELPE",
+        "NEOENERGIA PERNAMBUCO",
+        "NEOENERGIA PE"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "neoenergia_cosern",
+      "aliases": [
+        "COSERN",
+        "NEOENERGIA COSERN"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "sulgipe",
+      "aliases": [
+        "SULGIPE"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "chesp",
+      "aliases": [
+        "CHESP"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "santa_maria",
+      "aliases": [
+        "ELFSM",
+        "SANTA MARIA",
+        "ELFM"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "hidropan",
+      "aliases": [
+        "HIDROPAN"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "cocel",
+      "aliases": [
+        "COCEL"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "cflo",
+      "aliases": [
+        "CFLO"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    },
+    {
+      "slug": "pacto_energia_pr",
+      "aliases": [
+        "FORCEL",
+        "PACTO ENERGIA PR"
+      ],
+      "cnpj": null,
+      "ponta_ini": null,
+      "ponta_fim": null,
+      "inter_antes_min": null,
+      "inter_depois_min": null,
+      "reh_ref": null,
+      "fonte": null,
+      "fonte_url": null,
+      "status": "pendente_reh",
+      "nota": "Aguardando confirmação da REH vigente."
+    }
+  ]
+}
