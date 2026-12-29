@@ -364,36 +364,43 @@ class ProdistCompensacaoInput(StrictZeroPIIModel):
     ja_compensado_na_janela_brl: Decimal = Field(
         default=Decimal("0.00"),
         ge=Decimal("0.00"),
+        le=Decimal("100000000.00"),
         description="Valor já compensado anteriormente na mesma janela para abatimento (R$).",
     )
     eusdb_medio_brl: Decimal | None = Field(
         default=None,
         ge=Decimal("0.00"),
+        le=Decimal("100000000.00"),
         description="Modo direto: EUSDBmédio (parcela TUSD Fio B) informado na fatura (R$).",
     )
     consumo_medio_kwh: Decimal | None = Field(
         default=None,
         ge=Decimal("0.0"),
+        le=Decimal("100000000.0"),
         description="Consumo médio mensal (kWh) para cálculo de EUSDBmédio (BT/A4).",
     )
     tusd_fio_b_kwh: Decimal | None = Field(
         default=None,
         ge=Decimal("0.0"),
+        le=Decimal("1000.0"),
         description="Tarifa TUSD Fio B em R$/kWh para cálculo de EUSDBmédio.",
     )
     demanda_contratada_kw: Decimal | None = Field(
         default=None,
         ge=Decimal("0.0"),
+        le=Decimal("1000000.0"),
         description="Demanda contratada (kW) para cálculo de EUSDBmédio em A4.",
     )
     tusd_fio_b_kw: Decimal | None = Field(
         default=None,
         ge=Decimal("0.0"),
+        le=Decimal("10000.0"),
         description="Parcela TUSD Fio B de demanda (R$/kW) para cálculo em A4.",
     )
     fatura_media_brl: Decimal | None = Field(
         default=None,
         ge=Decimal("0.00"),
+        le=Decimal("100000000.00"),
         description="Modo aproximado: fatura média mensal (R$) usada como proxy com alerta.",
     )
     tsee_consumo_ate_80kwh: bool = Field(

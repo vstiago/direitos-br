@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -255,14 +255,12 @@ def calculate_prodist_compensation(
             maior = val
             vencedor = ind
 
-    janela_liquida = max(_ZERO, quantize_brl(maior - inp.ja_compensado_na_janela_brl))
-    descontado = quantize_brl(maior - janela_liquida)
-
     teto_18x = quantize_brl(eusdb * Decimal(prodist.teto_multiplicador_eusdb))
-    teto_atingido = False
-    if janela_liquida > teto_18x:
-        janela_liquida = teto_18x
-        teto_atingido = True
+    teto_atingido = maior > teto_18x
+    maior_limitado = teto_18x if teto_atingido else maior
+
+    janela_liquida = max(_ZERO, quantize_brl(maior_limitado - inp.ja_compensado_na_janela_brl))
+    descontado = quantize_brl(maior_limitado - janela_liquida)
 
     comp_dicri = _ZERO
     comp_dise: Decimal | None = _ZERO
@@ -270,6 +268,8 @@ def calculate_prodist_compensation(
     saw_dise_event = False
     dise_pre_vigencia = False
     dise_at_blocked = False
+    dise_missing_date = False
+    dise_boundary_dec31 = False
     limite_emerg = Decimal(
         aneel.emergencia_compensacao_urbana_horas
         if zona == "urbana"
@@ -298,10 +298,14 @@ def calculate_prodist_compensation(
             and not ev.expurgo_item_178_180a
             and ev.duracao_horas > limite_emerg
         ):
+            if ev.data_evento is None:
+                dise_missing_date = True
             ev_date = ev.data_evento if ev.data_evento is not None else reference_date
             if ev_date is not None and ev_date < prodist.dise_efeitos_retroativos_inicio:
                 dise_pre_vigencia = True
                 continue
+            if ev_date == prodist.dise_efeitos_retroativos_inicio:
+                dise_boundary_dec31 = True
             if kei_dise is None:
                 dise_at_blocked = True
                 comp_dise = None
@@ -318,6 +322,17 @@ def calculate_prodist_compensation(
         ressalvas.append(
             "DICRI apurado independentemente de max(DIC, FIC, DMIC) com kei_normal e valor cheio "
             "provisório; conferência literal de kei_dicri e Iv vs. Iv - Ip pendente no PDF v14."
+        )
+    if dise_missing_date:
+        ressalvas.append(
+            "Evento DISE sem data_evento informada: informe data_evento (YYYY-MM-DD) para "
+            "confirmar enquadramento na vigência da REN ANEEL nº 1.137/2025."
+        )
+    if dise_boundary_dec31:
+        ressalvas.append(
+            "Evento DISE na fronteira 31/12/2025: o FAQ da REN ANEEL nº 1.137/2025 registra "
+            "efeitos retroativos em 31/12/2025 (item 3.1) e eventos abrangidos em 01/01/2026 "
+            "(item 3.3); validar enquadramento exato na fatura/ANEEL."
         )
     if dise_pre_vigencia:
         ressalvas.append(
@@ -345,17 +360,18 @@ def calculate_prodist_compensation(
         )
 
     abaixo_piso = False
-    sub_cent_only = total == _ZERO and (
-        (window_sub_cent and inp.ja_compensado_na_janela_brl == _ZERO) or event_sub_cent
-    )
-    if (_ZERO < total < prodist.valor_minimo_compensacao) or sub_cent_only:
-        abaixo_piso = True
-        total = _ZERO
-        ressalvas.append(
-            f"Valor apurado abaixo do piso mínimo de referência "
-            f"(R$ {prodist.valor_minimo_compensacao}, pendente de conferência literal no PDF "
-            "PRODIST Módulo 8 v14)."
+    if comp_dise is not None:
+        sub_cent_only = total == _ZERO and (
+            (window_sub_cent and inp.ja_compensado_na_janela_brl == _ZERO) or event_sub_cent
         )
+        if (_ZERO < total < prodist.valor_minimo_compensacao) or sub_cent_only:
+            abaixo_piso = True
+            total = _ZERO
+            ressalvas.append(
+                f"Valor apurado abaixo do piso mínimo de referência "
+                f"(R$ {prodist.valor_minimo_compensacao}, pendente de conferência literal no PDF "
+                "PRODIST Módulo 8 v14)."
+            )
 
     return ProdistCompensacaoResult(
         modo_eusdb=modo,
@@ -488,7 +504,12 @@ def evaluate_aneel_energia(
                 ]
             )
             if inp.ocorreu_em_emergencia_ou_calamidade:
-                ref_pid = inp.data_ocorrencia if inp.data_ocorrencia is not None else reference_date
+                if inp.data_ocorrencia is not None:
+                    ref_pid: date | None = inp.data_ocorrencia
+                elif reference_date is not None:
+                    ref_pid = reference_date - timedelta(days=inp.dias_desde_dano)
+                else:
+                    ref_pid = None
                 if ref_pid is None or ref_pid >= aneel.prodist.pid_revogacao_emergencia_vigencia:
                     direitos.append(
                         "Emergência ou calamidade pública não isenta a distribuidora do PID "
@@ -569,14 +590,22 @@ def evaluate_aneel_energia(
         elif inp.violou_limite_dic_fic_dmic or superou_emergencia or tem_valor_prodist:
             comp_fatura = True
             status = ConsumidorStatus.DIREITO_CONFIGURADO
-            direitos.extend(
-                [
-                    "Compensação financeira automática em crédito na fatura de energia em até "
-                    f"{aneel.compensacao_fatura_meses} meses após o período de apuração.",
-                    f"Gatilho emergencial vigente desde 01/01/2026: interrupção acima de "
-                    f"{gatilho_emerg}h na área {inp.zona}.",
-                ]
+            direitos.append(
+                "Compensação financeira automática em crédito na fatura de energia em até "
+                f"{aneel.compensacao_fatura_meses} meses após o período de apuração."
             )
+            tem_dise_vigente = calculo_comp is not None and (
+                (
+                    calculo_comp.compensacao_dise_brl is not None
+                    and calculo_comp.compensacao_dise_brl > _ZERO
+                )
+                or calculo_comp.compensacao_dise_brl is None
+            )
+            if superou_emergencia or tem_dise_vigente:
+                direitos.append(
+                    f"Gatilho emergencial vigente desde 01/01/2026: interrupção acima de "
+                    f"{gatilho_emerg}h na área {inp.zona}."
+                )
             ressalvas.append(
                 "O valor exato do crédito depende do EUSDBmédio (parcela TUSD Fio B) da unidade "
                 "e da apuração de indicadores DIC/FIC/DMIC/DICRI/DISE pela distribuidora."
@@ -598,10 +627,18 @@ def evaluate_aneel_energia(
                 f"Compensação automática por emergência aplica-se acima de {gatilho_emerg}h "
                 f"em área {inp.zona}, ou quando violados os limites mensais de DIC/FIC/DMIC."
             )
-            resumo = (
-                f"Interrupção de {inp.horas_sem_energia}h abaixo do gatilho emergencial "
-                f"({gatilho_emerg}h {inp.zona}) sem violação informada de DIC/FIC/DMIC."
-            )
+            if calculo_comp is not None and (
+                calculo_comp.abaixo_piso_minimo or calculo_comp.ja_compensado_descontado_brl > _ZERO
+            ):
+                resumo = (
+                    f"Violação apurada sem saldo líquido a compensar (abaixo do piso mínimo ou "
+                    f"já abatida na janela; R$ {calculo_comp.total_compensacao_estimada_brl})."
+                )
+            else:
+                resumo = (
+                    f"Interrupção de {inp.horas_sem_energia}h abaixo do gatilho emergencial "
+                    f"({gatilho_emerg}h {inp.zona}) sem violação informada de DIC/FIC/DMIC."
+                )
 
     elif inp.tipo_ocorrencia == "corte_indevido":
         prazo_relig = aneel.religacao_corte_indevido_horas
