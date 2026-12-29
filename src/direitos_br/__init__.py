@@ -20,6 +20,8 @@ from direitos_br.domains.consumidor import (
     ConsumidorParams,
     ConsumidorStatus,
     JecRoutingInfo,
+    get_aneel_catalog_status,
+    is_aneel_catalog_available,
     list_consumidor_parameter_versions,
     load_consumidor_params,
     run_anac_voo,
@@ -27,6 +29,7 @@ from direitos_br.domains.consumidor import (
     run_aneel_energia,
     run_ans_plano_saude,
     run_cdc,
+    sync_aneel_catalog,
 )
 from direitos_br.domains.financeiro import (
     FINANCEIRO_DOMAIN_SPEC,
@@ -363,7 +366,9 @@ __all__ = [
     "TransitoCtbResult",
     "TributarioParams",
     "TributarioStatus",
+    "get_aneel_catalog_status",
     "get_saude_catalog_status",
+    "is_aneel_catalog_available",
     "is_saude_catalog_available",
     "list_consumidor_parameter_versions",
     "list_financeiro_parameter_versions",
@@ -429,6 +434,7 @@ __all__ = [
     "run_seguro_desemprego",
     "run_superendividamento",
     "run_transito_ctb",
+    "sync_aneel_catalog",
     "sync_saude_catalog",
 ]
 
