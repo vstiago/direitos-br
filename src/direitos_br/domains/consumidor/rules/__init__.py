@@ -2,12 +2,16 @@
 
 from direitos_br.domains.consumidor.rules.anac import evaluate_anac_voo
 from direitos_br.domains.consumidor.rules.anatel import evaluate_anatel_telecom
-from direitos_br.domains.consumidor.rules.aneel import evaluate_aneel_energia
+from direitos_br.domains.consumidor.rules.aneel import (
+    calculate_prodist_compensation,
+    evaluate_aneel_energia,
+)
 from direitos_br.domains.consumidor.rules.ans import evaluate_ans_plano_saude
 from direitos_br.domains.consumidor.rules.cdc import evaluate_cdc
 from direitos_br.domains.consumidor.rules.jec import evaluate_jec_routing
 
 __all__ = [
+    "calculate_prodist_compensation",
     "evaluate_anac_voo",
     "evaluate_anatel_telecom",
     "evaluate_aneel_energia",

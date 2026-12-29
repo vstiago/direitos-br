@@ -19,6 +19,8 @@ from direitos_br.domains.consumidor import (
     AneelEnergiaInput,
     AnsPlanoSaudeInput,
     CdcInput,
+    ProdistCompensacaoInput,
+    ProdistEventoInput,
     run_anac_voo,
     run_anatel_telecom,
     run_aneel_energia,
@@ -238,7 +240,7 @@ def test_anac_parity_including_res813_transition(ref_date_str: str) -> None:
         assert js_res == py_res
 
 
-@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2026-11-01", "2027-01-15"])
 def test_aneel_parity_all_occurrences(ref_date_str: str) -> None:
     ref_date = date.fromisoformat(ref_date_str)
     cases = [
@@ -247,6 +249,8 @@ def test_aneel_parity_all_occurrences(ref_date_str: str) -> None:
             dias_desde_dano=10,
             equipamento_refrigeracao_ou_medicamento=True,
             valor_estimado_dano=Decimal("3200.00"),
+            data_ocorrencia=date(2025, 10, 30),
+            ocorreu_em_emergencia_ou_calamidade=True,
         ),
         AneelEnergiaInput(
             tipo_ocorrencia="dano_eletrico_pid",
@@ -281,6 +285,69 @@ def test_aneel_parity_all_occurrences(ref_date_str: str) -> None:
             tipo_ocorrencia="religacao_atrasada",
             zona="urbana",
             horas_desde_pedido_religacao=Decimal("30.0"),
+        ),
+        AneelEnergiaInput(
+            tipo_ocorrencia="dano_eletrico_pid",
+            dias_desde_dano=15,
+            data_ocorrencia=date(2025, 10, 29),
+            ocorreu_em_emergencia_ou_calamidade=True,
+        ),
+        AneelEnergiaInput(
+            tipo_ocorrencia="interrupcao_continuidade",
+            zona="urbana",
+            horas_sem_energia=Decimal("30.0"),
+            compensacao_prodist=ProdistCompensacaoInput(
+                grupo_tensao="bt",
+                janela="mensal",
+                dic_apurado_horas=Decimal("20"),
+                dic_limite_horas=Decimal("10"),
+                fic_apurado=6,
+                fic_limite=3,
+                dmic_apurado_horas=Decimal("10"),
+                dmic_limite_horas=Decimal("5"),
+                ja_compensado_na_janela_brl=Decimal("10.00"),
+                eusdb_medio_brl=Decimal("50.00"),
+                tsee_consumo_ate_80kwh=True,
+                eventos=[
+                    ProdistEventoInput(
+                        duracao_horas=Decimal("18"),
+                        dicri_limite_horas=Decimal("13"),
+                        dia_critico=True,
+                    ),
+                    ProdistEventoInput(
+                        duracao_horas=Decimal("30"),
+                        situacao_emergencia=True,
+                        data_evento=date(2026, 1, 10),
+                    ),
+                ],
+            ),
+        ),
+        AneelEnergiaInput(
+            tipo_ocorrencia="interrupcao_continuidade",
+            zona="rural",
+            compensacao_prodist=ProdistCompensacaoInput(
+                grupo_tensao="at",
+                demanda_contratada_kw=Decimal("100.01"),
+                tusd_fio_b_kw=Decimal("0.055"),
+                consumo_medio_kwh=Decimal("10.01"),
+                tusd_fio_b_kwh=Decimal("0.055"),
+                eventos=[
+                    ProdistEventoInput(
+                        duracao_horas=Decimal("50"),
+                        situacao_emergencia=True,
+                        data_evento=date(2026, 3, 1),
+                    ),
+                ],
+            ),
+        ),
+        AneelEnergiaInput(
+            tipo_ocorrencia="interrupcao_continuidade",
+            zona="urbana",
+            compensacao_prodist=ProdistCompensacaoInput(
+                fatura_media_brl=Decimal("200.00"),
+                dic_apurado_horas=Decimal("600"),
+                dic_limite_horas=Decimal("10"),
+            ),
         ),
     ]
     tasks = [
@@ -439,3 +506,56 @@ def test_consumidor_zero_pii_parity_python_and_js(pii_key: str) -> None:
     js_res = _run_consumidor_node_batch([{"kind": "zero_pii", "input": payload}])[0]
     assert js_res["rejected"] is True
     assert "zero-PII" in js_res["message"]
+
+
+def test_pr95_js_direct_zero_pii_scientific_and_cap_parity() -> None:
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    harness = (
+        f"import fs from 'node:fs';\n"
+        f"import {{ parseDecimalParts }} from {(WEB_DIR / 'engines' / 'core.js').as_uri()!r};\n"
+        f"import {{ calculateProdistCompensation }} from {CONSUMIDOR_JS.as_uri()!r};\n"
+        f"import {{ evaluateTarifaSocialEnergia }} from "
+        f"{(WEB_DIR / 'engines' / 'familia_social.js').as_uri()!r};\n"
+        f"const consBundle = JSON.parse(fs.readFileSync({str(CONSUMIDOR_JSON)!r}, 'utf8'));\n"
+        f"const socialBundle = JSON.parse(fs.readFileSync({str(PARAMS_JSON)!r}, 'utf8'));\n"
+        "const out = {};\n"
+        "out.zero_e = String(parseDecimalParts('0E-7').intVal);\n"
+        "const oneE = parseDecimalParts('1E-7');\n"
+        "out.one_e = String(oneE.intVal) + ':' + oneE.scale;\n"
+        "try { parseDecimalParts('1E19'); out.dos_blocked = false; } "
+        "catch (e) { out.dos_blocked = true; }\n"
+        "try { calculateProdistCompensation({ cpf: '12345678901' }, consBundle.versions[0]); "
+        "out.prodist_pii = false; } catch (e) { out.prodist_pii = true; }\n"
+        "try { evaluateTarifaSocialEnergia(socialBundle, { membros: [{ idade: 30 }] }, "
+        "'2026-06-15', { cpf: '12345678901' }); out.tsee_pii = false; } "
+        "catch (e) { out.tsee_pii = true; }\n"
+        "try { calculateProdistCompensation({ eventos: [{ duracao_horas: '30', "
+        "situacao_emergencia: true, data_evento: 'bad-date' }] }, consBundle.versions[0]); "
+        "out.bad_date = false; } catch (e) { out.bad_date = true; }\n"
+        "out.cap_abate = calculateProdistCompensation({ dic_apurado_horas: '600', "
+        "dic_limite_horas: '10', eusdb_medio_brl: '10.00', "
+        "ja_compensado_na_janela_brl: '50.00' }, consBundle.versions[0]);\n"
+        "out.at_sub = calculateProdistCompensation({ grupo_tensao: 'at', "
+        "dic_apurado_horas: '0.01', dic_limite_horas: '0.005', eusdb_medio_brl: '0.10', "
+        "eventos: [{ duracao_horas: '30', situacao_emergencia: true, "
+        "data_evento: '2026-02-01' }] }, consBundle.versions[0]);\n"
+        "process.stdout.write(JSON.stringify(out));\n"
+    )
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", harness],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    res = json.loads(proc.stdout)
+    assert res["zero_e"] == "0"
+    assert res["one_e"] == "1:7"
+    assert res["dos_blocked"] is True
+    assert res["prodist_pii"] is True
+    assert res["tsee_pii"] is True
+    assert res["bad_date"] is True
+    assert res["cap_abate"]["compensacao_janela_liquida_brl"] == "130.00"
+    assert res["cap_abate"]["teto_18x_atingido"] is True
+    assert res["at_sub"]["compensacao_dise_brl"] is None
+    assert res["at_sub"]["abaixo_piso_minimo"] is False

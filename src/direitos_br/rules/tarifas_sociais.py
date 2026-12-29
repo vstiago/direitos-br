@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
+from direitos_br.core.money import quantize_brl
 from direitos_br.models import EligibilityStatus, HouseholdProfile, ProgramResult
 from direitos_br.params import StatutoryParams
 from direitos_br.rules.common import (
@@ -16,8 +19,18 @@ from direitos_br.rules.common import (
 def evaluate_tarifa_social_energia(
     profile: HouseholdProfile,
     params: StatutoryParams,
+    *,
+    tarifa_b1_kwh: Decimal | None = None,
+    cde_kwh: Decimal | None = None,
 ) -> ProgramResult:
     """Avalia Faixa 1 TSEE (100% até 80 kWh) e Faixa 2 Desconto Social (CDE até 120 kWh)."""
+    if tarifa_b1_kwh is not None and (
+        not tarifa_b1_kwh.is_finite() or tarifa_b1_kwh < Decimal("0")
+    ):
+        raise ValueError("tarifa_b1_kwh deve ser finita e não negativa.")
+    if cde_kwh is not None and (not cde_kwh.is_finite() or cde_kwh < Decimal("0")):
+        raise ValueError("cde_kwh deve ser finita e não negativa.")
+
     tsee = params.tarifa_social_energia
     total_membros = len(profile.membros)
     renda_total = household_cadunico_income(profile, params)
@@ -55,8 +68,20 @@ def evaluate_tarifa_social_energia(
         )
     if tem_bpc:
         motivos_faixa_1.append("titular de BPC/LOAS no domicílio")
-    if profile.indigena_ou_quilombola:
-        motivos_faixa_1.append("família indígena ou quilombola no CadÚnico")
+    # Lei nº 15.235/2025 / REN ANEEL nº 1.147/2025 art. 177, § 1º:
+    # indígena/quilombola exige CadÚnico <= 1/2 SM ou BPC.
+    if profile.indigena_ou_quilombola and (ate_meio_sm or tem_bpc):
+        if profile.cadunico_inscrito or tem_bpc:
+            motivos_faixa_1.append(
+                f"família indígena ou quilombola no CadÚnico com renda per capita <= 1/2 SM "
+                f"({format_brl(tsee.tsee_limite_per_capita_cadunico)}) ou BPC"
+            )
+        else:
+            motivos_faixa_1.append(
+                f"família indígena ou quilombola com renda per capita <= 1/2 SM "
+                f"({format_brl(tsee.tsee_limite_per_capita_cadunico)}) — exige inscrição no "
+                "CadÚnico"
+            )
     if tem_aparelho_medico and ate_3_sm_familiar:
         motivos_faixa_1.append(
             f"uso contínuo de aparelho médico elétrico com renda familiar <= 3 SM "
@@ -66,6 +91,18 @@ def evaluate_tarifa_social_energia(
     consumo_info = ""
     if profile.consumo_energia_kwh_mes is not None:
         consumo_info = f" Consumo informado: {profile.consumo_energia_kwh_mes} kWh/mês."
+
+    valor_mensal: Decimal | None = None
+    valor_anual: Decimal | None = None
+    nota_ren1147 = (
+        "REN ANEEL nº 1.147/2025 (art. 177, § 5º): o endereço do CadÚnico/BPC deve coincidir "
+        "com o da unidade consumidora ou, em caso de divergência, ter no mínimo o mesmo código "
+        "IBGE do município."
+    )
+    alerta_tributos = (
+        f"Atenção: ICMS estadual e COSIP/CIP municipal podem continuar incidindo na fatura "
+        f"mesmo dentro da faixa de até {tsee.tsee_faixa_gratuita_kwh} kWh/mês."
+    )
 
     if motivos_faixa_1:
         status = (
@@ -79,9 +116,19 @@ def evaluate_tarifa_social_energia(
         )
         passos = [
             "Concessionária aplica de forma automática pelo cruzamento com o CadÚnico/BPC; "
-            "caso não conste na fatura, apresentar número do NIS/NB na distribuidora."
+            "caso não conste na fatura, apresentar número do NIS/NB na distribuidora.",
+            nota_ren1147,
+            alerta_tributos,
         ]
         faixa = "faixa_1_tsee_80kwh"
+        if tarifa_b1_kwh is not None:
+            consumo_efetivo = (
+                min(profile.consumo_energia_kwh_mes, tsee.tsee_faixa_gratuita_kwh)
+                if profile.consumo_energia_kwh_mes is not None
+                else tsee.tsee_faixa_gratuita_kwh
+            )
+            valor_mensal = quantize_brl(Decimal(consumo_efetivo) * tarifa_b1_kwh)
+            valor_anual = quantize_brl(valor_mensal * Decimal(12))
     elif ate_um_sm and not ate_meio_sm:
         status = (
             EligibilityStatus.ELIGIBLE
@@ -96,15 +143,26 @@ def evaluate_tarifa_social_energia(
         )
         passos = [
             "Manter CadÚnico atualizado na faixa até 1 SM/capita para aplicação automática na "
-            "conta de luz (Lei nº 15.235/2025)."
+            "conta de luz (Lei nº 15.235/2025).",
+            nota_ren1147,
+            alerta_tributos,
         ]
         faixa = "faixa_2_desconto_social_120kwh"
+        if cde_kwh is not None:
+            consumo_efetivo = (
+                min(profile.consumo_energia_kwh_mes, tsee.desconto_social_faixa_cde_kwh)
+                if profile.consumo_energia_kwh_mes is not None
+                else tsee.desconto_social_faixa_cde_kwh
+            )
+            valor_mensal = quantize_brl(Decimal(consumo_efetivo) * cde_kwh)
+            valor_anual = quantize_brl(valor_mensal * Decimal(12))
     else:
         status = EligibilityStatus.INELIGIBLE
         resumo = (
             f"Renda per capita de {format_brl(renda_pc)} supera os limites da TSEE "
-            f"(1/2 SM) e do Desconto Social (1 SM), sem enquadramento em BPC, "
-            "indígena/quilombola ou aparelho médico até 3 SM."
+            f"(1/2 SM) e do Desconto Social (1 SM), sem enquadramento em BPC "
+            "ou aparelho médico até 3 SM (indígena/quilombola exige CadÚnico <= 1/2 SM ou BPC "
+            "conforme Lei nº 15.235/2025)."
         )
         passos = []
         faixa = "inelegivel"
@@ -113,8 +171,8 @@ def evaluate_tarifa_social_energia(
         programa_id="tarifa_social_energia",
         nome="Tarifa Social de Energia Elétrica / Desconto Social (Luz do Povo)",
         status=status,
-        valor_mensal_estimado=None,
-        valor_anual_estimado=None,
+        valor_mensal_estimado=valor_mensal,
+        valor_anual_estimado=valor_anual,
         base_legal=tsee.legal_basis,
         resumo=resumo,
         detalhes={

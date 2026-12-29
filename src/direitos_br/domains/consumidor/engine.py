@@ -54,7 +54,12 @@ def run_aneel_energia(
     """Executa a avaliação determinística de energia elétrica (ANEEL REN 1.000/2021)."""
     c_params = load_consumidor_params(reference_date)
     sm = load_params(reference_date).salario_minimo.valor
-    return evaluate_aneel_energia(profile, c_params, salario_minimo=sm)
+    return evaluate_aneel_energia(
+        profile,
+        c_params,
+        salario_minimo=sm,
+        reference_date=reference_date,
+    )
 
 
 def run_anatel_telecom(

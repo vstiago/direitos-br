@@ -8,6 +8,7 @@ import {
   fromCents,
   loadParams,
   mulDecimalHalfUp,
+  parseDecimalParts,
   perCapitaCents,
   toCents,
   withinPerCapitaLimit,
@@ -922,7 +923,26 @@ export function evaluateBpcLoas(bundle, rawProfile, referenceDateIso = null) {
 // 3. Tarifas Sociais (Energia & Água) e Gás do Povo
 // ---------------------------------------------------------------------------
 
-function evaluateTarifaSocialEnergiaInternal(profile, params) {
+function evaluateTarifaSocialEnergiaInternal(
+  profile,
+  params,
+  { tarifa_b1_kwh = null, cde_kwh = null } = {},
+) {
+  const rateB1 =
+    tarifa_b1_kwh !== undefined && tarifa_b1_kwh !== null && String(tarifa_b1_kwh).trim() !== ""
+      ? parseDecimalParts(String(tarifa_b1_kwh).trim())
+      : null;
+  const rateCde =
+    cde_kwh !== undefined && cde_kwh !== null && String(cde_kwh).trim() !== ""
+      ? parseDecimalParts(String(cde_kwh).trim())
+      : null;
+  if (rateB1 !== null && rateB1.intVal < 0n) {
+    throw new Error("tarifa_b1_kwh não pode ser negativa.");
+  }
+  if (rateCde !== null && rateCde.intVal < 0n) {
+    throw new Error("cde_kwh não pode ser negativa.");
+  }
+
   const tsee = params.tarifa_social_energia;
   const totalMembros = profile.membros.length;
   const rendaTotal = householdCadunicoIncomeCents(profile, params);
@@ -963,8 +983,20 @@ function evaluateTarifaSocialEnergiaInternal(profile, params) {
   if (temBpc) {
     motivosFaixa1.push("titular de BPC/LOAS no domicílio");
   }
-  if (profile.indigena_ou_quilombola) {
-    motivosFaixa1.push("família indígena ou quilombola no CadÚnico");
+  // Lei nº 15.235/2025 / REN ANEEL nº 1.147/2025 art. 177, § 1º:
+  // indígena/quilombola exige CadÚnico <= 1/2 SM ou BPC.
+  if (profile.indigena_ou_quilombola && (ateMeioSm || temBpc)) {
+    if (profile.cadunico_inscrito || temBpc) {
+      motivosFaixa1.push(
+        `família indígena ou quilombola no CadÚnico com renda per capita <= 1/2 SM ` +
+          `(${formatBrlFromCents(limiteMeio)}) ou BPC`,
+      );
+    } else {
+      motivosFaixa1.push(
+        `família indígena ou quilombola com renda per capita <= 1/2 SM ` +
+          `(${formatBrlFromCents(limiteMeio)}) — exige inscrição no CadÚnico`,
+      );
+    }
   }
   if (temAparelhoMedico && ate3SmFamiliar) {
     motivosFaixa1.push(
@@ -977,6 +1009,16 @@ function evaluateTarifaSocialEnergiaInternal(profile, params) {
       ? ` Consumo informado: ${profile.consumo_energia_kwh_mes} kWh/mês.`
       : "";
 
+  const notaRen1147 =
+    "REN ANEEL nº 1.147/2025 (art. 177, § 5º): o endereço do CadÚnico/BPC deve coincidir " +
+    "com o da unidade consumidora ou, em caso de divergência, ter no mínimo o mesmo código " +
+    "IBGE do município.";
+  const alertaTributos =
+    `Atenção: ICMS estadual e COSIP/CIP municipal podem continuar incidindo na fatura ` +
+    `mesmo dentro da faixa de até ${tsee.tsee_faixa_gratuita_kwh} kWh/mês.`;
+
+  let valorMensal = null;
+  let valorAnual = null;
   let status;
   let resumo;
   let passos;
@@ -993,8 +1035,22 @@ function evaluateTarifaSocialEnergiaInternal(profile, params) {
     passos = [
       "Concessionária aplica de forma automática pelo cruzamento com o CadÚnico/BPC; " +
         "caso não conste na fatura, apresentar número do NIS/NB na distribuidora.",
+      notaRen1147,
+      alertaTributos,
     ];
     faixa = "faixa_1_tsee_80kwh";
+    if (rateB1 !== null) {
+      const consumoEfetivo =
+        profile.consumo_energia_kwh_mes !== null
+          ? Math.min(profile.consumo_energia_kwh_mes, tsee.tsee_faixa_gratuita_kwh)
+          : tsee.tsee_faixa_gratuita_kwh;
+      const mensalCents = divHalfUpBigInt(
+        BigInt(consumoEfetivo) * rateB1.intVal * 100n,
+        10n ** BigInt(rateB1.scale),
+      );
+      valorMensal = fromCents(mensalCents);
+      valorAnual = fromCents(mensalCents * 12n);
+    }
   } else if (ateUmSm && !ateMeioSm) {
     status = cadAtualizado ? "eligible" : "eligible_pending_cadunico";
     resumo =
@@ -1004,14 +1060,29 @@ function evaluateTarifaSocialEnergiaInternal(profile, params) {
     passos = [
       "Manter CadÚnico atualizado na faixa até 1 SM/capita para aplicação automática na " +
         "conta de luz (Lei nº 15.235/2025).",
+      notaRen1147,
+      alertaTributos,
     ];
     faixa = "faixa_2_desconto_social_120kwh";
+    if (rateCde !== null) {
+      const consumoEfetivo =
+        profile.consumo_energia_kwh_mes !== null
+          ? Math.min(profile.consumo_energia_kwh_mes, tsee.desconto_social_faixa_cde_kwh)
+          : tsee.desconto_social_faixa_cde_kwh;
+      const mensalCents = divHalfUpBigInt(
+        BigInt(consumoEfetivo) * rateCde.intVal * 100n,
+        10n ** BigInt(rateCde.scale),
+      );
+      valorMensal = fromCents(mensalCents);
+      valorAnual = fromCents(mensalCents * 12n);
+    }
   } else {
     status = "ineligible";
     resumo =
       `Renda per capita de ${formatBrlFromCents(rendaPc)} supera os limites da TSEE ` +
-      "(1/2 SM) e do Desconto Social (1 SM), sem enquadramento em BPC, " +
-      "indígena/quilombola ou aparelho médico até 3 SM.";
+      "(1/2 SM) e do Desconto Social (1 SM), sem enquadramento em BPC " +
+      "ou aparelho médico até 3 SM (indígena/quilombola exige CadÚnico <= 1/2 SM ou BPC " +
+      "conforme Lei nº 15.235/2025).";
     passos = [];
     faixa = "inelegivel";
   }
@@ -1020,8 +1091,8 @@ function evaluateTarifaSocialEnergiaInternal(profile, params) {
     programa_id: "tarifa_social_energia",
     nome: "Tarifa Social de Energia Elétrica / Desconto Social (Luz do Povo)",
     status,
-    valor_mensal_estimado: null,
-    valor_anual_estimado: null,
+    valor_mensal_estimado: valorMensal,
+    valor_anual_estimado: valorAnual,
     base_legal: tsee.legal_basis,
     resumo,
     detalhes: {
@@ -1035,6 +1106,20 @@ function evaluateTarifaSocialEnergiaInternal(profile, params) {
     pendencias,
     proximos_passos: passos,
   };
+}
+
+export function evaluateTarifaSocialEnergia(
+  bundle,
+  rawProfile,
+  referenceDateIso = null,
+  options = {},
+) {
+  if (options && typeof options === "object") {
+    assertZeroPii(options);
+  }
+  const { params } = loadParams(bundle, referenceDateIso);
+  const profile = normalizeHousehold(rawProfile);
+  return evaluateTarifaSocialEnergiaInternal(profile, params, options);
 }
 
 function evaluateTarifaSocialAguaInternal(profile, params) {

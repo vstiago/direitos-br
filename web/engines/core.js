@@ -192,17 +192,27 @@ export function parseDecimalParts(raw) {
   } else if (str.includes(",") && str.includes(".")) {
     str = str.replace(/\./g, "").replace(",", ".");
   }
-  const match = /^([+-])?(?:(\d+)(?:\.(\d*))?|\.(\d+))$/.exec(str);
+  const match = /^([+-])?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(str);
   if (!match) {
     throw new Error(`Valor decimal inválido: '${raw}'.`);
   }
   const sign = match[1] === "-" ? -1n : 1n;
   const intPart = match[2] ?? "0";
   const fracPart = match[3] ?? match[4] ?? "";
+  const exp = match[5] ? Number(match[5]) : 0;
+  if (!Number.isInteger(exp) || Math.abs(exp) > 18) {
+    throw new Error(`Expoente decimal fora do limite seguro (|exp| <= 18): '${raw}'.`);
+  }
   const combined = (intPart + fracPart).replace(/^0+(?=\d)/, "") || "0";
+  let intVal = sign * BigInt(combined);
+  let scale = fracPart.length - exp;
+  if (scale < 0) {
+    intVal *= 10n ** BigInt(-scale);
+    scale = 0;
+  }
   return {
-    intVal: sign * BigInt(combined),
-    scale: fracPart.length,
+    intVal,
+    scale,
   };
 }
 
