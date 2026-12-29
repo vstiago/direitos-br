@@ -31,18 +31,18 @@ Testes sancionados executados diretamente desta VM (requisições HTTP `GET` sim
 
 Base inspecionada: `main` em `89e27ad717908a2fe0298a08dc0e165f0963746d`.
 
-### 2.1 `src/direitos_br/domains/consumidor/rules/aneel.py` (331 linhas)
+### 2.1 `src/direitos_br/domains/consumidor/rules/aneel.py` (330 linhas)
 - Única função exportada: `evaluate_aneel_energia(inp, params, *, salario_minimo) -> AneelEnergiaResult`.
 - URLs oficiais hardcoded: `https://www2.aneel.gov.br/cedoc/ren20211000.html`, `https://www.gov.br/aneel/pt-br/canais_atendimento/ouvidoria` e `https://www.consumidor.gov.br/`.
 - Citação legal única em `citacoes`: `Resolução Normativa ANEEL nº 1.000/2021` (`Arts. 362 e 599 a 622 (esp. art. 620)`).
 - Comportamento por `tipo_ocorrencia`:
-  - `dano_eletrico_pid`: vistoria (`1 dia útil` refrigeração/medicamento; `10 dias corridos` geral), resposta (`15d` até `90d`; `30d` após `90d` até `5 anos / 1.825d`), pagamento (`20d`), máximo de `2` orçamentos não credenciada. **Divergência localizada na linha 119:** cita `REN ANEEL nº 1.000/2021, art. 600` (ver correção para `art. 602` na Seção 4).
-  - `interrupcao_continuidade`: realiza apenas checagem booleana/gatilho (`horas_sem_energia > Decimal(gatilho_emerg)` com `24h` urbana / `48h` rural ou `violou_limite_dic_fic_dmic`, expurgando se `origem_externa_distribuicao`). **Não calcula valor monetário** de compensação (`DIC`/`FIC`/`DMIC`/`DICRI`/`DISE`), não possui `Kei`, `EUSDB`, piso nem teto de `18×`.
+  - `dano_eletrico_pid`: vistoria (`1 dia útil` refrigeração/medicamento; `10 dias corridos` geral), resposta (`15d` até `90d`; `30d` após `90d` até `5 anos / 1.825d`), pagamento (`20d`), máximo de `2` orçamentos não credenciada. **Divergência localizada na linha 119:** cita `REN ANEEL nº 1.000/2021, art. 600` (ver correção para `art. 602` na Seção 4). Na **linha 137**, já cita `REN ANEEL nº 1.000/2021, art. 618` para prazo de pagamento — falta apenas explicitar vedação à depreciação por idade e atualização pelo IPCA em atraso.
+  - `interrupcao_continuidade`: realiza apenas checagem booleana/gatilho (`horas_sem_energia > Decimal(gatilho_emerg)` com `24h` urbana / `48h` rural ou `violou_limite_dic_fic_dmic`, expurgando se `origem_externa_distribuicao`). **Não calcula valor monetário** de compensação (`DIC`/`FIC`/`DMIC`/`DICRI`/`DISE`), não possui `Kei`, `EUSDBmédio`, piso nem teto de `18×`. Nas **linhas 218–219**, a ressalva refere-se genericamente a `EUSD` (sem especificar `EUSDB`/`TUSD Fio B`) e omite `DISE`.
   - `corte_indevido`: religação gratuita em `4h` e `compensacao_fatura_cabivel = True` (sem valor em R$).
   - `religacao_atrasada`: prazo `24h` urbana / `48h` rural; ultrapassado o prazo, marca `compensacao_fatura_cabivel = True` (sem valor em R$).
 - Roteia `valor_estimado_dano > 0` para `evaluate_jec_routing`. Implementação pura, `Decimal` (`quantize_brl`), Zero-PII, sem I/O de rede.
 
-### 2.2 `src/direitos_br/domains/consumidor/data/{2026-01,2026-10,2027-01}.toml` (108 linhas cada)
+### 2.2 `src/direitos_br/domains/consumidor/data/{2026-01,2026-10,2027-01}.toml` (107 linhas cada)
 - Metadados de vigência: `2026-01.toml` (`effective_from = 2026-01-01`, `provisional = false`), `2026-10.toml` (`effective_from = 2026-10-26`, `provisional = false`), `2027-01.toml` (`effective_from = 2027-01-01`, `provisional = true`, SM 2027 R$ 1.743,00 — Decreto nº 13.219/2026).
 - Bloco `[aneel]` (linhas 56–72) é **idêntico nas 3 versões**:
   - `pid_prazo_solicitacao_anos = 5`, `pid_prazo_solicitacao_dias = 1825`, `pid_trilha_rapida_dias = 90`
@@ -55,14 +55,14 @@ Base inspecionada: `main` em `89e27ad717908a2fe0298a08dc0e165f0963746d`.
   - `legal_basis`: `"Resolução Normativa ANEEL nº 1.000/2021 (arts. 362, 599-622, esp. art. 620) e PRODIST Módulo 8 (gatilho de emergência 24h/48h vigente desde 01/01/2026)"`
 - **Ausente:** seção `[aneel.prodist]` em todas as versões.
 
-### 2.3 `src/direitos_br/domains/consumidor/params.py` (190 linhas)
+### 2.3 `src/direitos_br/domains/consumidor/params.py` (189 linhas)
 - `AneelParams` (linhas 73–94) usa `ConfigDict(frozen=True, extra="forbid")` com os 15 campos acima + `legal_basis`. Não possui submodelo `prodist`.
 
-### 2.4 `src/direitos_br/domains/consumidor/models.py` (604 linhas, bloco `Aneel*` nas linhas 278–357)
+### 2.4 `src/direitos_br/domains/consumidor/models.py` (603 linhas, bloco `Aneel*` nas linhas 278–357)
 - `AneelEnergiaInput(StrictZeroPIIModel)` (linhas 278–327): `tipo_ocorrencia`, `zona`, `dias_desde_dano`, `equipamento_refrigeracao_ou_medicamento`, `valor_estimado_dano`, `horas_sem_energia`, `origem_externa_distribuicao`, `violou_limite_dic_fic_dmic`, `horas_desde_pedido_religacao`. Sem campos para `EUSDB`, subgrupo (`B1`/`B2`/`A4`), `DIC`/`FIC`/`DMIC`/`DICRI`/`DISE` ou tarifa.
 - `AneelEnergiaResult(BaseModel, extra="forbid")` (linhas 330–357): prazos, flags booleanas (`compensacao_fatura_cabivel`, `religacao_gratuita`), listas de orientação e roteamento JEC. Sem campo de memória/valor monetário de compensação.
 
-### 2.5 `src/direitos_br/rules/tarifas_sociais.py` (206 linhas) e `src/direitos_br/data/*.toml`
+### 2.5 `src/direitos_br/rules/tarifas_sociais.py` (205 linhas) e `src/direitos_br/data/*.toml`
 - `evaluate_tarifa_social_energia(profile, params)` (linhas 16–130) avalia elegibilidade qualitativa com `valor_mensal_estimado = None` e `valor_anual_estimado = None`:
   - `faixa_1_tsee_80kwh`: 100% gratuita até `80 kWh/mês` (renda pc `<= 1/2 SM`, BPC/LOAS, **indígena ou quilombola no CadÚnico**, ou aparelho médico elétrico com renda familiar `<= 3 SM`).
   - `faixa_2_desconto_social_120kwh`: isenção de CDE até `120 kWh/mês` (`1/2 SM < renda pc <= 1 SM`, CadÚnico atualizado).
@@ -74,22 +74,24 @@ Base inspecionada: `main` em `89e27ad717908a2fe0298a08dc0e165f0963746d`.
 
 ## 3. PRODIST Módulo 8 Versão 14 (REN nº 956/2021 + REN nº 1.137/2025)
 
-### 3.1 Base monetária e coeficientes confirmados
+### 3.1 Base monetária, fórmulas dimensionais e coeficientes (oficial/acadêmico + secundários a confirmar no PDF v14)
 
-| Item | Valor confirmado | Escopo / Observação | Fonte |
+A tabela abaixo combina parâmetros **confirmados** em fonte oficial ANEEL ou artigo acadêmico revisado por pares com **referências secundárias** que permanecem sujeitas à conferência literal no PDF oficial do PRODIST Módulo 8 v14 / CEDOC (Seção 3.4).
+
+| Item | Valor / Estrutura | Escopo / Observação | Fonte e status epistêmico |
 | --- | --- | --- | --- |
-| Base monetária | `EUSDB` (parcela **`TUSD Fio B`**, não TUSD cheia) | Encargo de uso referente ao Fio B | *Energies* 2023, 16(15), 5588 (UFSM/CPFL, `https://doi.org/10.3390/en16155588`); `sijur.com.br` (atualizado 29/10/2026) |
-| `Kei` (`DIC`/`FIC`/`DMIC`) | **`34`** (BT), **`40`** (MT), **`108`** (AT) | Pós-REN ANEEL nº 956/2021 | *Energies* 2023, 16(15), 5588; `sijur.com.br` |
-| Divisores de janela | mensal **`730` h**, trimestral **`2190` h**, anual **`8760` h** | Aplicados às janelas de `DIC`/`FIC`/`DMIC` | *Energies* 2023, 16(15), 5588; referência PRODIST Mód. 8 |
-| Numerador vigente (`DIC`/`FIC`/`DMIC`) | **Valor cheio (`DICv`, `DMICv`, `FICv`)** | UFSM/CPFL compara Eqs. 6–8 (regra vigente ANEEL, valor cheio) vs. alternativa proposta Eqs. 10–12 (excedente) | *Energies* 2023, 16(15), 5588 |
-| `Kei2` (`DISE`, Eq. 52) | **`14`** (BT), **`20`** (MT), **AT pendente** | Mód. 8 v14, item 225 | `sijur.com.br` (atualizado 29/10/2026) |
-| Limites `DISE` por evento | **`24h`** (urbana) / **`48h`** (rural) | Situação de emergência (REN nº 1.137/2025) | FAQ oficial REN 1.137/2025 (`gov.br/aneel`) |
-| Limites `DICRI` típicos (BT) | **`13h`** (urbana) / **`26h`** (rural) | Por evento em dia crítico; apurado independentemente de `max(DIC, FIC, DMIC)` | Referência PRODIST Mód. 8 (validar valores específicos por distribuidora/AT no PDF) |
-| Precedência `DIC`/`FIC`/`DMIC` | Prevalece **apenas a maior compensação** na janela | `DISE` e `DICRI` têm apuração independente (FAQ item 3.5) | FAQ oficial REN 1.137/2025, item 3.5 |
-| Teto multiplicador | **`18×`** o valor base (`EUSDB`) | Item 227 (escopo exato pendente na Seção 3.4) | `sijur.com.br` / referência PRODIST Mód. 8 |
-| Prazo de crédito automático | Até **`2` meses** | Item 219 | `sijur.com.br` / referência PRODIST Mód. 8 |
-| Memória de cálculo / histórico | Até **`30` dias** | `REN ANEEL nº 1.000/2021, art. 435` | Referência normativa consolidada |
-| Expurgos | Itens **`178`** e **`180-A`** | Falha interna, corte por inadimplência/defeito técnico, racionamento, alívio de carga ONS, origem externa à distribuição | Referência PRODIST Mód. 8 v14 |
+| Base monetária | `EUSDBmédio` (parcela **`TUSD Fio B`**, não TUSD cheia) | Encargo de uso médio referente ao Fio B (distinto do `EUSDB` mensal de entrada) | *Confirmado:* *Energies* 2023, 16(15), 5588 (UFSM/CPFL, `https://doi.org/10.3390/en16155588`); `https://www.sijur.com.br/ferramentas/modelo-de-acao-por-falta-de-energia-prolongada/` (29/10/2026) |
+| `Kei` (`DIC`/`FIC`/`DMIC`) | **`34`** (BT), **`40`** (MT), **`108`** (AT) | Pós-REN ANEEL nº 956/2021 (`kei_dicri`: pendente na Seção 3.4) | *Confirmado:* *Energies* 2023, 16(15), 5588; `sijur.com.br` (29/10/2026) |
+| Divisores `T` de janela | mensal **`730` h**, trimestral **`2190` h**, anual **`8760` h** | Denominador `T` em `DIC`/`DMIC` e na razão `(DICp / T)` de `FIC` | *Confirmado (estrutura dimensional):* *Energies* 2023, 16(15), 5588; CIRED 2017 (`https://doi.org/10.1049/oap-cired.2017.0676`) |
+| Fórmulas e numerador vigente (`DIC`/`FIC`/`DMIC`) | **`DIC` e `DMIC`:** `(Iv / T) × EUSDBmédio × kei` (`Iv ∈ {DICv, DMICv}`); **`FIC`:** `(FICv / FICp) × (DICp / T) × EUSDBmédio × kei` | `FIC` é **contagem adimensional de interrupções**, não horas. UFSM/CPFL compara Eqs. 6–8 (regra vigente ANEEL, **valor cheio**) vs. alternativa proposta Eqs. 10–12 (excedente `Iv - Ip`) | *Confirmado:* estrutura dimensional em CIRED 2017 (`https://doi.org/10.1049/oap-cired.2017.0676`); uso de valor cheio e `kei = 34/40/108` pós-REN 956/2021 em *Energies* 2023 (`https://doi.org/10.3390/en16155588`) |
+| `Kei2` (`DISE`, Eq. 52) | **`14`** (BT), **`20`** (MT), **AT pendente** | Mód. 8 v14, item 225 (denominador `T` da Eq. 52 pendente no PDF) | *Secundário (validar no PDF v14):* `sijur.com.br` (29/10/2026) |
+| Limites `DISE` por evento | **`24h`** (urbana) / **`48h`** (rural) | Situação de emergência (REN nº 1.137/2025) | *Confirmado (oficial):* FAQ REN 1.137/2025 (`gov.br/aneel`) |
+| Limites `DICRI` / `DMIC` (BT) | `DICRI`: **`13h`** (urbana) / **`26h`** (rural) em BT; `DMIC`: **`3–12h`** (urbana BT) / **`8–24h`** (rural BT) | Variam por conjunto/faixa/tensão; `DICRI` é apurado por evento, independentemente de `max(DIC, FIC, DMIC)` | *Secundário (pendente PDF v14 Anexo 8.B):* `https://www.sijur.com.br/ferramentas/modelo-de-acao-por-falta-de-energia-prolongada/` (29/10/2026) |
+| Precedência `DIC`/`FIC`/`DMIC` | Prevalece **apenas a maior compensação** na janela | `DISE` e `DICRI` têm apuração independente (FAQ item 3.5) | *Confirmado (oficial):* FAQ REN 1.137/2025, item 3.5 |
+| Teto multiplicador | **`18×`** `EUSDBmédio` | Item 227 (escopo exato pendente na Seção 3.4) | *Secundário (validar no PDF v14):* `sijur.com.br` (29/10/2026) |
+| Prazo de crédito automático | Até **`2` meses** | Item 219 | *Secundário (validar no PDF v14):* `sijur.com.br` (29/10/2026) |
+| Memória de cálculo / histórico | Até **`30` dias** (histórico de 10 anos, indicadores e compensações) | `art. 433, § 1º` (direito à compensação na fatura) e `art. 435` (resposta em até 30d) da REN 1.000/2021 | *Secundário (pendente conferência literal no CEDOC):* `https://www.sijur.com.br/ferramentas/modelo-de-acao-por-falta-de-energia-prolongada/` (29/10/2026); `https://fabianasantos.adv.br/direito-do-consumidor/light` (22/12/2026) |
+| Expurgos | Itens **`178`** e **`180-A`** (no bloco `172`, `177 a 181`, `214 a 227`) | Falha interna, corte por inadimplência/defeito técnico, racionamento, alívio de carga ONS, origem externa à distribuição; **exceção:** situação de emergência acima de `24h`/`48h` **não é expurgável no `DISE`** | *Secundário (pendente conferência literal no PDF v14):* `https://www.sijur.com.br/ferramentas/modelo-de-acao-por-falta-de-energia-prolongada/` (29/10/2026) |
 
 ### 3.2 Marcos temporais da REN ANEEL nº 1.137/2025 (`DISE` e `PID`)
 Fonte oficial: FAQ ANEEL — `https://www.gov.br/aneel/pt-br/acesso-a-informacao/perguntas-frequentes/faq-resolucao-normativa-no-1-137-2025`
@@ -103,28 +105,33 @@ Fonte oficial: FAQ ANEEL — `https://www.gov.br/aneel/pt-br/acesso-a-informacao
 ### 3.3 Nota sobre o `DISE` e independência
 Conforme FAQ item 3.5 da REN nº 1.137/2025, a compensação **`DISE`** é apurada por evento e de forma **independente** das compensações normais (`DIC`, `FIC`, `DMIC`), à semelhança do `DICRI`.
 
-### 3.4 Pendências explícitas para conferência literal no PDF oficial PRODIST Módulo 8 v14
+### 3.4 Pendências explícitas para conferência literal no PDF oficial PRODIST Módulo 8 v14 e CEDOC
 Bloqueadas nesta auditoria devido ao `HTTP 403` (Cloudflare) em `www2.aneel.gov.br`:
-1. **`kei_dise_at` (Equação 52 — Alta Tensão):** `BT = 14` e `MT = 20` confirmados; valor para **AT não verificado**. Não assumir nem fabricar constante na WBS 22.3 antes da conferência no PDF.
-2. **Redação literal das Equações 44–52:** confirmar se o numerador é `Iv` cheio ou excedente `Iv - Ip` especificamente em **`DICRI`** e **`DISE`** (o valor cheio foi confirmado para `DIC`/`FIC`/`DMIC` via *Energies* 2023).
-3. **Piso mínimo creditável em R$:** referência histórica é `R$ 0,01`; não foi lido literalmente no PDF v14.
-4. **Regra literal de `EUSDB` em unidades TSEE isentas `<= 80 kWh`:** confirmar se a base utiliza valor pré-subsídio CDE ou valor faturado.
-5. **Escopo exato do teto `18× EUSDBmédio` (item 227):** confirmar se aplica individualmente por indicador/janela ou se abrange a soma com `DICRI` e `DISE`.
+1. **`kei_dise_at` (Equação 52 — Alta Tensão):** `BT = 14` e `MT = 20` listados em fonte secundária (`sijur.com.br`); valor para **AT não verificado**. Não assumir nem fabricar constante na WBS 22.3 antes da conferência no PDF.
+2. **`kei_dicri` (item 22.0.1 da #85):** omitido nas fontes secundárias acima — **valor literal pendente no PDF v14** antes de congelar em `#88`.
+3. **Redação literal das Equações 44–52:** confirmar literalmente a presença de `DICp` na equação de **`FIC`**, o denominador **`T`** da **Eq. 52 (`DISE`)**, e se o numerador é `Iv` cheio ou excedente `Iv - Ip` especificamente em **`DICRI`** e **`DISE`** (o valor cheio foi confirmado para `DIC`/`FIC`/`DMIC` via *Energies* 2023).
+4. **Tabela completa de limites `DICRI` por tensão/conjunto (Anexo 8.B):** além da referência BT `13h`/`26h` (`sijur.com.br`), confirmar faixas de MT/AT e variação por conjunto.
+5. **Redação literal dos itens `178` e `180-A` (expurgos):** confirmar texto exato e a exceção não expurgável do `DISE` para interrupções acima de `24h` (urbana) / `48h` (rural).
+6. **Piso mínimo creditável em R$:** referência histórica é `R$ 0,01`; não foi lido literalmente no PDF v14.
+7. **Regra literal de `EUSDBmédio` em unidades TSEE isentas `<= 80 kWh`:** confirmar se a base utiliza valor pré-subsídio CDE ou valor faturado.
+8. **Escopo exato do teto `18× EUSDBmédio` (item 227):** confirmar se aplica individualmente por indicador/janela ou se abrange a soma com `DICRI` e `DISE`.
+9. **Conferência literal de `art. 435` vs. `art. 433, § 1º` (e demais artigos `602, 618, 186, 291`) da REN nº 1.000/2021 no CEDOC.**
 
 ---
 
 ## 4. Correções Regulatórias Colaterais e Tarifa Hora Certa
 
 ### 4.1 Correções mapeadas para `aneel.py` e `tarifas_sociais.py` (WBS 22.3 / #88)
+*Nota: artigos `602`, `618`, `435`, `186` e `291` da REN ANEEL nº 1.000/2021 sem citação primária direta seguem pendentes de conferência literal no CEDOC (`HTTP 403` na VM).*
+
 - **REN ANEEL nº 1.000/2021, `art. 602`:** corrigir citação atual `art. 600` em `src/direitos_br/domains/consumidor/rules/aneel.py` (linha 119) — prazo de `5 anos` e dispensa documental para pedidos `<= 90 dias`.
-- **REN ANEEL nº 1.000/2021, `art. 618`:** explicitar ressarcimento sem depreciação por idade do equipamento e atualização pelo IPCA em caso de atraso.
-- **REN ANEEL nº 1.000/2021, `art. 435`:** citar prazo de `30 dias` para entrega de memória de cálculo/histórico de interrupções.
+- **REN ANEEL nº 1.000/2021, `art. 618`:** já citado em `aneel.py:137` apenas para prazo; explicitar ressarcimento sem depreciação por idade do equipamento e atualização pelo IPCA em caso de atraso.
+- **REN ANEEL nº 1.000/2021, `art. 435` (vs. `art. 433, § 1º`):** citar prazo de `30 dias` para entrega de memória de cálculo/histórico de 10 anos, indicadores e compensações (fontes secundárias na Seção 3.1).
 - **REN ANEEL nº 1.137/2025 (revogação do `art. 621, VIII` da REN 1.000/2021):** emergência ou calamidade pública não isenta a distribuidora do PID desde `30/10/2025`.
 - **TSEE / Desconto Social (`src/direitos_br/rules/tarifas_sociais.py`):**
-  - **Lei nº 15.235/2025:** o critério `indigena_ou_quilombola` exige CadÚnico com renda per capita `<= 1/2 SM` ou beneficiário de BPC (atualmente o código concede Faixa 1 independentemente da renda quando `profile.indigena_ou_quilombola` é `True`).
-  - **REN ANEEL nº 1.147/2025 (`art. 177, § 5º`):** registrar nota sobre regra do mesmo município.
+  - **Lei nº 15.235/2025 e REN ANEEL nº 1.147/2025 (`art. 177, §§ 1º e 5º`):** o `§ 1º` exige que famílias `indigena_ou_quilombola` cumpram renda per capita `<= 1/2 SM` (ou BPC) + inscrição no CadÚnico/BPC (atualmente o código concede Faixa 1 independentemente da renda quando `profile.indigena_ou_quilombola` é `True`); o `§ 5º` exige que o endereço do CadÚnico/BPC coincida com o da unidade consumidora ou, havendo divergência, tenha no mínimo o mesmo código IBGE do município. Fonte secundária: `https://www.coopera.com.br/tarifa-social` (conferência literal DOU/CEDOC pendente).
   - **ICMS / COSIP:** adicionar alerta explícito de que tributos/contribuições municipais e estaduais podem incidir mesmo na faixa `<= 80 kWh`.
-- **Irrigação (`REN 1.000/2021, art. 186` + `Portaria Normativa MME nº 137/2026`):** `8h30/dia` flexíveis fora de `17h–21h30`, com descontos regionais `73%/90%` (NE + MG seca/Jequitinhonha), `67%/80%` (N/CO/demais MG) e `60%/70%` (demais regiões).
+- **Irrigação (`REN 1.000/2021, art. 186` + `Portaria Normativa MME nº 137/2026`):** `8h30/dia` em até `3` intervalos (múltiplos de `30 min`) fora de `17h–21h30` local; descontos regionais separados por grupo: **Grupo A (`90%` / `80%` / `70%`)** e **Grupo B (`73%` / `67%` / `60%`)** respectivamente para NE + MG Polígono da Seca/Jequitinhonha, N/CO/demais MG e demais regiões. Fontes secundárias: `https://solarprime.com.br/tarifa-irrigante-noturno/` (24/09/2026), `https://pi.equatorialenergia.com.br/portaria-normativa-mme-no-137-2026-irrigacao-e-aquicultura/`, `https://www.neoenergia.com/web/brasilia/seu-negocio/rural-irrigantes-e-aquicultores` (pendente texto literal DOU/CEDOC).
 - **Custo de disponibilidade (`REN 1.000/2021, art. 291`):** `30 kWh` (monofásico ou bifásico 2 condutores), `50 kWh` (bifásico 3 condutores) e `100 kWh` (trifásico).
 
 ### 4.2 Tarifa Hora Certa (CP nº 46/2025 — aprovada pela Diretoria ANEEL em 11/12/2026)
