@@ -540,13 +540,20 @@ def validate_circuit_breakers(
     if require_top_concessionarias:
         present_siglas = {normalize_text(str(d.get("sigla", ""))) for d in distribuidoras}
         missing_groups: list[str] = []
+        hints: list[str] = []
         for group_name, aliases in top_concessionarias:
             if not any(normalize_text(alias) in present_siglas for alias in aliases):
                 missing_groups.append(group_name)
+                prefix = normalize_text(group_name.split("_", 1)[0])
+                near = sorted(s for s in present_siglas if prefix and (prefix in s or s in prefix))
+                if near:
+                    hints.append(f"{group_name} ~ {near[:10]}")
         if missing_groups:
             missing_list = ", ".join(missing_groups)
+            hint_msg = f" | candidatos próximos: {'; '.join(hints)}" if hints else ""
             raise RuntimeError(
-                f"Circuit breaker: concessionárias obrigatórias ausentes: {missing_list}."
+                f"Circuit breaker: concessionárias obrigatórias ausentes: {missing_list} "
+                f"(total={total}, archive_bytes={archive_bytes}){hint_msg}."
             )
 
     missing_b1_conv = 0
@@ -868,6 +875,31 @@ def build_aneel_snapshot(
             gz_fh.write(json_bytes_raw)
 
         archive_bytes = tmp_gz.stat().st_size
+        com_ufs = sum(1 for d in distribuidoras if d.get("ufs"))
+        com_b1_fio_b = sum(
+            1
+            for d in distribuidoras
+            if isinstance(d.get("b1"), dict) and d["b1"].get("fio_b") is not None
+        )
+        com_b1_cde = sum(
+            1
+            for d in distribuidoras
+            if isinstance(d.get("b1"), dict) and d["b1"].get("cde") is not None
+        )
+        print(
+            f"[etl-aneel] resumo pré-breaker: total={len(distribuidoras)}, "
+            f"archive_bytes={archive_bytes}, com_ufs={com_ufs}, "
+            f"com_b1_fio_b={com_b1_fio_b}, com_b1_cde={com_b1_cde}"
+        )
+        if inspector is not None:
+            report_dict = inspector.to_dict()
+            report_dict["present_siglas"] = sorted(
+                {str(d.get("sigla", "")) for d in distribuidoras if d.get("sigla")}
+            )
+            (output_dir / "schema-report.json").write_text(
+                json.dumps(report_dict, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
         validate_circuit_breakers(
             distribuidoras,
             archive_bytes=archive_bytes,
