@@ -2539,7 +2539,7 @@ console.log(JSON.stringify({
     payload = json.loads(proc.stdout)
     assert payload["ok"] is True
     assert payload["slugs"] == 46
-    assert payload["presets"] == 103
+    assert payload["presets"] == 105
 
 
 def test_contextual_crosslinks_to_campo_br_and_saude_br() -> None:
