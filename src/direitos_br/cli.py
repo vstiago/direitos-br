@@ -19,10 +19,10 @@ from direitos_br.bot.telegram import (
     TelegramConfig,
     run_telegram_polling,
 )
+from direitos_br.data_cli import data_group
 from direitos_br.domains.consumidor.cli import consumidor_group
 from direitos_br.domains.financeiro.cli import financeiro_group
 from direitos_br.domains.justica.cli import justica_group
-from direitos_br.domains.saude.catalog.cli import data_group
 from direitos_br.domains.saude.cli import saude_group
 from direitos_br.domains.tributario.cli import tributario_group
 from direitos_br.engine import (
