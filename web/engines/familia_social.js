@@ -986,10 +986,17 @@ function evaluateTarifaSocialEnergiaInternal(
   // Lei nº 15.235/2025 / REN ANEEL nº 1.147/2025 art. 177, § 1º:
   // indígena/quilombola exige CadÚnico <= 1/2 SM ou BPC.
   if (profile.indigena_ou_quilombola && (ateMeioSm || temBpc)) {
-    motivosFaixa1.push(
-      `família indígena ou quilombola no CadÚnico com renda per capita <= 1/2 SM ` +
-        `(${formatBrlFromCents(limiteMeio)}) ou BPC`,
-    );
+    if (profile.cadunico_inscrito || temBpc) {
+      motivosFaixa1.push(
+        `família indígena ou quilombola no CadÚnico com renda per capita <= 1/2 SM ` +
+          `(${formatBrlFromCents(limiteMeio)}) ou BPC`,
+      );
+    } else {
+      motivosFaixa1.push(
+        `família indígena ou quilombola com renda per capita <= 1/2 SM ` +
+          `(${formatBrlFromCents(limiteMeio)}) — exige inscrição no CadÚnico`,
+      );
+    }
   }
   if (temAparelhoMedico && ate3SmFamiliar) {
     motivosFaixa1.push(
@@ -1107,6 +1114,9 @@ export function evaluateTarifaSocialEnergia(
   referenceDateIso = null,
   options = {},
 ) {
+  if (options && typeof options === "object") {
+    assertZeroPii(options);
+  }
   const { params } = loadParams(bundle, referenceDateIso);
   const profile = normalizeHousehold(rawProfile);
   return evaluateTarifaSocialEnergiaInternal(profile, params, options);

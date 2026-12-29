@@ -24,10 +24,12 @@ def evaluate_tarifa_social_energia(
     cde_kwh: Decimal | None = None,
 ) -> ProgramResult:
     """Avalia Faixa 1 TSEE (100% até 80 kWh) e Faixa 2 Desconto Social (CDE até 120 kWh)."""
-    if tarifa_b1_kwh is not None and tarifa_b1_kwh < Decimal("0"):
-        raise ValueError("tarifa_b1_kwh não pode ser negativa.")
-    if cde_kwh is not None and cde_kwh < Decimal("0"):
-        raise ValueError("cde_kwh não pode ser negativa.")
+    if tarifa_b1_kwh is not None and (
+        not tarifa_b1_kwh.is_finite() or tarifa_b1_kwh < Decimal("0")
+    ):
+        raise ValueError("tarifa_b1_kwh deve ser finita e não negativa.")
+    if cde_kwh is not None and (not cde_kwh.is_finite() or cde_kwh < Decimal("0")):
+        raise ValueError("cde_kwh deve ser finita e não negativa.")
 
     tsee = params.tarifa_social_energia
     total_membros = len(profile.membros)
@@ -69,10 +71,17 @@ def evaluate_tarifa_social_energia(
     # Lei nº 15.235/2025 / REN ANEEL nº 1.147/2025 art. 177, § 1º:
     # indígena/quilombola exige CadÚnico <= 1/2 SM ou BPC.
     if profile.indigena_ou_quilombola and (ate_meio_sm or tem_bpc):
-        motivos_faixa_1.append(
-            f"família indígena ou quilombola no CadÚnico com renda per capita <= 1/2 SM "
-            f"({format_brl(tsee.tsee_limite_per_capita_cadunico)}) ou BPC"
-        )
+        if profile.cadunico_inscrito or tem_bpc:
+            motivos_faixa_1.append(
+                f"família indígena ou quilombola no CadÚnico com renda per capita <= 1/2 SM "
+                f"({format_brl(tsee.tsee_limite_per_capita_cadunico)}) ou BPC"
+            )
+        else:
+            motivos_faixa_1.append(
+                f"família indígena ou quilombola com renda per capita <= 1/2 SM "
+                f"({format_brl(tsee.tsee_limite_per_capita_cadunico)}) — exige inscrição no "
+                "CadÚnico"
+            )
     if tem_aparelho_medico and ate_3_sm_familiar:
         motivos_faixa_1.append(
             f"uso contínuo de aparelho médico elétrico com renda familiar <= 3 SM "
