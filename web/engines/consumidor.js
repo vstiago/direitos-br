@@ -926,6 +926,406 @@ function aneelActionSteps() {
   ];
 }
 
+const APROX_FIO_B_FATURA_NUM = 30n;
+const APROX_FIO_B_FATURA_DEN = 100n;
+
+function mulDecimalsToCents(rawA, rawB) {
+  const a = parseDecimalParts(rawA);
+  const b = parseDecimalParts(rawB);
+  const denom = 10n ** BigInt(a.scale + b.scale);
+  return divHalfUpBigInt(a.intVal * b.intVal * 100n, denom);
+}
+
+function prodistDurationCents(rawHours, eusdbCents, keiInt, divisorInt) {
+  const h = parseDecimalParts(rawHours);
+  const denom = 10n ** BigInt(h.scale) * BigInt(divisorInt);
+  return divHalfUpBigInt(h.intVal * eusdbCents * BigInt(keiInt), denom);
+}
+
+function prodistFicCents(ficApuradoInt, ficLimiteInt, rawDicLimite, eusdbCents, keiInt, divisorInt) {
+  const d = parseDecimalParts(rawDicLimite);
+  const denom = BigInt(ficLimiteInt) * 10n ** BigInt(d.scale) * BigInt(divisorInt);
+  return divHalfUpBigInt(
+    BigInt(ficApuradoInt) * d.intVal * eusdbCents * BigInt(keiInt),
+    denom,
+  );
+}
+
+function optDecimalStr(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === "") {
+    return null;
+  }
+  return normalizeDecimalField(raw, "0.0").rawStr;
+}
+
+function optInt(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === "") {
+    return null;
+  }
+  const n = Number(raw);
+  if (!Number.isInteger(n)) {
+    throw new Error(`Valor inteiro inválido: '${raw}'.`);
+  }
+  return n;
+}
+
+function resolveEusdbProdist(inp, ressalvas) {
+  if (inp.eusdb_medio_brl !== null) {
+    return {
+      modo: "direto",
+      eusdbCents: toCents(inp.eusdb_medio_brl),
+      aproximado: false,
+    };
+  }
+  if (inp.demanda_contratada_kw !== null && inp.tusd_fio_b_kw !== null) {
+    const dk = parseDecimalParts(inp.demanda_contratada_kw);
+    const dw = parseDecimalParts(inp.tusd_fio_b_kw);
+    const demScale = dk.scale + dw.scale;
+    const demNum = dk.intVal * dw.intVal;
+    let totalNum = demNum;
+    let totalScale = demScale;
+    if (inp.consumo_medio_kwh !== null && inp.tusd_fio_b_kwh !== null) {
+      const ck = parseDecimalParts(inp.consumo_medio_kwh);
+      const cw = parseDecimalParts(inp.tusd_fio_b_kwh);
+      const enScale = ck.scale + cw.scale;
+      const enNum = ck.intVal * cw.intVal;
+      totalScale = Math.max(demScale, enScale);
+      totalNum =
+        demNum * 10n ** BigInt(totalScale - demScale) +
+        enNum * 10n ** BigInt(totalScale - enScale);
+    }
+    return {
+      modo: "calculado_a4",
+      eusdbCents: divHalfUpBigInt(totalNum * 100n, 10n ** BigInt(totalScale)),
+      aproximado: false,
+    };
+  }
+  if (inp.consumo_medio_kwh !== null && inp.tusd_fio_b_kwh !== null) {
+    return {
+      modo: "calculado_kwh",
+      eusdbCents: mulDecimalsToCents(inp.consumo_medio_kwh, inp.tusd_fio_b_kwh),
+      aproximado: false,
+    };
+  }
+  if (inp.fatura_media_brl !== null) {
+    ressalvas.push(
+      "Estimativa aproximada de EUSDBmédio (30% da fatura média como proxy não normativa " +
+        "de TUSD Fio B); informe o EUSDB ou TUSD Fio B real da fatura para cálculo preciso.",
+    );
+    const faturaCents = toCents(inp.fatura_media_brl);
+    return {
+      modo: "estimativa_fatura",
+      eusdbCents: divHalfUpBigInt(faturaCents * APROX_FIO_B_FATURA_NUM, APROX_FIO_B_FATURA_DEN),
+      aproximado: true,
+    };
+  }
+  ressalvas.push(
+    "EUSDBmédio indisponível: informe eusdb_medio_brl, consumo_medio_kwh + tusd_fio_b_kwh " +
+      "(ou demanda/consumo A4) ou fatura_media_brl para calcular valores em R$.",
+  );
+  return { modo: "indisponivel", eusdbCents: null, aproximado: false };
+}
+
+function normalizeProdistInput(raw) {
+  const eventosRaw = Array.isArray(raw.eventos) ? raw.eventos : [];
+  return {
+    grupo_tensao: raw.grupo_tensao ?? "bt",
+    janela: raw.janela ?? "mensal",
+    dic_apurado_horas: normalizeDecimalField(raw.dic_apurado_horas, "0.0").rawStr,
+    dic_limite_horas: optDecimalStr(raw.dic_limite_horas),
+    fic_apurado: optInt(raw.fic_apurado),
+    fic_limite: optInt(raw.fic_limite),
+    dmic_apurado_horas: normalizeDecimalField(raw.dmic_apurado_horas, "0.0").rawStr,
+    dmic_limite_horas: optDecimalStr(raw.dmic_limite_horas),
+    ja_compensado_na_janela_brl: toCents(raw.ja_compensado_na_janela_brl ?? "0.00"),
+    eusdb_medio_brl: optDecimalStr(raw.eusdb_medio_brl),
+    consumo_medio_kwh: optDecimalStr(raw.consumo_medio_kwh),
+    tusd_fio_b_kwh: optDecimalStr(raw.tusd_fio_b_kwh),
+    demanda_contratada_kw: optDecimalStr(raw.demanda_contratada_kw),
+    tusd_fio_b_kw: optDecimalStr(raw.tusd_fio_b_kw),
+    fatura_media_brl: optDecimalStr(raw.fatura_media_brl),
+    tsee_consumo_ate_80kwh: boolDefault(raw.tsee_consumo_ate_80kwh, false),
+    expurgo_item_178_180a: boolDefault(raw.expurgo_item_178_180a, false),
+    eventos: eventosRaw.map((ev) => ({
+      duracao_horas: normalizeDecimalField(ev.duracao_horas, "0.0").rawStr,
+      dicri_limite_horas: optDecimalStr(ev.dicri_limite_horas),
+      dia_critico: boolDefault(ev.dia_critico, false),
+      situacao_emergencia: boolDefault(ev.situacao_emergencia, false),
+      data_evento:
+        ev.data_evento !== undefined && ev.data_evento !== null && String(ev.data_evento).trim() !== ""
+          ? String(ev.data_evento).trim()
+          : null,
+      expurgo_item_178_180a: boolDefault(ev.expurgo_item_178_180a, false),
+    })),
+  };
+}
+
+export function calculateProdistCompensation(
+  rawProdist,
+  cParams,
+  { zona = "urbana", origemExternaDistribuicao = false, referenceDateIso = null } = {},
+) {
+  const inp = normalizeProdistInput(rawProdist);
+  const aneel = cParams.aneel;
+  const prodist = aneel.prodist;
+  const ressalvas = [];
+
+  if (inp.tsee_consumo_ate_80kwh) {
+    ressalvas.push(
+      "Unidade TSEE <= 80 kWh: critério de base do EUSDBmédio (pré-subsídio CDE vs. " +
+        "valor faturado) pendente de conferência literal no PDF oficial PRODIST Módulo 8 v14.",
+    );
+  }
+
+  const { modo, eusdbCents, aproximado } = resolveEusdbProdist(inp, ressalvas);
+  if (eusdbCents === null) {
+    return {
+      modo_eusdb: modo,
+      eusdb_aproximado: aproximado,
+      eusdb_medio_utilizado_brl: null,
+      janela: inp.janela,
+      grupo_tensao: inp.grupo_tensao,
+      compensacao_dic_brl: "0.00",
+      compensacao_fic_brl: "0.00",
+      compensacao_dmic_brl: "0.00",
+      indicador_vencedor_janela: "nenhum",
+      maior_indicador_janela_brl: "0.00",
+      ja_compensado_descontado_brl: "0.00",
+      compensacao_janela_liquida_brl: "0.00",
+      compensacao_dicri_brl: "0.00",
+      compensacao_dise_brl: "0.00",
+      teto_18x_eusdb_brl: null,
+      total_compensacao_estimada_brl: "0.00",
+      abaixo_piso_minimo: false,
+      teto_18x_atingido: false,
+      expurgado: origemExternaDistribuicao || inp.expurgo_item_178_180a,
+      ressalvas,
+    };
+  }
+
+  let divisorT;
+  if (inp.janela === "mensal") {
+    divisorT = prodist.horas_mes_referencia;
+  } else if (inp.janela === "trimestral") {
+    divisorT = prodist.horas_trimestre;
+  } else {
+    divisorT = prodist.horas_ano;
+  }
+  if (divisorT <= 0) {
+    throw new Error("Divisor de janela PRODIST deve ser estritamente positivo.");
+  }
+
+  let keiNormal;
+  let keiDise;
+  if (inp.grupo_tensao === "bt") {
+    keiNormal = prodist.kei_normal_bt;
+    keiDise = prodist.kei_dise_bt;
+  } else if (inp.grupo_tensao === "mt") {
+    keiNormal = prodist.kei_normal_mt;
+    keiDise = prodist.kei_dise_mt;
+  } else {
+    keiNormal = prodist.kei_normal_at;
+    keiDise = prodist.kei_dise_at ?? null;
+  }
+
+  const divisorMes = prodist.horas_mes_referencia;
+  if (divisorMes <= 0) {
+    throw new Error("Divisor mensal PRODIST deve ser estritamente positivo.");
+  }
+
+  const expurgoJanela = origemExternaDistribuicao || inp.expurgo_item_178_180a;
+  if (expurgoJanela) {
+    ressalvas.push(
+      "Janela DIC/FIC/DMIC zerada por expurgo (itens 178/180-A PRODIST Mód. 8 v14 — " +
+        "redação literal pendente no PDF oficial); eventos DISE de emergência seguem regra " +
+        "própria salvo expurgo externo/individual.",
+    );
+  }
+
+  let compDic = 0n;
+  let compFic = 0n;
+  let compDmic = 0n;
+
+  if (!expurgoJanela) {
+    if (
+      inp.dic_limite_horas !== null &&
+      compareDecimal(inp.dic_limite_horas, "0") > 0 &&
+      compareDecimal(inp.dic_apurado_horas, inp.dic_limite_horas) > 0
+    ) {
+      compDic = prodistDurationCents(inp.dic_apurado_horas, eusdbCents, keiNormal, divisorT);
+    }
+    if (
+      inp.dmic_limite_horas !== null &&
+      compareDecimal(inp.dmic_limite_horas, "0") > 0 &&
+      compareDecimal(inp.dmic_apurado_horas, inp.dmic_limite_horas) > 0
+    ) {
+      compDmic = prodistDurationCents(inp.dmic_apurado_horas, eusdbCents, keiNormal, divisorT);
+    }
+    if (
+      inp.fic_apurado !== null &&
+      inp.fic_limite !== null &&
+      inp.fic_limite > 0 &&
+      inp.fic_apurado > inp.fic_limite
+    ) {
+      if (inp.dic_limite_horas === null || compareDecimal(inp.dic_limite_horas, "0") <= 0) {
+        ressalvas.push(
+          "Violação de FIC informada sem dic_limite_horas: a fórmula dimensional " +
+            "(FICv / FICp) * (DICp / T) * EUSDBmédio * kei exige DICp positivo.",
+        );
+      } else {
+        compFic = prodistFicCents(
+          inp.fic_apurado,
+          inp.fic_limite,
+          inp.dic_limite_horas,
+          eusdbCents,
+          keiNormal,
+          divisorT,
+        );
+      }
+    }
+  }
+
+  let vencedor = "nenhum";
+  let maior = 0n;
+  for (const [ind, val] of [
+    ["dic", compDic],
+    ["fic", compFic],
+    ["dmic", compDmic],
+  ]) {
+    if (val > maior) {
+      maior = val;
+      vencedor = ind;
+    }
+  }
+
+  const rawLiquida = maior - inp.ja_compensado_na_janela_brl;
+  let janelaLiquida = rawLiquida > 0n ? rawLiquida : 0n;
+  const descontado = maior - janelaLiquida;
+
+  const teto18x = eusdbCents * BigInt(prodist.teto_multiplicador_eusdb);
+  let tetoAtingido = false;
+  if (janelaLiquida > teto18x) {
+    janelaLiquida = teto18x;
+    tetoAtingido = true;
+  }
+
+  let compDicri = 0n;
+  let compDise = 0n;
+  let sawDicriEvent = false;
+  let sawDiseEvent = false;
+  let disePreVigencia = false;
+  let diseAtBlocked = false;
+  const limiteEmerg = String(
+    zona === "urbana"
+      ? aneel.emergencia_compensacao_urbana_horas
+      : aneel.emergencia_compensacao_rural_horas,
+  );
+
+  for (const ev of inp.eventos) {
+    if (
+      ev.dia_critico &&
+      !expurgoJanela &&
+      !ev.expurgo_item_178_180a &&
+      ev.dicri_limite_horas !== null &&
+      compareDecimal(ev.dicri_limite_horas, "0") > 0 &&
+      compareDecimal(ev.duracao_horas, ev.dicri_limite_horas) > 0
+    ) {
+      sawDicriEvent = true;
+      compDicri += prodistDurationCents(ev.duracao_horas, eusdbCents, keiNormal, divisorMes);
+    }
+    if (
+      ev.situacao_emergencia &&
+      !origemExternaDistribuicao &&
+      !ev.expurgo_item_178_180a &&
+      compareDecimal(ev.duracao_horas, limiteEmerg) > 0
+    ) {
+      const evDate = ev.data_evento !== null ? ev.data_evento : referenceDateIso;
+      if (evDate !== null && evDate < prodist.dise_efeitos_retroativos_inicio) {
+        disePreVigencia = true;
+        continue;
+      }
+      if (keiDise === null) {
+        diseAtBlocked = true;
+        compDise = null;
+        continue;
+      }
+      sawDiseEvent = true;
+      if (compDise !== null) {
+        compDise += prodistDurationCents(ev.duracao_horas, eusdbCents, keiDise, divisorMes);
+      }
+    }
+  }
+
+  if (sawDicriEvent) {
+    ressalvas.push(
+      "DICRI apurado independentemente de max(DIC, FIC, DMIC) com kei_normal e valor cheio " +
+        "provisório; conferência literal de kei_dicri e Iv vs. Iv - Ip pendente no PDF v14.",
+    );
+  }
+  if (disePreVigencia) {
+    ressalvas.push(
+      "Evento DISE anterior a 31/12/2025 não monetizado: FAQ REN ANEEL nº 1.137/2025 " +
+        "distingue marco de 2 meses (30/12/2025), efeitos retroativos (31/12/2025, item 3.1) " +
+        "e eventos abrangidos (01/01/2026, item 3.3).",
+    );
+  }
+  if (diseAtBlocked) {
+    ressalvas.push(
+      "DISE em Alta Tensão (AT): coeficiente kei_dise_at (Eq. 52) pendente de conferência " +
+        "literal no PDF PRODIST Módulo 8 v14 — valor monetário omitido (None).",
+    );
+  }
+  if (sawDiseEvent) {
+    ressalvas.push(
+      "DISE (REN ANEEL nº 1.137/2025) apurado independentemente de max(DIC, FIC, DMIC); " +
+        "nuance de vigência (30/12 vs. 31/12/2025 vs. 01/01/2026) e Eq. 52 (T e Iv vs. " +
+        "Iv - Ip) pendentes de conferência literal no PDF v14.",
+    );
+  }
+
+  let totalCents = janelaLiquida + compDicri + (compDise !== null ? compDise : 0n);
+  if (!tetoAtingido && totalCents > teto18x) {
+    ressalvas.push(
+      "Total combinado com DICRI/DISE supera 18x EUSDBmédio; escopo exato do teto " +
+        "(item 227) sobre eventos independentes pendente de conferência literal no PDF v14.",
+    );
+  }
+
+  const floorCents = toCents(prodist.valor_minimo_compensacao);
+  let abaixoPiso = false;
+  if (totalCents > 0n && totalCents < floorCents) {
+    abaixoPiso = true;
+    totalCents = 0n;
+    ressalvas.push(
+      `Valor apurado abaixo do piso mínimo de referência (R$ ${prodist.valor_minimo_compensacao}, ` +
+        "pendente de conferência literal no PDF PRODIST Módulo 8 v14).",
+    );
+  }
+
+  return {
+    modo_eusdb: modo,
+    eusdb_aproximado: aproximado,
+    eusdb_medio_utilizado_brl: fromCents(eusdbCents),
+    janela: inp.janela,
+    grupo_tensao: inp.grupo_tensao,
+    compensacao_dic_brl: fromCents(compDic),
+    compensacao_fic_brl: fromCents(compFic),
+    compensacao_dmic_brl: fromCents(compDmic),
+    indicador_vencedor_janela: vencedor,
+    maior_indicador_janela_brl: fromCents(maior),
+    ja_compensado_descontado_brl: fromCents(descontado),
+    compensacao_janela_liquida_brl: fromCents(janelaLiquida),
+    compensacao_dicri_brl: fromCents(compDicri),
+    compensacao_dise_brl: compDise === null ? null : fromCents(compDise),
+    teto_18x_eusdb_brl: fromCents(teto18x),
+    total_compensacao_estimada_brl: fromCents(totalCents),
+    abaixo_piso_minimo: abaixoPiso,
+    teto_18x_atingido: tetoAtingido,
+    expurgado: expurgoJanela && !sawDiseEvent && !diseAtBlocked,
+    ressalvas,
+  };
+}
+
 export function evaluateAneelEnergia(
   consumidorBundle,
   socialBundle,
@@ -933,7 +1333,7 @@ export function evaluateAneelEnergia(
   referenceDateIso = null,
 ) {
   assertZeroPii(rawInput);
-  const { cParams, salarioMinimoRaw } = resolveBundles(
+  const { cParams, salarioMinimoRaw, refDate } = resolveBundles(
     consumidorBundle,
     socialBundle,
     referenceDateIso,
@@ -955,6 +1355,17 @@ export function evaluateAneelEnergia(
       rawInput.horas_desde_pedido_religacao,
       "0.0",
     ),
+    data_ocorrencia:
+      rawInput.data_ocorrencia !== undefined &&
+      rawInput.data_ocorrencia !== null &&
+      String(rawInput.data_ocorrencia).trim() !== ""
+        ? String(rawInput.data_ocorrencia).trim()
+        : null,
+    ocorreu_em_emergencia_ou_calamidade: boolDefault(
+      rawInput.ocorreu_em_emergencia_ou_calamidade,
+      false,
+    ),
+    compensacao_prodist: rawInput.compensacao_prodist ?? null,
   };
 
   let prazoVistoriaQtd = 0;
@@ -962,6 +1373,7 @@ export function evaluateAneelEnergia(
   let prazoResp = 0;
   const prazoPag = aneel.pid_pagamento_apos_deferimento_dias_corridos;
   let compFatura = false;
+  let calculoComp = null;
   let prazoRelig =
     inp.zona === "urbana" ? aneel.religacao_normal_urbana_horas : aneel.religacao_normal_rural_horas;
   let religGratuita = false;
@@ -971,11 +1383,12 @@ export function evaluateAneelEnergia(
   const citacoes = [
     {
       norma: "Resolução Normativa ANEEL nº 1.000/2021",
-      dispositivo: "Arts. 362 e 599 a 622 (esp. art. 620)",
+      dispositivo: "Arts. 362, 435 e 599 a 622 (esp. arts. 602, 618 e 620)",
       url_oficial: URL_ANEEL_REN1000,
       resumo:
         "Responsabilidade objetiva da distribuidora por danos elétricos (PID), " +
-        "prazos de vistoria/resposta/pagamento, compensação DIC/FIC/DMIC e religação.",
+        "prazos de vistoria/resposta/pagamento, compensação DIC/FIC/DMIC/DICRI/DISE " +
+        "e religação.",
     },
   ];
   let status = "prazo_expirado_ou_nao_aplicavel";
@@ -1000,7 +1413,7 @@ export function evaluateAneelEnergia(
         prazo_quantidade: aneel.pid_prazo_solicitacao_anos,
         unidade: "anos",
         data_limite: null,
-        base_legal: "REN ANEEL nº 1.000/2021, art. 600",
+        base_legal: "REN ANEEL nº 1.000/2021, art. 602",
       },
       {
         descricao: "Prazo de vistoria ou retirada do equipamento pela distribuidora",
@@ -1021,7 +1434,7 @@ export function evaluateAneelEnergia(
         prazo_quantidade: prazoPag,
         unidade: "dias_corridos",
         data_limite: null,
-        base_legal: "REN ANEEL nº 1.000/2021, art. 618",
+        base_legal: "REN ANEEL nº 1.000/2021, art. 618 (sem depreciação + IPCA)",
       },
     );
 
@@ -1029,7 +1442,7 @@ export function evaluateAneelEnergia(
       status = "direito_configurado";
       const trilha =
         inp.dias_desde_dano <= aneel.pid_trilha_rapida_dias
-          ? "trilha rápida <= 90d"
+          ? "trilha rápida <= 90d (dispensa documental inicial)"
           : "trilha > 90d até 5 anos";
       const unidTxt = prazoVistoriaUnid === "dias_uteis" ? "dia útil" : "dias corridos";
       const unidShort = prazoVistoriaUnid === "dias_uteis" ? "dia útil" : "dias";
@@ -1037,8 +1450,22 @@ export function evaluateAneelEnergia(
         `Pedido administrativo (PID) tempestivo (${trilha}): resposta em até ${prazoResp} dias corridos.`,
         `Vistoria gratuita em até ${prazoVistoriaQtd} ${unidTxt} (não pode cobrar nem reagendar unilateralmente se faltar).`,
         `A distribuidora pode exigir no máximo ${aneel.pid_max_orcamentos_nao_credenciada} laudos/orçamentos de oficina não credenciada (ou 1 de credenciada).`,
-        `Deferido o pedido, ressarcimento por conserto, troca ou depósito em até ${prazoPag} dias.`,
+        `Deferido o pedido, ressarcimento por conserto, troca ou depósito em até ${prazoPag} dias, sem depreciação por idade e com atualização pelo IPCA em caso de atraso (art. 618).`,
       );
+      if (inp.ocorreu_em_emergencia_ou_calamidade) {
+        const refPid = inp.data_ocorrencia !== null ? inp.data_ocorrencia : refDate;
+        if (refPid === null || refPid >= aneel.prodist.pid_revogacao_emergencia_vigencia) {
+          direitos.push(
+            "Emergência ou calamidade pública não isenta a distribuidora do PID " +
+              "desde 30/10/2025 (revogação do art. 621, VIII pela REN ANEEL nº 1.137/2025).",
+          );
+        } else {
+          ressalvas.push(
+            "Ocorrência anterior a 30/10/2025: antes da REN ANEEL nº 1.137/2025 " +
+              "havia hipótese de exceção do art. 621, VIII para emergência/calamidade.",
+          );
+        }
+      }
       ressalvas.push(
         "O PID administrativo cobre o aparelho elétrico; prejuízos extras (alimentos " +
           "estragados, medicamentos ou danos morais) exigem prova e via CDC/JEC.",
@@ -1057,15 +1484,39 @@ export function evaluateAneelEnergia(
       inp.zona === "urbana"
         ? aneel.emergencia_compensacao_urbana_horas
         : aneel.emergencia_compensacao_rural_horas;
-    prazos.push({
-      descricao: "Prazo para crédito automático na fatura após apuração mensal",
-      prazo_quantidade: aneel.compensacao_fatura_meses,
-      unidade: "meses",
-      data_limite: null,
-      base_legal: "REN ANEEL nº 1.000/2021 e PRODIST Módulo 8",
-    });
+    prazos.push(
+      {
+        descricao: "Prazo para crédito automático na fatura após apuração mensal",
+        prazo_quantidade: aneel.compensacao_fatura_meses,
+        unidade: "meses",
+        data_limite: null,
+        base_legal: "REN ANEEL nº 1.000/2021 e PRODIST Módulo 8",
+      },
+      {
+        descricao:
+          "Prazo para envio de histórico e memória de cálculo de interrupções " +
+          "(conferência literal CEDOC: art. 433, § 1º vs. 435 e 10 vs. 5 anos)",
+        prazo_quantidade: 30,
+        unidade: "dias_corridos",
+        data_limite: null,
+        base_legal: "REN ANEEL nº 1.000/2021, art. 435",
+      },
+    );
+    if (inp.compensacao_prodist !== null) {
+      calculoComp = calculateProdistCompensation(inp.compensacao_prodist, cParams, {
+        zona: inp.zona,
+        origemExternaDistribuicao: inp.origem_externa_distribuicao,
+        referenceDateIso: referenceDateIso !== null ? refDate : null,
+      });
+      ressalvas.push(...calculoComp.ressalvas);
+    }
+
     const superouEmerg = compareDecimal(inp.horas_sem_energia.rawStr, String(gatilhoEmerg)) > 0;
-    if (inp.origem_externa_distribuicao) {
+    const temValorProdist =
+      calculoComp !== null &&
+      (toCents(calculoComp.total_compensacao_estimada_brl) > 0n ||
+        calculoComp.compensacao_dise_brl === null);
+    if (inp.origem_externa_distribuicao && !temValorProdist) {
       compFatura = false;
       status = "prazo_expirado_ou_nao_aplicavel";
       ressalvas.push(
@@ -1075,7 +1526,7 @@ export function evaluateAneelEnergia(
       resumo =
         "Interrupção de origem externa ao sistema de distribuição não gera compensação " +
         "automática regulatória na fatura.";
-    } else if (inp.violou_limite_dic_fic_dmic || superouEmerg) {
+    } else if (inp.violou_limite_dic_fic_dmic || superouEmerg || temValorProdist) {
       compFatura = true;
       status = "direito_configurado";
       direitos.push(
@@ -1084,12 +1535,19 @@ export function evaluateAneelEnergia(
         `Gatilho emergencial vigente desde 01/01/2026: interrupção acima de ${gatilhoEmerg}h na área ${inp.zona}.`,
       );
       ressalvas.push(
-        "O valor exato do crédito depende da EUSD (encargo de uso) individual da unidade " +
-          "e da apuração de indicadores DIC/FIC/DMIC/DICRI pela distribuidora.",
+        "O valor exato do crédito depende do EUSDBmédio (parcela TUSD Fio B) da unidade " +
+          "e da apuração de indicadores DIC/FIC/DMIC/DICRI/DISE pela distribuidora.",
       );
-      resumo =
-        "Compensação automática em fatura cabível (crédito em até " +
-        `${aneel.compensacao_fatura_meses} meses).`;
+      if (calculoComp !== null && toCents(calculoComp.total_compensacao_estimada_brl) > 0n) {
+        resumo =
+          `Compensação estimada PRODIST Mód. 8 v14: R$ ` +
+          `${calculoComp.total_compensacao_estimada_brl} (crédito em até ` +
+          `${aneel.compensacao_fatura_meses} meses).`;
+      } else {
+        resumo =
+          "Compensação automática em fatura cabível (crédito em até " +
+          `${aneel.compensacao_fatura_meses} meses).`;
+      }
     } else {
       status = "pendente_prazo_fornecedor";
       direitos.push(
@@ -1166,6 +1624,7 @@ export function evaluateAneelEnergia(
     compensacao_fatura_cabivel: compFatura,
     prazo_religacao_horas: prazoRelig,
     religacao_gratuita: religGratuita,
+    calculo_compensacao: calculoComp,
     direitos_aplicaveis: direitos,
     prazos,
     citacoes,
