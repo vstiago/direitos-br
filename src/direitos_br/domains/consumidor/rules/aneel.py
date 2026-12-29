@@ -203,6 +203,7 @@ def calculate_prodist_compensation(
     comp_dic = _ZERO
     comp_fic = _ZERO
     comp_dmic = _ZERO
+    window_sub_cent = False
 
     if not expurgo_janela:
         if (
@@ -210,17 +211,19 @@ def calculate_prodist_compensation(
             and inp.dic_limite_horas > _ZERO
             and inp.dic_apurado_horas > inp.dic_limite_horas
         ):
-            comp_dic = quantize_brl(
-                (inp.dic_apurado_horas * eusdb * Decimal(kei_normal)) / Decimal(divisor_t)
-            )
+            raw_dic = (inp.dic_apurado_horas * eusdb * Decimal(kei_normal)) / Decimal(divisor_t)
+            comp_dic = quantize_brl(raw_dic)
+            if raw_dic > _ZERO and comp_dic == _ZERO:
+                window_sub_cent = True
         if (
             inp.dmic_limite_horas is not None
             and inp.dmic_limite_horas > _ZERO
             and inp.dmic_apurado_horas > inp.dmic_limite_horas
         ):
-            comp_dmic = quantize_brl(
-                (inp.dmic_apurado_horas * eusdb * Decimal(kei_normal)) / Decimal(divisor_t)
-            )
+            raw_dmic = (inp.dmic_apurado_horas * eusdb * Decimal(kei_normal)) / Decimal(divisor_t)
+            comp_dmic = quantize_brl(raw_dmic)
+            if raw_dmic > _ZERO and comp_dmic == _ZERO:
+                window_sub_cent = True
         if (
             inp.fic_apurado is not None
             and inp.fic_limite is not None
@@ -233,10 +236,12 @@ def calculate_prodist_compensation(
                     "(FICv / FICp) * (DICp / T) * EUSDBmédio * kei exige DICp positivo."
                 )
             else:
-                comp_fic = quantize_brl(
-                    (Decimal(inp.fic_apurado) * inp.dic_limite_horas * eusdb * Decimal(kei_normal))
-                    / (Decimal(inp.fic_limite) * Decimal(divisor_t))
-                )
+                raw_fic = (
+                    Decimal(inp.fic_apurado) * inp.dic_limite_horas * eusdb * Decimal(kei_normal)
+                ) / (Decimal(inp.fic_limite) * Decimal(divisor_t))
+                comp_fic = quantize_brl(raw_fic)
+                if raw_fic > _ZERO and comp_fic == _ZERO:
+                    window_sub_cent = True
 
     vencedor: Literal["dic", "fic", "dmic", "nenhum"] = "nenhum"
     maior = _ZERO
@@ -271,6 +276,7 @@ def calculate_prodist_compensation(
         else aneel.emergencia_compensacao_rural_horas
     )
 
+    event_sub_cent = False
     for ev in inp.eventos:
         if (
             ev.dia_critico
@@ -281,10 +287,11 @@ def calculate_prodist_compensation(
             and ev.duracao_horas > ev.dicri_limite_horas
         ):
             saw_dicri_event = True
-            comp_dicri = quantize_brl(
-                comp_dicri
-                + quantize_brl((ev.duracao_horas * eusdb * Decimal(kei_normal)) / divisor_mes)
-            )
+            raw_dicri = (ev.duracao_horas * eusdb * Decimal(kei_normal)) / divisor_mes
+            ev_dicri = quantize_brl(raw_dicri)
+            if raw_dicri > _ZERO and ev_dicri == _ZERO:
+                event_sub_cent = True
+            comp_dicri = quantize_brl(comp_dicri + ev_dicri)
         if (
             ev.situacao_emergencia
             and not origem_externa_distribuicao
@@ -301,10 +308,11 @@ def calculate_prodist_compensation(
                 continue
             saw_dise_event = True
             if comp_dise is not None:
-                comp_dise = quantize_brl(
-                    comp_dise
-                    + quantize_brl((ev.duracao_horas * eusdb * Decimal(kei_dise)) / divisor_mes)
-                )
+                raw_dise = (ev.duracao_horas * eusdb * Decimal(kei_dise)) / divisor_mes
+                ev_dise = quantize_brl(raw_dise)
+                if raw_dise > _ZERO and ev_dise == _ZERO:
+                    event_sub_cent = True
+                comp_dise = quantize_brl(comp_dise + ev_dise)
 
     if saw_dicri_event:
         ressalvas.append(
@@ -337,7 +345,10 @@ def calculate_prodist_compensation(
         )
 
     abaixo_piso = False
-    if _ZERO < total < prodist.valor_minimo_compensacao:
+    sub_cent_only = total == _ZERO and (
+        (window_sub_cent and inp.ja_compensado_na_janela_brl == _ZERO) or event_sub_cent
+    )
+    if (_ZERO < total < prodist.valor_minimo_compensacao) or sub_cent_only:
         abaixo_piso = True
         total = _ZERO
         ressalvas.append(

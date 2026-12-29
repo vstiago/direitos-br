@@ -1145,6 +1145,7 @@ export function calculateProdistCompensation(
   let compDic = 0n;
   let compFic = 0n;
   let compDmic = 0n;
+  let windowSubCent = false;
 
   if (!expurgoJanela) {
     if (
@@ -1153,6 +1154,9 @@ export function calculateProdistCompensation(
       compareDecimal(inp.dic_apurado_horas, inp.dic_limite_horas) > 0
     ) {
       compDic = prodistDurationCents(inp.dic_apurado_horas, eusdbCents, keiNormal, divisorT);
+      if (compDic === 0n && eusdbCents > 0n && compareDecimal(inp.dic_apurado_horas, "0") > 0) {
+        windowSubCent = true;
+      }
     }
     if (
       inp.dmic_limite_horas !== null &&
@@ -1160,6 +1164,9 @@ export function calculateProdistCompensation(
       compareDecimal(inp.dmic_apurado_horas, inp.dmic_limite_horas) > 0
     ) {
       compDmic = prodistDurationCents(inp.dmic_apurado_horas, eusdbCents, keiNormal, divisorT);
+      if (compDmic === 0n && eusdbCents > 0n && compareDecimal(inp.dmic_apurado_horas, "0") > 0) {
+        windowSubCent = true;
+      }
     }
     if (
       inp.fic_apurado !== null &&
@@ -1181,6 +1188,9 @@ export function calculateProdistCompensation(
           keiNormal,
           divisorT,
         );
+        if (compFic === 0n && eusdbCents > 0n && inp.fic_apurado > 0) {
+          windowSubCent = true;
+        }
       }
     }
   }
@@ -1221,6 +1231,7 @@ export function calculateProdistCompensation(
       : aneel.emergencia_compensacao_rural_horas,
   );
 
+  let eventSubCent = false;
   for (const ev of inp.eventos) {
     if (
       ev.dia_critico &&
@@ -1231,7 +1242,11 @@ export function calculateProdistCompensation(
       compareDecimal(ev.duracao_horas, ev.dicri_limite_horas) > 0
     ) {
       sawDicriEvent = true;
-      compDicri += prodistDurationCents(ev.duracao_horas, eusdbCents, keiNormal, divisorMes);
+      const evDicri = prodistDurationCents(ev.duracao_horas, eusdbCents, keiNormal, divisorMes);
+      if (evDicri === 0n && eusdbCents > 0n && compareDecimal(ev.duracao_horas, "0") > 0) {
+        eventSubCent = true;
+      }
+      compDicri += evDicri;
     }
     if (
       ev.situacao_emergencia &&
@@ -1251,7 +1266,11 @@ export function calculateProdistCompensation(
       }
       sawDiseEvent = true;
       if (compDise !== null) {
-        compDise += prodistDurationCents(ev.duracao_horas, eusdbCents, keiDise, divisorMes);
+        const evDise = prodistDurationCents(ev.duracao_horas, eusdbCents, keiDise, divisorMes);
+        if (evDise === 0n && eusdbCents > 0n && compareDecimal(ev.duracao_horas, "0") > 0) {
+          eventSubCent = true;
+        }
+        compDise += evDise;
       }
     }
   }
@@ -1293,7 +1312,10 @@ export function calculateProdistCompensation(
 
   const floorCents = toCents(prodist.valor_minimo_compensacao);
   let abaixoPiso = false;
-  if (totalCents > 0n && totalCents < floorCents) {
+  const subCentOnly =
+    totalCents === 0n &&
+    ((windowSubCent && inp.ja_compensado_na_janela_brl === 0n) || eventSubCent);
+  if ((totalCents > 0n && totalCents < floorCents) || subCentOnly) {
     abaixoPiso = true;
     totalCents = 0n;
     ressalvas.push(
