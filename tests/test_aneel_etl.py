@@ -42,8 +42,11 @@ from etl.aneel.schema import (
 from etl.aneel.sources import (
     CkanResource,
     ParseStats,
+    SchemaInspector,
     download_file_safe,
     fetch_ckan_resources,
+    parse_componentes_file,
+    parse_pdd_ufs,
     parse_tarifas_file,
     select_componentes_resources,
     select_tarifas_resource,
@@ -99,16 +102,16 @@ def _build_fixture_files(tmp_path: Path) -> tuple[Path, Path, Path]:
         "2026-12-28;REH 3.310/2026;CPFL-PAULISTA;33.050.196/0001-88;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;B2;Convencional;Rural;Rural;Não se aplica;"
         "Não se aplica;R$/MWh;Não se aplica;350,125;270,00",
-        # A4 Verde demanda (R$/kW) e energia (Ponta / Fora ponta)
+        # A4 Verde demanda (kW sem R$/) e energia (MWh sem R$/)
         "2026-12-28;REH 3.310/2026;CPFL-PAULISTA;33.050.196/0001-88;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;A4;Verde;Não se aplica;Não se aplica;Não se aplica;"
-        "Não se aplica;R$/kW;Não se aplica;25.40;0.00",
+        "Não se aplica;kW;Não se aplica;25.40;0.00",
         "2026-12-28;REH 3.310/2026;CPFL-PAULISTA;33.050.196/0001-88;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;A4;Verde;Não se aplica;Não se aplica;Não se aplica;"
-        "Ponta;R$/MWh;Não se aplica;1.234,56;450,00",
+        "Ponta;MWh;Não se aplica;1.234,56;450,00",
         "2026-12-28;REH 3.310/2026;CPFL-PAULISTA;33.050.196/0001-88;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;A4;Verde;Não se aplica;Não se aplica;Não se aplica;"
-        "Fora ponta;R$/MWh;Não se aplica;180,00;290,00",
+        "Fora ponta;MWh;Não se aplica;180,00;290,00",
         # A4 Azul demanda P/FP e energia P/FP
         "2026-12-28;REH 3.310/2026;CPFL-PAULISTA;33.050.196/0001-88;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;A4;Azul;Não se aplica;Não se aplica;Não se aplica;"
@@ -133,7 +136,7 @@ def _build_fixture_files(tmp_path: Path) -> tuple[Path, Path, Path]:
         # Segunda distribuidora: vigência expirada -> prorrogada=True
         "2026-12-28;REH 3.100/2024;ENEL CE;07.047.251/0001-70;2024-04-22;2025-04-21;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
-        "Não se aplica;R$/MWh;Não se aplica;410,00;300,00",
+        "Não se aplica;MWh;Não se aplica;410,00;300,00",
         # Linha com CPF (11 dígitos) -> deve ser descartada por Zero-PII
         "2026-12-28;REH 9.999/2026;PESSOA FISICA;123.456.789-01;2026-01-01;2027-01-01;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
@@ -141,63 +144,67 @@ def _build_fixture_files(tmp_path: Path) -> tuple[Path, Path, Path]:
     ]
     tarifas_csv = _write_csv(tmp_path / "tarifas.csv", tarifas_header, tarifas_rows)
 
-    # Nomes de coluna divergentes em componentes-tarifarias
+    # Cabeçalho literal real das 17 colunas de componentes-tarifarias (run 52548479355)
     comp_header = (
-        "DatGeracaoConjuntoDados;DscREH;SigNomeAgente;NumCPFCNPJ;"
+        "DatGeracaoConjuntoDados;DscResolucaoHomologatoria;SigNomeAgente;NumCPFCNPJ;"
         "DatInicioVigencia;DatFimVigencia;DscBaseTarifaria;DscSubGrupoTarifario;"
-        "DscModalidadeTarifaria;DscClasseConsumidor;DscSubClasseConsumidor;DscDetalhe;"
-        "DscPostoTarifario;DscUnidade;DscComponenteTarifario;VlrComponenteTarifario"
+        "DscModalidadeTarifaria;DscClasseConsumidor;DscSubClasseConsumidor;DscDetalheConsumidor;"
+        "DscPostoTarifario;DscUnidade;SigNomeAgenteAcessante;"
+        "DscComponenteTarifario;VlrComponenteTarifario"
     )
     comp_rows = [
         "2026-12-27;REH 3.310/2026;CPFL-PAULISTA;33050196000188;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
-        "Não se aplica;R$/MWh;TUSD_FioB;152,30",
-        # TUSD_CDE exato deve prevalecer sobre variante TUSD_CDE_GD (sem dupla contagem!)
+        "Não se aplica;R$/MWh;Não se aplica;TUSD_FioB;152,30",
+        # Apenas TUSD_CDE exato existe no dataset real; variantes TE_CDE_* vão para ignored
         "2026-12-27;REH 3.310/2026;CPFL-PAULISTA;33050196000188;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
-        "Não se aplica;R$/MWh;TUSD_CDE;40,00",
+        "Não se aplica;R$/MWh;Não se aplica;TUSD_CDE;40,00",
         "2026-12-27;REH 3.310/2026;CPFL-PAULISTA;33050196000188;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
-        "Não se aplica;R$/MWh;TUSD_CDE_GD;12,00",
+        "Não se aplica;R$/MWh;Não se aplica;TUSD_CDE_COVID;12,00",
         "2026-12-27;REH 3.310/2026;CPFL-PAULISTA;33050196000188;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
-        "Não se aplica;R$/MWh;TE_CDE;8,12",
+        "Não se aplica;R$/MWh;Não se aplica;TE_CDE_GD;8,12",
+        "2026-12-27;REH 3.310/2026;CPFL-PAULISTA;33050196000188;2026-04-08;2027-04-07;"
+        "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
+        "Não se aplica;R$/MWh;COOPERATIVA Y;TUSD_FioB;999,00",
         "2026-12-27;REH 3.310/2026;CPFL-PAULISTA;33050196000188;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;B2;Convencional;Rural;Rural;Não se aplica;"
-        "Não se aplica;R$/MWh;TUSD_FioB;140,00",
+        "Não se aplica;R$/MWh;Não se aplica;TUSD_FioB;140,00",
         "2026-12-27;REH 3.310/2026;CPFL-PAULISTA;33050196000188;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;A4;Verde;Não se aplica;Não se aplica;Não se aplica;"
-        "Fora ponta;R$/MWh;TUSD_FioB;65,00",
+        "Fora ponta;R$/MWh;Não se aplica;TUSD_FioB;65,00",
         "2026-12-27;REH 3.310/2026;CPFL-PAULISTA;33050196000188;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;A4;Azul;Não se aplica;Não se aplica;Não se aplica;"
-        "Fora ponta;R$/MWh;TUSD_FioB;55,00",
-        # ENEL CE sem TUSD_CDE exato: usa variante TUSD_CDE_GD
+        "Fora ponta;R$/MWh;Não se aplica;TUSD_FioB;55,00",
+        # ENEL CE sem TUSD_CDE exato: usa nenhuma variante
         "2026-12-27;REH 3.100/2024;ENEL CE;07047251000170;2024-04-22;2025-04-21;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
-        "Não se aplica;R$/MWh;TUSD_FioB;160,00",
+        "Não se aplica;R$/MWh;Não se aplica;TUSD_FioB;160,00",
         "2026-12-27;REH 3.100/2024;ENEL CE;07047251000170;2024-04-22;2025-04-21;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
-        "Não se aplica;R$/MWh;TUSD_CDE_GD;15,00",
+        "Não se aplica;R$/MWh;Não se aplica;TUSD_CDE_GD;15,00",
         # CPF em componentes também é descartado
         "2026-12-27;REH 9.999/2026;PESSOA FISICA;12345678901;2026-01-01;2027-01-01;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
-        "Não se aplica;R$/MWh;TUSD_FioB;10,00",
+        "Não se aplica;R$/MWh;Não se aplica;TUSD_FioB;10,00",
     ]
     comp_csv = _write_csv(tmp_path / "componentes-2026.csv", comp_header, comp_rows)
 
-    indqual_header = "NumCNPJDistribuidora,SigAgente,SigUF"
-    indqual_rows = [
-        "33.050.196/0001-88,CPFL-PAULISTA,SP",
-        "33.050.196/0001-88,CPFL-PAULISTA,SP",
-        ",ENEL CE,CE",
-        "123.456.789-01,PESSOA FISICA,RJ",
+    pdd_header = "SigAgente,NumCPFCNPJ,SigUF,DscRegiao"
+    pdd_rows = [
+        "CPFL-PAULISTA,33.050.196/0001-88,SP,Sudeste",
+        "CPFL-PAULISTA,33.050.196/0001-88,SP,Sudeste",
+        "ENEL CE,,CE,Nordeste",
+        "PESSOA FISICA,123.456.789-01,RJ,Sudeste",
     ]
-    indqual_csv = _write_csv(tmp_path / "indqual.csv", indqual_header, indqual_rows)
-    return tarifas_csv, comp_csv, indqual_csv
+    pdd_csv = _write_csv(tmp_path / "pdd-distribuicao-aneel.csv", pdd_header, pdd_rows)
+    return tarifas_csv, comp_csv, pdd_csv
 
 
 def test_build_join_encoding_vigencia_zero_pii_and_inspect(tmp_path: Path) -> None:
-    tarifas_csv, comp_csv, indqual_csv = _build_fixture_files(tmp_path)
+    tarifas_csv, comp_csv, pdd_csv = _build_fixture_files(tmp_path)
     out_dir = tmp_path / "out"
 
     manifest = build_aneel_snapshot(
@@ -207,7 +214,7 @@ def test_build_join_encoding_vigencia_zero_pii_and_inspect(tmp_path: Path) -> No
         postos_ponta_path=POSTOS_PONTA_PATH,
         tarifas_csv=tarifas_csv,
         componentes_inputs=[comp_csv],
-        indqual_csv=indqual_csv,
+        pdd_csv=pdd_csv,
         inspect_schema=True,
         min_distribuidoras=2,
         require_top_concessionarias=False,
@@ -235,11 +242,16 @@ def test_build_join_encoding_vigencia_zero_pii_and_inspect(tmp_path: Path) -> No
     _assert_no_floats(payload)
     assert payload["sources"]["rounding_applied_count"] == 1
     assert payload["sources"]["fio_b_components_matched"] == ["TUSD_FioB"]
-    assert payload["sources"]["cde_components_matched"] == ["TE_CDE", "TUSD_CDE"]
-    assert payload["sources"]["cde_components_ignored"] == ["TUSD_CDE_GD"]
+    assert payload["sources"]["cde_components_matched"] == ["TUSD_CDE"]
+    assert payload["sources"]["cde_components_ignored"] == [
+        "TE_CDE_GD",
+        "TUSD_CDE_COVID",
+        "TUSD_CDE_GD",
+    ]
+    assert payload["sources"]["componentes_has_acessante_col"] is True
     assert payload["sources"]["tarifas_origin"] == "tarifas.csv"
     assert "/" not in payload["sources"]["tarifas_origin"]
-    assert payload["sources"]["indqual_origin"] == "indqual.csv"
+    assert payload["sources"]["pdd_origin"] == "pdd-distribuicao-aneel.csv"
     assert payload["sources"]["dropped_pii_count"] >= 2
     assert payload["bandeiras_ref"]["vermelha_p2"] == 7877
 
@@ -261,7 +273,7 @@ def test_build_join_encoding_vigencia_zero_pii_and_inspect(tmp_path: Path) -> No
     assert cpfl["b1"]["conv"] == {"tusd": 38421, "te": 29105}
     assert cpfl["b1"]["branca"]["p"] == {"tusd": 82000, "te": 43000}
     assert cpfl["b1"]["fio_b"] == 15230
-    assert cpfl["b1"]["cde"] == 4812  # 4000 (TUSD_CDE exato) + 812 (TE_CDE), sem TUSD_CDE_GD
+    assert cpfl["b1"]["cde"] == 4000  # Apenas TUSD_CDE exato (sem TE_CDE exato no real)
     assert cpfl["b2"]["conv"] == {"tusd": 35013, "te": 27000}  # 350.125 -> 35013 ROUND_HALF_UP
     assert cpfl["a4"]["verde"]["dem"] == 2540
     assert cpfl["a4"]["verde"]["p"] == {"tusd": 123456, "te": 45000}
@@ -397,6 +409,8 @@ def test_strict_csv_filters_missing_columns_and_invalid_values(tmp_path: Path) -
     assert stats.dropped_unknown_unit_count == 1
     assert stats.dropped_pii_count == 1
     assert classify_unit("R$/kg") is None
+    assert classify_unit("MWh") == "energy_mwh"
+    assert classify_unit("kW") == "demand_kw"
     assert _reh_sort_key("REH 3.500/2025") > _reh_sort_key("REH 999/2025")
     assert _select_component_window(
         [], target_inicio=date(2026, 1, 1), target_reh="REH 1/2026"
@@ -404,6 +418,79 @@ def test_strict_csv_filters_missing_columns_and_invalid_values(tmp_path: Path) -
         [],
         False,
     )
+
+    # M-052: exige unidade e pelo menos sigla|cnpj
+    no_agent_csv = _write_csv(
+        tmp_path / "no_agent.csv",
+        "DatInicioVigencia;DscBaseTarifaria;DscSubGrupo;DscUnidadeTerciaria;"
+        "SigAgenteAcessante;VlrTUSD;VlrTE",
+        ["2026-01-01;Tarifa de Aplicação;B1;MWh;Não se aplica;300;200"],
+    )
+    with pytest.raises(ValueError, match=r"sigla\|cnpj"):
+        list(parse_tarifas_file(no_agent_csv))
+
+    # M-049: componentes_has_acessante_col agrega com AND (sem sobrescrever False)
+    comp_no_ac = _write_csv(
+        tmp_path / "comp_no_ac.csv",
+        "DscResolucaoHomologatoria;SigNomeAgente;NumCPFCNPJ;DatInicioVigencia;DscBaseTarifaria;"
+        "DscSubGrupoTarifario;DscUnidade;DscComponenteTarifario;VlrComponenteTarifario",
+        ["REH 1/2026;A;33050196000188;2026-01-01;Tarifa de Aplicação;B1;R$/MWh;TUSD_FioB;10,00"],
+    )
+    comp_with_ac = _write_csv(
+        tmp_path / "comp_with_ac.csv",
+        "DscResolucaoHomologatoria;SigNomeAgente;NumCPFCNPJ;DatInicioVigencia;DscBaseTarifaria;"
+        "DscSubGrupoTarifario;DscUnidade;SigNomeAgenteAcessante;DscComponenteTarifario;"
+        "VlrComponenteTarifario",
+        [
+            "REH 1/2026;A;33050196000188;2026-01-01;Tarifa de Aplicação;B1;R$/MWh;"
+            "Não se aplica;TUSD_FioB;10,00"
+        ],
+    )
+    agg_stats = ParseStats()
+    list(parse_componentes_file(comp_no_ac, stats=agg_stats))
+    list(parse_componentes_file(comp_with_ac, stats=agg_stats))
+    assert agg_stats.componentes_has_acessante_col is False
+
+    # M-036: SchemaInspector marca campos truncados (> 200 distintos)
+    insp = SchemaInspector()
+    for i in range(205):
+        insp.record_value("componentes.DscComponenteTarifario", f"COMP_{i}")
+    assert insp.to_dict()["truncated_fields"] == ["componentes.DscComponenteTarifario"]
+
+    # indqual-municipio sem SigAgente/CNPJ retorna vazio sem quebrar
+    legacy_iq = _write_csv(
+        tmp_path / "legacy_indqual.csv",
+        "DatGeracaoConjuntoDados;IdeConjUnidConsumidoras;CodMunicipio;NomMunicipio;SigUF",
+        ["2026-12-04;1;3550308;São Paulo;SP"],
+    )
+    assert parse_pdd_ufs(legacy_iq) == ({}, {})
+
+    # M-033/M-045: seleção por ano ignora path intermediário e ordena por last_modified desc
+    ts_old = datetime(2026, 12, 1, tzinfo=UTC)
+    ts_new = datetime(2026, 12, 20, tzinfo=UTC)
+    comp_res = [
+        CkanResource(
+            "old-2026",
+            "componentes-2026-v1.csv",
+            "CSV",
+            "https://dadosabertos.aneel.gov.br/2025/componentes-2026-v1.csv",
+            ts_old,
+            None,
+        ),
+        CkanResource(
+            "new-2026",
+            "componentes-2026-v2.csv",
+            "CSV",
+            "https://dadosabertos.aneel.gov.br/2025/componentes-2026-v2.csv",
+            ts_new,
+            None,
+        ),
+    ]
+    picked = dict(
+        select_componentes_resources(comp_res, as_of=date(2026, 12, 29), pyarrow_available=False)
+    )
+    assert list(picked.keys()) == [2026]
+    assert picked[2026].resource_id == "new-2026"
 
 
 def test_circuit_breakers() -> None:
