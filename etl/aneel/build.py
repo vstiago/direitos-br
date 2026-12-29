@@ -29,9 +29,9 @@ from etl.aneel.schema import (
     DEFAULT_MEDIAN_B1_TOTAL_MAX,
     DEFAULT_MEDIAN_B1_TOTAL_MIN,
     DEFAULT_MIN_DISTRIBUIDORAS,
-    INDQUAL_PACKAGE_ID,
     IRRIGACAO_DESCONTOS_ART186,
     JSON_FILENAME,
+    PDD_PACKAGE_ID,
     SCALE_DEMAND,
     SCALE_ENERGY,
     SCHEMA_VERSION,
@@ -57,10 +57,10 @@ from etl.aneel.sources import (
     download_file_safe,
     fetch_ckan_resources,
     parse_componentes_file,
-    parse_indqual_ufs,
+    parse_pdd_ufs,
     parse_tarifas_file,
     select_componentes_resources,
-    select_indqual_resource,
+    select_pdd_resource,
     select_tarifas_resource,
 )
 
@@ -655,6 +655,7 @@ def build_aneel_snapshot(
     tarifas_csv: Path | None = None,
     componentes_inputs: Sequence[Path] | None = None,
     indqual_csv: Path | None = None,
+    pdd_csv: Path | None = None,
     inspect_schema: bool = False,
     min_distribuidoras: int = DEFAULT_MIN_DISTRIBUIDORAS,
     max_archive_bytes: int = DEFAULT_MAX_ARCHIVE_BYTES,
@@ -681,7 +682,7 @@ def build_aneel_snapshot(
         "license": "ODbL",
         "tarifas_package_id": TARIFAS_PACKAGE_ID,
         "componentes_package_id": COMPONENTES_PACKAGE_ID,
-        "indqual_package_id": INDQUAL_PACKAGE_ID,
+        "pdd_package_id": PDD_PACKAGE_ID,
         "postos_ponta_sha256": postos_ponta_sha256,
     }
 
@@ -744,27 +745,28 @@ def build_aneel_snapshot(
                 )
             source_meta["componentes_sources"] = comp_records
 
-        resolved_indqual: Path | None = None
-        if indqual_csv is not None:
-            resolved_indqual = indqual_csv
-            source_meta["indqual_origin"] = indqual_csv.name
-            source_meta["indqual_sha256"] = _sha256_file(indqual_csv)
+        resolved_pdd: Path | None = None
+        local_uf_input = pdd_csv if pdd_csv is not None else indqual_csv
+        if local_uf_input is not None:
+            resolved_pdd = local_uf_input
+            source_meta["pdd_origin"] = local_uf_input.name
+            source_meta["pdd_sha256"] = _sha256_file(local_uf_input)
         elif tarifas_csv is None:
-            iq_resources = fetch_ckan_resources(INDQUAL_PACKAGE_ID, allowed_hosts=allowed_hosts)
-            iq_res = select_indqual_resource(iq_resources)
-            if iq_res is not None:
-                ext = ".parquet" if iq_res.format == "PARQUET" else ".csv"
-                resolved_indqual = tmp_dir / f"indqual{ext}"
-                source_meta["indqual_sha256"] = download_file_safe(
-                    iq_res.url,
-                    resolved_indqual,
+            pdd_resources = fetch_ckan_resources(PDD_PACKAGE_ID, allowed_hosts=allowed_hosts)
+            pdd_res = select_pdd_resource(pdd_resources)
+            if pdd_res is not None:
+                ext = ".parquet" if pdd_res.format == "PARQUET" else ".csv"
+                resolved_pdd = tmp_dir / f"pdd{ext}"
+                source_meta["pdd_sha256"] = download_file_safe(
+                    pdd_res.url,
+                    resolved_pdd,
                     allowed_hosts=allowed_hosts,
                 )
-                source_meta["indqual_origin"] = iq_res.url
-                source_meta["indqual_resource_id"] = iq_res.resource_id
-                source_meta["indqual_format"] = iq_res.format
-                source_meta["indqual_last_modified"] = (
-                    iq_res.last_modified.isoformat() if iq_res.last_modified else None
+                source_meta["pdd_origin"] = pdd_res.url
+                source_meta["pdd_resource_id"] = pdd_res.resource_id
+                source_meta["pdd_format"] = pdd_res.format
+                source_meta["pdd_last_modified"] = (
+                    pdd_res.last_modified.isoformat() if pdd_res.last_modified else None
                 )
 
         parse_stats = ParseStats()
@@ -784,8 +786,8 @@ def build_aneel_snapshot(
 
         ufs_by_cnpj: dict[str, set[str]] = {}
         ufs_by_sigla: dict[str, set[str]] = {}
-        if resolved_indqual is not None:
-            ufs_by_cnpj, ufs_by_sigla = parse_indqual_ufs(resolved_indqual, inspector=inspector)
+        if resolved_pdd is not None:
+            ufs_by_cnpj, ufs_by_sigla = parse_pdd_ufs(resolved_pdd, inspector=inspector)
 
         if inspector is not None:
             report_path = output_dir / "schema-report.json"
@@ -965,6 +967,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--tarifas-csv", type=Path, default=None)
     parser.add_argument("--componentes-inputs", type=Path, nargs="+", default=None)
+    parser.add_argument("--pdd-csv", type=Path, default=None)
     parser.add_argument("--indqual-csv", type=Path, default=None)
     parser.add_argument("--inspect-schema", action="store_true")
     parser.add_argument("--min-distribuidoras", type=int, default=DEFAULT_MIN_DISTRIBUIDORAS)
@@ -984,6 +987,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         postos_ponta_path=args.postos_ponta,
         tarifas_csv=args.tarifas_csv,
         componentes_inputs=args.componentes_inputs,
+        pdd_csv=args.pdd_csv,
         indqual_csv=args.indqual_csv,
         inspect_schema=args.inspect_schema,
         min_distribuidoras=args.min_distribuidoras,

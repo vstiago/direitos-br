@@ -18,7 +18,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urljoin
+from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 from ecobr_core.snapshots import assert_safe_https_url
@@ -60,7 +60,7 @@ _MAX_INSPECT_VALUES = 200
 # Aliases de colunas (de-para entre tarifas-distribuidoras e componentes-tarifarias)
 TARIFA_COL_ALIASES: dict[str, tuple[str, ...]] = {
     "geracao": ("DATGERACAOCONJUNTODADOS",),
-    "reh": ("DSCREH", "NUMREH"),
+    "reh": ("DSCRESOLUCAOHOMOLOGATORIA", "DSCREH", "NUMREH"),
     "sigla": ("SIGAGENTE", "SIGNOMEAGENTE", "SIGDISTRIBUIDORA", "NOMAGENTE"),
     "cnpj": ("NUMCNPJDISTRIBUIDORA", "NUMCPFCNPJ", "NUMCNPJ"),
     "inicio": ("DATINICIOVIGENCIA", "DATINICIO"),
@@ -70,10 +70,10 @@ TARIFA_COL_ALIASES: dict[str, tuple[str, ...]] = {
     "modalidade": ("DSCMODALIDADETARIFARIA", "MODALIDADETARIFARIA"),
     "classe": ("DSCCLASSE", "DSCCLASSECONSUMIDOR"),
     "subclasse": ("DSCSUBCLASSE", "DSCSUBCLASSECONSUMIDOR"),
-    "detalhe": ("DSCDETALHE", "DSCDETALHETARIFARIO"),
+    "detalhe": ("DSCDETALHE", "DSCDETALHECONSUMIDOR", "DSCDETALHETARIFARIO"),
     "posto": ("NOMPOSTOTARIFARIO", "DSCPOSTOTARIFARIO", "POSTOTARIFARIO"),
     "unidade": ("DSCUNIDADETERCIARIA", "DSCUNIDADE", "DSCUNIDADEMEDIDA"),
-    "acessante": ("SIGAGENTEACESSANTE",),
+    "acessante": ("SIGAGENTEACESSANTE", "SIGNOMEAGENTEACESSANTE"),
     "tusd": ("VLRTUSD",),
     "te": ("VLRTE",),
     "componente": ("DSCCOMPONENTETARIFARIO", "DSCCOMPONENTE"),
@@ -103,9 +103,11 @@ CDE_VARIANT_TOKENS: dict[str, str] = {
     "TUSDCDESC": "TUSD",
     "TUSDCDETRANSPORTES": "TUSD",
     "TECDECOVID": "TE",
+    "TECDEELET": "TE",
     "TECDEESCASSEZ": "TE",
     "TECDEESCASSEZHIDRICA": "TE",
     "TECDEBAIXARENDA": "TE",
+    "TECDEGD": "TE",
 }
 
 
@@ -167,6 +169,7 @@ class SchemaInspector:
 
     headers: dict[str, list[str]] = field(default_factory=dict)
     distinct: dict[str, set[str]] = field(default_factory=dict)
+    truncated: set[str] = field(default_factory=set)
 
     def record_headers(self, source_name: str, fieldnames: Sequence[str]) -> None:
         self.headers[source_name] = list(fieldnames)
@@ -180,11 +183,14 @@ class SchemaInspector:
         bucket = self.distinct.setdefault(field_key, set())
         if len(bucket) < _MAX_INSPECT_VALUES:
             bucket.add(cleaned)
+        elif cleaned not in bucket:
+            self.truncated.add(field_key)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "headers": self.headers,
             "distinct_values": {k: sorted(v) for k, v in sorted(self.distinct.items())},
+            "truncated_fields": sorted(self.truncated),
         }
 
 
@@ -516,8 +522,12 @@ def _require_columns(
     source_label: str,
     cols: dict[str, str | None],
     required_keys: Sequence[str],
+    *,
+    require_agent_id: bool = True,
 ) -> None:
     missing = [key for key in required_keys if cols.get(key) is None]
+    if require_agent_id and cols.get("sigla") is None and cols.get("cnpj") is None:
+        missing.append("sigla|cnpj")
     if missing:
         raise ValueError(f"Colunas obrigatórias ausentes em {source_label}: {', '.join(missing)}.")
 
@@ -555,7 +565,7 @@ def parse_tarifas_file(
     _require_columns(
         source_key,
         cols,
-        ("base", "subgrupo", "inicio", "tusd", "te", "acessante"),
+        ("base", "subgrupo", "inicio", "unidade", "tusd", "te", "acessante"),
     )
 
     for row in row_iter:
@@ -650,11 +660,15 @@ def parse_componentes_file(
     _require_columns(
         source_key,
         cols,
-        ("base", "subgrupo", "inicio", "componente", "valor_componente"),
+        ("base", "subgrupo", "inicio", "unidade", "componente", "valor_componente"),
     )
     has_acessante = cols["acessante"] is not None
     if stats is not None:
-        stats.componentes_has_acessante_col = has_acessante
+        stats.componentes_has_acessante_col = (
+            has_acessante
+            if stats.componentes_has_acessante_col is None
+            else (stats.componentes_has_acessante_col and has_acessante)
+        )
 
     for row in row_iter:
         raw_base = _get_cell(row, cols["base"])
@@ -733,8 +747,9 @@ def parse_indqual_ufs(
     path: Path,
     *,
     inspector: SchemaInspector | None = None,
+    source_label: str = "pdd",
 ) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
-    """Extrai mapa de UFs por CNPJ e por sigla normalizada a partir de `indqual-municipio`."""
+    """Extrai mapa de UFs por CNPJ e sigla normalizada (PDD ou fonte tabular compatível)."""
     if path.suffix.lower() == ".parquet":
         all_aliases = [a for vals in INDQUAL_COL_ALIASES.values() for a in vals]
         fieldnames, row_iter = _iter_parquet_dicts(path, all_aliases)
@@ -742,12 +757,14 @@ def parse_indqual_ufs(
         fieldnames, row_iter = _iter_csv_dicts(path)
 
     if inspector is not None:
-        inspector.record_headers(f"indqual:{path.name}", fieldnames)
+        inspector.record_headers(f"{source_label}:{path.name}", fieldnames)
 
     fieldmap = _build_fieldmap(fieldnames)
     col_cnpj = _resolve_col(fieldmap, INDQUAL_COL_ALIASES["cnpj"])
     col_sigla = _resolve_col(fieldmap, INDQUAL_COL_ALIASES["sigla"])
     col_uf = _resolve_col(fieldmap, INDQUAL_COL_ALIASES["uf"])
+    if col_uf is None or (col_cnpj is None and col_sigla is None):
+        return {}, {}
 
     by_cnpj: dict[str, set[str]] = {}
     by_sigla: dict[str, set[str]] = {}
@@ -770,6 +787,15 @@ def parse_indqual_ufs(
     return by_cnpj, by_sigla
 
 
+def parse_pdd_ufs(
+    path: Path,
+    *,
+    inspector: SchemaInspector | None = None,
+) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    """Extrai mapa de UFs por CNPJ e sigla a partir de `pdd-distribuicao-aneel.csv`."""
+    return parse_indqual_ufs(path, inspector=inspector, source_label="pdd")
+
+
 def select_tarifas_resource(resources: Sequence[CkanResource]) -> CkanResource:
     """Seleciona CSV preferencial em `tarifas-distribuidoras` (Parquet oficial costuma defasar)."""
     csv_res = [r for r in resources if r.format == "CSV"]
@@ -781,10 +807,19 @@ def select_tarifas_resource(resources: Sequence[CkanResource]) -> CkanResource:
         return csv_res[0]
     parquet_res = [r for r in resources if r.format == "PARQUET"]
     if parquet_res and is_pyarrow_available():
+        parquet_res.sort(
+            key=lambda r: (r.last_modified or datetime.min.replace(tzinfo=UTC), r.name),
+            reverse=True,
+        )
         return parquet_res[0]
     raise RuntimeError(
         "Nenhum recurso CSV/Parquet utilizável encontrado em tarifas-distribuidoras."
     )
+
+
+def _resource_matches_year(res: CkanResource, year_token: str) -> bool:
+    basename = Path(urlparse(res.url).path).name
+    return year_token in res.name or year_token in basename
 
 
 def select_componentes_resources(
@@ -796,11 +831,23 @@ def select_componentes_resources(
     """Seleciona recursos dos anos `as_of.year - 1` e `as_of.year` (híbrido Parquet/CSV)."""
     has_pa = is_pyarrow_available() if pyarrow_available is None else pyarrow_available
     selected: list[tuple[int, CkanResource]] = []
+    sort_key = lambda r: (  # noqa: E731
+        r.last_modified or datetime.min.replace(tzinfo=UTC),
+        r.name,
+    )
     for year in (as_of.year - 1, as_of.year):
         year_token = str(year)
-        matching = [r for r in resources if year_token in r.name or year_token in r.url]
-        csv_candidates = [r for r in matching if r.format == "CSV"]
-        pq_candidates = [r for r in matching if r.format == "PARQUET"]
+        matching = [r for r in resources if _resource_matches_year(r, year_token)]
+        csv_candidates = sorted(
+            (r for r in matching if r.format == "CSV"),
+            key=sort_key,
+            reverse=True,
+        )
+        pq_candidates = sorted(
+            (r for r in matching if r.format == "PARQUET"),
+            key=sort_key,
+            reverse=True,
+        )
         csv_res = csv_candidates[0] if csv_candidates else None
         pq_res = pq_candidates[0] if pq_candidates else None
 
@@ -825,7 +872,7 @@ def select_componentes_resources(
 
 
 def select_indqual_resource(resources: Sequence[CkanResource]) -> CkanResource | None:
-    """Seleciona recurso CSV mais recente de `indqual-municipio`."""
+    """Seleciona recurso CSV mais recente de UF/agente (PDD ou fonte compatível)."""
     csv_res = [r for r in resources if r.format == "CSV"]
     if csv_res:
         csv_res.sort(
@@ -835,8 +882,15 @@ def select_indqual_resource(resources: Sequence[CkanResource]) -> CkanResource |
         return csv_res[0]
     pq_res = [r for r in resources if r.format == "PARQUET"]
     if pq_res and is_pyarrow_available():
+        pq_res.sort(
+            key=lambda r: (r.last_modified or datetime.min.replace(tzinfo=UTC), r.name),
+            reverse=True,
+        )
         return pq_res[0]
     return None
+
+
+select_pdd_resource = select_indqual_resource
 
 
 __all__ = [
@@ -857,9 +911,11 @@ __all__ = [
     "is_pyarrow_available",
     "parse_componentes_file",
     "parse_indqual_ufs",
+    "parse_pdd_ufs",
     "parse_tarifas_file",
     "select_componentes_resources",
     "select_indqual_resource",
+    "select_pdd_resource",
     "select_tarifas_resource",
     "should_use_parquet",
 ]
