@@ -87,6 +87,26 @@ pid_revogacao_emergencia_vigencia = "2025-10-30"
 dise_efeitos_retroativos_inicio = "2025-12-31"
 dise_eventos_inicio = "2026-01-01"
 
+[aneel.tarifa_branca]
+custo_disponibilidade_mono_kwh = 30
+custo_disponibilidade_bifasico_kwh = 50
+custo_disponibilidade_trifasico_kwh = 100
+perfil_conservador_ponta_pct = "22"
+perfil_conservador_inter_pct = "15"
+perfil_conservador_fora_ponta_pct = "63"
+perfil_otimista_ponta_pct = "5"
+perfil_otimista_inter_pct = "10"
+perfil_otimista_fora_ponta_pct = "85"
+hora_certa_aprovacao_data = "2026-12-11"
+hora_certa_faixa1_kwh = 1800
+hora_certa_faixa1_mes = "2028-04"
+hora_certa_faixa2_kwh = 1000
+hora_certa_faixa2_mes = "2029-04"
+hora_certa_faixa3_kwh = 500
+hora_certa_faixa3_mes = "2031-04"
+hora_certa_gd1_preservacao_fim = "2045-12-31"
+hora_certa_gd_novos_nota = "Divergência secundária: 05/04/2027 vs. 90 dias após publicação no DOU (número final da REN ainda pendente)"
+
 [anatel]
 contestacao_prazo_anos = 3
 contestacao_prazo_dias = 1095
