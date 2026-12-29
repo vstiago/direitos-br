@@ -42,6 +42,8 @@ DEFAULT_GITHUB_REPO = "vstiago/direitos-br"
 _DATA_TAG_PREFIX = "data-saude-"
 _MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
 _MAX_DECOMPRESSED_SQLITE_BYTES = 1024 * 1024 * 1024
+_MAX_REDIRECTS = 5
+_REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
 
 
 def _validate_manifest(manifest: dict[str, Any]) -> None:
@@ -102,35 +104,56 @@ def _download_streaming(
     *,
     max_bytes: int = _MAX_DOWNLOAD_BYTES,
     allowed_hosts: tuple[str, ...] = GITHUB_RELEASE_ALLOWED_HOSTS,
+    max_redirects: int = _MAX_REDIRECTS,
 ) -> str:
-    safe_url = assert_safe_https_url(url, allowed_hosts=allowed_hosts)
-    digest = hashlib.sha256()
-    total_bytes = 0
-    with client.stream("GET", safe_url) as resp:
-        resp.raise_for_status()
-        assert_safe_https_url(str(resp.url), allowed_hosts=allowed_hosts)
-        content_length = resp.headers.get("content-length")
-        if content_length is not None:
-            try:
-                if int(content_length) > max_bytes:
+    current_url = assert_safe_https_url(url, allowed_hosts=allowed_hosts)
+    for hop in range(max_redirects + 1):
+        with client.stream("GET", current_url, follow_redirects=False) as resp:
+            if resp.status_code in _REDIRECT_STATUSES:
+                if hop >= max_redirects:
                     raise ValueError(
-                        f"Download excedeu limite máximo de {max_bytes} bytes para {safe_url}."
+                        f"Limite máximo de redirects ({max_redirects}) excedido para {current_url}."
                     )
-            except ValueError as exc:
-                if "excedeu limite" in str(exc):
-                    raise
-        with dest.open("wb") as fh:
-            for chunk in resp.iter_bytes(chunk_size=1_048_576):
-                if not chunk:
-                    continue
-                total_bytes += len(chunk)
-                if total_bytes > max_bytes:
+                location = resp.headers.get("location")
+                if not location:
                     raise ValueError(
-                        f"Download excedeu limite máximo de {max_bytes} bytes para {safe_url}."
+                        f"Redirect HTTP {resp.status_code} sem cabeçalho Location em {current_url}."
                     )
-                fh.write(chunk)
-                digest.update(chunk)
-    return digest.hexdigest()
+                current_url = assert_safe_https_url(
+                    urljoin(current_url, location), allowed_hosts=allowed_hosts
+                )
+                continue
+
+            resp.raise_for_status()
+            content_length = resp.headers.get("content-length")
+            if content_length is not None:
+                parsed_length: int | None = None
+                try:
+                    parsed_length = int(content_length)
+                except ValueError:
+                    parsed_length = None
+                if parsed_length is not None and parsed_length > max_bytes:
+                    raise ValueError(
+                        f"Download excedeu limite máximo de {max_bytes} bytes para {current_url}."
+                    )
+
+            digest = hashlib.sha256()
+            total_bytes = 0
+            with dest.open("wb") as fh:
+                for chunk in resp.iter_bytes(chunk_size=1_048_576):
+                    if not chunk:
+                        continue
+                    total_bytes += len(chunk)
+                    if total_bytes > max_bytes:
+                        raise ValueError(
+                            f"Download excedeu limite máximo de {max_bytes} bytes "
+                            f"para {current_url}."
+                        )
+                    fh.write(chunk)
+                    digest.update(chunk)
+            return digest.hexdigest()
+
+    raise ValueError(f"Limite máximo de redirects ({max_redirects}) excedido para {url}.")
 
 
 def _decompress_and_hash(gz_path: Path, sqlite_tmp: Path) -> str:
@@ -203,7 +226,7 @@ def sync_saude_catalog(
                 httpx_mod = _require_httpx()
                 active_client = httpx_mod.Client(
                     timeout=180.0,
-                    follow_redirects=True,
+                    follow_redirects=False,
                     headers={"Accept": "application/vnd.github+json", "User-Agent": "direitos-br"},
                 )
                 own_client = True
@@ -219,9 +242,13 @@ def sync_saude_catalog(
                     archive_url = resolved_release_archive
                 origin_desc = f"github:{target_repo}"
 
-            m_resp = active_client.get(resolved_manifest_url)
-            m_resp.raise_for_status()
-            manifest_data = m_resp.json()
+            _download_streaming(
+                active_client,
+                resolved_manifest_url,
+                tmp_manifest,
+                max_bytes=10 * 1024 * 1024,
+            )
+            manifest_data = json.loads(tmp_manifest.read_text(encoding="utf-8"))
             _validate_manifest(manifest_data)
             archive_name = str(manifest_data["archive_filename"])
             if archive_url is None:

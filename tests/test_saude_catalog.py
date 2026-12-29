@@ -283,6 +283,62 @@ def test_sync_saude_catalog_local_idempotent_corruption_and_github_mock(
                 max_bytes=16,
             )
 
+    # 302 redirect to metadata/disallowed host must fail BEFORE second request is sent
+    ssrf_calls: list[str] = []
+
+    def _ssrf_handler(request: httpx.Request) -> httpx.Response:
+        ssrf_calls.append(str(request.url))
+        return httpx.Response(
+            302,
+            headers={"Location": "http://169.254.169.254/latest/meta-data/"},
+        )
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(_ssrf_handler)) as ssrf_client,
+        pytest.raises(ValueError, match=r"(?i)https://"),
+    ):
+        _download_streaming(
+            ssrf_client,
+            f"{base_dl}/saude.sqlite.gz",
+            tmp_path / "ssrf.gz",
+        )
+    assert len(ssrf_calls) == 1
+
+    # 302 redirect to allowed HTTPS host succeeds cleanly
+    allowed_calls: list[str] = []
+    allowed_target = "https://objects.githubusercontent.com/ecobr/saude.sqlite.gz"
+
+    def _allowed_redirect_handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        allowed_calls.append(url)
+        if url == f"{base_dl}/saude.sqlite.gz":
+            return httpx.Response(302, headers={"Location": allowed_target})
+        if url == allowed_target:
+            return httpx.Response(200, content=b"ok-bytes")
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(_allowed_redirect_handler)) as redir_client:
+        dest_ok = tmp_path / "redir_ok.gz"
+        sha = _download_streaming(redir_client, f"{base_dl}/saude.sqlite.gz", dest_ok)
+    assert allowed_calls == [f"{base_dl}/saude.sqlite.gz", allowed_target]
+    assert dest_ok.read_bytes() == b"ok-bytes"
+    assert len(sha) == 64
+
+    # Exceeding max_redirects raises ValueError
+    def _loop_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": f"{base_dl}/saude.sqlite.gz"})
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(_loop_handler)) as loop_client,
+        pytest.raises(ValueError, match="Limite máximo de redirects"),
+    ):
+        _download_streaming(
+            loop_client,
+            f"{base_dl}/saude.sqlite.gz",
+            tmp_path / "loop.gz",
+            max_redirects=2,
+        )
+
 
 def test_anvisa_brand_fuzzy_difflib_fallback_and_zero_pii(
     tmp_path: Path,
