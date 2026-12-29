@@ -31,14 +31,32 @@ def test_luz_do_povo_tier1_paths_and_tier2_desconto_social() -> None:
     assert res_med.status == EligibilityStatus.ELIGIBLE
     assert res_med.detalhes["faixa"] == "faixa_1_tsee_80kwh"
 
-    # Faixa 1 via família indígena/quilombola
-    indigena = HouseholdProfile(
+    # Família indígena/quilombola acima de 1 SM sem BPC -> inelegível (Lei nº 15.235/2025)
+    indigena_acima = HouseholdProfile(
         membros=[PersonProfile(idade=40, renda_mensal=Decimal("2000.00"))],
         indigena_ou_quilombola=True,
     )
-    res_ind = evaluate_tarifa_social_energia(indigena, params)
-    assert res_ind.status == EligibilityStatus.ELIGIBLE
-    assert res_ind.detalhes["faixa"] == "faixa_1_tsee_80kwh"
+    res_ind_acima = evaluate_tarifa_social_energia(indigena_acima, params)
+    assert res_ind_acima.status == EligibilityStatus.INELIGIBLE
+    assert res_ind_acima.detalhes["faixa"] == "inelegivel"
+
+    # Família indígena/quilombola <= 1/2 SM (CadÚnico) -> elegível Faixa 1
+    indigena_ok = HouseholdProfile(
+        membros=[PersonProfile(idade=40, renda_mensal=Decimal("800.00"))],
+        indigena_ou_quilombola=True,
+    )
+    res_ind_ok = evaluate_tarifa_social_energia(indigena_ok, params)
+    assert res_ind_ok.status == EligibilityStatus.ELIGIBLE
+    assert res_ind_ok.detalhes["faixa"] == "faixa_1_tsee_80kwh"
+
+    # Família indígena/quilombola com BPC -> elegível Faixa 1
+    indigena_bpc = HouseholdProfile(
+        membros=[PersonProfile(idade=68, recebe_bpc=True)],
+        indigena_ou_quilombola=True,
+    )
+    res_ind_bpc = evaluate_tarifa_social_energia(indigena_bpc, params)
+    assert res_ind_bpc.status == EligibilityStatus.ELIGIBLE
+    assert res_ind_bpc.detalhes["faixa"] == "faixa_1_tsee_80kwh"
 
     # Faixa 2 Desconto Social (CDE até 120 kWh): per capita > 810.50 e <= 1621.00
     tier2 = HouseholdProfile(

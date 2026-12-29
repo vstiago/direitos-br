@@ -19,6 +19,8 @@ from direitos_br.domains.consumidor import (
     AneelEnergiaInput,
     AnsPlanoSaudeInput,
     CdcInput,
+    ProdistCompensacaoInput,
+    ProdistEventoInput,
     run_anac_voo,
     run_anatel_telecom,
     run_aneel_energia,
@@ -238,7 +240,7 @@ def test_anac_parity_including_res813_transition(ref_date_str: str) -> None:
         assert js_res == py_res
 
 
-@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2026-11-01", "2027-01-15"])
 def test_aneel_parity_all_occurrences(ref_date_str: str) -> None:
     ref_date = date.fromisoformat(ref_date_str)
     cases = [
@@ -247,6 +249,8 @@ def test_aneel_parity_all_occurrences(ref_date_str: str) -> None:
             dias_desde_dano=10,
             equipamento_refrigeracao_ou_medicamento=True,
             valor_estimado_dano=Decimal("3200.00"),
+            data_ocorrencia=date(2025, 10, 30),
+            ocorreu_em_emergencia_ou_calamidade=True,
         ),
         AneelEnergiaInput(
             tipo_ocorrencia="dano_eletrico_pid",
@@ -281,6 +285,69 @@ def test_aneel_parity_all_occurrences(ref_date_str: str) -> None:
             tipo_ocorrencia="religacao_atrasada",
             zona="urbana",
             horas_desde_pedido_religacao=Decimal("30.0"),
+        ),
+        AneelEnergiaInput(
+            tipo_ocorrencia="dano_eletrico_pid",
+            dias_desde_dano=15,
+            data_ocorrencia=date(2025, 10, 29),
+            ocorreu_em_emergencia_ou_calamidade=True,
+        ),
+        AneelEnergiaInput(
+            tipo_ocorrencia="interrupcao_continuidade",
+            zona="urbana",
+            horas_sem_energia=Decimal("30.0"),
+            compensacao_prodist=ProdistCompensacaoInput(
+                grupo_tensao="bt",
+                janela="mensal",
+                dic_apurado_horas=Decimal("20"),
+                dic_limite_horas=Decimal("10"),
+                fic_apurado=6,
+                fic_limite=3,
+                dmic_apurado_horas=Decimal("10"),
+                dmic_limite_horas=Decimal("5"),
+                ja_compensado_na_janela_brl=Decimal("10.00"),
+                eusdb_medio_brl=Decimal("50.00"),
+                tsee_consumo_ate_80kwh=True,
+                eventos=[
+                    ProdistEventoInput(
+                        duracao_horas=Decimal("18"),
+                        dicri_limite_horas=Decimal("13"),
+                        dia_critico=True,
+                    ),
+                    ProdistEventoInput(
+                        duracao_horas=Decimal("30"),
+                        situacao_emergencia=True,
+                        data_evento=date(2026, 1, 10),
+                    ),
+                ],
+            ),
+        ),
+        AneelEnergiaInput(
+            tipo_ocorrencia="interrupcao_continuidade",
+            zona="rural",
+            compensacao_prodist=ProdistCompensacaoInput(
+                grupo_tensao="at",
+                demanda_contratada_kw=Decimal("100.01"),
+                tusd_fio_b_kw=Decimal("0.055"),
+                consumo_medio_kwh=Decimal("10.01"),
+                tusd_fio_b_kwh=Decimal("0.055"),
+                eventos=[
+                    ProdistEventoInput(
+                        duracao_horas=Decimal("50"),
+                        situacao_emergencia=True,
+                        data_evento=date(2026, 3, 1),
+                    ),
+                ],
+            ),
+        ),
+        AneelEnergiaInput(
+            tipo_ocorrencia="interrupcao_continuidade",
+            zona="urbana",
+            compensacao_prodist=ProdistCompensacaoInput(
+                fatura_media_brl=Decimal("200.00"),
+                dic_apurado_horas=Decimal("600"),
+                dic_limite_horas=Decimal("10"),
+            ),
         ),
     ]
     tasks = [
