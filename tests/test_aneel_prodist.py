@@ -258,3 +258,178 @@ def test_prodist_models_preserve_extra_forbid_and_zero_pii() -> None:
         ProdistCompensacaoInput.model_validate({"campo_inexistente": 1})
     with pytest.raises(ValidationError):
         ProdistEventoInput.model_validate({"duracao_horas": "10", "cpf": "12345678901"})
+
+
+def test_pr95_blockers_and_minors_regressions() -> None:
+    params = load_consumidor_params(date(2026, 6, 15))
+
+    # Blocker 3: teto 18x aplicado ANTES de abater ja_compensado_na_janela_brl
+    # eusdb=10, dic=600 -> bruto > 180 -> limitado a 180 -> -50 abatido = 130
+    res_cap_abate = calculate_prodist_compensation(
+        ProdistCompensacaoInput(
+            dic_apurado_horas=Decimal("600"),
+            dic_limite_horas=Decimal("10"),
+            eusdb_medio_brl=Decimal("10.00"),
+            ja_compensado_na_janela_brl=Decimal("50.00"),
+        ),
+        params,
+    )
+    assert res_cap_abate.teto_18x_atingido is True
+    assert res_cap_abate.ja_compensado_descontado_brl == Decimal("50.00")
+    assert res_cap_abate.compensacao_janela_liquida_brl == Decimal("130.00")
+    assert res_cap_abate.total_compensacao_estimada_brl == Decimal("130.00")
+
+    # Blocker 4: AT + DISE + sub-centavo NÃO marca abaixo_piso_minimo quando comp_dise é None
+    res_at_sub = calculate_prodist_compensation(
+        ProdistCompensacaoInput(
+            grupo_tensao="at",
+            dic_apurado_horas=Decimal("0.01"),
+            dic_limite_horas=Decimal("0.005"),
+            eusdb_medio_brl=Decimal("0.10"),
+            eventos=[
+                ProdistEventoInput(
+                    duracao_horas=Decimal("30"),
+                    situacao_emergencia=True,
+                    data_evento=date(2026, 2, 1),
+                )
+            ],
+        ),
+        params,
+    )
+    assert res_at_sub.compensacao_dise_brl is None
+    assert res_at_sub.abaixo_piso_minimo is False
+    assert any("kei_dise_at" in r for r in res_at_sub.ressalvas)
+
+    # Sub-centavo com ja_compensado > 0 não é classificado como abaixo_piso_minimo
+    res_sub_abate = calculate_prodist_compensation(
+        ProdistCompensacaoInput(
+            dic_apurado_horas=Decimal("0.1"),
+            dic_limite_horas=Decimal("0.05"),
+            eusdb_medio_brl=Decimal("0.50"),
+            ja_compensado_na_janela_brl=Decimal("1.00"),
+        ),
+        params,
+    )
+    assert res_sub_abate.abaixo_piso_minimo is False
+
+    # DICRI e DISE sub-centavo acionam abaixo_piso_minimo=True
+    res_dicri_sub = calculate_prodist_compensation(
+        ProdistCompensacaoInput(
+            eusdb_medio_brl=Decimal("0.05"),
+            eventos=[
+                ProdistEventoInput(
+                    duracao_horas=Decimal("1.0"),
+                    dicri_limite_horas=Decimal("0.5"),
+                    dia_critico=True,
+                )
+            ],
+        ),
+        params,
+    )
+    assert res_dicri_sub.abaixo_piso_minimo is True
+
+    res_dise_sub = calculate_prodist_compensation(
+        ProdistCompensacaoInput(
+            eusdb_medio_brl=Decimal("0.01"),
+            eventos=[
+                ProdistEventoInput(
+                    duracao_horas=Decimal("25"),
+                    situacao_emergencia=True,
+                    data_evento=date(2026, 2, 1),
+                )
+            ],
+        ),
+        params,
+    )
+    assert res_dise_sub.abaixo_piso_minimo is True
+
+    # Fronteira DISE 2025-12-30 (não monetiza) vs 2025-12-31 (nota específica item 3.1 vs 3.3)
+    res_dec30 = calculate_prodist_compensation(
+        ProdistCompensacaoInput(
+            eusdb_medio_brl=Decimal("60.00"),
+            eventos=[
+                ProdistEventoInput(
+                    duracao_horas=Decimal("30"),
+                    situacao_emergencia=True,
+                    data_evento=date(2025, 12, 30),
+                )
+            ],
+        ),
+        params,
+    )
+    assert res_dec30.compensacao_dise_brl == Decimal("0.00")
+
+    res_dec31 = calculate_prodist_compensation(
+        ProdistCompensacaoInput(
+            eusdb_medio_brl=Decimal("60.00"),
+            eventos=[
+                ProdistEventoInput(
+                    duracao_horas=Decimal("30"),
+                    situacao_emergencia=True,
+                    data_evento=date(2025, 12, 31),
+                )
+            ],
+        ),
+        params,
+    )
+    assert res_dec31.compensacao_dise_brl is not None and res_dec31.compensacao_dise_brl > 0
+    assert any("fronteira 31/12/2025" in r for r in res_dec31.ressalvas)
+
+    # M-064: DISE sem data_evento pede data_evento; PID deriva reference_date - dias_desde_dano
+    res_no_date = calculate_prodist_compensation(
+        ProdistCompensacaoInput(
+            eusdb_medio_brl=Decimal("60.00"),
+            eventos=[ProdistEventoInput(duracao_horas=Decimal("30"), situacao_emergencia=True)],
+        ),
+        params,
+    )
+    assert any("sem data_evento" in r for r in res_no_date.ressalvas)
+
+    pid_derived_pre = run_aneel_energia(
+        AneelEnergiaInput(
+            tipo_ocorrencia="dano_eletrico_pid",
+            dias_desde_dano=80,
+            ocorreu_em_emergencia_ou_calamidade=True,
+        ),
+        reference_date=date(2026, 1, 10),  # 2026-01-10 - 80d = 2025-10-22 < 2025-10-30
+    )
+    assert any("anterior a 30/10/2025" in r for r in pid_derived_pre.ressalvas)
+
+    # reference_date=None funciona sem erro
+    pid_none_ref = run_aneel_energia(
+        AneelEnergiaInput(
+            tipo_ocorrencia="dano_eletrico_pid",
+            dias_desde_dano=5,
+            ocorreu_em_emergencia_ou_calamidade=True,
+        ),
+        reference_date=None,
+    )
+    assert any("621, VIII" in d for d in pid_none_ref.direitos_aplicaveis)
+
+    # M-066: resumo não diz "sem violação informada" quando violação ficou abaixo do piso
+    out_floor = run_aneel_energia(
+        AneelEnergiaInput(
+            tipo_ocorrencia="interrupcao_continuidade",
+            compensacao_prodist=ProdistCompensacaoInput(
+                dic_apurado_horas=Decimal("0.1"),
+                dic_limite_horas=Decimal("0.05"),
+                eusdb_medio_brl=Decimal("0.50"),
+            ),
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert "sem violação informada" not in out_floor.resumo
+
+    # M-070: violação puramente normal de DIC não inclui frase do gatilho emergencial 2026
+    out_normal = run_aneel_energia(
+        AneelEnergiaInput(
+            tipo_ocorrencia="interrupcao_continuidade",
+            compensacao_prodist=ProdistCompensacaoInput(
+                dic_apurado_horas=Decimal("20"),
+                dic_limite_horas=Decimal("10"),
+                eusdb_medio_brl=Decimal("50.00"),
+            ),
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert all("Gatilho emergencial vigente" not in d for d in out_normal.direitos_aplicaveis)

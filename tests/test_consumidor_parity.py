@@ -506,3 +506,56 @@ def test_consumidor_zero_pii_parity_python_and_js(pii_key: str) -> None:
     js_res = _run_consumidor_node_batch([{"kind": "zero_pii", "input": payload}])[0]
     assert js_res["rejected"] is True
     assert "zero-PII" in js_res["message"]
+
+
+def test_pr95_js_direct_zero_pii_scientific_and_cap_parity() -> None:
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    harness = (
+        f"import fs from 'node:fs';\n"
+        f"import {{ parseDecimalParts }} from {(WEB_DIR / 'engines' / 'core.js').as_uri()!r};\n"
+        f"import {{ calculateProdistCompensation }} from {CONSUMIDOR_JS.as_uri()!r};\n"
+        f"import {{ evaluateTarifaSocialEnergia }} from "
+        f"{(WEB_DIR / 'engines' / 'familia_social.js').as_uri()!r};\n"
+        f"const consBundle = JSON.parse(fs.readFileSync({str(CONSUMIDOR_JSON)!r}, 'utf8'));\n"
+        f"const socialBundle = JSON.parse(fs.readFileSync({str(PARAMS_JSON)!r}, 'utf8'));\n"
+        "const out = {};\n"
+        "out.zero_e = String(parseDecimalParts('0E-7').intVal);\n"
+        "const oneE = parseDecimalParts('1E-7');\n"
+        "out.one_e = String(oneE.intVal) + ':' + oneE.scale;\n"
+        "try { parseDecimalParts('1E19'); out.dos_blocked = false; } "
+        "catch (e) { out.dos_blocked = true; }\n"
+        "try { calculateProdistCompensation({ cpf: '12345678901' }, consBundle.versions[0]); "
+        "out.prodist_pii = false; } catch (e) { out.prodist_pii = true; }\n"
+        "try { evaluateTarifaSocialEnergia(socialBundle, { membros: [{ idade: 30 }] }, "
+        "'2026-06-15', { cpf: '12345678901' }); out.tsee_pii = false; } "
+        "catch (e) { out.tsee_pii = true; }\n"
+        "try { calculateProdistCompensation({ eventos: [{ duracao_horas: '30', "
+        "situacao_emergencia: true, data_evento: 'bad-date' }] }, consBundle.versions[0]); "
+        "out.bad_date = false; } catch (e) { out.bad_date = true; }\n"
+        "out.cap_abate = calculateProdistCompensation({ dic_apurado_horas: '600', "
+        "dic_limite_horas: '10', eusdb_medio_brl: '10.00', "
+        "ja_compensado_na_janela_brl: '50.00' }, consBundle.versions[0]);\n"
+        "out.at_sub = calculateProdistCompensation({ grupo_tensao: 'at', "
+        "dic_apurado_horas: '0.01', dic_limite_horas: '0.005', eusdb_medio_brl: '0.10', "
+        "eventos: [{ duracao_horas: '30', situacao_emergencia: true, "
+        "data_evento: '2026-02-01' }] }, consBundle.versions[0]);\n"
+        "process.stdout.write(JSON.stringify(out));\n"
+    )
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", harness],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    res = json.loads(proc.stdout)
+    assert res["zero_e"] == "0"
+    assert res["one_e"] == "1:7"
+    assert res["dos_blocked"] is True
+    assert res["prodist_pii"] is True
+    assert res["tsee_pii"] is True
+    assert res["bad_date"] is True
+    assert res["cap_abate"]["compensacao_janela_liquida_brl"] == "130.00"
+    assert res["cap_abate"]["teto_18x_atingido"] is True
+    assert res["at_sub"]["compensacao_dise_brl"] is None
+    assert res["at_sub"]["abaixo_piso_minimo"] is False
