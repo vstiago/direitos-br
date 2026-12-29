@@ -25,6 +25,14 @@ def _require_httpx() -> Any:
     return _httpx
 
 
+def _optional_httpx() -> Any | None:
+    try:
+        import httpx as _httpx
+    except ImportError:
+        return None
+    return _httpx
+
+
 @dataclass(frozen=True)
 class WhatsAppConfig:
     """Credenciais e parâmetros da WhatsApp Business Cloud API."""
@@ -257,7 +265,6 @@ class WhatsAppCloudClient:
             await self._client.aclose()
 
     async def send_reply(self, to_wa_id: str, reply: BotReply) -> dict[str, Any]:
-        httpx_mod = _require_httpx()
         url = (
             f"{self._config.graph_base_url}/{self._config.api_version}/"
             f"{self._config.phone_number_id}/messages"
@@ -271,6 +278,9 @@ class WhatsAppCloudClient:
             resp = await self._client.post(url, json=payload, headers=headers)
             resp.raise_for_status()
             data = resp.json()
-        except httpx_mod.HTTPError as exc:
-            raise RuntimeError("Falha HTTP ao enviar mensagem na WhatsApp Cloud API.") from exc
+        except Exception as exc:
+            httpx_mod = _optional_httpx()
+            if httpx_mod is not None and isinstance(exc, httpx_mod.HTTPError):
+                raise RuntimeError("Falha HTTP ao enviar mensagem na WhatsApp Cloud API.") from exc
+            raise
         return data if isinstance(data, dict) else {}

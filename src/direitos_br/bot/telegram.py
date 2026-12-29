@@ -28,6 +28,14 @@ def _require_httpx() -> Any:
     return _httpx
 
 
+def _optional_httpx() -> Any | None:
+    try:
+        import httpx as _httpx
+    except ImportError:
+        return None
+    return _httpx
+
+
 logger = logging.getLogger(__name__)
 
 _BOLD_RE = re.compile(r"\*([^*\n]+)\*")
@@ -245,19 +253,21 @@ class TelegramBotClient:
         return f"{self._config.api_base_url}/bot{self._config.bot_token}/{method}"
 
     async def _call(self, method: str, payload: dict[str, Any] | None = None) -> Any:
-        httpx_mod = _require_httpx()
         try:
             resp = await self._client.post(self._method_url(method), json=payload or {})
             resp.raise_for_status()
             data = resp.json()
-        except httpx_mod.HTTPStatusError as exc:
-            raise RuntimeError(
-                f"Falha HTTP ({exc.response.status_code}) na chamada Telegram '{method}'."
-            ) from None
-        except httpx_mod.HTTPError as exc:
-            raise RuntimeError(
-                f"Falha HTTP ({type(exc).__name__}) na chamada Telegram '{method}'."
-            ) from None
+        except Exception as exc:
+            httpx_mod = _optional_httpx()
+            if httpx_mod is not None and isinstance(exc, httpx_mod.HTTPStatusError):
+                raise RuntimeError(
+                    f"Falha HTTP ({exc.response.status_code}) na chamada Telegram '{method}'."
+                ) from None
+            if httpx_mod is not None and isinstance(exc, httpx_mod.HTTPError):
+                raise RuntimeError(
+                    f"Falha HTTP ({type(exc).__name__}) na chamada Telegram '{method}'."
+                ) from None
+            raise
 
         if not isinstance(data, dict) or not data.get("ok"):
             desc = data.get("description") if isinstance(data, dict) else "resposta inválida"

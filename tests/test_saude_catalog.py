@@ -535,7 +535,11 @@ def test_lazy_httpx_imports_without_optional_extras(tmp_path: Path) -> None:
     import subprocess
     import sys
 
+    assets_dir, _, _ = _build_fixture_snapshot(tmp_path)
+    target_dir = tmp_path / "offline_sync"
+
     script = f"""
+import asyncio
 import sys
 from pathlib import Path
 sys.modules["httpx"] = None
@@ -557,6 +561,7 @@ from direitos_br.bot.whatsapp import (
     extract_whatsapp_events,
     verify_whatsapp_signature,
 )
+from direitos_br.bot.engine import BotReply
 from direitos_br.domains.saude.catalog.sync import sync_saude_catalog
 
 assert verify_telegram_secret("abc", "abc") is True
@@ -565,6 +570,60 @@ assert build_telegram_reply_markup(()) is None
 assert verify_whatsapp_signature(b"body", None, "secret") is False
 assert extract_whatsapp_events({{}}) == []
 assert callable(build_whatsapp_payload)
+
+# Offline local_dir sync succeeds without httpx
+res = sync_saude_catalog(
+    local_dir=Path({str(assets_dir)!r}),
+    target_dir=Path({str(target_dir)!r}),
+)
+assert res.atualizado is True
+
+class _FakeResp:
+    def __init__(self, payload):
+        self._payload = payload
+    def raise_for_status(self):
+        return None
+    def json(self):
+        return self._payload
+
+class _FakeClient:
+    def __init__(self, payload, exc=None):
+        self._payload = payload
+        self._exc = exc
+    async def post(self, _url, **_kw):
+        if self._exc is not None:
+            raise self._exc
+        return _FakeResp(self._payload)
+
+async def _run_injected():
+    tg = TelegramBotClient(
+        TelegramConfig(bot_token="tok"),
+        client=_FakeClient({{"ok": True, "result": {{"id": 1}}}}),
+    )
+    assert await tg.send_message(42, BotReply(text="ok")) == {{"id": 1}}
+
+    wa = WhatsAppCloudClient(
+        WhatsAppConfig(
+            access_token="tok", phone_number_id="id", verify_token="ver", app_secret="sec"
+        ),
+        client=_FakeClient({{"messages": [{{"id": "wamid.1"}}]}}),
+    )
+    wa_out = await wa.send_reply("5511999999999", BotReply(text="ok"))
+    assert wa_out == {{"messages": [{{"id": "wamid.1"}}]}}
+
+    # Non-HTTP error propagates cleanly when httpx is absent
+    tg_err = TelegramBotClient(
+        TelegramConfig(bot_token="tok"),
+        client=_FakeClient({{}}, exc=RuntimeError("boom")),
+    )
+    try:
+        await tg_err.send_message(42, BotReply(text="ok"))
+    except RuntimeError as exc:
+        assert str(exc) == "boom"
+    else:
+        raise AssertionError("Expected RuntimeError('boom')")
+
+asyncio.run(_run_injected())
 
 for fn, expected_extra in (
     (lambda: sync_saude_catalog(target_dir=Path({str(tmp_path)!r})), "direitos-br[saude-dados]"),

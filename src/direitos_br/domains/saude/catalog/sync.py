@@ -142,16 +142,8 @@ def sync_saude_catalog(
     dest_sqlite = dest_dir / "saude.sqlite"
     dest_manifest = dest_dir / "manifest.json"
 
-    own_client = client is None
-    if client is None:
-        httpx_mod = _require_httpx()
-        active_client: httpx.Client = httpx_mod.Client(
-            timeout=180.0,
-            follow_redirects=True,
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "direitos-br"},
-        )
-    else:
-        active_client = client
+    own_client = False
+    active_client: httpx.Client | None = client
 
     tmp_gz = dest_dir / "saude.sqlite.gz.tmp"
     tmp_sqlite = dest_dir / "saude.sqlite.tmp"
@@ -176,6 +168,14 @@ def sync_saude_catalog(
                 )
             origin_desc = str(local_dir)
         else:
+            if active_client is None:
+                httpx_mod = _require_httpx()
+                active_client = httpx_mod.Client(
+                    timeout=180.0,
+                    follow_redirects=True,
+                    headers={"Accept": "application/vnd.github+json", "User-Agent": "direitos-br"},
+                )
+                own_client = True
             if manifest_url is not None:
                 resolved_manifest_url = manifest_url
                 origin_desc = resolved_manifest_url
@@ -221,6 +221,7 @@ def sync_saude_catalog(
             gz_source = local_archive_path
         else:
             assert archive_url is not None
+            assert active_client is not None
             actual_archive_sha = _download_streaming(active_client, archive_url, tmp_gz).lower()
             gz_source = tmp_gz
 
@@ -260,7 +261,7 @@ def sync_saude_catalog(
         tmp_gz.unlink(missing_ok=True)
         tmp_sqlite.unlink(missing_ok=True)
         tmp_manifest.unlink(missing_ok=True)
-        if own_client:
+        if own_client and active_client is not None:
             active_client.close()
 
 
