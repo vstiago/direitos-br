@@ -165,7 +165,7 @@ Metadados coletados via portal web pelo coordenador (acesso direto CKAN API da V
 
 ### 5.2 Tabela de-para de colunas (`tarifas-distribuidoras` ↔ `componentes-tarifarias`)
 
-As **17 colunas** de `tarifas-distribuidoras-energia-eletrica` foram confirmadas no portal web. Para `componentes-tarifarias`, os nomes divergentes mapeados no escopo técnico da #86 estão sinalizados abaixo; **a confirmação literal completa das 17 colunas permanece pendente** do primeiro run no GitHub Actions (#86) e da leitura do Dicionário PDF `cb1d06a8-5b4c-45a0-bb41-9e9546cc578b`.
+As **17 colunas** de `tarifas-distribuidoras-energia-eletrica` foram confirmadas no portal web. Para `componentes-tarifarias`, os nomes divergentes mapeados no escopo técnico da #86 estão sinalizados abaixo; **a confirmação do cabeçalho literal completo de `componentes-tarifarias` permanece pendente** do primeiro run no GitHub Actions (#86) e da leitura do Dicionário PDF `cb1d06a8-5b4c-45a0-bb41-9e9546cc578b`.
 
 | # | `tarifas-distribuidoras-energia-eletrica` (17 colunas confirmadas) | `componentes-tarifarias` (mapeamento previsto / a validar) | Status de verificação |
 | --- | --- | --- | --- |
@@ -194,7 +194,7 @@ As **17 colunas** de `tarifas-distribuidoras-energia-eletrica` foram confirmadas
 2. Valores literais de `DscUnidade` (`R$/MWh` vs. `R$/kW` no subgrupo `A4`).
 3. Valores exatos de `DscBaseTarifaria`, `DscSubGrupo` (`B1`, `B2`, `A4`), `DscModalidadeTarifaria` (`Convencional`, `Branca`, `Verde`, `Azul`), `DscClasse`/`DscSubClasse`/`DscDetalhe` e tratamento de REH prorrogada.
 4. Defasagem real de `last_modified` entre `2026.parquet` e `componentes-tarifarias-2026.csv`.
-5. Chave de vínculo literal (CNPJ/sigla) em `indqual-municipio` e confirmação integral dos 17 nomes de coluna de `componentes-tarifarias` via PDF `cb1d06a8-5b4c-45a0-bb41-9e9546cc578b` e header live.
+5. Chave de vínculo literal (CNPJ/sigla) em `indqual-municipio` e confirmação integral do cabeçalho literal completo (nomes de coluna) de `componentes-tarifarias` via PDF `cb1d06a8-5b4c-45a0-bb41-9e9546cc578b` e header live.
 
 ---
 
@@ -231,15 +231,15 @@ Portanto, **`etl/aneel/postos_ponta.json` deve usar `inter_antes_min` e `inter_d
 | Equatorial PA | `18:30–21:29` | *Validar na REH* | `null` / `null` | REH 3243/2023 | `verificado_oficial` | Ponta via REH; confirmar inter |
 | Equatorial MA | `18:00–20:59` | *Validar na REH* | `null` / `null` | Cartilha Equatorial (10/2025) | `verificado_oficial` | Confirmar nº da REH e inter |
 | Equatorial GO | `17:30–20:29` | *Validar na REH* | `null` / `null` | `go.equatorialenergia.com.br` | `verificado_oficial` | Confirmar nº da REH e inter |
-| Neoenergia Brasília/CEB | `18:00–20:59` | *Validar (fora ponta `22:00–16:59`)* | `null` / `null` | Agência Brasil + `neoenergia.com/web/brasilia` | `verificado_oficial` | Confirmar janelas inter na REH |
+| Neoenergia Brasília/CEB | `18:00–20:59` | *Validar (fora ponta `22:00–16:59`; inferência matemática: `17:00–17:59` / `21:00–21:59`, `60`/`60`)* | `null` / `null` | Agência Brasil + `neoenergia.com/web/brasilia` | `verificado_oficial` | Manter `null`/`null` até confirmar janelas intermediárias na REH |
 | DME Poços de Caldas | `18:00–20:59` | *Validar na REH* | `null` / `null` | `dme-pc.com.br` | `verificado_oficial` | Confirmar inter e nº da REH |
 | Ceprag | `18:30–21:29` | *Validar na REH* | `null` / `null` | REH 3.563/2025 | `verificado_oficial` | Permissionária com REH confirmada |
 | Cegero | `18:30–21:29` | *Validar na REH* | `null` / `null` | `cegero.coop.br` | `verificado_oficial` | Confirmar nº da REH e inter |
 | Energisa SE | `17:30–20:30` (site) vs. `18:00–21:00` (Bulbe) | `17:00–18:00` / `21:00–22:00` (site) | `null` / `null` | Site Energisa vs. Bulbe | `divergencia_a_confirmar` | Site lista inter inconsistente com ponta `17:30–20:30` e Bulbe lista ponta `18:00–21:00` |
-| Energisa Minas Rio | `17:30–20:29` | `16:00–18:00` / `21:00–22:00` (site) | `null` / `null` | Site Energisa | `divergencia_a_confirmar` | Faixa inter listada no site sobrepõe `17:30–18:00` |
+| Energisa Minas Rio | `17:30–20:29` | `16:00–18:00` / `21:00–22:00` (site) | `null` / `null` | Site Energisa | `divergencia_a_confirmar` | Sobrepõe `17:30–18:00`, deixa hiato de `30 min` (`20:30–20:59`) antes de `21:00–22:00` e mistura notação inclusiva/exclusiva; confirmar REH |
 | Energisa PB | `17:30–20:30` (Bulbe) | `16:30–17:30` / `20:30–21:30` (site) | `null` / `null` | Site Energisa vs. Bulbe | `divergencia_a_confirmar` | Erro de digitação no site Energisa repetindo inter na linha de Ponta |
 | CEEE Equatorial | `18:00–20:59` vs. `17:30–20:30` | *Validar na REH* | `null` / `null` | `consumo-na-tarifa-branca` vs. `solicitar-informacoes` | `divergencia_a_confirmar` | Duas páginas oficiais da própria distribuidora divergem |
-| Enel RJ | `18:00–20:59` (Bulbe) vs. `18:00–21:00` (Enel genérica) | `16:00–18:00` / `21:00–22:00` (Enel genérica) | `null` / `null` | Bulbe vs. página genérica Enel Brasil | `divergencia_a_confirmar` | Confirmar REH específica da Enel RJ |
+| Enel RJ | `18:00–20:59` (Bulbe) / `18:00–21:00` (Enel genérica) | `16:00–18:00` / `21:00–22:00` (Enel genérica) | `null` / `null` | Bulbe vs. página genérica Enel Brasil | `divergencia_a_confirmar` | `18:00–20:59` e `18:00–21:00` são equivalentes (`180 min`); divergência real é confirmar em REH específica da Enel RJ a ponta e o intermediário assimétrico `120`/`60` |
 | Cemig | `17:00–19:59` | *Validar na REH* | `null` / `null` | Agência Brasil + Bulbe | `verificado_secundario` | Confirmar REH oficial |
 | Light | `17:30–20:29` | *Validar na REH* | `null` / `null` | Agência Brasil + Bulbe | `verificado_secundario` | Confirmar REH oficial |
 | Copel | `18:00–20:59` | *Validar na REH* | `null` / `null` | Agência Brasil | `verificado_secundario` | Confirmar REH oficial |
@@ -248,7 +248,7 @@ Portanto, **`etl/aneel/postos_ponta.json` deve usar `inter_antes_min` e `inter_d
 | Neoenergia Elektro | `17:30–20:29` | *Validar na REH* | `null` / `null` | EnergySeg / Canal Solar | `verificado_secundario` | Confirmar REH oficial |
 | EDP SP | `17:30–20:29` | *Validar na REH* | `null` / `null` | Bulbe + EnergySeg | `verificado_secundario` | Confirmar REH oficial |
 | EDP ES | `18:00–20:59` | *Validar na REH* | `null` / `null` | Bulbe + A Gazeta | `verificado_secundario` | Confirmar REH oficial |
-| Amazonas Energia | `20:00–22:59` | *Validar na REH* | `null` / `null` | Bulbe + Mobills | `verificado_secundario` | Confirmar REH oficial |
+| Amazonas Energia | `20:00–22:59` | *Validar na REH* | `null` / `null` | Bulbe + Mobills | `verificado_secundario` | Confirmar REH oficial e fuso local (`AMT`, UTC-4) |
 
 ### 6.3 Distribuidoras pendentes (`pendente_reh` — `null` até conferência da REH)
 - **Concessionárias e permissionárias ainda não verificadas:** Energisa Borborema, Equatorial AP/CEA, Roraima Energia, Neoenergia Pernambuco (Celpe), Neoenergia Cosern, Sulgipe, CHESP, Santa Maria, Hidropan, Cocel, CFLO, Pacto Energia PR (Forcel) e demais cooperativas/permissionárias listadas no CKAN.
@@ -259,24 +259,25 @@ Portanto, **`etl/aneel/postos_ponta.json` deve usar `inter_antes_min` e `inter_d
 
 ### 7.1 Ajustes recomendados para `WBS 22.1` (`#86` — `etl/aneel/`)
 1. **Schema de `etl/aneel/postos_ponta.json`:**
-   - Substituir o campo único `inter_min in {60, 90}` por **`inter_antes_min: int | null`** e **`inter_depois_min: int | null`** (permitindo `60`, `90`, `120` para suportar casos assimétricos como CPFL Paulista, RGE e Energisa MT).
-   - Incluir **`status`** (`"verificado_oficial"`, `"verificado_secundario"`, `"divergencia_a_confirmar"`, `"pendente_reh"`), **`reh_ref: str | null`**, **`fonte_url: str | null`** e manter `ponta_inicio`/`ponta_fim` como `null` para registros `pendente_reh` ou não resolvidos.
-   - Padronizar duração de ponta como **exatamente 180 minutos** nos testes de integridade (`20:59` inclusivo ≡ `21:00` exclusivo — normalizar explicitamente a convenção adotada no JSON).
+   - Substituir o campo único `inter_min in {60, 90}` por **`inter_antes_min: int | null`** e **`inter_depois_min: int | null`** (permitindo `0`, `30`, `60`, `90`, `120` — `0` para inexistência de posto intermediário e `null` para não mapeado/pendente — suportando casos assimétricos como CPFL Paulista, RGE e Energisa MT e eventuais permissionárias).
+   - Incluir **`status`** (`"verificado_oficial"`, `"verificado_secundario"`, `"divergencia_a_confirmar"`, `"pendente_reh"`), **`reh_ref: str | null`**, **`fonte_url: str | null`** e manter `ponta_ini`/`ponta_fim` como `null` para registros `pendente_reh` ou não resolvidos.
+   - Padronizar duração de ponta como **exatamente 180 minutos** nos testes de integridade (preferencialmente intervalo semiaberto canônico `[ponta_ini, ponta_fim)`, ex.: `"18:00"` e `"21:00"`).
 2. **Estratégia de leitura CKAN em `etl/aneel/build.py`:**
    - `tarifas-distribuidoras`: usar CSV em streaming (`fcf2906c-...`, `87.1 MiB`), pois o Parquet estava defasado desde `08/11/2026`.
    - `componentes-tarifarias`: leitura híbrida Parquet (se congelado ou defasagem `<= 7 dias`) com fallback obrigatório para CSV em streaming (`811.2 MiB`).
-   - Registrar no log do primeiro run no GitHub Actions os **cabeçalhos literais** das 17 colunas de `componentes-tarifarias`, as variantes encontradas de `DscComponenteTarifario` (CDE e Fio B) e `DscUnidade` (`R$/MWh` vs. `R$/kW`), além da chave de vínculo de `indqual-municipio`, anexando o resultado de volta na `#85` ou em `etl/aneel/README.md`.
+   - Registrar no log do primeiro run no GitHub Actions o **cabeçalho literal completo** (nomes de coluna) de `componentes-tarifarias`, as variantes encontradas de `DscComponenteTarifario` (CDE e Fio B) e `DscUnidade` (`R$/MWh` vs. `R$/kW`), além da chave de vínculo de `indqual-municipio`, anexando o resultado de volta na `#85` ou em `etl/aneel/README.md`.
 
 ### 7.2 Ajustes recomendados para `WBS 22.3` (`#88` — `[aneel.prodist]` e regras)
-1. **Gate antes de congelar constantes pendentes:** não fabricar `kei_dise_at`, piso mínimo `R$ 0,01` ou tratamento de `EUSDB` em TSEE `<= 80 kWh` como definitivos sem conferir o PDF oficial do PRODIST Módulo 8 v14 (ou marcar explicitamente o campo com `ressalva`/origem documentada até validação).
+1. **Gate antes de congelar constantes pendentes:** não fabricar `kei_dise_at`, `kei_dicri`, piso mínimo `R$ 0,01` ou tratamento de `EUSDBmédio` em TSEE `<= 80 kWh` como definitivos sem conferir o PDF oficial do PRODIST Módulo 8 v14 (ou marcar explicitamente o campo com `ressalva`/origem documentada até validação).
 2. **Valores já prontos para `[aneel.prodist]`:**
    - `horas_mes_referencia = 730`, `horas_trimestre = 2190`, `horas_ano = 8760`
    - `kei_normal_bt = 34`, `kei_normal_mt = 40`, `kei_normal_at = 108`
-   - `kei_dise_bt = 14`, `kei_dise_mt = 20` (`kei_dise_at`: pendente PDF v14)
+   - `kei_dise_bt = 14`, `kei_dise_mt = 20` (`kei_dise_at` e `kei_dicri`: pendentes PDF v14)
    - `teto_multiplicador_eusdb = 18` (escopo exato pendente PDF v14)
    - `pid_revogacao_emergencia_vigencia = "2025-10-30"`
    - `dise_efeitos_retroativos_inicio = "2025-12-31"` e `dise_eventos_inicio = "2026-01-01"` (preservando a nuance do marco `2025-12-30` do FAQ oficial REN 1.137/2025).
-3. **Correções regulatórias imediatas (independentes do PDF v14):**
-   - `aneel.py`: `art. 600` → `art. 602` (`5 anos` e dispensa documental `<= 90d`), `art. 618` (sem depreciação + IPCA), `art. 435` (`30 dias` memória/histórico) e revogação do `art. 621, VIII` pela REN 1.137/2025.
-   - `tarifas_sociais.py`: alinhar `indigena_ou_quilombola` (Lei nº 15.235/2025: exige CadÚnico `<= 1/2 SM` ou BPC), nota REN 1.147/2025 (`art. 177, § 5º`) e alerta ICMS/COSIP mesmo `<= 80 kWh`.
+3. **Correções regulatórias e touchpoints de código/paridade (WBS 22.3):**
+   - `aneel.py` (e espelho JS `web/engines/consumidor.js:1003,1024,1113`): `art. 600` → `art. 602` (`5 anos` e dispensa documental `<= 90d`), `art. 618` (sem depreciação + IPCA), `art. 435` (`30 dias` memória/histórico) e revogação do `art. 621, VIII` pela REN 1.137/2025.
+   - `tarifas_sociais.py` (e espelho JS `web/engines/familia_social.js:966` + teste existente `tests/test_tarifas_e_gas.py:35-41`): alinhar `indigena_ou_quilombola` (Lei nº 15.235/2025 / REN 1.147/2025 `art. 177, §§ 1º e 5º`: exige CadÚnico `<= 1/2 SM` ou BPC e endereço/IBGE do mesmo município) e alerta ICMS/COSIP mesmo `<= 80 kWh`.
+   - **Invariantes de schema em `#88`:** preservar `ConfigDict(extra="forbid")` em Python (`AneelParams`, `AneelEnergiaInput`, `AneelEnergiaResult`) e `additionalProperties: false` nos schemas MCP/JSON correspondentes.
 4. **Tarifa Hora Certa:** aguardar publicação do número final da REN no DOU (e resolução da divergência `05/04/2027` vs. `90 dias` para novos sistemas GD) antes de codificar regras ou datas no domínio `consumidor`.
