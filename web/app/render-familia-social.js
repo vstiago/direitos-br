@@ -356,6 +356,22 @@ export function renderFamiliaResults() {
           const d = prog.detalhes;
           extraHtml = `<div class="program-legal mono">Composição: Benefício Base ${esc(formatBrlStr(d.brc))} · Complemento ${esc(formatBrlStr(d.bco))} · Primeira Infância ${esc(formatBrlStr(d.bpi))} · Gestante/Jovem ${esc(formatBrlStr(d.bvf))}</div>`;
         }
+        if (prog.programa_id === "tarifa_social_energia") {
+          const tB1 = el("fam-tarifa-b1-kwh")?.value.trim() || "";
+          const tCde = el("fam-cde-kwh")?.value.trim() || "";
+          if (tB1 || tCde) {
+            const opts = {};
+            if (tB1) opts.tarifa_b1_kwh = tB1;
+            if (tCde) opts.cde_kwh = tCde;
+            const tseeEst = getDomainEngine("familia_social.js").evaluateTarifaSocialEnergia(
+              appState.paramsBundle,
+              profile,
+              refDate,
+              opts,
+            );
+            extraHtml = `<div class="program-legal mono">Economia estimada TSEE/Desconto Social: ${esc(formatBrlStr(tseeEst.valor_mensal_estimado))}/mês (${esc(formatBrlStr(tseeEst.valor_anual_estimado))}/ano)</div>`;
+          }
+        }
         if (prog.programa_id === "bpc_loas" && bpcDetail.auditorias_membros.length > 0) {
           const first = bpcDetail.auditorias_membros[0];
           extraHtml = `

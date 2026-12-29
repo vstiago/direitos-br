@@ -1,5 +1,6 @@
 /** Renderizadores de domínio: Consumidor (CDC, ANAC, ANTT, ANEEL, ANATEL, ANS) e Saúde/SUS. */
 
+import { loadAneelCatalog } from "./aneel-catalog.js";
 import { getDomainEngine } from "./loaders.js";
 import { formatUnitPt, humanizeCitizenText, renderMobilidadeCidadaniaCard, statusBadge } from "./render-utils.js";
 import {
@@ -11,6 +12,155 @@ import {
   getSelectedRefDate,
   renderErrorBox,
 } from "./state.js";
+
+let aneelCatalogUiBound = false;
+
+function readProdistFromDom() {
+  const dic = el("cons-aneel-prodist-dic")?.value.trim() || "";
+  const dicLim = el("cons-aneel-prodist-dic-lim")?.value.trim() || "";
+  const fic = el("cons-aneel-prodist-fic")?.value.trim() || "";
+  const ficLim = el("cons-aneel-prodist-fic-lim")?.value.trim() || "";
+  const dmic = el("cons-aneel-prodist-dmic")?.value.trim() || "";
+  const dmicLim = el("cons-aneel-prodist-dmic-lim")?.value.trim() || "";
+  const eusdb = el("cons-aneel-prodist-eusdb")?.value.trim() || "";
+  const consumo = el("cons-aneel-prodist-consumo")?.value.trim() || "";
+  const fiob = el("cons-aneel-prodist-fiob")?.value.trim() || "";
+  const dicri = el("cons-aneel-prodist-dicri")?.value.trim() || "";
+  const dicriLim = el("cons-aneel-prodist-dicri-lim")?.value.trim() || "";
+  const dise = el("cons-aneel-prodist-dise")?.value.trim() || "";
+  const dataEv = el("cons-aneel-prodist-data-ev")?.value.trim() || "";
+  if (!dic && !fic && !dmic && !eusdb && !consumo && !fiob && !dicri && !dise) {
+    return null;
+  }
+  const eventos = [];
+  if (dicri) {
+    eventos.push({
+      duracao_horas: dicri,
+      dicri_limite_horas: dicriLim || null,
+      dia_critico: true,
+      data_evento: dataEv || null,
+    });
+  }
+  if (dise) {
+    eventos.push({
+      duracao_horas: dise,
+      situacao_emergencia: true,
+      data_evento: dataEv || null,
+    });
+  }
+  return {
+    grupo_tensao: el("cons-aneel-prodist-tensao")?.value || "bt",
+    janela: el("cons-aneel-prodist-janela")?.value || "mensal",
+    dic_apurado_horas: dic || "0.0",
+    dic_limite_horas: dicLim || null,
+    fic_apurado: fic ? Number(fic) : null,
+    fic_limite: ficLim ? Number(ficLim) : null,
+    dmic_apurado_horas: dmic || "0.0",
+    dmic_limite_horas: dmicLim || null,
+    ja_compensado_na_janela_brl: el("cons-aneel-prodist-ja-comp")?.value.trim() || "0.00",
+    eusdb_medio_brl: eusdb || null,
+    consumo_medio_kwh: consumo || null,
+    tusd_fio_b_kwh: fiob || null,
+    eventos,
+  };
+}
+
+function formatScaledRate(rawInt, scale) {
+  if (rawInt === null || rawInt === undefined || typeof rawInt !== "number") return "";
+  const neg = rawInt < 0;
+  const absStr = String(Math.abs(rawInt)).padStart(String(scale).length, "0");
+  const decLen = String(scale).length - 1;
+  const idx = absStr.length - decLen;
+  const full = `${absStr.slice(0, idx)}.${absStr.slice(idx)}`.replace(/\.?0+$/, "");
+  return (neg ? "-" : "") + (full || "0");
+}
+
+function bindAneelCatalogUiOnce() {
+  if (aneelCatalogUiBound) return;
+  const detailsEl = el("cons-aneel-catalogo-details");
+  const ufSel = /** @type {HTMLSelectElement | null} */ (el("cons-aneel-uf"));
+  const distSel = /** @type {HTMLSelectElement | null} */ (el("cons-aneel-dist"));
+  const infoEl = el("cons-aneel-dist-info");
+  if (!detailsEl || !ufSel || !distSel || !infoEl) return;
+  aneelCatalogUiBound = true;
+
+  /** @type {Array<Record<string, any>>} */
+  let dists = [];
+  let loaded = false;
+
+  const populateUfs = async () => {
+    if (loaded) return;
+    infoEl.textContent = "Carregando catálogo offline ANEEL verificado (SHA-256)...";
+    try {
+      const cat = await loadAneelCatalog();
+      const rawList = Array.isArray(cat.distribuidoras) ? cat.distribuidoras : [];
+      dists = rawList;
+      const ufs = Array.from(
+        new Set(rawList.flatMap((d) => (Array.isArray(d.ufs) ? d.ufs : []))),
+      ).sort();
+      ufSel.replaceChildren(new Option("Selecionar UF (opcional)", ""));
+      ufs.forEach((uf) => ufSel.appendChild(new Option(String(uf), String(uf))));
+      loaded = true;
+      infoEl.textContent = `Catálogo carregado (${rawList.length} distribuidoras, licença ODbL, as_of ${cat.as_of ?? "N/A"}).`;
+    } catch {
+      infoEl.textContent = "Catálogo offline indisponível agora — use preenchimento manual.";
+    }
+  };
+
+  detailsEl.addEventListener("toggle", () => {
+    if (detailsEl.open) void populateUfs();
+  });
+
+  ufSel.addEventListener("change", () => {
+    const uf = ufSel.value;
+    distSel.replaceChildren(new Option(uf ? "Selecionar distribuidora" : "Selecione a UF primeiro", ""));
+    if (!uf) {
+      distSel.disabled = true;
+      return;
+    }
+    const filtered = dists.filter((d) => Array.isArray(d.ufs) && d.ufs.includes(uf));
+    filtered.forEach((d) => distSel.appendChild(new Option(String(d.sigla), String(d.id))));
+    distSel.disabled = filtered.length === 0;
+  });
+
+  distSel.addEventListener("change", () => {
+    const selected = dists.find((d) => String(d.id) === distSel.value);
+    if (!selected) return;
+    const scaleE = 100000;
+    const b1 = selected.b1 || {};
+    const conv = b1.conv || {};
+    const branca = b1.branca || {};
+    const setIf = (id, val) => {
+      const input = /** @type {HTMLInputElement | null} */ (el(id));
+      if (input && val) input.value = val;
+    };
+    if (typeof b1.fio_b === "number") setIf("cons-aneel-prodist-fiob", formatScaledRate(b1.fio_b, scaleE));
+    if (typeof conv.tusd === "number" && typeof conv.te === "number") {
+      const total = formatScaledRate(conv.tusd + conv.te, scaleE);
+      setIf("cons-aneel-tb-conv", total);
+      setIf("fam-tarifa-b1-kwh", total);
+    }
+    if (typeof b1.cde === "number") setIf("fam-cde-kwh", formatScaledRate(b1.cde, scaleE));
+    if (branca.p && typeof branca.p.tusd === "number" && typeof branca.p.te === "number") {
+      setIf("cons-aneel-tb-ponta", formatScaledRate(branca.p.tusd + branca.p.te, scaleE));
+    }
+    if (branca.i && typeof branca.i.tusd === "number" && typeof branca.i.te === "number") {
+      setIf("cons-aneel-tb-inter", formatScaledRate(branca.i.tusd + branca.i.te, scaleE));
+    }
+    if (branca.fp && typeof branca.fp.tusd === "number" && typeof branca.fp.te === "number") {
+      setIf("cons-aneel-tb-fp", formatScaledRate(branca.fp.tusd + branca.fp.te, scaleE));
+    }
+    const p = selected.ponta;
+    if (p) {
+      const ia = p.inter_antes_min !== null && p.inter_antes_min !== undefined ? `${p.inter_antes_min} min` : "não confirmado";
+      const idp = p.inter_depois_min !== null && p.inter_depois_min !== undefined ? `${p.inter_depois_min} min` : "não confirmado";
+      infoEl.textContent = `${selected.sigla} · Ponta: ${p.ini}–${p.fim} (interm. antes: ${ia}, depois: ${idp}) · ODbL`;
+    } else {
+      infoEl.textContent = `${selected.sigla} · Ponta: não confirmado · ODbL`;
+    }
+    renderConsumidorResults();
+  });
+}
 
 export function syncConsumidorGroupVisibility(mode) {
   document.querySelectorAll("[data-cons-group]").forEach((groupEl) => {
@@ -85,6 +235,7 @@ export function renderConsumidorResults() {
       evaluateCdc,
       evaluateAnacVoo,
       evaluateAneelEnergia,
+      evaluateAneelTarifaBranca,
       evaluateAnatelTelecom,
       evaluateAnsPlanoSaude,
     } = mode === "antt" ? {} : getDomainEngine("consumidor.js");
@@ -181,6 +332,8 @@ export function renderConsumidorResults() {
       renderConsumidorResultCard(target, "ANAC — Direitos do Passageiro Aéreo", kpisHtml, res);
       target.insertAdjacentHTML("beforeend", extraBlock);
     } else if (mode === "aneel") {
+      bindAneelCatalogUiOnce();
+      const prodistInput = readProdistFromDom();
       const res = evaluateAneelEnergia(
         appState.consumidorBundle,
         appState.paramsBundle,
@@ -194,9 +347,11 @@ export function renderConsumidorResults() {
           origem_externa_distribuicao: el("cons-aneel-externa").checked,
           violou_limite_dic_fic_dmic: el("cons-aneel-dic-fic").checked,
           horas_desde_pedido_religacao: el("cons-aneel-horas-relig").value || "0.0",
+          compensacao_prodist: prodistInput,
         },
         refDate,
       );
+      const calcComp = res.calculo_compensacao;
       const kpisHtml = `
         <div class="kpi-box highlight">
           <span class="kpi-label">Compensação fatura</span>
@@ -211,11 +366,65 @@ export function renderConsumidorResults() {
           <span class="kpi-value">${res.prazo_resposta_dias > 0 ? `${res.prazo_resposta_dias}d / ${res.prazo_ressarcimento_dias}d` : "N/A"}</span>
         </div>
         <div class="kpi-box">
-          <span class="kpi-label">Religação máx.</span>
-          <span class="kpi-value">${res.prazo_religacao_horas}h ${res.religacao_gratuita ? "(gratuita)" : ""}</span>
+          <span class="kpi-label">${calcComp ? "Crédito PRODIST" : "Religação máx."}</span>
+          <span class="kpi-value">${calcComp ? esc(formatBrlStr(calcComp.total_compensacao_estimada_brl)) : `${res.prazo_religacao_horas}h ${res.religacao_gratuita ? "(gratuita)" : ""}`}</span>
         </div>
       `;
       renderConsumidorResultCard(target, "ANEEL — Energia Elétrica (REN nº 1.000/2021)", kpisHtml, res);
+      if (calcComp) {
+        const prodistHtml = `
+          <div class="rule-row">
+            <div class="program-head"><span class="program-name">Memória PRODIST Módulo 8</span></div>
+            <div style="font-size:0.86rem;color:var(--ink-secondary)">
+              <strong>EUSDBmédio:</strong> ${calcComp.eusdb_medio_utilizado_brl !== null ? esc(formatBrlStr(calcComp.eusdb_medio_utilizado_brl)) : "N/A"} (${esc(calcComp.modo_eusdb)}) ·
+              <strong>Vencedor janela:</strong> ${esc(calcComp.indicador_vencedor_janela)} (${esc(formatBrlStr(calcComp.maior_indicador_janela_brl))}) ·
+              <strong>DICRI:</strong> ${esc(formatBrlStr(calcComp.compensacao_dicri_brl))} ·
+              <strong>DISE:</strong> ${calcComp.compensacao_dise_brl === null ? "pendente AT" : esc(formatBrlStr(calcComp.compensacao_dise_brl))} ·
+              <strong>Total:</strong> <strong class="mono">${esc(formatBrlStr(calcComp.total_compensacao_estimada_brl))}</strong>
+            </div>
+          </div>`;
+        target.insertAdjacentHTML("beforeend", prodistHtml);
+      }
+      if (el("cons-aneel-tb-ativar")?.checked) {
+        const tbRes = evaluateAneelTarifaBranca(
+          appState.consumidorBundle,
+          {
+            consumo_mensal_kwh: el("cons-aneel-tb-consumo")?.value || "0",
+            tipo_ligacao: el("cons-aneel-tb-ligacao")?.value || "monofasico",
+            tarifa_convencional_kwh: el("cons-aneel-tb-conv")?.value || "0.70",
+            tarifa_ponta_kwh: el("cons-aneel-tb-ponta")?.value || "1.40",
+            tarifa_intermediario_kwh: el("cons-aneel-tb-inter")?.value || "0.90",
+            tarifa_fora_ponta_kwh: el("cons-aneel-tb-fp")?.value || "0.55",
+            pct_ponta_informado: el("cons-aneel-tb-ponta-pct")?.value || null,
+            pct_inter_informado: el("cons-aneel-tb-inter-pct")?.value || null,
+            icms_aliquota: el("cons-aneel-tb-icms")?.value || null,
+            piscofins_aliquota: el("cons-aneel-tb-piscofins")?.value || null,
+            cosip_fixa_brl: el("cons-aneel-tb-cosip")?.value || "0.00",
+            possui_geracao_distribuida: Boolean(el("cons-aneel-tb-gd")?.checked),
+            elegivel_tsee_ou_desconto_social: Boolean(el("cons-aneel-tb-tsee")?.checked),
+          },
+          refDate,
+        );
+        const rowsHtml = tbRes.cenarios
+          .map(
+            (c) => `<li><strong>${esc(c.nome)}:</strong> Branca ${esc(formatBrlStr(c.valor_branca_brl))} vs. Conv. ${esc(formatBrlStr(c.valor_convencional_brl))} (dif. ${esc(formatBrlStr(c.diferenca_brl))}${c.vantajosa ? " — vantajosa" : ""})</li>`,
+          )
+          .join("");
+        const tbHtml = `
+          <div class="rule-row">
+            <div class="program-head">
+              <span class="program-name">Simulador Conservador de Tarifa Branca</span>
+              <span class="mono" style="font-size:0.82rem">${esc(tbRes.recomendacao)}</span>
+            </div>
+            <p style="font-size:0.86rem;margin:0.35rem 0"><strong>Atenção:</strong> ${esc(tbRes.resumo)}</p>
+            ${tbRes.pct_ponta_equilibrio_max !== null ? `<div style="font-size:0.84rem"><strong>Break-even ponta máx.:</strong> <span class="mono">${esc(tbRes.pct_ponta_equilibrio_max)}%</span> · Custo disp.: ${tbRes.custo_disponibilidade_kwh} kWh</div>` : ""}
+            ${rowsHtml ? `<ul class="program-sublist">${rowsHtml}</ul>` : ""}
+            ${tbRes.aviso_hora_certa ? `<div style="font-size:0.83rem;color:var(--ink-secondary);margin-top:0.35rem"><strong>Hora Certa:</strong> ${esc(tbRes.aviso_hora_certa)}</div>` : ""}
+            ${tbRes.aviso_geracao_distribuida ? `<div style="font-size:0.83rem;color:var(--ink-secondary);margin-top:0.25rem"><strong>GD/SCEE:</strong> ${esc(tbRes.aviso_geracao_distribuida)}</div>` : ""}
+            <ul class="program-sublist">${tbRes.ressalvas.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+          </div>`;
+        target.insertAdjacentHTML("beforeend", tbHtml);
+      }
     } else if (mode === "anatel") {
       const res = evaluateAnatelTelecom(
         appState.consumidorBundle,

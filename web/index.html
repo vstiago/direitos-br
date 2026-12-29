@@ -1312,6 +1312,14 @@
                 <label for="fam-m3">Consumo água (m³/mês, opcional)</label>
                 <input id="fam-m3" type="number" min="0" max="1000" value="12" />
               </div>
+              <div class="field">
+                <label for="fam-tarifa-b1-kwh">Tarifa B1 sem tributos (R$/kWh, opcional TSEE)</label>
+                <input id="fam-tarifa-b1-kwh" type="text" inputmode="decimal" placeholder="Ex.: 0.72" />
+              </div>
+              <div class="field">
+                <label for="fam-cde-kwh">Parcela CDE (R$/kWh, opcional Desconto Social)</label>
+                <input id="fam-cde-kwh" type="text" inputmode="decimal" placeholder="Ex.: 0.04" />
+              </div>
             </div>
 
             <div class="checks-grid">
@@ -3627,6 +3635,8 @@
                 <button type="button" class="btn btn-sm" data-tab-preset="cons-anac-bagagem">Bagagem Extraviada</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="cons-aneel-pid">Aparelho Queimado PID</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="cons-aneel-apagao">Falta de Luz 24h+</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-aneel-prodist">PRODIST Mód. 8</button>
+                <button type="button" class="btn btn-sm" data-tab-preset="cons-aneel-tb">Tarifa Branca</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="cons-anatel-contestacao">Fatura Telecom 30d</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="cons-anatel-cancelamento">Cancelar Telecom</button>
                 <button type="button" class="btn btn-sm" data-tab-preset="cons-ans-prazo">Plano Saúde RN 566</button>
@@ -3866,6 +3876,168 @@
                   <span>Fatura aponta violação de DIC, FIC ou DMIC mensal</span>
                 </label>
               </div>
+              <details id="cons-aneel-catalogo-details" style="margin-top:0.85rem">
+                <summary><strong>Preencher pela distribuidora (catálogo offline ANEEL — ODbL, opcional)</strong></summary>
+                <div class="form-grid" style="margin-top:0.6rem">
+                  <div class="field">
+                    <label for="cons-aneel-uf">UF da unidade consumidora</label>
+                    <select id="cons-aneel-uf">
+                      <option value="">Selecionar UF (opcional)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-dist">Distribuidora</label>
+                    <select id="cons-aneel-dist" disabled>
+                      <option value="">Selecione a UF primeiro</option>
+                    </select>
+                  </div>
+                </div>
+                <p id="cons-aneel-dist-info" class="mono" style="font-size:0.8rem;color:var(--ink-secondary);margin:0.4rem 0 0">Catálogo offline opcional — entrada manual sempre disponível.</p>
+              </details>
+              <details id="cons-aneel-prodist-details" style="margin-top:0.65rem">
+                <summary><strong>Calculadora PRODIST Módulo 8 (DIC, FIC, DMIC, DICRI e DISE)</strong></summary>
+                <div class="form-grid" style="margin-top:0.6rem">
+                  <div class="field">
+                    <label for="cons-aneel-prodist-tensao">Grupo de tensão</label>
+                    <select id="cons-aneel-prodist-tensao">
+                      <option value="bt" selected>Baixa Tensão (BT)</option>
+                      <option value="mt">Média Tensão (MT / A4)</option>
+                      <option value="at">Alta Tensão (AT)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-janela">Janela de apuração</label>
+                    <select id="cons-aneel-prodist-janela">
+                      <option value="mensal" selected>Mensal (730h)</option>
+                      <option value="trimestral">Trimestral (2190h)</option>
+                      <option value="anual">Anual (8760h)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-dic">DIC apurado (h)</label>
+                    <input id="cons-aneel-prodist-dic" type="text" inputmode="decimal" placeholder="Ex.: 20.0" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-dic-lim">Limite DICp (h)</label>
+                    <input id="cons-aneel-prodist-dic-lim" type="text" inputmode="decimal" placeholder="Ex.: 10.0" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-fic">FIC apurado</label>
+                    <input id="cons-aneel-prodist-fic" type="number" min="0" placeholder="Ex.: 6" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-fic-lim">Limite FICp</label>
+                    <input id="cons-aneel-prodist-fic-lim" type="number" min="1" placeholder="Ex.: 4" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-dmic">DMIC apurado (h)</label>
+                    <input id="cons-aneel-prodist-dmic" type="text" inputmode="decimal" placeholder="Ex.: 8.0" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-dmic-lim">Limite DMICp (h)</label>
+                    <input id="cons-aneel-prodist-dmic-lim" type="text" inputmode="decimal" placeholder="Ex.: 5.0" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-eusdb">EUSDBmédio direto (R$)</label>
+                    <input id="cons-aneel-prodist-eusdb" type="text" inputmode="decimal" placeholder="Ex.: 60.00" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-consumo">Consumo médio (kWh/mês)</label>
+                    <input id="cons-aneel-prodist-consumo" type="text" inputmode="decimal" placeholder="Ex.: 200" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-fiob">TUSD Fio B (R$/kWh)</label>
+                    <input id="cons-aneel-prodist-fiob" type="text" inputmode="decimal" placeholder="Ex.: 0.25" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-ja-comp">Já compensado na janela (R$)</label>
+                    <input id="cons-aneel-prodist-ja-comp" type="text" inputmode="decimal" value="0.00" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-dicri">DICRI duração dia crítico (h)</label>
+                    <input id="cons-aneel-prodist-dicri" type="text" inputmode="decimal" placeholder="Opcional" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-dicri-lim">Limite DICRI (h)</label>
+                    <input id="cons-aneel-prodist-dicri-lim" type="text" inputmode="decimal" placeholder="Opcional" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-dise">DISE duração emergência (h)</label>
+                    <input id="cons-aneel-prodist-dise" type="text" inputmode="decimal" placeholder="Opcional" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-prodist-data-ev">Data evento DICRI/DISE</label>
+                    <input id="cons-aneel-prodist-data-ev" type="date" />
+                  </div>
+                </div>
+              </details>
+              <details id="cons-aneel-tb-details" style="margin-top:0.65rem">
+                <summary><strong>Simulador Conservador de Tarifa Branca &amp; Tarifa Hora Certa</strong></summary>
+                <div class="checks-grid" style="margin-top:0.5rem">
+                  <label class="check-label">
+                    <input id="cons-aneel-tb-ativar" type="checkbox" />
+                    <span>Simular Tarifa Branca (sem curva horária real, há risco de encarecer a conta)</span>
+                  </label>
+                  <label class="check-label">
+                    <input id="cons-aneel-tb-gd" type="checkbox" />
+                    <span>Possui geração distribuída solar (SCEE)</span>
+                  </label>
+                  <label class="check-label">
+                    <input id="cons-aneel-tb-tsee" type="checkbox" />
+                    <span>Elegível à Tarifa Social (TSEE) ou Desconto Social</span>
+                  </label>
+                </div>
+                <div class="form-grid" style="margin-top:0.6rem">
+                  <div class="field">
+                    <label for="cons-aneel-tb-consumo">Consumo mensal (kWh)</label>
+                    <input id="cons-aneel-tb-consumo" type="text" inputmode="decimal" value="300" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-ligacao">Tipo de ligação (art. 291)</label>
+                    <select id="cons-aneel-tb-ligacao">
+                      <option value="monofasico" selected>Monofásico (30 kWh)</option>
+                      <option value="bifasico">Bifásico 3 cond. (50 kWh)</option>
+                      <option value="trifasico">Trifásico (100 kWh)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-conv">Convencional (R$/kWh)</label>
+                    <input id="cons-aneel-tb-conv" type="text" inputmode="decimal" value="0.70" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-ponta">Branca Ponta (R$/kWh)</label>
+                    <input id="cons-aneel-tb-ponta" type="text" inputmode="decimal" value="1.40" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-inter">Branca Intermediário (R$/kWh)</label>
+                    <input id="cons-aneel-tb-inter" type="text" inputmode="decimal" value="0.90" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-fp">Branca Fora Ponta (R$/kWh)</label>
+                    <input id="cons-aneel-tb-fp" type="text" inputmode="decimal" value="0.55" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-ponta-pct">% na Ponta (opcional)</label>
+                    <input id="cons-aneel-tb-ponta-pct" type="text" inputmode="decimal" placeholder="Ex.: 10" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-inter-pct">% no Intermediário (opcional)</label>
+                    <input id="cons-aneel-tb-inter-pct" type="text" inputmode="decimal" placeholder="Ex.: 10" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-icms">ICMS (fração, opcional)</label>
+                    <input id="cons-aneel-tb-icms" type="text" inputmode="decimal" placeholder="Ex.: 0.18" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-piscofins">PIS/COFINS (fração, opcional)</label>
+                    <input id="cons-aneel-tb-piscofins" type="text" inputmode="decimal" placeholder="Ex.: 0.05" />
+                  </div>
+                  <div class="field">
+                    <label for="cons-aneel-tb-cosip">COSIP fixa (R$, opcional)</label>
+                    <input id="cons-aneel-tb-cosip" type="text" inputmode="decimal" value="0.00" />
+                  </div>
+                </div>
+              </details>
               <aside class="sister-callout no-print" aria-label="Energia elétrica rural e irrigação no campo-br">
                 <strong>Propriedade rural ou irrigação noturna?</strong>
                 Simule a tarifa rural e o desconto noturno de irrigação (REN ANEEL nº 1.000/2021) em
