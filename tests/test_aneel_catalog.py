@@ -307,3 +307,94 @@ def test_click_data_cli_and_reexport_and_isolation(tmp_path: Path) -> None:
                     assert "domains.saude" not in alias.name, py_file
             elif isinstance(node, ast.ImportFrom) and node.module is not None:
                 assert "domains.saude" not in node.module, py_file
+
+
+def test_pr98_blockers_traversal_symlink_api_guard_and_corrupted_status(tmp_path: Path) -> None:
+    src_dir, manifest = _make_snapshot_dir(tmp_path / "src_sec")
+
+    # Blocker 1: archive_filename / json_filename fora da allowlist exata
+    bad_fname_dir = tmp_path / "bad_fname"
+    bad_fname_dir.mkdir()
+    (bad_fname_dir / "manifest.json").write_text(
+        json.dumps({**manifest, "archive_filename": "../evil.gz"}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="archive_filename"):
+        sync_aneel_catalog(local_dir=bad_fname_dir, target_dir=tmp_path / "dest_badf")
+
+    bad_jname_dir = tmp_path / "bad_jname"
+    bad_jname_dir.mkdir()
+    (bad_jname_dir / "manifest.json").write_text(
+        json.dumps({**manifest, "json_filename": "evil/x.json"}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="json_filename"):
+        sync_aneel_catalog(local_dir=bad_jname_dir, target_dir=tmp_path / "dest_badj")
+
+    # Blocker 1: symlink rejeitado em local_dir e no diretório instalado
+    sym_dir = tmp_path / "sym_src"
+    sym_dir.mkdir()
+    (sym_dir / "manifest.json").write_text((src_dir / "manifest.json").read_text(), "utf-8")
+    (sym_dir / "aneel-tarifas.v1.json.gz").symlink_to(src_dir / "aneel-tarifas.v1.json.gz")
+    with pytest.raises(ValueError, match="symlink"):
+        sync_aneel_catalog(local_dir=sym_dir, target_dir=tmp_path / "dest_sym")
+
+    # Blocker 2: repo/tag inválidos com '..' e redirect API para host não confiável
+    def _evil_api(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": "https://evil.example/releases"})
+
+    with httpx.Client(transport=httpx.MockTransport(_evil_api)) as api_client:
+        with pytest.raises(ValueError, match="Repositório"):
+            sync_aneel_catalog(repo="../evil", target_dir=tmp_path / "d1", client=api_client)
+        with pytest.raises(ValueError, match="Tag"):
+            sync_aneel_catalog(
+                repo="vstiago/direitos-br",
+                tag="data-aneel-../x",
+                target_dir=tmp_path / "d2",
+                client=api_client,
+            )
+        with pytest.raises(ValueError, match=r"não permitido|allowlist|host"):
+            sync_aneel_catalog(
+                repo="vstiago/direitos-br",
+                tag="data-aneel-2026-12",
+                target_dir=tmp_path / "d3",
+                client=api_client,
+            )
+
+    # M-084: manifest instalado corrompido não aciona fast-path atualizado=False
+    dest_dir = tmp_path / "dest_m084"
+    first = sync_aneel_catalog(local_dir=src_dir, target_dir=dest_dir)
+    assert first.atualizado is True
+    (dest_dir / "manifest.json").write_text("{corrompido", encoding="utf-8")
+    # M-082: status diferencia corrompido vs ausente e exibe ODbL (ANEEL) quando íntegro
+    st_bad = get_aneel_catalog_status(dest_dir)
+    assert st_bad.disponivel is False and st_bad.erro_integridade is not None
+    runner = CliRunner()
+    bad_cli = runner.invoke(cli_main, ["data", "status", "aneel", "--data-dir", str(dest_dir)])
+    assert "corrompido" in bad_cli.output
+
+    repaired = sync_aneel_catalog(local_dir=src_dir, target_dir=dest_dir)
+    assert repaired.atualizado is True
+    ok_cli = runner.invoke(cli_main, ["data", "status", "aneel", "--data-dir", str(dest_dir)])
+    assert "ODbL (ANEEL)" in ok_cli.output
+
+    # M-092: grupo_b_pct não inteiro / distribuidoras com item não-dict são rejeitados
+    from direitos_br.domains.consumidor.catalog.models import AneelTarifasPayload
+
+    with pytest.raises(ValueError, match="grupo_b_pct"):
+        AneelTarifasPayload.from_compact_payload(
+            {
+                "schema_version": 1,
+                "scale_energy": 100_000,
+                "scale_demand": 100,
+                "irrigacao_descontos_art186": {"regioes": {"r1": {"grupo_b_pct": "73"}}},
+                "distribuidoras": [],
+            }
+        )
+    with pytest.raises(ValueError, match=r"distribuidoras\[0\]"):
+        AneelTarifasPayload.from_compact_payload(
+            {
+                "schema_version": 1,
+                "scale_energy": 100_000,
+                "scale_demand": 100,
+                "distribuidoras": ["invalido"],
+            }
+        )
