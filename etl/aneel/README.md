@@ -18,13 +18,14 @@ Atribuição: dados abertos públicos da **ANEEL** (Agência Nacional de Energia
    - Filtros: `DscBaseTarifaria == "Tarifa de Aplicação"`, `DscSubGrupo in {"B1", "B2", "A4"}`, `SigAgenteAcessante == "Não se aplica"`.
 2. **`componentes-tarifarias`** (`613e6b74-1a4b-4c48-a231-096815e96bd5`, anos `YYYY-1` e `YYYY`):
    - Estratégia híbrida: lê **Parquet em batches** (`pyarrow.parquet`, pushdown de colunas) quando `year < as_of.year` ou quando `last_modified` está a `<= 7 dias` do CSV; faz fallback automático para **CSV streaming** caso contrário (ou se `pyarrow` não estiver instalado).
-   - De-para automático das colunas divergentes (`SigAgente`/`SigNomeAgente`, `NumCNPJDistribuidora`/`NumCPFCNPJ`, `DscSubGrupo`/`DscSubGrupoTarifario`, `NomPostoTarifario`/`DscPostoTarifario`, `DscUnidadeTerciaria`/`DscUnidade`, `DscClasse`/`DscClasseConsumidor`, `DscComponenteTarifario`, `VlrComponenteTarifario`).
+   - De-para validado no **dry run ao vivo `52548479355`** (17 colunas em `componentes-tarifarias`: `DatGeracaoConjuntoDados`, `DscResolucaoHomologatoria`, `SigNomeAgente`, `NumCPFCNPJ`, `DatInicioVigencia`, `DatFimVigencia`, `DscBaseTarifaria`, `DscSubGrupoTarifario`, `DscModalidadeTarifaria`, `DscClasseConsumidor`, `DscSubClasseConsumidor`, `DscDetalheConsumidor`, `DscPostoTarifario`, `DscUnidade` [`R$/MWh`/`R$/kW`], `SigNomeAgenteAcessante`, `DscComponenteTarifario`, `VlrComponenteTarifario`). Em `tarifas-distribuidoras`, `DscUnidadeTerciaria` aparece sem prefixo (`MWh`, `kW`).
    - Matching auditável registrado em `sources.fio_b_components_matched` e `sources.cde_components_matched`:
-     - `Fio B`: `TUSD_FioB` (normalizado tolerante a case/espaços/underscore).
-     - `CDE`: soma apenas rótulos exatos (`TUSD_CDE` e `TE_CDE`) para evitar dupla contagem com subcomponentes sobrepostos (`ESCASSEZ`/`ESCASSEZ_HIDRICA`/`COVID`); variantes vistas sem rótulo exato vão para `sources.cde_components_ignored` (deixando `cde = null` até validação via `--inspect-schema`).
+     - `Fio B`: `TUSD_FioB` (confirmado no run `52548479355`).
+     - `CDE`: soma apenas rótulos exatos (`TUSD_CDE` e `TE_CDE`, quando existir). No run `52548479355`, apenas **`TUSD_CDE`** existe como exato (`TE_CDE` aparece apenas como variantes `TE_CDE_COVID`, `TE_CDE_ELET`, `TE_CDE_GD`, além de `TUSD_CDE_COVID` — todas registradas em `sources.cde_components_ignored` sem dupla contagem).
    - **Nota sobre `A4`:** `a4.verde.fio_b`/`cde` e `a4.azul.fio_b`/`cde` referem-se ao posto `fp` (fora ponta) em `R$/MWh` (fallback `na`, depois `p`), usando `scale_energy = 100000`.
-   - **Nota sobre a 1ª execução live:** como `dadosabertos.aneel.gov.br` apresentou timeout na VM de auditoria (#85), valide os nomes literais reais usando `--inspect-schema` no primeiro run do GitHub Actions e ajuste `TARIFA_COL_ALIASES` / `CDE_*_TOKENS` se necessário.
-3. **`indqual-municipio`**: extrai apenas o array enxuto `ufs` por CNPJ (fallback por sigla).
+3. **PDD — Plano de Desenvolvimento da Distribuição (`6838f13d-7ea5-4482-a2b9-1515fa56ef42`, `pdd-distribuicao-aneel.csv`, ODbL):**
+   - Extrai apenas o array enxuto `ufs` por CNPJ (fallback por sigla) usando `SigAgente`, `NumCPFCNPJ` e `SigUF`.
+   - **Por que substituiu `indqual-municipio`:** no run `52548479355`, `indqual.csv` retornou apenas `["DatGeracaoConjuntoDados", "IdeConjUnidConsumidoras", "CodMunicipio", "NomMunicipio", "SigUF"]` — sem `SigAgente` nem `CNPJ` para join direto.
 
 ## Convenção de `etl/aneel/postos_ponta.json`
 

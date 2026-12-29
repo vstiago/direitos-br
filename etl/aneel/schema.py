@@ -29,6 +29,7 @@ DEFAULT_FIO_B_TUSD_DEN = 100
 
 TARIFAS_PACKAGE_ID = "5a583f3e-1646-4f67-bf0f-69db4203e89e"
 COMPONENTES_PACKAGE_ID = "613e6b74-1a4b-4c48-a231-096815e96bd5"
+PDD_PACKAGE_ID = "6838f13d-7ea5-4482-a2b9-1515fa56ef42"
 INDQUAL_PACKAGE_ID = "indqual-municipio"
 
 ANEEL_CKAN_BASE_URL = "https://dadosabertos.aneel.gov.br/api/3/action/package_show"
@@ -233,15 +234,15 @@ def parse_iso_or_br_date(raw: str | None) -> date | None:
 
 
 def classify_unit(unit: str | None) -> str | None:
-    """Classifica unidade ANEEL pela allowlist explícita (`R$/MWh`, `R$/kWh`, `R$/kW`, `R$/MW`)."""
+    """Classifica unidade ANEEL pela allowlist explícita (`[R$/]MWh`, `kWh`, `kW`, `MW`)."""
     compact = normalize_compact(unit or "")
-    if compact == "RMWH":
+    if compact in {"RMWH", "MWH"}:
         return "energy_mwh"
-    if compact == "RKWH":
+    if compact in {"RKWH", "KWH"}:
         return "energy_kwh"
-    if compact == "RKW":
+    if compact in {"RKW", "KW"}:
         return "demand_kw"
-    if compact == "RMW":
+    if compact in {"RMW", "MW"}:
         return "demand_mw"
     return None
 
@@ -452,6 +453,7 @@ __all__ = [
     "INDQUAL_PACKAGE_ID",
     "IRRIGACAO_DESCONTOS_ART186",
     "JSON_FILENAME",
+    "PDD_PACKAGE_ID",
     "SCALE_DEMAND",
     "SCALE_ENERGY",
     "SCHEMA_VERSION",
