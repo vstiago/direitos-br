@@ -98,7 +98,11 @@ def data_sync_saude_cmd(
     default=None,
     help="Diretório local contendo manifest.json e aneel-tarifas.v1.json.gz (modo offline).",
 )
-@click.option("--manifest-url", default=None, help="URL direta do manifest.json.")
+@click.option(
+    "--manifest-url",
+    default=None,
+    help="URL direta do manifest.json (somente hosts HTTPS de GitHub Releases).",
+)
 @click.option("--archive-url", default=None, help="URL direta do aneel-tarifas.v1.json.gz.")
 @click.option(
     "--data-dir",

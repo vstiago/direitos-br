@@ -398,3 +398,87 @@ def test_pr98_blockers_traversal_symlink_api_guard_and_corrupted_status(tmp_path
                 "distribuidoras": ["invalido"],
             }
         )
+
+
+def test_wbs226_catalog_hardening_live_ponta_cache_bomb_and_api_cap(tmp_path: Path) -> None:
+    from direitos_br.domains.consumidor.catalog.models import (
+        AneelPostoPonta,
+        AneelTarifasPayload,
+        decode_demand_int,
+        decode_energy_int,
+    )
+
+    # M-091/M-097: decode_*_int rejeita negativos; AneelPostoPonta valida 180m/status/virada
+    with pytest.raises(ValueError, match="negativo"):
+        decode_energy_int(-1, 100_000)
+    with pytest.raises(ValueError, match="negativo"):
+        decode_demand_int(-1, 100)
+    p_midnight = AneelPostoPonta(ini="22:00", fim="01:00", status="verificado_oficial")
+    assert p_midnight.ini == "22:00"
+    with pytest.raises(ValueError, match="180"):
+        AneelPostoPonta(ini="18:00", fim="20:00", status="verificado_oficial")
+    with pytest.raises(ValueError, match="Status"):
+        AneelPostoPonta(ini="18:00", fim="21:00", status="invalido")
+    with pytest.raises(ValueError, match="negativa"):
+        AneelPostoPonta(ini="18:00", fim="21:00", inter_antes_min=-1, status="verificado_oficial")
+
+    # Chaves legadas irrigacao_pct / aquicultura_pct rejeitadas
+    with pytest.raises(ValueError, match="irrigacao_pct"):
+        AneelTarifasPayload.from_compact_payload(
+            {
+                "schema_version": 1,
+                "scale_energy": 100_000,
+                "scale_demand": 100,
+                "irrigacao_descontos_art186": {"regioes": {"r1": {"irrigacao_pct": 60}}},
+                "distribuidoras": [],
+            }
+        )
+
+    # Snapshot live real web/data/aneel passa integralmente nas novas validações (29 pontas!)
+    live_dir = Path("web/data/aneel")
+    clear_aneel_catalog_cache()
+    live_payload = load_aneel_tarifas(live_dir)
+    assert len(live_payload.distribuidoras) >= 90
+    assert sum(1 for d in live_payload.distribuidoras if d.ponta is not None) >= 20
+
+    # M-086: symlink em is_aneel_catalog_available -> False
+    src_dir, _ = _make_snapshot_dir(tmp_path / "src_sym")
+    sym_dir = tmp_path / "sym_avail"
+    sym_dir.mkdir()
+    (sym_dir / "manifest.json").symlink_to(src_dir / "manifest.json")
+    (sym_dir / "aneel-tarifas.v1.json.gz").write_bytes(
+        (src_dir / "aneel-tarifas.v1.json.gz").read_bytes()
+    )
+    assert is_aneel_catalog_available(sym_dir) is False
+
+    # Invalidação de cache quando conteúdo/tag muda
+    dest_dir = tmp_path / "cache_inv"
+    sync_aneel_catalog(local_dir=src_dir, target_dir=dest_dir)
+    p1 = load_aneel_tarifas(dest_dir)
+    assert p1.snapshot_tag == "data-aneel-2026-12"
+    src_v2, _ = _make_snapshot_dir(tmp_path / "src_v2", tag="data-aneel-2027-01")
+    sync_aneel_catalog(local_dir=src_v2, target_dir=dest_dir, force=True)
+    p2 = load_aneel_tarifas(dest_dir)
+    assert p2.snapshot_tag == "data-aneel-2027-01"
+
+    # Gzip bomb real (descomprimido > max_json_bytes)
+    bomb_src, _ = _make_snapshot_dir(tmp_path / "bomb_src", extra_padding_bytes=30_000)
+    with pytest.raises(ValueError, match="json_bytes"):
+        sync_aneel_catalog(
+            local_dir=bomb_src, target_dir=tmp_path / "bomb_dest", max_json_bytes=5_000
+        )
+
+    # Cap de 5 MiB na resposta da API GitHub em sync.py
+    def _huge_api(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"{" + b" " * (5 * 1024 * 1024 + 64) + b"}")
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(_huge_api)) as api_client,
+        pytest.raises(ValueError, match=r"5242880|limite"),
+    ):
+        sync_aneel_catalog(
+            repo="vstiago/direitos-br",
+            tag="data-aneel-2026-12",
+            target_dir=tmp_path / "huge_api",
+            client=api_client,
+        )
