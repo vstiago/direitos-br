@@ -78,3 +78,29 @@ def test_extended_consumer_and_health_pii_keys_rejected(pii_key: str, pii_value:
     payload: dict[str, object] = {"idade": 35, pii_key: pii_value}
     with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         PersonProfile.model_validate(payload)
+
+
+def test_allowed_boolean_and_integer_keys_strict_validation() -> None:
+    from direitos_br.core.zero_pii import (
+        _DIREITOS_ALLOWED_BOOLEAN_KEYS,
+        DIREITOS_ZERO_PII_POLICY,
+        scan_payload_zero_pii,
+    )
+
+    bad_vals: tuple[object, ...] = ("sim", "123.456.789-01", 1, 0, None, [])
+    bad_ints: tuple[object, ...] = (-1, 81, True, False, "5", "12345678901", 5.5, None)
+    assert len(_DIREITOS_ALLOWED_BOOLEAN_KEYS) == 7
+    for key in sorted(_DIREITOS_ALLOWED_BOOLEAN_KEYS):
+        scan_payload_zero_pii({key: True})
+        scan_payload_zero_pii({key: False})
+        for bad_val in bad_vals:
+            with pytest.raises(ValueError, match=r"(?i)zero-pii"):
+                scan_payload_zero_pii({key: bad_val})
+
+    # anos_cadastro_pis_pasep accepts int in [0, 80] and rejects bool, str, or out-of-range
+    assert DIREITOS_ZERO_PII_POLICY.allowed_integer_keys["anos_cadastro_pis_pasep"] == (0, 80)
+    scan_payload_zero_pii({"anos_cadastro_pis_pasep": 0})
+    scan_payload_zero_pii({"anos_cadastro_pis_pasep": 80})
+    for bad_int in bad_ints:
+        with pytest.raises(ValueError, match=r"(?i)zero-pii"):
+            scan_payload_zero_pii({"anos_cadastro_pis_pasep": bad_int})

@@ -6,8 +6,10 @@
 import { createQrSvgElement } from "./qrcode.js";
 import {
   buildIcsCalendar,
+  cleanText,
   collectPanelParameters as coreCollectPanelParameters,
   triggerIcsDownload,
+  wrapCanvasText,
 } from "./vendor/ecobr/report-core.js";
 import {
   CARD_PALETTES,
@@ -170,12 +172,6 @@ export function buildDireitosCalendar2027Ics({ scope = "all" } = {}) {
     events,
     dtStamp: "20261220T120000Z",
   });
-}
-
-function cleanText(text) {
-  return String(text ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 /**
@@ -893,35 +889,6 @@ export function populatePrintDossier({
 
     footerEl.replaceChildren(...nodes);
   }
-}
-
-function wrapCanvasText(ctx, text, maxWidth, maxLines) {
-  const words = cleanText(text).split(" ").filter(Boolean);
-  if (words.length === 0) return [];
-  const lines = [];
-  let idx = 0;
-  while (idx < words.length && lines.length < maxLines) {
-    let cur = words[idx];
-    idx += 1;
-    while (idx < words.length) {
-      const cand = `${cur} ${words[idx]}`;
-      if (ctx.measureText(cand).width <= maxWidth) {
-        cur = cand;
-        idx += 1;
-      } else {
-        break;
-      }
-    }
-    lines.push(cur);
-  }
-  if (idx < words.length && lines.length > 0) {
-    let last = `${lines[lines.length - 1]}...`;
-    while (ctx.measureText(last).width > maxWidth && last.includes(" ")) {
-      last = `${last.slice(0, last.lastIndexOf(" ")).replace(/[.,;:]+$/, "")}...`;
-    }
-    lines[lines.length - 1] = last;
-  }
-  return lines;
 }
 
 export function renderSummaryCardPngDataUrl(

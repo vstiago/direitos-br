@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
 from ecobr_kit.params_export import dump_canonical_json, sync_text_targets
+from pydantic import BaseModel
 
 from direitos_br.domains.consumidor.params import _load_all_consumidor_versions
 from direitos_br.domains.financeiro.params import _load_all_financeiro_versions
@@ -23,10 +25,10 @@ TRIBUTARIO_OUTPUT = ROOT_DIR / "web" / "data" / "tributario.json"
 JUSTICA_OUTPUT = ROOT_DIR / "web" / "data" / "justica.json"
 
 
-def _render_domain_json(generated_from: str, versions: list[object]) -> str:
+def _render_domain_json(generated_from: str, versions: Sequence[BaseModel]) -> str:
     payload = {
         "generated_from": generated_from,
-        "versions": [item.model_dump(mode="json") for item in versions],  # type: ignore[attr-defined]
+        "versions": [item.model_dump(mode="json") for item in versions],
     }
     return dump_canonical_json(payload, indent=2, sort_keys=False, ensure_ascii=False)
 

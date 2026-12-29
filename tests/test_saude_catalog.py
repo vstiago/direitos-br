@@ -227,6 +227,8 @@ def test_sync_saude_catalog_local_idempotent_corruption_and_github_mock(
     gz_bytes = (assets_dir / "saude.sqlite.gz").read_bytes()
     manifest_bytes = (assets_dir / "manifest.json").read_bytes()
 
+    base_dl = "https://github.com/vstiago/direitos-br/releases/download/data-saude-2026-12"
+
     def _handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if url.endswith("/releases?per_page=30"):
@@ -241,19 +243,19 @@ def test_sync_saude_catalog_local_idempotent_corruption_and_github_mock(
                         "assets": [
                             {
                                 "name": "manifest.json",
-                                "browser_download_url": "https://dl.example/manifest.json",
+                                "browser_download_url": f"{base_dl}/manifest.json",
                             },
                             {
                                 "name": "saude.sqlite.gz",
-                                "browser_download_url": "https://dl.example/saude.sqlite.gz",
+                                "browser_download_url": f"{base_dl}/saude.sqlite.gz",
                             },
                         ],
                     },
                 ],
             )
-        if url == "https://dl.example/manifest.json":
+        if url == f"{base_dl}/manifest.json":
             return httpx.Response(200, content=manifest_bytes)
-        if url == "https://dl.example/saude.sqlite.gz":
+        if url == f"{base_dl}/saude.sqlite.gz":
             return httpx.Response(200, content=gz_bytes)
         return httpx.Response(404)
 
@@ -267,6 +269,75 @@ def test_sync_saude_catalog_local_idempotent_corruption_and_github_mock(
     assert http_res.atualizado is True
     assert http_res.origem == "github:vstiago/direitos-br"
     assert http_res.total_medicamentos_anvisa == 7
+
+    from direitos_br.domains.saude.catalog.sync import _download_streaming
+
+    with httpx.Client(transport=httpx.MockTransport(_handler)) as mock_client:
+        with pytest.raises(ValueError, match="allowlist HTTPS"):
+            _download_streaming(mock_client, "https://evil.example/a.gz", tmp_path / "evil.gz")
+        with pytest.raises(ValueError, match="excedeu limite"):
+            _download_streaming(
+                mock_client,
+                f"{base_dl}/saude.sqlite.gz",
+                tmp_path / "cap.gz",
+                max_bytes=16,
+            )
+
+    # 302 redirect to metadata/disallowed host must fail BEFORE second request is sent
+    ssrf_calls: list[str] = []
+
+    def _ssrf_handler(request: httpx.Request) -> httpx.Response:
+        ssrf_calls.append(str(request.url))
+        return httpx.Response(
+            302,
+            headers={"Location": "http://169.254.169.254/latest/meta-data/"},
+        )
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(_ssrf_handler)) as ssrf_client,
+        pytest.raises(ValueError, match=r"(?i)https://"),
+    ):
+        _download_streaming(
+            ssrf_client,
+            f"{base_dl}/saude.sqlite.gz",
+            tmp_path / "ssrf.gz",
+        )
+    assert len(ssrf_calls) == 1
+
+    # 302 redirect to allowed HTTPS host succeeds cleanly
+    allowed_calls: list[str] = []
+    allowed_target = "https://objects.githubusercontent.com/ecobr/saude.sqlite.gz"
+
+    def _allowed_redirect_handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        allowed_calls.append(url)
+        if url == f"{base_dl}/saude.sqlite.gz":
+            return httpx.Response(302, headers={"Location": allowed_target})
+        if url == allowed_target:
+            return httpx.Response(200, content=b"ok-bytes")
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(_allowed_redirect_handler)) as redir_client:
+        dest_ok = tmp_path / "redir_ok.gz"
+        sha = _download_streaming(redir_client, f"{base_dl}/saude.sqlite.gz", dest_ok)
+    assert allowed_calls == [f"{base_dl}/saude.sqlite.gz", allowed_target]
+    assert dest_ok.read_bytes() == b"ok-bytes"
+    assert len(sha) == 64
+
+    # Exceeding max_redirects raises ValueError
+    def _loop_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": f"{base_dl}/saude.sqlite.gz"})
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(_loop_handler)) as loop_client,
+        pytest.raises(ValueError, match="Limite máximo de redirects"),
+    ):
+        _download_streaming(
+            loop_client,
+            f"{base_dl}/saude.sqlite.gz",
+            tmp_path / "loop.gz",
+            max_redirects=2,
+        )
 
 
 def test_anvisa_brand_fuzzy_difflib_fallback_and_zero_pii(

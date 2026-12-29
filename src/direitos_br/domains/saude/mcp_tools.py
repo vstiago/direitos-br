@@ -6,9 +6,9 @@ import json
 from datetime import date
 from typing import Any
 
+from ecobr_core.mcp import READ_ONLY_ANNOTATIONS
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
 from pydantic import ValidationError
 
 from direitos_br.core.registry import DomainSpec
@@ -35,13 +35,6 @@ from direitos_br.domains.saude.models import (
 from direitos_br.domains.saude.params import (
     list_saude_parameter_versions,
     load_saude_params,
-)
-
-READ_ONLY_ANNOTATIONS = ToolAnnotations(
-    read_only_hint=True,
-    destructive_hint=False,
-    idempotent_hint=True,
-    open_world_hint=False,
 )
 
 SAUDE_TOOL_NAMES: tuple[str, ...] = (

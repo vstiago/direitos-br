@@ -1123,6 +1123,16 @@ assert.ok(summary.includes("- P3\n"));
 assert.ok(!summary.includes("- P3:"));
 assert.ok(summary.includes("- Linha A\n- Linha B"));
 
+// 3. More than 22 result lines preserved (up to extractResultLines default cap)
+const manyResultLines = Array.from({ length: 25 }, (_, i) => `R${i + 1}`).join("\n");
+const longSummary = buildPlainTextSummary({
+  calcTitle: "Teste Longo",
+  resultEl: { textContent: manyResultLines },
+});
+assert.ok(longSummary.includes("- R1\n"));
+assert.ok(longSummary.includes("- R23\n"));
+assert.ok(longSummary.includes("- R25\n") || longSummary.includes("- R24\n"));
+
 console.log(JSON.stringify({ ok: true }));
 """
     data = _run_node_module_script(script)

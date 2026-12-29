@@ -397,7 +397,16 @@ export const SCALE18 = 10n ** 18n;
  * @returns {bigint}
  */
 export function powScaled18(baseScaled, exp) {
-  return powScaledBigInt(baseScaled, Number(exp), 18);
+  if (typeof exp === "bigint") {
+    if (exp < 0n || exp > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new RangeError(`Expoente inválido em powScaled18: ${String(exp)}.`);
+    }
+  }
+  const nExp = Number(exp);
+  if (!Number.isSafeInteger(nExp) || nExp < 0) {
+    throw new RangeError(`Expoente inválido em powScaled18: ${String(exp)}.`);
+  }
+  return powScaledBigInt(baseScaled, nExp, 18);
 }
 
 /**
