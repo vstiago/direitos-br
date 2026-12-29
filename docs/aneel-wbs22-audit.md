@@ -277,7 +277,7 @@ Portanto, **`etl/aneel/postos_ponta.json` deve usar `inter_antes_min` e `inter_d
    - `pid_revogacao_emergencia_vigencia = "2025-10-30"`
    - `dise_efeitos_retroativos_inicio = "2025-12-31"` e `dise_eventos_inicio = "2026-01-01"` (preservando a nuance do marco `2025-12-30` do FAQ oficial REN 1.137/2025).
 3. **Correções regulatórias e touchpoints de código/paridade (WBS 22.3):**
-   - `aneel.py` (e espelho JS `web/engines/consumidor.js:1003,1024,1113`): `art. 600` → `art. 602` (`5 anos` e dispensa documental `<= 90d`), `art. 618` (sem depreciação + IPCA), `art. 435` (`30 dias` memória/histórico) e revogação do `art. 621, VIII` pela REN 1.137/2025.
+   - `aneel.py` (e espelho JS `web/engines/consumidor.js:1003,1024,1087-1088`): `art. 600` → `art. 602` (`5 anos` e dispensa documental `<= 90d`), `art. 618` (sem depreciação + IPCA), `art. 435` (`30 dias` memória/histórico) e revogação do `art. 621, VIII` pela REN 1.137/2025.
    - `tarifas_sociais.py` (e espelho JS `web/engines/familia_social.js:966` + teste existente `tests/test_tarifas_e_gas.py:35-41`): alinhar `indigena_ou_quilombola` (Lei nº 15.235/2025 / REN 1.147/2025 `art. 177, §§ 1º e 5º`: exige CadÚnico `<= 1/2 SM` ou BPC e endereço/IBGE do mesmo município) e alerta ICMS/COSIP mesmo `<= 80 kWh`.
    - **Invariantes de schema em `#88`:** preservar `ConfigDict(extra="forbid")` em Python (`AneelParams`, `AneelEnergiaInput`, `AneelEnergiaResult`) e `additionalProperties: false` nos schemas MCP/JSON correspondentes.
 4. **Tarifa Hora Certa:** aguardar publicação do número final da REN no DOU (e resolução da divergência `05/04/2027` vs. `90 dias` para novos sistemas GD) antes de codificar regras ou datas no domínio `consumidor`.

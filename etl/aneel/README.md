@@ -79,3 +79,11 @@ O workflow roda nos dias `2` e `16` de cada mês (`07:00 UTC`) ou via `workflow_
 3. Se houver mudança:
    - publica GitHub Release `data-aneel-YYYY-MM` (`--latest=false`, `--clobber`) e mantém os 3 snapshots mais recentes via `scripts/prune_data_releases.py --prefix data-aneel- --keep 3`;
    - atualiza a branch `chore/aneel-tarifas-sync` com `web/data/aneel/{aneel-tarifas.v1.json.gz, manifest.json}` e abre/atualiza PR automático contra `main` (servido com CORS nativo pelo GitHub Pages após merge).
+   - **Permissão PR automática:** se o PR for aberto/atualizado com `GITHUB_TOKEN`, pode ser necessário reabrir/redisparar o workflow de CI (ou habilitar *Allow GitHub Actions to create and approve pull requests* nas configurações do repositório).
+
+## Notas de Contrato (`campo-br` v1) & Bandeiras
+
+- **`BANDEIRAS_REF`:** valores de referência oficiais **sem tributos** (em inteiros escalados por `scale_energy = 100000`; ex.: `vermelha_p2 = 7877` → `R$ 0,07877/kWh` / `R$ 7,877/100 kWh`).
+- **Grupo `A4` (`a4.*.fio_b`):** no snapshot live v1, `a4.verde.fio_b` e `a4.azul.fio_b` são `0` em energia (`R$/kWh`), pois no Grupo A4 o componente `TUSD_FioB` incide sobre demanda (`R$/kW`), enquanto `a4.*.cde > 0` em energia.
+- **Chaves de posto de ponta:** no JSON compacto compilado (`aneel-tarifas.v1.json.gz`), os horários ficam em `distribuidora.ponta.{ini, fim}` (não `ponta_ini`/`ponta_fim` de `postos_ponta.json`), mais `inter_antes_min`, `inter_depois_min` e `status`.
+- **Zero-PII vs. Catálogo Público:** o snapshot contém chave pública `"cnpj"` das distribuidoras e o `manifest.json` contém UUIDs CKAN; **nunca** passe o catálogo público nem o manifesto por `scan_payload_zero_pii`/`assertZeroPii` (aplique Zero-PII apenas em entradas do cidadão).

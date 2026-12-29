@@ -459,6 +459,14 @@ def consumidor_aneel_cmd(
     ref_date = _parse_optional_date(reference_date_str)
     ev_date = _parse_optional_date(data_evento)
 
+    if dise_limite is not None:
+        click.echo(
+            "Aviso: `--dise-limite` é informativo e ignorado no cálculo (DISE usa o "
+            "gatilho regulamentar urbano/rural).",
+            err=True,
+        )
+
+    bt_fallback_note: str | None = None
     compensacao_prodist: ProdistCompensacaoInput | None = None
     has_prodist = any(
         x is not None
@@ -486,18 +494,11 @@ def consumidor_aneel_cmd(
                     f"Distribuidora '{dist.sigla}' sem TUSD Fio B B1 no catálogo offline."
                 )
             tusd_fio_b_kwh = dist.b1.fio_b_kwh
-            click.echo(
-                f"Aviso: EUSDBmédio estimado via TUSD_FioB B1 homologada de '{dist.sigla}' "
-                "(sem tributos, licença ODbL — não substitui o valor da fatura).",
-                err=True,
+            bt_fallback_note = (
+                f"EUSDBmédio estimado via TUSD_FioB B1 homologada de '{dist.sigla}' "
+                "(sem tributos, licença ODbL — não substitui o valor da fatura)."
             )
-
-        if dise_limite is not None:
-            click.echo(
-                "Aviso: `--dise-limite` é informativo e ignorado no cálculo (DISE usa o "
-                "gatilho regulamentar urbano/rural).",
-                err=True,
-            )
+            click.echo(f"Aviso: {bt_fallback_note}", err=True)
 
         eventos: list[ProdistEventoInput] = []
         if dicri is not None:
@@ -570,6 +571,8 @@ def consumidor_aneel_cmd(
         res = run_aneel_energia(model, reference_date=ref_date)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
+    if bt_fallback_note is not None:
+        res = res.model_copy(update={"ressalvas": [*res.ressalvas, bt_fallback_note]})
     _emit_result("ANEEL REN 1.000 — Energia Elétrica", res, as_json=as_json)
 
 
@@ -795,7 +798,7 @@ def consumidor_aneel_tarifas_cmd(
                 f"ponta={dist.ponta.ini}-{dist.ponta.fim} (interm. antes={ia}, depois={idp})"
             )
         else:
-            ponta_str = "ponta=N/A"
+            ponta_str = "ponta=não confirmado"
         click.echo(
             f"  - {dist.sigla} ({','.join(dist.ufs) or 'N/A'}) | {b1_str} | "
             f"{fio_b_str} | {ponta_str}"
