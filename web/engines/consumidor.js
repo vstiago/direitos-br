@@ -1748,6 +1748,364 @@ export function evaluateAneelEnergia(
   };
 }
 
+function decAdd(a, b) {
+  const s = Math.max(a.scale, b.scale);
+  return {
+    intVal: a.intVal * 10n ** BigInt(s - a.scale) + b.intVal * 10n ** BigInt(s - b.scale),
+    scale: s,
+  };
+}
+
+function decSub(a, b) {
+  const s = Math.max(a.scale, b.scale);
+  return {
+    intVal: a.intVal * 10n ** BigInt(s - a.scale) - b.intVal * 10n ** BigInt(s - b.scale),
+    scale: s,
+  };
+}
+
+function decMul(a, b) {
+  return {
+    intVal: a.intVal * b.intVal,
+    scale: a.scale + b.scale,
+  };
+}
+
+function decCmp(a, b) {
+  const s = Math.max(a.scale, b.scale);
+  const va = a.intVal * 10n ** BigInt(s - a.scale);
+  const vb = b.intVal * 10n ** BigInt(s - b.scale);
+  if (va < vb) return -1;
+  if (va > vb) return 1;
+  return 0;
+}
+
+function decToCents(d) {
+  return divHalfUpBigInt(d.intVal * 100n, 10n ** BigInt(d.scale));
+}
+
+function decDivToCents(num, den) {
+  if (den.intVal <= 0n) {
+    throw new Error("Divisor deve ser estritamente positivo.");
+  }
+  return divHalfUpBigInt(
+    num.intVal * 100n * 10n ** BigInt(den.scale),
+    den.intVal * 10n ** BigInt(num.scale),
+  );
+}
+
+function decFormatExact(d) {
+  const neg = d.intVal < 0n;
+  const absStr = (neg ? -d.intVal : d.intVal).toString();
+  if (d.scale === 0) {
+    return (neg ? "-" : "") + absStr;
+  }
+  const padded = absStr.padStart(d.scale + 1, "0");
+  const idx = padded.length - d.scale;
+  return (neg ? "-" : "") + padded.slice(0, idx) + "." + padded.slice(idx);
+}
+
+function decNormalizeStr(raw) {
+  let str = String(raw).trim();
+  if (str.includes(",") && !str.includes(".")) {
+    str = str.replace(",", ".");
+  } else if (str.includes(",") && str.includes(".")) {
+    str = str.replace(/\./g, "").replace(",", ".");
+  }
+  return str;
+}
+
+function reqNonNegDec(raw, fieldName, { gtZero = false } = {}) {
+  if (raw === undefined || raw === null || String(raw).trim() === "") {
+    throw new Error(`Campo obrigatório ausente: '${fieldName}'.`);
+  }
+  const s = decNormalizeStr(raw);
+  const d = parseDecimalParts(s);
+  if (gtZero ? d.intVal <= 0n : d.intVal < 0n) {
+    throw new Error(`Campo '${fieldName}' fora do intervalo válido: '${raw}'.`);
+  }
+  return { rawStr: s, dec: d };
+}
+
+function optNonNegDec(raw, fieldName) {
+  if (raw === undefined || raw === null || String(raw).trim() === "") {
+    return null;
+  }
+  const s = decNormalizeStr(raw);
+  const d = parseDecimalParts(s);
+  if (d.intVal < 0n) {
+    throw new Error(`Campo '${fieldName}' não pode ser negativo: '${raw}'.`);
+  }
+  return { rawStr: s, dec: d };
+}
+
+function formatBrDate(isoDate) {
+  const [y, m, d] = isoDate.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+export function evaluateAneelTarifaBranca(consumidorBundle, rawInput = {}, referenceDateIso = null) {
+  assertZeroPii(rawInput);
+  const { params: cParams } = loadParams(consumidorBundle, referenceDateIso);
+  const tb = cParams.aneel.tarifa_branca;
+
+  const consumo = reqNonNegDec(rawInput.consumo_mensal_kwh ?? "0", "consumo_mensal_kwh");
+  const tipoLigacao = rawInput.tipo_ligacao ?? "monofasico";
+  const tConv = reqNonNegDec(rawInput.tarifa_convencional_kwh, "tarifa_convencional_kwh", {
+    gtZero: true,
+  });
+  const tPonta = reqNonNegDec(rawInput.tarifa_ponta_kwh, "tarifa_ponta_kwh");
+  const tInter = reqNonNegDec(rawInput.tarifa_intermediario_kwh, "tarifa_intermediario_kwh");
+  const tFp = reqNonNegDec(rawInput.tarifa_fora_ponta_kwh, "tarifa_fora_ponta_kwh");
+
+  const pctPontaInf = optNonNegDec(rawInput.pct_ponta_informado, "pct_ponta_informado");
+  const pctInterInf = optNonNegDec(rawInput.pct_inter_informado, "pct_inter_informado");
+  if ((pctPontaInf !== null) !== (pctInterInf !== null)) {
+    throw new Error(
+      "Informe `pct_ponta_informado` e `pct_inter_informado` juntos, ou omita ambos.",
+    );
+  }
+  const d100 = { intVal: 100n, scale: 0 };
+  const d1 = { intVal: 1n, scale: 0 };
+  const d0 = { intVal: 0n, scale: 0 };
+  if (
+    pctPontaInf !== null &&
+    pctInterInf !== null &&
+    decCmp(decAdd(pctPontaInf.dec, pctInterInf.dec), d100) > 0
+  ) {
+    throw new Error("pct_ponta_informado + pct_inter_informado não pode exceder 100%.");
+  }
+
+  const icms = optNonNegDec(rawInput.icms_aliquota, "icms_aliquota");
+  const pis = optNonNegDec(rawInput.pis_cofins_aliquota, "pis_cofins_aliquota");
+  if (icms !== null && decCmp(icms.dec, d1) >= 0) {
+    throw new Error("icms_aliquota deve ser estritamente menor que 1.");
+  }
+  if (pis !== null && decCmp(pis.dec, d1) >= 0) {
+    throw new Error("pis_cofins_aliquota deve ser estritamente menor que 1.");
+  }
+  const icmsDec = icms !== null ? icms.dec : d0;
+  const pisDec = pis !== null ? pis.dec : d0;
+  const aliqTotal = decAdd(icmsDec, pisDec);
+  if (decCmp(aliqTotal, d1) >= 0) {
+    throw new Error("icms_aliquota + pis_cofins_aliquota deve ser estritamente menor que 1.");
+  }
+
+  const cosipRaw = optNonNegDec(rawInput.cosip_fixa_brl ?? "0.00", "cosip_fixa_brl");
+  const cosipDec = cosipRaw !== null ? cosipRaw.dec : d0;
+  const cosipCents = decToCents(cosipDec);
+  const tributosAplicados = icms !== null || pis !== null || cosipCents > 0n;
+  const divisor = decCmp(aliqTotal, d0) > 0 ? decSub(d1, aliqTotal) : null;
+  if (divisor !== null && divisor.intVal <= 0n) {
+    throw new Error("Divisor tributário (1 - ICMS - PIS/COFINS) deve ser positivo.");
+  }
+
+  let custoDisp;
+  if (tipoLigacao === "monofasico") {
+    custoDisp = tb.custo_disponibilidade_mono_kwh;
+  } else if (tipoLigacao === "bifasico") {
+    custoDisp = tb.custo_disponibilidade_bifasico_kwh;
+  } else {
+    custoDisp = tb.custo_disponibilidade_trifasico_kwh;
+  }
+  const custoDispDec = { intVal: BigInt(custoDisp), scale: 0 };
+  const pisoAplicado = decCmp(consumo.dec, custoDispDec) < 0;
+  const consumoFatDec = pisoAplicado ? custoDispDec : consumo.dec;
+  const consumoFatStr = pisoAplicado ? String(custoDisp) : decFormatExact(consumo.dec);
+
+  const ressalvas = [
+    "Sem medição horária real (curva de carga), a Tarifa Branca pode encarecer a conta " +
+      "caso o consumo no horário de ponta supere o ponto de equilíbrio.",
+  ];
+  if (!tributosAplicados) {
+    ressalvas.push(
+      "Tarifas homologadas pela ANEEL são valores sem tributos (ICMS, PIS/COFINS e COSIP); " +
+        "informe alíquotas para estimar a fatura final.",
+    );
+  }
+  if (pisoAplicado) {
+    ressalvas.push(
+      `Consumo abaixo do custo de disponibilidade (${custoDisp} kWh para ligação ` +
+        `${tipoLigacao} — art. 291 da REN ANEEL nº 1.000/2021); aplicado piso mínimo ` +
+        "de faturamento.",
+    );
+  }
+
+  let avisoHc = null;
+  if (decCmp(consumo.dec, { intVal: BigInt(tb.hora_certa_faixa1_kwh), scale: 0 }) >= 0) {
+    avisoHc =
+      `Tarifa Hora Certa: consumo >= ${tb.hora_certa_faixa1_kwh} kWh/mês enquadra-se na ` +
+      `transição prevista para ${tb.hora_certa_faixa1_mes} (aprovada em 11/12/2026, CP nº ` +
+      "46/2025; número final da REN no DOU ainda pendente).";
+  } else if (decCmp(consumo.dec, { intVal: BigInt(tb.hora_certa_faixa2_kwh), scale: 0 }) >= 0) {
+    avisoHc =
+      `Tarifa Hora Certa: consumo >= ${tb.hora_certa_faixa2_kwh} kWh/mês enquadra-se na ` +
+      `transição prevista para ${tb.hora_certa_faixa2_mes} (aprovada em 11/12/2026, CP nº ` +
+      "46/2025; número final da REN no DOU ainda pendente).";
+  } else if (decCmp(consumo.dec, { intVal: BigInt(tb.hora_certa_faixa3_kwh), scale: 0 }) >= 0) {
+    avisoHc =
+      `Tarifa Hora Certa: consumo >= ${tb.hora_certa_faixa3_kwh} kWh/mês enquadra-se na ` +
+      `transição prevista para ${tb.hora_certa_faixa3_mes} (aprovada em 11/12/2026, CP nº ` +
+      "46/2025; número final da REN no DOU ainda pendente).";
+  }
+
+  let avisoGd = null;
+  if (boolDefault(rawInput.possui_geracao_distribuida, false)) {
+    avisoGd =
+      "Unidade com geração distribuída (SCEE): fontes secundárias apontam preservação " +
+      `da GD I até ${formatBrDate(tb.hora_certa_gd1_preservacao_fim)}. ` +
+      `${tb.hora_certa_gd_novos_nota}.`;
+  }
+
+  const divisorStr = divisor !== null ? decFormatExact(divisor) : null;
+
+  if (boolDefault(rawInput.elegivel_tsee_ou_desconto_social, false)) {
+    const bloqueio =
+      "Unidade elegível à Baixa Renda (TSEE ou Desconto Social) não pode optar pela " +
+      "Tarifa Branca (vedação da REN ANEEL nº 1.000/2021).";
+    return {
+      versao_parametros: cParams.meta.version,
+      elegivel_tarifa_branca: false,
+      bloqueio_motivo: bloqueio,
+      custo_disponibilidade_kwh: custoDisp,
+      piso_disponibilidade_aplicado: pisoAplicado,
+      tributos_aplicados: tributosAplicados,
+      tributos_divisor: divisorStr,
+      cosip_aplicada_brl: fromCents(cosipCents),
+      pct_ponta_equilibrio_max: null,
+      cenarios: [],
+      recomendacao: "bloqueada_baixa_renda",
+      aviso_hora_certa: avisoHc,
+      aviso_geracao_distribuida: avisoGd,
+      ressalvas,
+      resumo: bloqueio,
+      aviso_legal: AVISO_LEGAL_CONSUMIDOR,
+    };
+  }
+
+  const interRef =
+    pctInterInf !== null ? pctInterInf.dec : parseDecimalParts(tb.perfil_conservador_inter_pct);
+  const spreadPontaFp = decSub(tPonta.dec, tFp.dec);
+  let pctEquilibrio = null;
+  if (spreadPontaFp.intVal <= 0n) {
+    ressalvas.push(
+      "Tarifa de ponta <= tarifa fora ponta: ponto de equilíbrio (break-even) não aplicável.",
+    );
+  } else {
+    const num = decSub(
+      decMul(d100, decSub(tConv.dec, tFp.dec)),
+      decMul(interRef, decSub(tInter.dec, tFp.dec)),
+    );
+    if (num.intVal <= 0n) {
+      pctEquilibrio = "0.00";
+      ressalvas.push(
+        "Mesmo com 0% de consumo na ponta, o posto intermediário informado já iguala ou " +
+          "supera o custo da tarifa convencional.",
+      );
+    } else {
+      const maxPossible = decSub(d100, interRef);
+      if (decCmp(num, decMul(maxPossible, spreadPontaFp)) >= 0) {
+        pctEquilibrio = fromCents(decToCents(maxPossible));
+      } else {
+        pctEquilibrio = fromCents(decDivToCents(num, spreadPontaFp));
+      }
+    }
+  }
+
+  const perfis = [
+    [
+      "conservador_estresse",
+      parseDecimalParts(tb.perfil_conservador_ponta_pct),
+      parseDecimalParts(tb.perfil_conservador_inter_pct),
+      parseDecimalParts(tb.perfil_conservador_fora_ponta_pct),
+    ],
+  ];
+  if (pctPontaInf !== null && pctInterInf !== null) {
+    const pctFpInf = decSub(decSub(d100, pctPontaInf.dec), pctInterInf.dec);
+    perfis.push(["perfil_informado", pctPontaInf.dec, pctInterInf.dec, pctFpInf]);
+  }
+  perfis.push([
+    "otimista",
+    parseDecimalParts(tb.perfil_otimista_ponta_pct),
+    parseDecimalParts(tb.perfil_otimista_inter_pct),
+    parseDecimalParts(tb.perfil_otimista_fora_ponta_pct),
+  ]);
+
+  const applyTaxCosipCents = (baseNum, baseDen) => {
+    const effDen = divisor !== null ? decMul(baseDen, divisor) : baseDen;
+    const finalNum = decAdd(baseNum, decMul(cosipDec, effDen));
+    return decDivToCents(finalNum, effDen);
+  };
+
+  const convCents = applyTaxCosipCents(decMul(consumoFatDec, tConv.dec), d1);
+  const cenarios = [];
+  for (const [nome, pPct, iPct, fpPct] of perfis) {
+    const numBranca = decMul(
+      consumoFatDec,
+      decAdd(decAdd(decMul(pPct, tPonta.dec), decMul(iPct, tInter.dec)), decMul(fpPct, tFp.dec)),
+    );
+    const brancaCents = applyTaxCosipCents(numBranca, d100);
+    const diffCents = brancaCents - convCents;
+    const econPct =
+      convCents > 0n ? fromCents(divHalfUpBigInt((convCents - brancaCents) * 10000n, convCents)) : null;
+    cenarios.push({
+      nome,
+      pct_ponta: fromCents(decToCents(pPct)),
+      pct_intermediario: fromCents(decToCents(iPct)),
+      pct_fora_ponta: fromCents(decToCents(fpPct)),
+      consumo_faturado_kwh: consumoFatStr,
+      valor_convencional_brl: fromCents(convCents),
+      valor_branca_brl: fromCents(brancaCents),
+      diferenca_brl: fromCents(diffCents),
+      economia_percentual: econPct,
+      vantajosa: brancaCents < convCents,
+      piso_disponibilidade_aplicado: pisoAplicado,
+    });
+  }
+
+  const cCons = cenarios[0];
+  const cInf = cenarios.find((c) => c.nome === "perfil_informado") ?? null;
+  const cOtim = cenarios[cenarios.length - 1];
+
+  let recomendacao;
+  let resumo;
+  if (cCons.vantajosa) {
+    const absDiff = fromCents(toCents(cCons.diferenca_brl) < 0n ? -toCents(cCons.diferenca_brl) : toCents(cCons.diferenca_brl));
+    recomendacao = "favoravel_com_cautela";
+    resumo =
+      `Tarifa Branca vantajosa mesmo no cenário conservador (22% ponta: economia de ` +
+      `R$ ${absDiff}/mês).`;
+  } else if ((cInf !== null && cInf.vantajosa) || cOtim.vantajosa) {
+    const eqTxt = pctEquilibrio !== null ? `${pctEquilibrio}%` : "N/A";
+    recomendacao = "avaliar_com_medicao_horaria";
+    resumo =
+      `Resultado depende do perfil horário: mantenha consumo na ponta <= ${eqTxt} ` +
+      "(avalie com medição horária antes de migrar).";
+  } else {
+    recomendacao = "manter_convencional";
+    resumo = "Tarifa Convencional recomendada em todos os cenários simulados.";
+  }
+
+  return {
+    versao_parametros: cParams.meta.version,
+    elegivel_tarifa_branca: true,
+    bloqueio_motivo: null,
+    custo_disponibilidade_kwh: custoDisp,
+    piso_disponibilidade_aplicado: pisoAplicado,
+    tributos_aplicados: tributosAplicados,
+    tributos_divisor: divisorStr,
+    cosip_aplicada_brl: fromCents(cosipCents),
+    pct_ponta_equilibrio_max: pctEquilibrio,
+    cenarios,
+    recomendacao,
+    aviso_hora_certa: avisoHc,
+    aviso_geracao_distribuida: avisoGd,
+    ressalvas,
+    resumo,
+    aviso_legal: AVISO_LEGAL_CONSUMIDOR,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 4. Telecomunicações (Novo RGC Anatel Res. nº 765/2023)
 // ---------------------------------------------------------------------------
