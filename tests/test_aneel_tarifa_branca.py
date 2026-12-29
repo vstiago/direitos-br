@@ -33,9 +33,26 @@ def test_tarifa_branca_tsee_block_and_hora_certa_tiers() -> None:
     assert blocked.recomendacao == "bloqueada_baixa_renda"
     assert blocked.cenarios == []
     assert blocked.bloqueio_motivo is not None
-    assert blocked.aviso_hora_certa is None
+    assert blocked.aviso_hora_certa is not None
+    assert "excluídas da transição automática" in blocked.aviso_hora_certa
 
-    # 3 faixas Tarifa Hora Certa + GD
+    # Blocker 1: mesmo com 1800 kWh, TSEE/Desconto Social é excluído da transição automática
+    blocked_1800 = run_aneel_tarifa_branca(
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("1800"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("0.90"),
+            tarifa_fora_ponta_kwh=Decimal("0.55"),
+            elegivel_tsee_ou_desconto_social=True,
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert blocked_1800.aviso_hora_certa is not None
+    assert "excluídas da transição automática" in blocked_1800.aviso_hora_certa
+    assert "2028-04" not in blocked_1800.aviso_hora_certa
+
+    # 3 faixas Tarifa Hora Certa + GD (inclui M-099 fator de conversão/compensação SCEE)
     f1 = run_aneel_tarifa_branca(
         AneelTarifaBrancaInput(
             consumo_mensal_kwh=Decimal("1800"),
@@ -53,6 +70,7 @@ def test_tarifa_branca_tsee_block_and_hora_certa_tiers() -> None:
     assert f1.aviso_geracao_distribuida is not None
     assert "31/12/2045" in f1.aviso_geracao_distribuida
     assert "05/04/2027" in f1.aviso_geracao_distribuida
+    assert "fator de conversão/compensação" in f1.aviso_geracao_distribuida
 
     f2 = run_aneel_tarifa_branca(
         AneelTarifaBrancaInput(
@@ -207,3 +225,94 @@ def test_tarifa_branca_validation_zero_pii_and_extra_forbid() -> None:
         reference_date=date(2026, 6, 15),
     )
     assert sci.elegivel_tarifa_branca is True
+
+
+def test_tarifa_branca_pr100_regressions() -> None:
+    # Blocker 3 + M-100: cosip sub-centavo -> tributos_aplicados=True e ressalva sem ICMS/PIS
+    sub_cosip = run_aneel_tarifa_branca(
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("0.90"),
+            tarifa_fora_ponta_kwh=Decimal("0.55"),
+            cosip_fixa_brl=Decimal("0.004"),
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert sub_cosip.tributos_aplicados is True
+    assert sub_cosip.cosip_aplicada_brl == Decimal("0.00")
+    assert any("sem tributos" in r for r in sub_cosip.ressalvas)
+
+    # M-100: parcial (somente ICMS informado)
+    partial_tax = run_aneel_tarifa_branca(
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("0.90"),
+            tarifa_fora_ponta_kwh=Decimal("0.55"),
+            icms_aliquota=Decimal("0.18"),
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert any("PIS/COFINS não informada" in r for r in partial_tax.ressalvas)
+
+    # icms_aliquota=0 -> divisor=None, tributos_aplicados=True
+    zero_icms = run_aneel_tarifa_branca(
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("0.90"),
+            tarifa_fora_ponta_kwh=Decimal("0.55"),
+            icms_aliquota=Decimal("0"),
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert zero_icms.tributos_aplicados is True
+    assert zero_icms.tributos_divisor is None
+
+    # M-101: break-even num <= 0 sem pct_inter_informado cita "conservador (15%)"
+    cons_over = run_aneel_tarifa_branca(
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("1.50"),
+            tarifa_fora_ponta_kwh=Decimal("0.60"),
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert cons_over.pct_ponta_equilibrio_max == Decimal("0.00")
+    assert any("conservador (15%)" in r for r in cons_over.ressalvas)
+    assert cons_over.recomendacao == "manter_convencional"
+
+    # Clamp em 100 - inter_ref
+    clamped = run_aneel_tarifa_branca(
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("1.50"),
+            tarifa_ponta_kwh=Decimal("1.20"),
+            tarifa_intermediario_kwh=Decimal("0.80"),
+            tarifa_fora_ponta_kwh=Decimal("0.50"),
+            pct_ponta_informado=Decimal("10"),
+            pct_inter_informado=Decimal("20"),
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert clamped.pct_ponta_equilibrio_max == Decimal("80.00")
+
+    # Empate exato branca == conv -> vantajosa=False
+    tie = run_aneel_tarifa_branca(
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("0.70"),
+            tarifa_intermediario_kwh=Decimal("0.70"),
+            tarifa_fora_ponta_kwh=Decimal("0.70"),
+        ),
+        reference_date=date(2026, 6, 15),
+    )
+    assert all(not c.vantajosa for c in tie.cenarios)
+    assert tie.recomendacao == "manter_convencional"

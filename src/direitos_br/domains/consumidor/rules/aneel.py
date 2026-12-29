@@ -778,10 +778,16 @@ def evaluate_aneel_tarifa_branca(
         "Sem medição horária real (curva de carga), a Tarifa Branca pode encarecer a conta "
         "caso o consumo no horário de ponta supere o ponto de equilíbrio.",
     ]
-    if not tributos_aplicados:
+    if inp.icms_aliquota is None and inp.piscofins_aliquota is None:
         ressalvas.append(
             "Tarifas homologadas pela ANEEL são valores sem tributos (ICMS, PIS/COFINS e COSIP); "
             "informe alíquotas para estimar a fatura final."
+        )
+    elif inp.icms_aliquota is None or inp.piscofins_aliquota is None:
+        faltantes = "ICMS" if inp.icms_aliquota is None else "PIS/COFINS"
+        ressalvas.append(
+            f"Alíquota de {faltantes} não informada: o valor estimado usa tarifas ANEEL "
+            f"sem {faltantes}."
         )
     if piso_aplicado:
         ressalvas.append(
@@ -792,7 +798,13 @@ def evaluate_aneel_tarifa_branca(
 
     # Aviso Tarifa Hora Certa (CP nº 46/2025, aprovada pela Diretoria ANEEL em 11/12/2026)
     aviso_hc: str | None = None
-    if inp.consumo_mensal_kwh >= Decimal(tb.hora_certa_faixa1_kwh):
+    if inp.elegivel_tsee_ou_desconto_social:
+        aviso_hc = (
+            "Tarifa Hora Certa: unidades TSEE e Desconto Social estão excluídas da transição "
+            "automática (aprovada em 11/12/2026, CP nº 46/2025; número final da REN no DOU "
+            "ainda pendente)."
+        )
+    elif inp.consumo_mensal_kwh >= Decimal(tb.hora_certa_faixa1_kwh):
         aviso_hc = (
             f"Tarifa Hora Certa: consumo >= {tb.hora_certa_faixa1_kwh} kWh/mês enquadra-se na "
             f"transição prevista para {tb.hora_certa_faixa1_mes} (aprovada em 11/12/2026, CP nº "
@@ -816,7 +828,9 @@ def evaluate_aneel_tarifa_branca(
         aviso_gd = (
             "Unidade com geração distribuída (SCEE): fontes secundárias apontam preservação "
             f"da GD I até {tb.hora_certa_gd1_preservacao_fim.strftime('%d/%m/%Y')}. "
-            f"{tb.hora_certa_gd_novos_nota}."
+            f"{tb.hora_certa_gd_novos_nota}. "
+            "Atenção ao fator de conversão/compensação entre postos tarifários no SCEE "
+            "(ex.: energia injetada fora ponta compensada no horário de ponta)."
         )
 
     if inp.elegivel_tsee_ou_desconto_social:
@@ -861,9 +875,14 @@ def evaluate_aneel_tarifa_branca(
         )
         if num <= _ZERO:
             pct_equilibrio = _ZERO
+            origem_inter = (
+                f"informado ({inter_ref}%)"
+                if inp.pct_inter_informado is not None
+                else f"conservador ({inter_ref}%)"
+            )
             ressalvas.append(
-                "Mesmo com 0% de consumo na ponta, o posto intermediário informado já iguala ou "
-                "supera o custo da tarifa convencional."
+                f"Mesmo com 0% de consumo na ponta, o posto intermediário {origem_inter} já "
+                "iguala ou supera o custo da tarifa convencional."
             )
         else:
             max_possible = Decimal(100) - inter_ref
@@ -960,7 +979,8 @@ def evaluate_aneel_tarifa_branca(
     if c_cons.vantajosa:
         recomendacao = "favoravel_com_cautela"
         resumo = (
-            f"Tarifa Branca vantajosa mesmo no cenário conservador (22% ponta: economia de "
+            f"Tarifa Branca vantajosa mesmo no cenário conservador "
+            f"({tb.perfil_conservador_ponta_pct}% ponta: economia de "
             f"R$ {abs(c_cons.diferenca_brl)}/mês)."
         )
     elif (c_inf is not None and c_inf.vantajosa) or c_otim.vantajosa:

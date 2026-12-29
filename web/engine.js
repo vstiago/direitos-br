@@ -63,5 +63,3 @@ export {
   evaluateProuniFies,
   evaluateSeguroDefeso,
 } from "./engines/educacao_pcd_cidadania.js";
-
-export { evaluateAneelTarifaBranca } from "./engines/consumidor.js";

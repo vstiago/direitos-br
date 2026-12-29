@@ -1850,13 +1850,30 @@ export function evaluateAneelTarifaBranca(consumidorBundle, rawInput = {}, refer
   const tb = cParams.aneel.tarifa_branca;
 
   const consumo = reqNonNegDec(rawInput.consumo_mensal_kwh ?? "0", "consumo_mensal_kwh");
+  if (decCmp(consumo.dec, { intVal: 1_000_000n, scale: 0 }) > 0) {
+    throw new Error("consumo_mensal_kwh excede o limite máximo (1000000).");
+  }
   const tipoLigacao = rawInput.tipo_ligacao ?? "monofasico";
+  if (!["monofasico", "bifasico", "trifasico"].includes(tipoLigacao)) {
+    throw new Error(
+      `tipo_ligacao inválido: '${tipoLigacao}'. Use 'monofasico', 'bifasico' ou 'trifasico'.`,
+    );
+  }
+  const d1000 = { intVal: 1000n, scale: 0 };
   const tConv = reqNonNegDec(rawInput.tarifa_convencional_kwh, "tarifa_convencional_kwh", {
     gtZero: true,
   });
   const tPonta = reqNonNegDec(rawInput.tarifa_ponta_kwh, "tarifa_ponta_kwh");
   const tInter = reqNonNegDec(rawInput.tarifa_intermediario_kwh, "tarifa_intermediario_kwh");
   const tFp = reqNonNegDec(rawInput.tarifa_fora_ponta_kwh, "tarifa_fora_ponta_kwh");
+  if (
+    decCmp(tConv.dec, d1000) > 0 ||
+    decCmp(tPonta.dec, d1000) > 0 ||
+    decCmp(tInter.dec, d1000) > 0 ||
+    decCmp(tFp.dec, d1000) > 0
+  ) {
+    throw new Error("Tarifas excedem o limite máximo (1000 R$/kWh).");
+  }
 
   const pctPontaInf = optNonNegDec(rawInput.pct_ponta_informado, "pct_ponta_informado");
   const pctInterInf = optNonNegDec(rawInput.pct_inter_informado, "pct_inter_informado");
@@ -1893,8 +1910,11 @@ export function evaluateAneelTarifaBranca(consumidorBundle, rawInput = {}, refer
 
   const cosipRaw = optNonNegDec(rawInput.cosip_fixa_brl ?? "0.00", "cosip_fixa_brl");
   const cosipDec = cosipRaw !== null ? cosipRaw.dec : d0;
+  if (decCmp(cosipDec, { intVal: 10_000n, scale: 0 }) > 0) {
+    throw new Error("cosip_fixa_brl excede o limite máximo (10000).");
+  }
   const cosipCents = decToCents(cosipDec);
-  const tributosAplicados = icms !== null || pis !== null || cosipCents > 0n;
+  const tributosAplicados = icms !== null || pis !== null || cosipDec.intVal > 0n;
   const divisor = decCmp(aliqTotal, d0) > 0 ? decSub(d1, aliqTotal) : null;
   if (divisor !== null && divisor.intVal <= 0n) {
     throw new Error("Divisor tributário (1 - ICMS - PIS/COFINS) deve ser positivo.");
@@ -1917,10 +1937,17 @@ export function evaluateAneelTarifaBranca(consumidorBundle, rawInput = {}, refer
     "Sem medição horária real (curva de carga), a Tarifa Branca pode encarecer a conta " +
       "caso o consumo no horário de ponta supere o ponto de equilíbrio.",
   ];
-  if (!tributosAplicados) {
+  const elegivelBaixaRenda = boolDefault(rawInput.elegivel_tsee_ou_desconto_social, false);
+  if (icms === null && pis === null) {
     ressalvas.push(
       "Tarifas homologadas pela ANEEL são valores sem tributos (ICMS, PIS/COFINS e COSIP); " +
         "informe alíquotas para estimar a fatura final.",
+    );
+  } else if (icms === null || pis === null) {
+    const faltantes = icms === null ? "ICMS" : "PIS/COFINS";
+    ressalvas.push(
+      `Alíquota de ${faltantes} não informada: o valor estimado usa tarifas ANEEL ` +
+        `sem ${faltantes}.`,
     );
   }
   if (pisoAplicado) {
@@ -1932,7 +1959,12 @@ export function evaluateAneelTarifaBranca(consumidorBundle, rawInput = {}, refer
   }
 
   let avisoHc = null;
-  if (decCmp(consumo.dec, { intVal: BigInt(tb.hora_certa_faixa1_kwh), scale: 0 }) >= 0) {
+  if (elegivelBaixaRenda) {
+    avisoHc =
+      "Tarifa Hora Certa: unidades TSEE e Desconto Social estão excluídas da transição " +
+      "automática (aprovada em 11/12/2026, CP nº 46/2025; número final da REN no DOU " +
+      "ainda pendente).";
+  } else if (decCmp(consumo.dec, { intVal: BigInt(tb.hora_certa_faixa1_kwh), scale: 0 }) >= 0) {
     avisoHc =
       `Tarifa Hora Certa: consumo >= ${tb.hora_certa_faixa1_kwh} kWh/mês enquadra-se na ` +
       `transição prevista para ${tb.hora_certa_faixa1_mes} (aprovada em 11/12/2026, CP nº ` +
@@ -1954,12 +1986,14 @@ export function evaluateAneelTarifaBranca(consumidorBundle, rawInput = {}, refer
     avisoGd =
       "Unidade com geração distribuída (SCEE): fontes secundárias apontam preservação " +
       `da GD I até ${formatBrDate(tb.hora_certa_gd1_preservacao_fim)}. ` +
-      `${tb.hora_certa_gd_novos_nota}.`;
+      `${tb.hora_certa_gd_novos_nota}. ` +
+      "Atenção ao fator de conversão/compensação entre postos tarifários no SCEE " +
+      "(ex.: energia injetada fora ponta compensada no horário de ponta).";
   }
 
   const divisorStr = divisor !== null ? decFormatExact(divisor) : null;
 
-  if (boolDefault(rawInput.elegivel_tsee_ou_desconto_social, false)) {
+  if (elegivelBaixaRenda) {
     const bloqueio =
       "Unidade elegível à Baixa Renda (TSEE ou Desconto Social) não pode optar pela " +
       "Tarifa Branca (vedação da REN ANEEL nº 1.000/2021).";
@@ -1998,9 +2032,13 @@ export function evaluateAneelTarifaBranca(consumidorBundle, rawInput = {}, refer
     );
     if (num.intVal <= 0n) {
       pctEquilibrio = "0.00";
+      const origemInter =
+        pctInterInf !== null
+          ? `informado (${decFormatExact(interRef)}%)`
+          : `conservador (${decFormatExact(interRef)}%)`;
       ressalvas.push(
-        "Mesmo com 0% de consumo na ponta, o posto intermediário informado já iguala ou " +
-          "supera o custo da tarifa convencional.",
+        `Mesmo com 0% de consumo na ponta, o posto intermediário ${origemInter} já ` +
+          "iguala ou supera o custo da tarifa convencional.",
       );
     } else {
       const maxPossible = decSub(d100, interRef);
@@ -2073,7 +2111,8 @@ export function evaluateAneelTarifaBranca(consumidorBundle, rawInput = {}, refer
     const absDiff = fromCents(toCents(cCons.diferenca_brl) < 0n ? -toCents(cCons.diferenca_brl) : toCents(cCons.diferenca_brl));
     recomendacao = "favoravel_com_cautela";
     resumo =
-      `Tarifa Branca vantajosa mesmo no cenário conservador (22% ponta: economia de ` +
+      `Tarifa Branca vantajosa mesmo no cenário conservador ` +
+      `(${tb.perfil_conservador_ponta_pct}% ponta: economia de ` +
       `R$ ${absDiff}/mês).`;
   } else if ((cInf !== null && cInf.vantajosa) || cOtim.vantajosa) {
     const eqTxt = pctEquilibrio !== null ? `${pctEquilibrio}%` : "N/A";
