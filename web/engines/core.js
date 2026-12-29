@@ -186,6 +186,9 @@ export function parseDecimalParts(raw) {
   if (!str) {
     return { intVal: 0n, scale: 0 };
   }
+  if (str.length > 64) {
+    throw new Error(`Valor decimal excede limite seguro de comprimento (64 chars).`);
+  }
   // Aceita notação pt-BR com vírgula decimal caso o usuário digite no navegador
   if (str.includes(",") && !str.includes(".")) {
     str = str.replace(",", ".");
