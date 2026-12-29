@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
@@ -275,6 +276,176 @@ class AnacVooResult(BaseModel):
     aviso_legal: str
 
 
+class ProdistEventoInput(StrictZeroPIIModel):
+    """Evento individual de interrupção para apuração independente de DICRI ou DISE."""
+
+    duracao_horas: Decimal = Field(
+        ge=Decimal("0.0"),
+        le=Decimal("2000.0"),
+        description="Duração contínua da interrupção do evento em horas.",
+    )
+    dicri_limite_horas: Decimal | None = Field(
+        default=None,
+        gt=Decimal("0.0"),
+        le=Decimal("2000.0"),
+        description="Limite individual DICRI aplicável ao conjunto/tensão (horas).",
+    )
+    dia_critico: bool = Field(
+        default=False,
+        description="True se o evento ocorreu em dia crítico (apuração DICRI).",
+    )
+    situacao_emergencia: bool = Field(
+        default=False,
+        description=(
+            "True se o evento ocorreu em situação de emergência (REN 1.137/2025 — DISE; "
+            "não expurgável acima de 24h urbana / 48h rural)."
+        ),
+    )
+    data_evento: date | None = Field(
+        default=None,
+        description="Data de início do evento (YYYY-MM-DD) para checagem de vigência DISE.",
+    )
+    expurgo_item_178_180a: bool = Field(
+        default=False,
+        description=(
+            "True para eventos expurgáveis (falha interna, inadimplência, racionamento, "
+            "alívio de carga ONS ou origem externa — itens 178/180-A PRODIST Mód. 8)."
+        ),
+    )
+
+
+class ProdistCompensacaoInput(StrictZeroPIIModel):
+    """Entrada anônima para cálculo financeiro determinístico PRODIST Módulo 8 v14."""
+
+    grupo_tensao: Literal["bt", "mt", "at"] = Field(
+        default="bt",
+        description="Grupo de tensão da unidade consumidora ('bt', 'mt' ou 'at').",
+    )
+    janela: Literal["mensal", "trimestral", "anual"] = Field(
+        default="mensal",
+        description="Janela de apuração de DIC/FIC/DMIC ('mensal', 'trimestral' ou 'anual').",
+    )
+    dic_apurado_horas: Decimal = Field(
+        default=Decimal("0.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("8760.0"),
+        description="Indicador DIC apurado na janela (horas).",
+    )
+    dic_limite_horas: Decimal | None = Field(
+        default=None,
+        gt=Decimal("0.0"),
+        le=Decimal("8760.0"),
+        description="Limite DICp da unidade na janela (horas); obrigatório para cálculo de FIC.",
+    )
+    fic_apurado: int | None = Field(
+        default=None,
+        ge=0,
+        le=10000,
+        description="Indicador FIC apurado na janela (contagem adimensional de interrupções).",
+    )
+    fic_limite: int | None = Field(
+        default=None,
+        gt=0,
+        le=10000,
+        description="Limite FICp da unidade na janela (contagem adimensional de interrupções).",
+    )
+    dmic_apurado_horas: Decimal = Field(
+        default=Decimal("0.0"),
+        ge=Decimal("0.0"),
+        le=Decimal("8760.0"),
+        description="Indicador DMIC apurado na janela (horas).",
+    )
+    dmic_limite_horas: Decimal | None = Field(
+        default=None,
+        gt=Decimal("0.0"),
+        le=Decimal("8760.0"),
+        description="Limite DMICp da unidade na janela (horas).",
+    )
+    ja_compensado_na_janela_brl: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor já compensado anteriormente na mesma janela para abatimento (R$).",
+    )
+    eusdb_medio_brl: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        description="Modo direto: EUSDBmédio (parcela TUSD Fio B) informado na fatura (R$).",
+    )
+    consumo_medio_kwh: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.0"),
+        description="Consumo médio mensal (kWh) para cálculo de EUSDBmédio (BT/A4).",
+    )
+    tusd_fio_b_kwh: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.0"),
+        description="Tarifa TUSD Fio B em R$/kWh para cálculo de EUSDBmédio.",
+    )
+    demanda_contratada_kw: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.0"),
+        description="Demanda contratada (kW) para cálculo de EUSDBmédio em A4.",
+    )
+    tusd_fio_b_kw: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.0"),
+        description="Parcela TUSD Fio B de demanda (R$/kW) para cálculo em A4.",
+    )
+    fatura_media_brl: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        description="Modo aproximado: fatura média mensal (R$) usada como proxy com alerta.",
+    )
+    tsee_consumo_ate_80kwh: bool = Field(
+        default=False,
+        description="Indica unidade TSEE isenta <= 80 kWh (gera alerta de base pré-subsídio CDE).",
+    )
+    expurgo_item_178_180a: bool = Field(
+        default=False,
+        description=(
+            "True quando a janela inteira é expurgável (itens 178/180-A); não expurga eventos "
+            "DISE em situação de emergência sem marcação própria de expurgo."
+        ),
+    )
+    eventos: list[ProdistEventoInput] = Field(
+        default_factory=list,
+        description="Eventos individuais para apuração independente de DICRI e DISE.",
+    )
+
+
+class ProdistCompensacaoResult(BaseModel):
+    """Memória de cálculo determinística PRODIST Módulo 8 Versão 14."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    modo_eusdb: Literal[
+        "direto",
+        "calculado_kwh",
+        "calculado_a4",
+        "estimativa_fatura",
+        "indisponivel",
+    ]
+    eusdb_aproximado: bool
+    eusdb_medio_utilizado_brl: Decimal | None = None
+    janela: Literal["mensal", "trimestral", "anual"]
+    grupo_tensao: Literal["bt", "mt", "at"]
+    compensacao_dic_brl: Decimal
+    compensacao_fic_brl: Decimal
+    compensacao_dmic_brl: Decimal
+    indicador_vencedor_janela: Literal["dic", "fic", "dmic", "nenhum"]
+    maior_indicador_janela_brl: Decimal
+    ja_compensado_descontado_brl: Decimal
+    compensacao_janela_liquida_brl: Decimal
+    compensacao_dicri_brl: Decimal
+    compensacao_dise_brl: Decimal | None = None
+    teto_18x_eusdb_brl: Decimal | None = None
+    total_compensacao_estimada_brl: Decimal
+    abaixo_piso_minimo: bool
+    teto_18x_atingido: bool
+    expurgado: bool
+    ressalvas: list[str]
+
+
 class AneelEnergiaInput(StrictZeroPIIModel):
     """Entrada anônima para direitos do consumidor de energia elétrica (ANEEL REN 1.000/2021)."""
 
@@ -325,6 +496,21 @@ class AneelEnergiaInput(StrictZeroPIIModel):
         le=Decimal("1000.0"),
         description="Horas decorridas desde solicitação ou quitação para religação.",
     )
+    data_ocorrencia: date | None = Field(
+        default=None,
+        description="Data do evento/dano (YYYY-MM-DD) para corte temporal da REN 1.137/2025.",
+    )
+    ocorreu_em_emergencia_ou_calamidade: bool = Field(
+        default=False,
+        description=(
+            "Indica se o dano elétrico (PID) ocorreu durante emergência/calamidade "
+            "(art. 621, VIII revogado pela REN 1.137/2025 desde 30/10/2025)."
+        ),
+    )
+    compensacao_prodist: ProdistCompensacaoInput | None = Field(
+        default=None,
+        description="Dados opcionais para cálculo determinístico PRODIST Módulo 8 v14.",
+    )
 
 
 class AneelEnergiaResult(BaseModel):
@@ -347,6 +533,7 @@ class AneelEnergiaResult(BaseModel):
     compensacao_fatura_cabivel: bool
     prazo_religacao_horas: int
     religacao_gratuita: bool
+    calculo_compensacao: ProdistCompensacaoResult | None = None
     direitos_aplicaveis: list[str]
     prazos: list[StatutoryDeadline]
     citacoes: list[LegalCitation]
@@ -600,4 +787,7 @@ __all__ = [
     "CdcResult",
     "ConsumidorStatus",
     "JecRoutingInfo",
+    "ProdistCompensacaoInput",
+    "ProdistCompensacaoResult",
+    "ProdistEventoInput",
 ]
