@@ -431,14 +431,14 @@ def test_conditional_mcp_http_and_cli_with_and_without_catalog(
         ["saude", "anvisa-genericos", "--consulta", "Glifage", "--json"],
     )
     assert res_cli_anvisa.exit_code == 0, res_cli_anvisa.output
-    assert json.loads(res_cli_anvisa.output)["total_genericos_encontrados"] == 1
+    assert json.loads(res_cli_anvisa.stdout)["total_genericos_encontrados"] == 1
 
     res_cli_cnes = runner.invoke(
         main,
         ["saude", "cnes-unidades", "--uf", "SP", "--categoria", "upa", "--json"],
     )
     assert res_cli_cnes.exit_code == 0, res_cli_cnes.output
-    assert json.loads(res_cli_cnes.output)["unidades"][0]["co_cnes"] == "1000002"
+    assert json.loads(res_cli_cnes.stdout)["unidades"][0]["co_cnes"] == "1000002"
 
     async def _check_mcp_with_catalog() -> None:
         all_srv = create_mcp_server()

@@ -647,7 +647,7 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
 
     res_saude_params = runner.invoke(main, ["saude", "params", "--date", "2026-10-15", "--json"])
     assert res_saude_params.exit_code == 0
-    saude_params_json = json.loads(res_saude_params.output)
+    saude_params_json = json.loads(res_saude_params.stdout)
     assert saude_params_json["vigente"]["meta"]["version"] == "2026-10"
     assert saude_params_json["vigente"]["farmacia_popular"]["total_itens_gratuitos"] == 41
     assert len(saude_params_json["versoes_disponiveis"]) == 3
@@ -680,7 +680,7 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
         ],
     )
     assert res_saude_fp.exit_code == 0
-    fp_json = json.loads(res_saude_fp.output)
+    fp_json = json.loads(res_saude_fp.stdout)
     assert fp_json["status"] == "direito_configurado"
     assert fp_json["elegivel"] is True
     assert fp_json["gratuidade_percentual"] == 100
@@ -707,7 +707,7 @@ def test_cli_phase2_commands(tmp_path: Path) -> None:
         ],
     )
     assert res_saude_ren.exit_code == 0
-    ren_json = json.loads(res_saude_ren.output)
+    ren_json = json.loads(res_saude_ren.stdout)
     assert ren_json["componente_roteado"] == "ceaf_1a"
     assert ren_json["vigencia_autorizacao_meses"] == 6
 

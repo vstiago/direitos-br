@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from direitos_br.core.citations import AVISO_LEGAL_SAUDE, LegalCitation
+from direitos_br.domains.saude._deprecation import warn_saude_domain_deprecated
 from direitos_br.domains.saude.catalog.models import (
     CnesUnidadeItem,
     CnesUnidadesInput,
@@ -68,6 +69,7 @@ def query_cnes_unidades(
     db_path: Path | None = None,
 ) -> CnesUnidadesResult:
     """Localiza unidades SUS ativas (UBS, UPA, CAPS, Farmácia SUS) por UF, IBGE ou raio."""
+    warn_saude_domain_deprecated("query_cnes_unidades")
     conn = open_saude_db(db_path)
     ibge_6 = inp.codigo_ibge[:6] if inp.codigo_ibge is not None else None
     has_geo = inp.latitude is not None and inp.longitude is not None

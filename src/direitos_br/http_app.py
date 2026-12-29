@@ -231,6 +231,8 @@ class _SecurityHeadersMiddleware:
             or path.startswith("/mcp/")
         )
 
+        saude_deprecated = path.startswith("/api/v1/saude/")
+
         async def _send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
@@ -240,6 +242,11 @@ class _SecurityHeadersMiddleware:
                 headers.setdefault("x-robots-tag", "noindex, nofollow")
                 if no_store:
                     headers["cache-control"] = "no-store"
+                if saude_deprecated:
+                    headers["Deprecation"] = "true"
+                    headers["Link"] = (
+                        '<https://vstiago.github.io/saude-br/>; rel="successor-version"'
+                    )
             await send(message)
 
         await self.app(scope, receive, _send_wrapper)

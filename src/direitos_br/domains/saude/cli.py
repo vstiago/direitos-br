@@ -11,6 +11,7 @@ from typing import Any, cast
 import click
 from pydantic import BaseModel, ValidationError
 
+from direitos_br.domains.saude._deprecation import SAUDE_DEPRECATION_SHORT_NOTE
 from direitos_br.domains.saude.catalog import (
     AnvisaGenericosInput,
     CnesUnidadesInput,
@@ -125,6 +126,7 @@ def _emit_result(title: str, result: BaseModel, *, as_json: bool) -> None:
 @click.group("saude")
 def saude_group() -> None:
     """Saúde & SUS (Farmácia Popular, RENAME CBAF/CESAF/CEAF e Falta de Medicamento)."""
+    click.echo(SAUDE_DEPRECATION_SHORT_NOTE, err=True)
 
 
 @saude_group.command("params")
