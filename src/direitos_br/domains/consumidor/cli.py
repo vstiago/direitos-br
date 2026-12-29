@@ -11,10 +11,18 @@ from typing import Any, Literal, cast
 import click
 from pydantic import BaseModel, ValidationError
 
+from direitos_br.domains.consumidor.catalog import (
+    AneelCatalogUnavailableError,
+    AneelDistribuidoraTarifa,
+    find_distribuidora_by_cnpj,
+    find_distribuidora_by_sigla,
+    list_distribuidoras_by_uf,
+)
 from direitos_br.domains.consumidor.engine import (
     run_anac_voo,
     run_anatel_telecom,
     run_aneel_energia,
+    run_aneel_tarifa_branca,
     run_ans_plano_saude,
     run_cdc,
 )
@@ -22,13 +30,38 @@ from direitos_br.domains.consumidor.models import (
     AnacVooInput,
     AnatelTelecomInput,
     AneelEnergiaInput,
+    AneelTarifaBrancaInput,
     AnsPlanoSaudeInput,
     CdcInput,
+    ProdistCompensacaoInput,
+    ProdistEventoInput,
 )
 from direitos_br.domains.consumidor.params import (
     list_consumidor_parameter_versions,
     load_consumidor_params,
 )
+
+
+def _lookup_distribuidora(
+    identifier: str,
+    *,
+    data_dir: Path | None = None,
+) -> AneelDistribuidoraTarifa:
+    cleaned = identifier.strip()
+    digits = "".join(ch for ch in cleaned if ch.isdigit())
+    try:
+        dist = (
+            find_distribuidora_by_cnpj(cleaned, data_dir=data_dir)
+            if len(digits) in {11, 14}
+            else find_distribuidora_by_sigla(cleaned, data_dir=data_dir)
+        )
+    except (AneelCatalogUnavailableError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    if dist is None:
+        raise click.ClickException(
+            f"Distribuidora '{identifier}' não encontrada no catálogo offline ANEEL."
+        )
+    return dist
 
 
 def _parse_optional_date(raw_date: str | None) -> date | None:
@@ -349,6 +382,39 @@ def consumidor_anac_cmd(
 @click.option("--origem-externa", is_flag=True, default=False)
 @click.option("--violou-dic-fic-dmic", is_flag=True, default=False)
 @click.option("--horas-religacao", default="0.0", show_default=True)
+@click.option("--dic", default=None, help="DIC apurado (horas) para PRODIST Mód. 8.")
+@click.option("--dic-limite", default=None, help="Limite DICp (horas).")
+@click.option("--fic", type=int, default=None, help="FIC apurado (interrupções).")
+@click.option("--fic-limite", type=int, default=None, help="Limite FICp (interrupções).")
+@click.option("--dmic", default=None, help="DMIC apurado (horas).")
+@click.option("--dmic-limite", default=None, help="Limite DMICp (horas).")
+@click.option("--dicri", default=None, help="Duração em dia crítico DICRI (horas).")
+@click.option("--dicri-limite", default=None, help="Limite DICRI (horas).")
+@click.option("--dise", default=None, help="Duração em situação de emergência DISE (horas).")
+@click.option("--dise-limite", default=None, help="Reservado para documentação de limite DISE.")
+@click.option(
+    "--janela",
+    type=click.Choice(["mensal", "trimestral", "anual"]),
+    default="mensal",
+    show_default=True,
+)
+@click.option(
+    "--tensao",
+    type=click.Choice(["bt", "mt", "at"]),
+    default="bt",
+    show_default=True,
+)
+@click.option("--eusdb", default=None, help="EUSDBmédio direto em R$.")
+@click.option("--consumo-kwh", default=None, help="Consumo médio mensal (kWh).")
+@click.option("--distribuidora", default=None, help="Sigla ou CNPJ da distribuidora (offline).")
+@click.option("--ja-compensado", default="0.00", show_default=True)
+@click.option("--data-evento", default=None, help="Data do evento DICRI/DISE (YYYY-MM-DD).")
+@click.option(
+    "--data-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Diretório opcional do catálogo offline ANEEL.",
+)
 @click.option(
     "--input-json",
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
@@ -366,12 +432,104 @@ def consumidor_aneel_cmd(
     origem_externa: bool,
     violou_dic_fic_dmic: bool,
     horas_religacao: str,
+    dic: str | None,
+    dic_limite: str | None,
+    fic: int | None,
+    fic_limite: int | None,
+    dmic: str | None,
+    dmic_limite: str | None,
+    dicri: str | None,
+    dicri_limite: str | None,
+    dise: str | None,
+    dise_limite: str | None,
+    janela: str,
+    tensao: str,
+    eusdb: str | None,
+    consumo_kwh: str | None,
+    distribuidora: str | None,
+    ja_compensado: str,
+    data_evento: str | None,
+    data_dir: Path | None,
     input_json: Path | None,
     reference_date_str: str | None,
     as_json: bool,
 ) -> None:
-    """Avalia direitos em energia elétrica (ANEEL REN nº 1.000/2021)."""
+    """Avalia direitos em energia elétrica (ANEEL REN nº 1.000/2021 e PRODIST Mód. 8)."""
     ref_date = _parse_optional_date(reference_date_str)
+    ev_date = _parse_optional_date(data_evento)
+
+    compensacao_prodist: ProdistCompensacaoInput | None = None
+    has_prodist = any(
+        x is not None
+        for x in (dic, dic_limite, fic, fic_limite, dmic, dmic_limite, dicri, dise, eusdb)
+    ) or (distribuidora is not None and tipo_ocorrencia == "interrupcao_continuidade")
+    if input_json is None and has_prodist:
+        resolved_eusdb = _parse_decimal(eusdb, label="eusdb") if eusdb is not None else None
+        resolved_consumo = (
+            _parse_decimal(consumo_kwh, label="consumo-kwh") if consumo_kwh is not None else None
+        )
+        tusd_fio_b_kwh: Decimal | None = None
+        if resolved_eusdb is None and distribuidora is not None:
+            if resolved_consumo is None:
+                raise click.ClickException(
+                    "Informe `--consumo-kwh` junto com `--distribuidora` para estimar EUSDBmédio."
+                )
+            dist = _lookup_distribuidora(distribuidora, data_dir=data_dir)
+            if dist.b1 is None or dist.b1.fio_b_kwh is None:
+                raise click.ClickException(
+                    f"Distribuidora '{dist.sigla}' sem TUSD Fio B B1 no catálogo offline."
+                )
+            tusd_fio_b_kwh = dist.b1.fio_b_kwh
+
+        eventos: list[ProdistEventoInput] = []
+        if dicri is not None:
+            eventos.append(
+                ProdistEventoInput(
+                    duracao_horas=_parse_decimal(dicri, label="dicri"),
+                    dicri_limite_horas=(
+                        _parse_decimal(dicri_limite, label="dicri-limite")
+                        if dicri_limite is not None
+                        else None
+                    ),
+                    dia_critico=True,
+                    data_evento=ev_date,
+                )
+            )
+        if dise is not None:
+            _ = dise_limite  # gatilho DISE usa regra regulamentar urbana/rural
+            eventos.append(
+                ProdistEventoInput(
+                    duracao_horas=_parse_decimal(dise, label="dise"),
+                    situacao_emergencia=True,
+                    data_evento=ev_date,
+                )
+            )
+        compensacao_prodist = ProdistCompensacaoInput(
+            grupo_tensao=cast(Literal["bt", "mt", "at"], tensao),
+            janela=cast(Literal["mensal", "trimestral", "anual"], janela),
+            dic_apurado_horas=(
+                _parse_decimal(dic, label="dic") if dic is not None else Decimal("0.0")
+            ),
+            dic_limite_horas=(
+                _parse_decimal(dic_limite, label="dic-limite") if dic_limite is not None else None
+            ),
+            fic_apurado=fic,
+            fic_limite=fic_limite,
+            dmic_apurado_horas=(
+                _parse_decimal(dmic, label="dmic") if dmic is not None else Decimal("0.0")
+            ),
+            dmic_limite_horas=(
+                _parse_decimal(dmic_limite, label="dmic-limite")
+                if dmic_limite is not None
+                else None
+            ),
+            ja_compensado_na_janela_brl=_parse_decimal(ja_compensado, label="ja-compensado"),
+            eusdb_medio_brl=resolved_eusdb,
+            consumo_medio_kwh=resolved_consumo if resolved_eusdb is None else None,
+            tusd_fio_b_kwh=tusd_fio_b_kwh,
+            eventos=eventos,
+        )
+
     model = _load_or_build_model(
         input_json,
         AneelEnergiaInput,
@@ -388,6 +546,7 @@ def consumidor_aneel_cmd(
                 horas_religacao,
                 label="horas-religacao",
             ),
+            "compensacao_prodist": compensacao_prodist,
         },
     )
     try:
@@ -395,6 +554,185 @@ def consumidor_aneel_cmd(
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
     _emit_result("ANEEL REN 1.000 — Energia Elétrica", res, as_json=as_json)
+
+
+@consumidor_group.command("aneel-tarifa-branca")
+@click.option("--consumo-kwh", required=True, help="Consumo médio mensal (kWh).")
+@click.option(
+    "--ligacao",
+    type=click.Choice(["monofasico", "bifasico", "trifasico"]),
+    default="monofasico",
+    show_default=True,
+)
+@click.option("--distribuidora", default=None, help="Sigla ou CNPJ da distribuidora (offline).")
+@click.option("--tarifa-conv", default=None, help="Tarifa Convencional TUSD+TE (R$/kWh).")
+@click.option("--tarifa-ponta", default=None, help="Tarifa Branca Ponta (R$/kWh).")
+@click.option("--tarifa-inter", default=None, help="Tarifa Branca Intermediário (R$/kWh).")
+@click.option("--tarifa-fp", default=None, help="Tarifa Branca Fora Ponta (R$/kWh).")
+@click.option("--ponta-pct", default=None, help="Percentual opcional na Ponta (0-100).")
+@click.option("--inter-pct", default=None, help="Percentual opcional no Intermediário (0-100).")
+@click.option("--icms", default=None, help="Alíquota ICMS decimal (ex.: 0.18).")
+@click.option("--piscofins", default=None, help="Alíquota PIS/COFINS decimal (ex.: 0.05).")
+@click.option("--cosip", default="0.00", show_default=True, help="COSIP fixa mensal (R$).")
+@click.option("--gd", is_flag=True, default=False, help="Possui geração distribuída (SCEE).")
+@click.option("--tsee", is_flag=True, default=False, help="Elegível TSEE / Desconto Social.")
+@click.option(
+    "--data-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Diretório opcional do catálogo offline ANEEL.",
+)
+@click.option("--date", "reference_date_str", default=None)
+@click.option("--json", "as_json", is_flag=True)
+def consumidor_aneel_tarifa_branca_cmd(
+    consumo_kwh: str,
+    ligacao: str,
+    distribuidora: str | None,
+    tarifa_conv: str | None,
+    tarifa_ponta: str | None,
+    tarifa_inter: str | None,
+    tarifa_fp: str | None,
+    ponta_pct: str | None,
+    inter_pct: str | None,
+    icms: str | None,
+    piscofins: str | None,
+    cosip: str,
+    gd: bool,
+    tsee: bool,
+    data_dir: Path | None,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Simulador conservador de Tarifa Branca e aviso Tarifa Hora Certa (CP 46/2025)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    conv_v = _parse_decimal(tarifa_conv, label="tarifa-conv") if tarifa_conv else None
+    ponta_v = _parse_decimal(tarifa_ponta, label="tarifa-ponta") if tarifa_ponta else None
+    inter_v = _parse_decimal(tarifa_inter, label="tarifa-inter") if tarifa_inter else None
+    fp_v = _parse_decimal(tarifa_fp, label="tarifa-fp") if tarifa_fp else None
+
+    if distribuidora is not None and any(v is None for v in (conv_v, ponta_v, inter_v, fp_v)):
+        dist = _lookup_distribuidora(distribuidora, data_dir=data_dir)
+        b1 = dist.b1
+        branca = b1.branca if b1 is not None else None
+        if conv_v is None and b1 is not None and b1.conv is not None:
+            conv_v = b1.conv.total_kwh
+        if ponta_v is None and branca is not None and branca.p is not None:
+            ponta_v = branca.p.total_kwh
+        if inter_v is None and branca is not None and branca.i is not None:
+            inter_v = branca.i.total_kwh
+        if fp_v is None and branca is not None and branca.fp is not None:
+            fp_v = branca.fp.total_kwh
+
+    if conv_v is None or ponta_v is None or inter_v is None or fp_v is None:
+        raise click.ClickException(
+            "Informe `--tarifa-conv`, `--tarifa-ponta`, `--tarifa-inter` e `--tarifa-fp` "
+            "ou use `--distribuidora` com catálogo offline disponível."
+        )
+
+    try:
+        model = AneelTarifaBrancaInput(
+            consumo_mensal_kwh=_parse_decimal(consumo_kwh, label="consumo-kwh"),
+            tipo_ligacao=cast(Literal["monofasico", "bifasico", "trifasico"], ligacao),
+            tarifa_convencional_kwh=conv_v,
+            tarifa_ponta_kwh=ponta_v,
+            tarifa_intermediario_kwh=inter_v,
+            tarifa_fora_ponta_kwh=fp_v,
+            pct_ponta_informado=_parse_decimal(ponta_pct, label="ponta-pct") if ponta_pct else None,
+            pct_inter_informado=_parse_decimal(inter_pct, label="inter-pct") if inter_pct else None,
+            icms_aliquota=_parse_decimal(icms, label="icms") if icms is not None else None,
+            piscofins_aliquota=(
+                _parse_decimal(piscofins, label="piscofins") if piscofins is not None else None
+            ),
+            cosip_fixa_brl=_parse_decimal(cosip, label="cosip"),
+            possui_geracao_distribuida=gd,
+            elegivel_tsee_ou_desconto_social=tsee,
+        )
+        res = run_aneel_tarifa_branca(model, reference_date=ref_date)
+    except (ValidationError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(res.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        return
+    click.echo("ANEEL — Simulador Conservador de Tarifa Branca")
+    click.echo(f"  Recomendação: {res.recomendacao}")
+    click.echo(f"  Resumo: {res.resumo}")
+    if res.pct_ponta_equilibrio_max is not None:
+        click.echo(f"  Break-even ponta máx.: {res.pct_ponta_equilibrio_max}%")
+    if res.aviso_hora_certa:
+        click.echo(f"  Hora Certa: {res.aviso_hora_certa}")
+    if res.aviso_geracao_distribuida:
+        click.echo(f"  GD/SCEE: {res.aviso_geracao_distribuida}")
+
+
+@consumidor_group.command("aneel-tarifas")
+@click.option("--uf", default=None, help="Filtra distribuidoras por UF (ex.: SP).")
+@click.option("--sigla", default=None, help="Busca distribuidora por sigla normalizada.")
+@click.option("--cnpj", default=None, help="Busca distribuidora por CNPJ (14 dígitos).")
+@click.option(
+    "--data-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Diretório opcional do catálogo offline ANEEL.",
+)
+@click.option("--json", "as_json", is_flag=True)
+def consumidor_aneel_tarifas_cmd(
+    uf: str | None,
+    sigla: str | None,
+    cnpj: str | None,
+    data_dir: Path | None,
+    as_json: bool,
+) -> None:
+    """Consulta o catálogo offline verificado de tarifas ANEEL (ODbL)."""
+    if not uf and not sigla and not cnpj:
+        raise click.ClickException("Informe ao menos `--uf`, `--sigla` ou `--cnpj`.")
+    try:
+        items: list[AneelDistribuidoraTarifa]
+        if cnpj:
+            found = find_distribuidora_by_cnpj(cnpj, data_dir=data_dir)
+            items = [found] if found is not None else []
+        elif sigla:
+            found = find_distribuidora_by_sigla(sigla, data_dir=data_dir)
+            items = [found] if found is not None else []
+        else:
+            assert uf is not None
+            items = list_distribuidoras_by_uf(uf, data_dir=data_dir)
+    except (AneelCatalogUnavailableError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(
+            json.dumps(
+                {
+                    "total": len(items),
+                    "license": "ODbL",
+                    "distribuidoras": [d.model_dump(mode="json") for d in items],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return
+    if not items:
+        click.echo("Nenhuma distribuidora encontrada para o filtro informado.")
+        return
+    click.echo(f"Catálogo ANEEL (ODbL) — {len(items)} distribuidora(s):")
+    for dist in items:
+        b1_str = (
+            f"B1={dist.b1.conv.total_kwh}/kWh"
+            if dist.b1 is not None and dist.b1.conv is not None
+            else "B1=N/A"
+        )
+        fio_b_str = (
+            f"FioB={dist.b1.fio_b_kwh}/kWh"
+            if dist.b1 is not None and dist.b1.fio_b_kwh is not None
+            else "FioB=N/A"
+        )
+        ponta_str = f"ponta={dist.ponta.ini}-{dist.ponta.fim}" if dist.ponta else "ponta=N/A"
+        click.echo(
+            f"  - {dist.sigla} ({','.join(dist.ufs) or 'N/A'}) | {b1_str} | "
+            f"{fio_b_str} | {ponta_str}"
+        )
 
 
 @consumidor_group.command("anatel")
