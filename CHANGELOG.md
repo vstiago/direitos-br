@@ -109,7 +109,7 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
 
 - **Publicação Automatizada no Official MCP Registry & Diretórios (`#37`, WBS 16.1):**
   - [`server.json`](server.json) atualizado para `0.19.0` expondo simultaneamente o pacote PyPI (`uvx direitos-br serve` / `stdio`) e o endpoint remoto `streamable-http` no Google Cloud Run (`https://direitos-br-osrkci2akq-rj.a.run.app/mcp`), acompanhado de [`glama.json`](glama.json) na raiz para reivindicação no diretório Glama.
-  - Validação estendida em [`scripts/check_versions.py`](scripts/check_versions.py) conferindo `server.json.remotes` (HTTPS + `streamable-http`) e `glama.json` (`$schema` e `maintainers`).
+  - Validação estendida em `scripts/check_versions.py` conferindo `server.json.remotes` (HTTPS + `streamable-http`) e `glama.json` (`$schema` e `maintainers`).
   - Novo job `publish-mcp-registry` em [`.github/workflows/publish.yml`](.github/workflows/publish.yml) autenticando via GitHub OIDC (`id-token: write`, zero tokens estáticos), aguardando visibilidade no PyPI (`mcp-name: io.github.vstiago/direitos-br`), baixando `mcp-publisher` (`v1.8.23`) verificado criptograficamente com Sigstore Cosign, validando `server.json`, publicando e confirmando a listagem ativa na API `registry.modelcontextprotocol.io`.
 - **Suporte Opt-in ao Catálogo Saúde (`saude-dados`) no Docker & Cloud Run (`#38`, WBS 16.2):**
   - [`Dockerfile`](Dockerfile) atualizado com `ARG INSTALL_SAUDE_DADOS=0`, `ARG SAUDE_DATA_REPO=vstiago/direitos-br` e `ARG SAUDE_DATA_TAG=""`, preservando a imagem padrão leve (`256Mi`, sem SQLite) e permitindo embutir `direitos-br[saude-dados]` + snapshot `data-saude-YYYY-MM` verificado por SHA-256 em `/app/data` (`DIREITOS_BR_DATA_DIR=/app/data`) quando habilitado.
@@ -288,7 +288,7 @@ O formato segue a especificação [Keep a Changelog 1.1.0](https://keepachangelo
   - Dados estruturados `schema.org` (`WebApplication` + `FAQPage`), banner social `1200x630` (`og:image` / Twitter Card), navegação direta por hash (`#familia`, `#emprego`, `#irrf`/`#salario`, `#mcmv`, `#seguro`, `#abono`, `#inss`, `#pronaf`) e exemplos anônimos em 1 clique em todas as abas.
 - **Publicação PyPI OIDC & GitHub Releases Automáticos** ([`.github/workflows/publish.yml`](.github/workflows/publish.yml), [#6](https://github.com/vstiago/direitos-br/issues/6)):
   - Workflow em tags `v*` validando suíte completa e conteúdo da wheel (`.toml` + `py.typed`), gerando release no GitHub com notas do `CHANGELOG.md` e pronto para OIDC Trusted Publishing (`ENABLE_PYPI_PUBLISH`).
-- **Official MCP Registry (`server.json`) & Check de Versão** ([`server.json`](server.json), [`scripts/check_versions.py`](scripts/check_versions.py), [`docs/MCP_REGISTRY.md`](docs/MCP_REGISTRY.md), [#7](https://github.com/vstiago/direitos-br/issues/7)):
+- **Official MCP Registry (`server.json`) & Check de Versão** ([`server.json`](server.json), `scripts/check_versions.py`, [`docs/MCP_REGISTRY.md`](docs/MCP_REGISTRY.md), [#7](https://github.com/vstiago/direitos-br/issues/7)):
   - Manifesto `io.github.vstiago/direitos-br`, marcador de propriedade `mcp-name:` no `README.md` e verificação automática em CI (`ci.yml` e `publish.yml`).
 
 ## [0.5.1] - 2026-12-05
