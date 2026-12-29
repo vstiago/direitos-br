@@ -30,12 +30,27 @@ _SYNC_INSTRUCTION = (
 
 
 class AneelCatalogUnavailableError(RuntimeError):
-    """Erro emitido quando o catálogo offline ANEEL não está disponível ou está íntegro."""
+    """Erro emitido quando o catálogo offline ANEEL está ausente, corrompido ou inválido."""
+
+
+def _assert_regular_child(base_dir: Path, filename: str) -> Path:
+    if ".." in filename or "/" in filename or "\\" in filename:
+        raise AneelCatalogUnavailableError(f"Nome de arquivo inválido: {filename!r}.")
+    candidate = base_dir / filename
+    if candidate.is_symlink():
+        raise AneelCatalogUnavailableError(f"Symlink rejeitado por segurança em '{candidate}'.")
+    resolved_base = base_dir.resolve()
+    resolved_child = candidate.resolve()
+    if not resolved_child.is_relative_to(resolved_base):
+        raise AneelCatalogUnavailableError(
+            f"Caminho fora do diretório do catálogo rejeitado: '{filename}'."
+        )
+    return candidate
 
 
 @dataclass(frozen=True)
 class _CacheEntry:
-    fingerprint: tuple[str, int, int, int]
+    fingerprint: tuple[str, int, int, int, int]
     manifest: AneelTarifasManifest
     payload: AneelTarifasPayload
     by_cnpj: dict[str, AneelDistribuidoraTarifa]
@@ -108,10 +123,16 @@ def resolve_aneel_archive_path(data_dir: Path | None = None) -> Path:
 
 def _load_verified_entry(data_dir: Path | None = None) -> _CacheEntry:
     effective_dir = resolve_aneel_data_dir(data_dir)
-    manifest_path = effective_dir / "manifest.json"
+    manifest_path = _assert_regular_child(effective_dir, "manifest.json")
     if not manifest_path.is_file():
         raise AneelCatalogUnavailableError(
             f"Catálogo offline ANEEL não encontrado em '{effective_dir}'. {_SYNC_INSTRUCTION}"
+        )
+
+    manifest_stat = manifest_path.stat()
+    if manifest_stat.st_size > 2 * 1024 * 1024:
+        raise AneelCatalogUnavailableError(
+            f"Manifest ANEEL excede limite seguro em '{manifest_path}'."
         )
 
     try:
@@ -133,19 +154,19 @@ def _load_verified_entry(data_dir: Path | None = None) -> _CacheEntry:
             f"{MAX_ANEEL_JSON_BYTES} bytes)."
         )
 
-    archive_path = effective_dir / manifest.archive_filename
+    archive_path = _assert_regular_child(effective_dir, manifest.archive_filename)
     if not archive_path.is_file():
         raise AneelCatalogUnavailableError(
             f"Arquivo '{manifest.archive_filename}' não encontrado em '{effective_dir}'. "
             f"{_SYNC_INSTRUCTION}"
         )
 
-    manifest_stat = manifest_path.stat()
     archive_stat = archive_path.stat()
     cache_key = str(effective_dir.resolve())
     fingerprint = (
         cache_key,
         manifest_stat.st_mtime_ns,
+        manifest_stat.st_size,
         archive_stat.st_mtime_ns,
         archive_stat.st_size,
     )
@@ -190,9 +211,13 @@ def _load_verified_entry(data_dir: Path | None = None) -> _CacheEntry:
                 f"SHA-256 JSON divergente após descompressão: esperado {manifest.json_sha256}, "
                 f"obtido {actual_json_sha}."
             )
-        raw_payload = json.loads(tmp_json.read_text(encoding="utf-8"))
-
-    payload = AneelTarifasPayload.from_compact_payload(raw_payload)
+        try:
+            raw_payload = json.loads(tmp_json.read_text(encoding="utf-8"))
+            payload = AneelTarifasPayload.from_compact_payload(raw_payload)
+        except Exception as exc:
+            raise AneelCatalogUnavailableError(
+                f"Payload JSON ANEEL inválido ou corrompido: {exc}"
+            ) from exc
 
     by_cnpj: dict[str, AneelDistribuidoraTarifa] = {}
     by_sigla: dict[str, AneelDistribuidoraTarifa] = {}
@@ -240,7 +265,8 @@ def is_aneel_catalog_available(data_dir: Path | None = None) -> bool:
 def get_aneel_catalog_status(data_dir: Path | None = None) -> AneelCatalogStatus:
     """Retorna metadados e integridade do catálogo offline ANEEL."""
     effective_dir = resolve_aneel_data_dir(data_dir)
-    if not is_aneel_catalog_available(data_dir):
+    manifest_path = effective_dir / "manifest.json"
+    if not manifest_path.exists() and not manifest_path.is_symlink():
         return AneelCatalogStatus(
             disponivel=False,
             data_dir=str(effective_dir),
@@ -248,10 +274,11 @@ def get_aneel_catalog_status(data_dir: Path | None = None) -> AneelCatalogStatus
         )
     try:
         entry = _load_verified_entry(data_dir)
-    except AneelCatalogUnavailableError:
+    except AneelCatalogUnavailableError as exc:
         return AneelCatalogStatus(
             disponivel=False,
             data_dir=str(effective_dir),
+            erro_integridade=str(exc),
             instrucao_sync=_SYNC_INSTRUCTION,
         )
     m = entry.manifest

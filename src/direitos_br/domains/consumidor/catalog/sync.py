@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 from ecobr_core.snapshots import (
     GITHUB_RELEASE_ALLOWED_HOSTS,
@@ -34,8 +35,11 @@ if TYPE_CHECKING:
 DEFAULT_GITHUB_REPO = "vstiago/direitos-br"
 _DATA_TAG_PREFIX = "data-aneel-"
 _MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+_MAX_API_JSON_BYTES = 5 * 1024 * 1024
 _MAX_REDIRECTS = 5
 _REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
+_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_TAG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 def _require_httpx() -> Any:
@@ -49,23 +53,63 @@ def _require_httpx() -> Any:
     return _httpx
 
 
+def _fetch_api_json_bounded(
+    client: httpx.Client,
+    url: str,
+    *,
+    max_bytes: int = _MAX_API_JSON_BYTES,
+) -> Any:
+    current_url = assert_safe_https_url(url, allowed_hosts=("api.github.com",))
+    for hop in range(_MAX_REDIRECTS + 1):
+        with client.stream("GET", current_url, follow_redirects=False) as resp:
+            if resp.status_code in _REDIRECT_STATUSES:
+                if hop >= _MAX_REDIRECTS:
+                    raise ValueError(f"Limite de redirects excedido para {current_url}.")
+                location = resp.headers.get("location")
+                if not location:
+                    raise ValueError(
+                        f"Redirect HTTP {resp.status_code} sem cabeçalho Location em {current_url}."
+                    )
+                current_url = assert_safe_https_url(
+                    urljoin(current_url, location),
+                    allowed_hosts=("api.github.com",),
+                )
+                continue
+            resp.raise_for_status()
+            chunks: list[bytes] = []
+            total = 0
+            for chunk in resp.iter_bytes(chunk_size=65_536):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    raise ValueError(f"Resposta da API GitHub excedeu limite de {max_bytes} bytes.")
+                chunks.append(chunk)
+            return json.loads(b"".join(chunks).decode("utf-8"))
+    raise ValueError(f"Limite de redirects excedido para {url}.")
+
+
 def _select_github_release_assets(
     client: httpx.Client,
     repo: str,
     tag: str | None,
 ) -> tuple[str, str, str]:
+    if not _REPO_RE.match(repo) or ".." in repo:
+        raise ValueError(f"Repositório GitHub inválido: {repo!r}.")
     if tag:
-        url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
-        resp = client.get(url, follow_redirects=False)
-        resp.raise_for_status()
-        releases = [resp.json()]
+        if not _TAG_RE.match(tag) or ".." in tag:
+            raise ValueError(f"Tag de release inválida: {tag!r}.")
+        url = f"https://api.github.com/repos/{repo}/releases/tags/{quote(tag, safe='')}"
+        payload = _fetch_api_json_bounded(client, url)
+        releases = [payload] if isinstance(payload, dict) else []
     else:
         url = f"https://api.github.com/repos/{repo}/releases?per_page=30"
-        resp = client.get(url, follow_redirects=False)
-        resp.raise_for_status()
+        payload = _fetch_api_json_bounded(client, url)
+        if not isinstance(payload, list):
+            raise RuntimeError(f"Resposta inválida da API GitHub ao listar releases de '{repo}'.")
         releases = [
             rel
-            for rel in resp.json()
+            for rel in payload
             if isinstance(rel, dict)
             and not rel.get("draft")
             and not rel.get("prerelease")
@@ -189,6 +233,12 @@ def sync_aneel_catalog(
 
         if local_dir is not None:
             src_manifest_path = local_dir / "manifest.json"
+            if src_manifest_path.is_symlink() or not src_manifest_path.resolve().is_relative_to(
+                local_dir.resolve()
+            ):
+                raise ValueError(
+                    "manifest.json local não pode ser symlink ou escapar do diretório."
+                )
             if not src_manifest_path.is_file():
                 raise FileNotFoundError(f"Arquivo manifest.json não encontrado em '{local_dir}'.")
             if src_manifest_path.stat().st_size > _MAX_MANIFEST_BYTES:
@@ -196,6 +246,12 @@ def sync_aneel_catalog(
             manifest_raw = json.loads(src_manifest_path.read_text(encoding="utf-8"))
             manifest = AneelTarifasManifest.model_validate(manifest_raw)
             local_archive_path = local_dir / manifest.archive_filename
+            if local_archive_path.is_symlink() or not local_archive_path.resolve().is_relative_to(
+                local_dir.resolve()
+            ):
+                raise ValueError(
+                    f"Arquivo '{manifest.archive_filename}' não pode ser symlink ou escapar do dir."
+                )
             if not local_archive_path.is_file():
                 raise FileNotFoundError(
                     f"Arquivo '{manifest.archive_filename}' não encontrado em '{local_dir}'."
@@ -245,23 +301,43 @@ def sync_aneel_catalog(
             )
 
         dest_archive = dest_dir / manifest.archive_filename
+        if (
+            dest_archive.is_symlink()
+            or not dest_archive.resolve().is_relative_to(dest_dir.resolve())
+            or dest_manifest.is_symlink()
+        ):
+            raise ValueError("Destino de instalação contém symlink inválido.")
+
         if not force and dest_archive.is_file() and dest_manifest.is_file():
-            existing_sha = compute_file_sha256(dest_archive).lower()
-            if (
-                existing_sha == manifest.archive_sha256
-                and dest_archive.stat().st_size == manifest.archive_bytes
-            ):
-                return AneelSyncResult(
-                    snapshot_tag=manifest.snapshot_tag,
-                    atualizado=False,
-                    archive_path=str(dest_archive),
-                    manifest_path=str(dest_manifest),
-                    archive_sha256=manifest.archive_sha256,
-                    json_sha256=manifest.json_sha256,
-                    semantic_sha256=manifest.semantic_sha256,
-                    total_distribuidoras=manifest.total_distribuidoras,
-                    origem=origin_desc,
+            existing_manifest_ok = False
+            try:
+                existing_m = AneelTarifasManifest.model_validate(
+                    json.loads(dest_manifest.read_text(encoding="utf-8"))
                 )
+                existing_manifest_ok = (
+                    existing_m.archive_sha256 == manifest.archive_sha256
+                    and existing_m.json_sha256 == manifest.json_sha256
+                    and existing_m.semantic_sha256 == manifest.semantic_sha256
+                )
+            except Exception:
+                existing_manifest_ok = False
+            if existing_manifest_ok:
+                existing_sha = compute_file_sha256(dest_archive).lower()
+                if (
+                    existing_sha == manifest.archive_sha256
+                    and dest_archive.stat().st_size == manifest.archive_bytes
+                ):
+                    return AneelSyncResult(
+                        snapshot_tag=manifest.snapshot_tag,
+                        atualizado=False,
+                        archive_path=str(dest_archive),
+                        manifest_path=str(dest_manifest),
+                        archive_sha256=manifest.archive_sha256,
+                        json_sha256=manifest.json_sha256,
+                        semantic_sha256=manifest.semantic_sha256,
+                        total_distribuidoras=manifest.total_distribuidoras,
+                        origem=origin_desc,
+                    )
 
         if local_archive_path is not None:
             actual_size = local_archive_path.stat().st_size

@@ -210,12 +210,19 @@ def data_status_cmd(
 
         resolved_dir = resolve_aneel_data_dir(data_dir)
         if not aneel_status.disponivel:
-            click.echo(f"Catálogo `{dataset}` não disponível em {resolved_dir}.")
+            if aneel_status.erro_integridade is not None:
+                click.echo(
+                    f"Catálogo `{dataset}` corrompido ou inválido em {resolved_dir}: "
+                    f"{aneel_status.erro_integridade}"
+                )
+            else:
+                click.echo(f"Catálogo `{dataset}` não disponível em {resolved_dir}.")
             click.echo(aneel_status.instrucao_sync)
             return
         click.echo(
             f"Catálogo `{dataset}` ativo ({aneel_status.snapshot_tag}) | Distribuidoras: "
-            f"{aneel_status.total_distribuidoras} | as_of: {aneel_status.as_of}"
+            f"{aneel_status.total_distribuidoras} | as_of: {aneel_status.as_of} | "
+            f"Licença: {aneel_status.license or 'ODbL'} (ANEEL)"
         )
         return
 

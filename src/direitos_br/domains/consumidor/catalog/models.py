@@ -7,9 +7,11 @@ import unicodedata
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+ALLOWED_ARCHIVE_FILENAME = "aneel-tarifas.v1.json.gz"
+ALLOWED_JSON_FILENAME = "aneel-tarifas.v1.json"
 _NON_ALNUM_RE = re.compile(r"[^A-Z0-9]+")
 
 VALID_UFS: frozenset[str] = frozenset(
@@ -112,6 +114,26 @@ class AneelTarifasManifest(BaseModel):
     def _check_schema_v1(cls, value: int) -> int:
         if value != 1:
             raise ValueError(f"Versão de schema incompatível no manifest ANEEL: {value!r}.")
+        return value
+
+    @field_validator("archive_filename")
+    @classmethod
+    def _check_archive_filename(cls, value: str) -> str:
+        if value != ALLOWED_ARCHIVE_FILENAME or ".." in value or "/" in value or "\\" in value:
+            raise ValueError(
+                f"archive_filename não permitido no manifest ANEEL v1: {value!r} "
+                f"(esperado '{ALLOWED_ARCHIVE_FILENAME}')."
+            )
+        return value
+
+    @field_validator("json_filename")
+    @classmethod
+    def _check_json_filename(cls, value: str) -> str:
+        if value != ALLOWED_JSON_FILENAME or ".." in value or "/" in value or "\\" in value:
+            raise ValueError(
+                f"json_filename não permitido no manifest ANEEL v1: {value!r} "
+                f"(esperado '{ALLOWED_JSON_FILENAME}')."
+            )
         return value
 
     @field_validator("json_sha256", "archive_sha256", "semantic_sha256")
@@ -320,8 +342,8 @@ class AneelPostoPonta(BaseModel):
 
     ini: str
     fim: str
-    inter_antes_min: int | None = None
-    inter_depois_min: int | None = None
+    inter_antes_min: StrictInt | None = None
+    inter_depois_min: StrictInt | None = None
     status: str
 
 
@@ -394,12 +416,20 @@ class AneelTarifasPayload(BaseModel):
             raise ValueError(f"schema_version incompatível no payload ANEEL: {schema_version!r}.")
         scale_energy = _as_strict_int(raw.get("scale_energy"), "scale_energy")
         scale_demand = _as_strict_int(raw.get("scale_demand"), "scale_demand")
-        raw_bandeiras = raw.get("bandeiras_ref") or {}
+        raw_bandeiras = raw.get("bandeiras_ref")
+        if raw_bandeiras is None:
+            raw_bandeiras = {}
+        elif not isinstance(raw_bandeiras, dict):
+            raise ValueError("Campo 'bandeiras_ref' inválido no payload ANEEL.")
         bandeiras = {
             str(k): decode_energy_int(_as_strict_int(v, f"bandeiras_ref.{k}"), scale_energy)
             for k, v in raw_bandeiras.items()
         }
-        raw_resumo = raw.get("resumo_nacional") or {}
+        raw_resumo = raw.get("resumo_nacional")
+        if raw_resumo is None:
+            raw_resumo = {}
+        elif not isinstance(raw_resumo, dict):
+            raise ValueError("Campo 'resumo_nacional' inválido no payload ANEEL.")
         resumo = {
             str(k): (
                 decode_energy_int(_as_strict_int(v, f"resumo_nacional.{k}"), scale_energy)
@@ -408,9 +438,25 @@ class AneelTarifasPayload(BaseModel):
             )
             for k, v in raw_resumo.items()
         }
+        raw_irr = raw.get("irrigacao_descontos_art186")
+        if raw_irr is not None:
+            if not isinstance(raw_irr, dict):
+                raise ValueError("Campo 'irrigacao_descontos_art186' inválido no payload ANEEL.")
+            regioes = raw_irr.get("regioes")
+            if isinstance(regioes, dict):
+                for reg_name, reg_val in regioes.items():
+                    if not isinstance(reg_val, dict):
+                        raise ValueError(f"Região '{reg_name}' inválida em irrigacao_descontos.")
+                    if "grupo_b_pct" in reg_val:
+                        _as_strict_int(reg_val["grupo_b_pct"], f"regioes.{reg_name}.grupo_b_pct")
+                    if "grupo_a_pct" in reg_val:
+                        _as_strict_int(reg_val["grupo_a_pct"], f"regioes.{reg_name}.grupo_a_pct")
         raw_dists = raw.get("distribuidoras")
         if not isinstance(raw_dists, list):
             raise ValueError("Campo 'distribuidoras' inválido no payload ANEEL.")
+        for idx, item in enumerate(raw_dists):
+            if not isinstance(item, dict):
+                raise ValueError(f"Entrada distribuidoras[{idx}] inválida (esperado dict).")
         distribuidoras = tuple(
             AneelDistribuidoraTarifa.from_compact_dict(
                 item,
@@ -449,6 +495,7 @@ class AneelCatalogStatus(BaseModel):
     json_sha256: str | None = None
     semantic_sha256: str | None = None
     license: str | None = None
+    erro_integridade: str | None = None
     instrucao_sync: str
 
 
