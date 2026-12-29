@@ -267,7 +267,7 @@ def test_build_join_encoding_vigencia_zero_pii_and_inspect(tmp_path: Path) -> No
     assert payload["sources"]["cnpj_leading_zero_recovered_count"] == 2
     assert payload["bandeiras_ref"]["vermelha_p2"] == 7877
 
-    # Blocker 1: grupo_b_pct / grupo_a_pct + Portaria MME 137/2026
+    # Descontos irrigação grupo_b_pct / grupo_a_pct + Portaria MME 137/2026
     irr = payload["irrigacao_descontos_art186"]
     assert irr["max_intervalos"] == 3
     assert irr["multiplo_min"] == 30
@@ -304,7 +304,7 @@ def test_build_join_encoding_vigencia_zero_pii_and_inspect(tmp_path: Path) -> No
     enel_ce = by_sigla["ENEL CE"]
     assert enel_ce["prorrogada"] is True
     assert enel_ce["ufs"] == ["CE"]
-    # Blocker 4: sem TUSD_CDE/TE_CDE exatos, variantes não são somadas cegamente
+    # Sem TUSD_CDE/TE_CDE exatos, variantes não são somadas cegamente
     assert enel_ce["b1"]["cde"] is None
 
     # Mediana exata sem float
@@ -862,3 +862,123 @@ def test_etl_and_pyarrow_isolated_from_pypi_packaging() -> None:
     sdist_inc = data["tool"]["hatch"]["build"]["targets"]["sdist"]["only-include"]
     assert all("etl" not in p for p in wheel_pkgs)
     assert all("etl" not in p for p in sdist_inc)
+
+
+def test_wbs226_etl_hygiene_security_and_placeholders(tmp_path: Path) -> None:
+    import httpx
+    from etl.aneel.build import validate_circuit_breakers
+    from etl.aneel.schema import load_postos_ponta
+    from etl.aneel.sources import classify_component
+
+    # max_bytes, _MAX_REDIRECTS e redirect sem Location em download_file_safe
+    def _no_loc(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(302)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(_no_loc)) as cli,
+        pytest.raises(ValueError, match="Location"),
+    ):
+        download_file_safe(
+            "https://dadosabertos.aneel.gov.br/a.csv",
+            tmp_path / "a.csv",
+            client=cli,
+            max_bytes=1024,
+        )
+
+    def _loop_redir(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": "https://dadosabertos.aneel.gov.br/a.csv"})
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(_loop_redir)) as cli,
+        pytest.raises(ValueError, match="redirect"),
+    ):
+        download_file_safe(
+            "https://dadosabertos.aneel.gov.br/a.csv",
+            tmp_path / "b.csv",
+            client=cli,
+            max_bytes=1024,
+        )
+
+    def _too_big(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"x" * 2048)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(_too_big)) as cli,
+        pytest.raises(ValueError, match="limite"),
+    ):
+        download_file_safe(
+            "https://dadosabertos.aneel.gov.br/c.csv",
+            tmp_path / "c.csv",
+            client=cli,
+            max_bytes=128,
+        )
+
+    # energisa_minas_rio com ponta=None
+    entries = load_postos_ponta(Path("etl/aneel/postos_ponta.json"))
+    emr = next(e for e in entries if e.slug == "energisa_minas_rio")
+    assert emr.status == "divergencia_a_confirmar"
+    assert emr.inter_antes_min is None and emr.inter_depois_min is None
+
+    # TE_CDE_ELET classificado como variante (nao exato)
+    assert classify_component("TE_CDE_ELET") == ("CDE_TE", "TECDEELET", False)
+
+    # Recovery mod-11 com 12 dígitos (00...) - ex.: 00123456000199 -> calcula DV real
+    base12 = "001234560001"
+    s1 = sum(int(d) * w for d, w in zip(base12, (5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2), strict=True))
+    dv1 = 0 if s1 % 11 < 2 else 11 - (s1 % 11)
+    s2 = sum(
+        int(d) * w
+        for d, w in zip(base12 + str(dv1), (6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2), strict=True)
+    )
+    dv2 = 0 if s2 % 11 < 2 else 11 - (s2 % 11)
+    cnpj14_valid = base12 + str(dv1) + str(dv2)
+    assert normalize_cnpj_with_recovery(cnpj14_valid[2:]) == (cnpj14_valid, True)
+
+    # Placeholders de sigla "N A" e CNPJ "-", "N/A"
+    tar_csv = tmp_path / "tar_ph.csv"
+    tar_csv.write_text(
+        "DatGeracaoConjuntoDados;DscREH;SigAgente;NumCNPJDistribuidora;DatInicioVigencia;"
+        "DatFimVigencia;DscBaseTarifaria;DscSubGrupo;DscModalidadeTarifaria;DscClasse;"
+        "DscSubClasse;DscDetalhe;NomPostoTarifario;DscUnidadeTerciaria;"
+        "SigAgenteAcessante;VlrTUSD;VlrTE\n"
+        "2026-12-28;REH 1/2026;N A;33.050.196/0001-88;2026-01-01;2027-01-01;"
+        "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
+        "Não se aplica;MWh;Não se aplica;400,00;300,00\n"
+        "2026-12-28;REH 1/2026;DEMO DIST;-;2026-01-01;2027-01-01;"
+        "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
+        "Não se aplica;MWh;Não se aplica;400,00;300,00\n"
+        "2026-12-28;REH 1/2026;DEMO DIST 2;N/A;2026-01-01;2027-01-01;"
+        "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
+        "Não se aplica;MWh;Não se aplica;400,00;300,00\n",
+        encoding="utf-8",
+    )
+    stats = ParseStats()
+    rows = parse_tarifas_file(tar_csv, stats=stats)
+    assert [r.sigla for r in rows] == ["DEMO DIST", "DEMO DIST 2"]
+    assert stats.dropped_pii_count == 0
+
+    # PDD contabiliza CPF em stats.dropped_pii_count
+    pdd_csv = tmp_path / "pdd_cpf.csv"
+    pdd_csv.write_text(
+        "SigAgente,NumCPFCNPJ,SigUF\n123.456.789-01,,SP\nOK DIST,33050196000188,SP\n",
+        encoding="utf-8",
+    )
+    pdd_stats = ParseStats()
+    parse_pdd_ufs(pdd_csv, stats=pdd_stats)
+    assert pdd_stats.dropped_pii_count == 1
+
+    # Hints exigem len(s) >= 2 (ignora sigla de 1 char) e mostram candidatos próximos
+    with pytest.raises(RuntimeError, match="CPFL_PIRATININGA ~"):
+        validate_circuit_breakers(
+            [
+                {"id": "1", "sigla": "C", "b1": {"conv": {"tusd": 1, "te": 1}, "fio_b": 1}},
+                {
+                    "id": "2",
+                    "sigla": "CPFL-OUTRA",
+                    "b1": {"conv": {"tusd": 1, "te": 1}, "fio_b": 1},
+                },
+            ],
+            archive_bytes=100,
+            min_distribuidoras=1,
+            require_top_concessionarias=True,
+        )
