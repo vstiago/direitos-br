@@ -7,13 +7,12 @@ import logging
 import os
 from collections.abc import Sequence
 
+from ecobr_core.mcp import READ_ONLY_ANNOTATIONS as READ_ONLY_ANNOTATIONS
+from ecobr_core.mcp import run_stdio_server
 from mcp.server import MCPServer
 
 from direitos_br.domains import DOMAIN_REGISTRY
 from direitos_br.domains.saude.catalog import is_saude_catalog_available
-from direitos_br.domains.social import (
-    READ_ONLY_ANNOTATIONS as READ_ONLY_ANNOTATIONS,
-)
 from direitos_br.domains.social import (
     register_shared_params_resource,
 )
@@ -84,9 +83,8 @@ mcp = create_mcp_server(domains="all")
 
 def run_stdio(domains: Sequence[str] | str | None = None) -> None:
     """Inicia o servidor MCP no transporte stdio (sem escrita em stdout fora do JSON-RPC)."""
-    logging.basicConfig(level=logging.WARNING)
     server = create_mcp_server(domains=domains)
-    server.run(transport="stdio")
+    run_stdio_server(server, log_level=logging.WARNING)
 
 
 def run_stdio_cli(argv: Sequence[str] | None = None) -> None:

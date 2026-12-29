@@ -248,9 +248,9 @@ def test_distrato_imovel_arrependimento_atraso_e_desistencia() -> None:
     V022_PII_KEYS,
 )
 def test_imobiliario_inputs_reject_v022_pii_keys(pii_key: str) -> None:
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         InquilinatoInput.model_validate({"valor_aluguel": "2000.00", pii_key: "SENSITIVE"})
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         DistratoImovelInput.model_validate(
             {"valor_efetivamente_pago": "50000.00", pii_key: "SENSITIVE"}
         )

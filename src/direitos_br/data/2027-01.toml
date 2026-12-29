@@ -227,8 +227,8 @@ percentual_financiamento_tipico_max = "80.00"
 legal_basis = "Lei nº 14.620/2023; Portaria MCID nº 333/2026 (mantida até eventual revisão em 2027)"
 
 [inss_contribuicao]
-# TODO(2027-mps): atualizar faixas salariais após Portaria Interministerial MPS/MF de jan/2027
-faixa_1_limite = "1621.00"
+# TODO(2027-mps): atualizar faixas 2-4 e teto após Portaria Interministerial MPS/MF de jan/2027
+faixa_1_limite = "1743.00"
 faixa_1_aliquota = "0.075"
 faixa_2_limite = "2902.84"
 faixa_2_aliquota = "0.09"

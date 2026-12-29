@@ -6,11 +6,31 @@ import hashlib
 import hmac
 import os
 from dataclasses import dataclass
-from typing import Any
-
-import httpx
+from typing import TYPE_CHECKING, Any
 
 from direitos_br.bot.engine import BotReply
+
+if TYPE_CHECKING:
+    import httpx
+
+
+def _require_httpx() -> Any:
+    try:
+        import httpx as _httpx
+    except ImportError as exc:
+        raise ImportError(
+            "Adaptador WhatsApp requer o extra opcional 'http'. "
+            "Instale com: pip install 'direitos-br[http]'"
+        ) from exc
+    return _httpx
+
+
+def _optional_httpx() -> Any | None:
+    try:
+        import httpx as _httpx
+    except ImportError:
+        return None
+    return _httpx
 
 
 @dataclass(frozen=True)
@@ -226,9 +246,13 @@ class WhatsAppCloudClient:
     ) -> None:
         self._config = config
         self._owns_client = client is None
-        self._client = (
-            client if client is not None else httpx.AsyncClient(timeout=httpx.Timeout(timeout))
-        )
+        if client is None:
+            httpx_mod = _require_httpx()
+            self._client: httpx.AsyncClient = httpx_mod.AsyncClient(
+                timeout=httpx_mod.Timeout(timeout)
+            )
+        else:
+            self._client = client
 
     async def __aenter__(self) -> WhatsAppCloudClient:
         return self
@@ -254,6 +278,9 @@ class WhatsAppCloudClient:
             resp = await self._client.post(url, json=payload, headers=headers)
             resp.raise_for_status()
             data = resp.json()
-        except httpx.HTTPError as exc:
-            raise RuntimeError("Falha HTTP ao enviar mensagem na WhatsApp Cloud API.") from exc
+        except Exception as exc:
+            httpx_mod = _optional_httpx()
+            if httpx_mod is not None and isinstance(exc, httpx_mod.HTTPError):
+                raise RuntimeError("Falha HTTP ao enviar mensagem na WhatsApp Cloud API.") from exc
+            raise
         return data if isinstance(data, dict) else {}

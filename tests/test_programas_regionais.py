@@ -158,8 +158,8 @@ def test_seguro_defeso_cadunico_window_and_disqualifications() -> None:
 
 
 def test_programas_regionais_zero_pii_rejection() -> None:
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         CnhSocialInput.model_validate({"idade": 22, "cpf": "12345678900"})
 
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         SeguroDefesoInput.model_validate({"nis": "12345678901"})

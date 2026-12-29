@@ -65,7 +65,7 @@ def test_pronaf_pending_caf_ineligible_and_pii() -> None:
     assert too_big.elegivel_enquadramento_geral is False
     assert len(too_big.motivos_inelegibilidade) == 3
 
-    with pytest.raises(ValidationError, match="zero-PII"):
+    with pytest.raises(ValidationError, match=r"(?i)zero-pii"):
         PronafProfile.model_validate(
             {
                 "renda_bruta_anual_familiar": "50000.00",

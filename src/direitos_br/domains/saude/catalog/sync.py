@@ -2,30 +2,42 @@
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
-import httpx
+from ecobr_core.snapshots import (
+    compute_file_sha256 as _sha256_file,
+)
+from ecobr_core.snapshots import (
+    extract_gzip_file_bounded,
+)
 
 from direitos_br.domains.saude.catalog.models import SaudeSyncResult
 from direitos_br.domains.saude.catalog.store import get_saude_data_dir
 
+if TYPE_CHECKING:
+    import httpx
+
+
+def _require_httpx() -> Any:
+    try:
+        import httpx as _httpx
+    except ImportError as exc:
+        raise ImportError(
+            "Sincronização de catálogo de saúde requer o extra opcional 'saude-dados'. "
+            "Instale com: pip install 'direitos-br[saude-dados]'"
+        ) from exc
+    return _httpx
+
+
 DEFAULT_GITHUB_REPO = "vstiago/direitos-br"
 _DATA_TAG_PREFIX = "data-saude-"
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1_048_576), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+_MAX_DECOMPRESSED_SQLITE_BYTES = 1024 * 1024 * 1024
 
 
 def _validate_manifest(manifest: dict[str, Any]) -> None:
@@ -92,12 +104,8 @@ def _download_streaming(client: httpx.Client, url: str, dest: Path) -> str:
 
 
 def _decompress_and_hash(gz_path: Path, sqlite_tmp: Path) -> str:
-    digest = hashlib.sha256()
-    with gzip.open(gz_path, "rb") as src_fh, sqlite_tmp.open("wb") as out_fh:
-        for chunk in iter(lambda: src_fh.read(1_048_576), b""):
-            out_fh.write(chunk)
-            digest.update(chunk)
-    return digest.hexdigest()
+    extract_gzip_file_bounded(gz_path, sqlite_tmp, max_bytes=_MAX_DECOMPRESSED_SQLITE_BYTES)
+    return _sha256_file(sqlite_tmp)
 
 
 def _inspect_sqlite_counts(sqlite_path: Path) -> tuple[int, int]:
@@ -134,16 +142,8 @@ def sync_saude_catalog(
     dest_sqlite = dest_dir / "saude.sqlite"
     dest_manifest = dest_dir / "manifest.json"
 
-    own_client = client is None
-    active_client = (
-        httpx.Client(
-            timeout=180.0,
-            follow_redirects=True,
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "direitos-br"},
-        )
-        if client is None
-        else client
-    )
+    own_client = False
+    active_client: httpx.Client | None = client
 
     tmp_gz = dest_dir / "saude.sqlite.gz.tmp"
     tmp_sqlite = dest_dir / "saude.sqlite.tmp"
@@ -168,6 +168,14 @@ def sync_saude_catalog(
                 )
             origin_desc = str(local_dir)
         else:
+            if active_client is None:
+                httpx_mod = _require_httpx()
+                active_client = httpx_mod.Client(
+                    timeout=180.0,
+                    follow_redirects=True,
+                    headers={"Accept": "application/vnd.github+json", "User-Agent": "direitos-br"},
+                )
+                own_client = True
             if manifest_url is not None:
                 resolved_manifest_url = manifest_url
                 origin_desc = resolved_manifest_url
@@ -213,6 +221,7 @@ def sync_saude_catalog(
             gz_source = local_archive_path
         else:
             assert archive_url is not None
+            assert active_client is not None
             actual_archive_sha = _download_streaming(active_client, archive_url, tmp_gz).lower()
             gz_source = tmp_gz
 
@@ -252,7 +261,7 @@ def sync_saude_catalog(
         tmp_gz.unlink(missing_ok=True)
         tmp_sqlite.unlink(missing_ok=True)
         tmp_manifest.unlink(missing_ok=True)
-        if own_client:
+        if own_client and active_client is not None:
             active_client.close()
 
 
