@@ -1,7 +1,8 @@
-"""Regras determinísticas de energia elétrica (Resolução Normativa ANEEL nº 1.000/2021)."""
+"""Regras determinísticas de energia elétrica (REN ANEEL nº 1.000/2021 e PRODIST Mód. 8 v14)."""
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
@@ -16,6 +17,8 @@ from direitos_br.domains.consumidor.models import (
     AneelEnergiaInput,
     AneelEnergiaResult,
     ConsumidorStatus,
+    ProdistCompensacaoInput,
+    ProdistCompensacaoResult,
 )
 from direitos_br.domains.consumidor.params import ConsumidorParams
 from direitos_br.domains.consumidor.rules.jec import evaluate_jec_routing
@@ -23,6 +26,10 @@ from direitos_br.domains.consumidor.rules.jec import evaluate_jec_routing
 _URL_ANEEL_REN1000 = "https://www2.aneel.gov.br/cedoc/ren20211000.html"
 _URL_ANEEL_OUVIDORIA = "https://www.gov.br/aneel/pt-br/canais_atendimento/ouvidoria"
 _URL_CONSUMIDOR_GOV = "https://www.consumidor.gov.br/"
+
+_ZERO = Decimal("0.00")
+# Proxy explícita e aproximada (não normativa) usada apenas quando fatura_media_brl é o único dado.
+_APROX_FIO_B_FATURA_RATIO = Decimal("0.30")
 
 
 def _aneel_action_steps() -> list[ActionStep]:
@@ -62,11 +69,313 @@ def _aneel_action_steps() -> list[ActionStep]:
     ]
 
 
+def _resolve_eusdb(
+    inp: ProdistCompensacaoInput,
+    ressalvas: list[str],
+) -> tuple[
+    Literal["direto", "calculado_kwh", "calculado_a4", "estimativa_fatura", "indisponivel"],
+    Decimal | None,
+    bool,
+]:
+    if inp.eusdb_medio_brl is not None:
+        return "direto", quantize_brl(inp.eusdb_medio_brl), False
+    if inp.demanda_contratada_kw is not None and inp.tusd_fio_b_kw is not None:
+        energia_fio_b = (
+            inp.consumo_medio_kwh * inp.tusd_fio_b_kwh
+            if inp.consumo_medio_kwh is not None and inp.tusd_fio_b_kwh is not None
+            else _ZERO
+        )
+        demanda_fio_b = inp.demanda_contratada_kw * inp.tusd_fio_b_kw
+        return "calculado_a4", quantize_brl(demanda_fio_b + energia_fio_b), False
+    if inp.consumo_medio_kwh is not None and inp.tusd_fio_b_kwh is not None:
+        return "calculado_kwh", quantize_brl(inp.consumo_medio_kwh * inp.tusd_fio_b_kwh), False
+    if inp.fatura_media_brl is not None:
+        ressalvas.append(
+            "Estimativa aproximada de EUSDBmédio (30% da fatura média como proxy não normativa "
+            "de TUSD Fio B); informe o EUSDB ou TUSD Fio B real da fatura para cálculo preciso."
+        )
+        return (
+            "estimativa_fatura",
+            quantize_brl(inp.fatura_media_brl * _APROX_FIO_B_FATURA_RATIO),
+            True,
+        )
+    ressalvas.append(
+        "EUSDBmédio indisponível: informe eusdb_medio_brl, consumo_medio_kwh + tusd_fio_b_kwh "
+        "(ou demanda/consumo A4) ou fatura_media_brl para calcular valores em R$."
+    )
+    return "indisponivel", None, False
+
+
+def _zero_prodist_result(
+    inp: ProdistCompensacaoInput,
+    *,
+    modo: Literal["direto", "calculado_kwh", "calculado_a4", "estimativa_fatura", "indisponivel"],
+    eusdb: Decimal | None,
+    aproximado: bool,
+    expurgado: bool,
+    ressalvas: list[str],
+) -> ProdistCompensacaoResult:
+    return ProdistCompensacaoResult(
+        modo_eusdb=modo,
+        eusdb_aproximado=aproximado,
+        eusdb_medio_utilizado_brl=eusdb,
+        janela=inp.janela,
+        grupo_tensao=inp.grupo_tensao,
+        compensacao_dic_brl=_ZERO,
+        compensacao_fic_brl=_ZERO,
+        compensacao_dmic_brl=_ZERO,
+        indicador_vencedor_janela="nenhum",
+        maior_indicador_janela_brl=_ZERO,
+        ja_compensado_descontado_brl=_ZERO,
+        compensacao_janela_liquida_brl=_ZERO,
+        compensacao_dicri_brl=_ZERO,
+        compensacao_dise_brl=_ZERO,
+        teto_18x_eusdb_brl=None,
+        total_compensacao_estimada_brl=_ZERO,
+        abaixo_piso_minimo=False,
+        teto_18x_atingido=False,
+        expurgado=expurgado,
+        ressalvas=ressalvas,
+    )
+
+
+def calculate_prodist_compensation(
+    inp: ProdistCompensacaoInput,
+    params: ConsumidorParams,
+    *,
+    zona: Literal["urbana", "rural"] = "urbana",
+    origem_externa_distribuicao: bool = False,
+    reference_date: date | None = None,
+) -> ProdistCompensacaoResult:
+    """Calcula compensações DIC/FIC/DMIC/DICRI/DISE conforme PRODIST Módulo 8 v14."""
+    aneel = params.aneel
+    prodist = aneel.prodist
+    ressalvas: list[str] = []
+
+    if inp.tsee_consumo_ate_80kwh:
+        ressalvas.append(
+            "Unidade TSEE <= 80 kWh: critério de base do EUSDBmédio (pré-subsídio CDE vs. "
+            "valor faturado) pendente de conferência literal no PDF oficial PRODIST Módulo 8 v14."
+        )
+
+    modo, eusdb, eusdb_aproximado = _resolve_eusdb(inp, ressalvas)
+    if eusdb is None:
+        return _zero_prodist_result(
+            inp,
+            modo=modo,
+            eusdb=None,
+            aproximado=eusdb_aproximado,
+            expurgado=origem_externa_distribuicao or inp.expurgo_item_178_180a,
+            ressalvas=ressalvas,
+        )
+
+    if inp.janela == "mensal":
+        divisor_t = prodist.horas_mes_referencia
+    elif inp.janela == "trimestral":
+        divisor_t = prodist.horas_trimestre
+    else:
+        divisor_t = prodist.horas_ano
+    if divisor_t <= 0:
+        raise ValueError("Divisor de janela PRODIST deve ser estritamente positivo.")
+
+    if inp.grupo_tensao == "bt":
+        kei_normal = prodist.kei_normal_bt
+        kei_dise: int | None = prodist.kei_dise_bt
+    elif inp.grupo_tensao == "mt":
+        kei_normal = prodist.kei_normal_mt
+        kei_dise = prodist.kei_dise_mt
+    else:
+        kei_normal = prodist.kei_normal_at
+        kei_dise = prodist.kei_dise_at
+
+    divisor_mes = Decimal(prodist.horas_mes_referencia)
+    if divisor_mes <= _ZERO:
+        raise ValueError("Divisor mensal PRODIST deve ser estritamente positivo.")
+
+    expurgo_janela = origem_externa_distribuicao or inp.expurgo_item_178_180a
+    if expurgo_janela:
+        ressalvas.append(
+            "Janela DIC/FIC/DMIC zerada por expurgo (itens 178/180-A PRODIST Mód. 8 v14 — "
+            "redação literal pendente no PDF oficial); eventos DISE de emergência seguem regra "
+            "própria salvo expurgo externo/individual."
+        )
+
+    comp_dic = _ZERO
+    comp_fic = _ZERO
+    comp_dmic = _ZERO
+
+    if not expurgo_janela:
+        if (
+            inp.dic_limite_horas is not None
+            and inp.dic_limite_horas > _ZERO
+            and inp.dic_apurado_horas > inp.dic_limite_horas
+        ):
+            comp_dic = quantize_brl(
+                (inp.dic_apurado_horas * eusdb * Decimal(kei_normal)) / Decimal(divisor_t)
+            )
+        if (
+            inp.dmic_limite_horas is not None
+            and inp.dmic_limite_horas > _ZERO
+            and inp.dmic_apurado_horas > inp.dmic_limite_horas
+        ):
+            comp_dmic = quantize_brl(
+                (inp.dmic_apurado_horas * eusdb * Decimal(kei_normal)) / Decimal(divisor_t)
+            )
+        if (
+            inp.fic_apurado is not None
+            and inp.fic_limite is not None
+            and inp.fic_limite > 0
+            and inp.fic_apurado > inp.fic_limite
+        ):
+            if inp.dic_limite_horas is None or inp.dic_limite_horas <= _ZERO:
+                ressalvas.append(
+                    "Violação de FIC informada sem dic_limite_horas: a fórmula dimensional "
+                    "(FICv / FICp) * (DICp / T) * EUSDBmédio * kei exige DICp positivo."
+                )
+            else:
+                comp_fic = quantize_brl(
+                    (Decimal(inp.fic_apurado) * inp.dic_limite_horas * eusdb * Decimal(kei_normal))
+                    / (Decimal(inp.fic_limite) * Decimal(divisor_t))
+                )
+
+    vencedor: Literal["dic", "fic", "dmic", "nenhum"] = "nenhum"
+    maior = _ZERO
+    candidatos: tuple[tuple[Literal["dic", "fic", "dmic"], Decimal], ...] = (
+        ("dic", comp_dic),
+        ("fic", comp_fic),
+        ("dmic", comp_dmic),
+    )
+    for ind, val in candidatos:
+        if val > maior:
+            maior = val
+            vencedor = ind
+
+    janela_liquida = max(_ZERO, quantize_brl(maior - inp.ja_compensado_na_janela_brl))
+    descontado = quantize_brl(maior - janela_liquida)
+
+    teto_18x = quantize_brl(eusdb * Decimal(prodist.teto_multiplicador_eusdb))
+    teto_atingido = False
+    if janela_liquida > teto_18x:
+        janela_liquida = teto_18x
+        teto_atingido = True
+
+    comp_dicri = _ZERO
+    comp_dise: Decimal | None = _ZERO
+    saw_dicri_event = False
+    saw_dise_event = False
+    dise_pre_vigencia = False
+    dise_at_blocked = False
+    limite_emerg = Decimal(
+        aneel.emergencia_compensacao_urbana_horas
+        if zona == "urbana"
+        else aneel.emergencia_compensacao_rural_horas
+    )
+
+    for ev in inp.eventos:
+        if (
+            ev.dia_critico
+            and not expurgo_janela
+            and not ev.expurgo_item_178_180a
+            and ev.dicri_limite_horas is not None
+            and ev.dicri_limite_horas > _ZERO
+            and ev.duracao_horas > ev.dicri_limite_horas
+        ):
+            saw_dicri_event = True
+            comp_dicri = quantize_brl(
+                comp_dicri
+                + quantize_brl((ev.duracao_horas * eusdb * Decimal(kei_normal)) / divisor_mes)
+            )
+        if (
+            ev.situacao_emergencia
+            and not origem_externa_distribuicao
+            and not ev.expurgo_item_178_180a
+            and ev.duracao_horas > limite_emerg
+        ):
+            ev_date = ev.data_evento if ev.data_evento is not None else reference_date
+            if ev_date is not None and ev_date < prodist.dise_efeitos_retroativos_inicio:
+                dise_pre_vigencia = True
+                continue
+            if kei_dise is None:
+                dise_at_blocked = True
+                comp_dise = None
+                continue
+            saw_dise_event = True
+            if comp_dise is not None:
+                comp_dise = quantize_brl(
+                    comp_dise
+                    + quantize_brl((ev.duracao_horas * eusdb * Decimal(kei_dise)) / divisor_mes)
+                )
+
+    if saw_dicri_event:
+        ressalvas.append(
+            "DICRI apurado independentemente de max(DIC, FIC, DMIC) com kei_normal e valor cheio "
+            "provisório; conferência literal de kei_dicri e Iv vs. Iv - Ip pendente no PDF v14."
+        )
+    if dise_pre_vigencia:
+        ressalvas.append(
+            "Evento DISE anterior a 31/12/2025 não monetizado: FAQ REN ANEEL nº 1.137/2025 "
+            "distingue marco de 2 meses (30/12/2025), efeitos retroativos (31/12/2025, item 3.1) "
+            "e eventos abrangidos (01/01/2026, item 3.3)."
+        )
+    if dise_at_blocked:
+        ressalvas.append(
+            "DISE em Alta Tensão (AT): coeficiente kei_dise_at (Eq. 52) pendente de conferência "
+            "literal no PDF PRODIST Módulo 8 v14 — valor monetário omitido (None)."
+        )
+    if saw_dise_event:
+        ressalvas.append(
+            "DISE (REN ANEEL nº 1.137/2025) apurado independentemente de max(DIC, FIC, DMIC); "
+            "nuance de vigência (30/12 vs. 31/12/2025 vs. 01/01/2026) e Eq. 52 (T e Iv vs. "
+            "Iv - Ip) pendentes de conferência literal no PDF v14."
+        )
+
+    total = quantize_brl(janela_liquida + comp_dicri + (comp_dise or _ZERO))
+    if not teto_atingido and total > teto_18x:
+        ressalvas.append(
+            "Total combinado com DICRI/DISE supera 18x EUSDBmédio; escopo exato do teto "
+            "(item 227) sobre eventos independentes pendente de conferência literal no PDF v14."
+        )
+
+    abaixo_piso = False
+    if _ZERO < total < prodist.valor_minimo_compensacao:
+        abaixo_piso = True
+        total = _ZERO
+        ressalvas.append(
+            f"Valor apurado abaixo do piso mínimo de referência "
+            f"(R$ {prodist.valor_minimo_compensacao}, pendente de conferência literal no PDF "
+            "PRODIST Módulo 8 v14)."
+        )
+
+    return ProdistCompensacaoResult(
+        modo_eusdb=modo,
+        eusdb_aproximado=eusdb_aproximado,
+        eusdb_medio_utilizado_brl=eusdb,
+        janela=inp.janela,
+        grupo_tensao=inp.grupo_tensao,
+        compensacao_dic_brl=comp_dic,
+        compensacao_fic_brl=comp_fic,
+        compensacao_dmic_brl=comp_dmic,
+        indicador_vencedor_janela=vencedor,
+        maior_indicador_janela_brl=maior,
+        ja_compensado_descontado_brl=descontado,
+        compensacao_janela_liquida_brl=janela_liquida,
+        compensacao_dicri_brl=comp_dicri,
+        compensacao_dise_brl=comp_dise,
+        teto_18x_eusdb_brl=teto_18x,
+        total_compensacao_estimada_brl=total,
+        abaixo_piso_minimo=abaixo_piso,
+        teto_18x_atingido=teto_atingido,
+        expurgado=expurgo_janela and not saw_dise_event and not dise_at_blocked,
+        ressalvas=ressalvas,
+    )
+
+
 def evaluate_aneel_energia(
     inp: AneelEnergiaInput,
     params: ConsumidorParams,
     *,
     salario_minimo: Decimal,
+    reference_date: date | None = None,
 ) -> AneelEnergiaResult:
     """Avalia PID, compensação por falta de energia e corte/religação na ANEEL REN 1.000/2021."""
     aneel = params.aneel
@@ -75,6 +384,7 @@ def evaluate_aneel_energia(
     prazo_resp = 0
     prazo_pag = aneel.pid_pagamento_apos_deferimento_dias_corridos
     comp_fatura = False
+    calculo_comp: ProdistCompensacaoResult | None = None
     prazo_relig = (
         aneel.religacao_normal_urbana_horas
         if inp.zona == "urbana"
@@ -87,11 +397,12 @@ def evaluate_aneel_energia(
     citacoes: list[LegalCitation] = [
         LegalCitation(
             norma="Resolução Normativa ANEEL nº 1.000/2021",
-            dispositivo="Arts. 362 e 599 a 622 (esp. art. 620)",
+            dispositivo="Arts. 362, 435 e 599 a 622 (esp. arts. 602, 618 e 620)",
             url_oficial=_URL_ANEEL_REN1000,
             resumo=(
                 "Responsabilidade objetiva da distribuidora por danos elétricos (PID), "
-                "prazos de vistoria/resposta/pagamento, compensação DIC/FIC/DMIC e religação."
+                "prazos de vistoria/resposta/pagamento, compensação DIC/FIC/DMIC/DICRI/DISE "
+                "e religação."
             ),
         )
     ]
@@ -116,7 +427,7 @@ def evaluate_aneel_energia(
                     descricao="Prazo máximo para protocolar pedido de ressarcimento (PID)",
                     prazo_quantidade=aneel.pid_prazo_solicitacao_anos,
                     unidade="anos",
-                    base_legal="REN ANEEL nº 1.000/2021, art. 600",
+                    base_legal="REN ANEEL nº 1.000/2021, art. 602",
                 ),
                 StatutoryDeadline(
                     descricao="Prazo de vistoria ou retirada do equipamento pela distribuidora",
@@ -134,7 +445,7 @@ def evaluate_aneel_energia(
                     descricao="Prazo de pagamento, conserto ou substituição após deferimento",
                     prazo_quantidade=prazo_pag,
                     unidade="dias_corridos",
-                    base_legal="REN ANEEL nº 1.000/2021, art. 618",
+                    base_legal="REN ANEEL nº 1.000/2021, art. 618 (sem depreciação + IPCA)",
                 ),
             ]
         )
@@ -142,7 +453,7 @@ def evaluate_aneel_energia(
         if inp.dias_desde_dano <= aneel.pid_prazo_solicitacao_dias:
             status = ConsumidorStatus.DIREITO_CONFIGURADO
             trilha = (
-                "trilha rápida <= 90d"
+                "trilha rápida <= 90d (dispensa documental inicial)"
                 if inp.dias_desde_dano <= aneel.pid_trilha_rapida_dias
                 else "trilha > 90d até 5 anos"
             )
@@ -158,10 +469,26 @@ def evaluate_aneel_energia(
                         f"{aneel.pid_max_orcamentos_nao_credenciada} laudos/orçamentos de "
                         "oficina não credenciada (ou 1 de credenciada)."
                     ),
-                    f"Deferido o pedido, ressarcimento por conserto, troca ou depósito em até "
-                    f"{prazo_pag} dias.",
+                    (
+                        f"Deferido o pedido, ressarcimento por conserto, troca ou depósito em até "
+                        f"{prazo_pag} dias, sem depreciação por idade e com atualização pelo IPCA "
+                        "em caso de atraso (art. 618)."
+                    ),
                 ]
             )
+            if inp.ocorreu_em_emergencia_ou_calamidade:
+                ref_pid = inp.data_ocorrencia if inp.data_ocorrencia is not None else reference_date
+                if ref_pid is None or ref_pid >= aneel.prodist.pid_revogacao_emergencia_vigencia:
+                    direitos.append(
+                        "Emergência ou calamidade pública não isenta a distribuidora do PID "
+                        "desde 30/10/2025 (revogação do art. 621, VIII pela REN ANEEL nº "
+                        "1.137/2025)."
+                    )
+                else:
+                    ressalvas.append(
+                        "Ocorrência anterior a 30/10/2025: antes da REN ANEEL nº 1.137/2025 "
+                        "havia hipótese de exceção do art. 621, VIII para emergência/calamidade."
+                    )
             ressalvas.append(
                 "O PID administrativo cobre o aparelho elétrico; prejuízos extras (alimentos "
                 "estragados, medicamentos ou danos morais) exigem prova e via CDC/JEC."
@@ -183,16 +510,41 @@ def evaluate_aneel_energia(
             if inp.zona == "urbana"
             else aneel.emergencia_compensacao_rural_horas
         )
-        prazos.append(
-            StatutoryDeadline(
-                descricao="Prazo para crédito automático na fatura após apuração mensal",
-                prazo_quantidade=aneel.compensacao_fatura_meses,
-                unidade="meses",
-                base_legal="REN ANEEL nº 1.000/2021 e PRODIST Módulo 8",
-            )
+        prazos.extend(
+            [
+                StatutoryDeadline(
+                    descricao="Prazo para crédito automático na fatura após apuração mensal",
+                    prazo_quantidade=aneel.compensacao_fatura_meses,
+                    unidade="meses",
+                    base_legal="REN ANEEL nº 1.000/2021 e PRODIST Módulo 8",
+                ),
+                StatutoryDeadline(
+                    descricao=(
+                        "Prazo para envio de histórico e memória de cálculo de interrupções "
+                        "(conferência literal CEDOC: art. 433, § 1º vs. 435 e 10 vs. 5 anos)"
+                    ),
+                    prazo_quantidade=30,
+                    unidade="dias_corridos",
+                    base_legal="REN ANEEL nº 1.000/2021, art. 435",
+                ),
+            ]
         )
+        if inp.compensacao_prodist is not None:
+            calculo_comp = calculate_prodist_compensation(
+                inp.compensacao_prodist,
+                params,
+                zona=inp.zona,
+                origem_externa_distribuicao=inp.origem_externa_distribuicao,
+                reference_date=reference_date,
+            )
+            ressalvas.extend(calculo_comp.ressalvas)
+
         superou_emergencia = inp.horas_sem_energia > Decimal(gatilho_emerg)
-        if inp.origem_externa_distribuicao:
+        tem_valor_prodist = calculo_comp is not None and (
+            calculo_comp.total_compensacao_estimada_brl > _ZERO
+            or calculo_comp.compensacao_dise_brl is None
+        )
+        if inp.origem_externa_distribuicao and not tem_valor_prodist:
             comp_fatura = False
             status = ConsumidorStatus.PRAZO_EXPIRADO_OU_NAO_APLICAVEL
             ressalvas.append(
@@ -203,7 +555,7 @@ def evaluate_aneel_energia(
                 "Interrupção de origem externa ao sistema de distribuição não gera compensação "
                 "automática regulatória na fatura."
             )
-        elif inp.violou_limite_dic_fic_dmic or superou_emergencia:
+        elif inp.violou_limite_dic_fic_dmic or superou_emergencia or tem_valor_prodist:
             comp_fatura = True
             status = ConsumidorStatus.DIREITO_CONFIGURADO
             direitos.extend(
@@ -215,13 +567,20 @@ def evaluate_aneel_energia(
                 ]
             )
             ressalvas.append(
-                "O valor exato do crédito depende da EUSD (encargo de uso) individual da unidade "
-                "e da apuração de indicadores DIC/FIC/DMIC/DICRI pela distribuidora."
+                "O valor exato do crédito depende do EUSDBmédio (parcela TUSD Fio B) da unidade "
+                "e da apuração de indicadores DIC/FIC/DMIC/DICRI/DISE pela distribuidora."
             )
-            resumo = (
-                "Compensação automática em fatura cabível (crédito em até "
-                f"{aneel.compensacao_fatura_meses} meses)."
-            )
+            if calculo_comp is not None and calculo_comp.total_compensacao_estimada_brl > _ZERO:
+                resumo = (
+                    f"Compensação estimada PRODIST Mód. 8 v14: R$ "
+                    f"{calculo_comp.total_compensacao_estimada_brl} (crédito em até "
+                    f"{aneel.compensacao_fatura_meses} meses)."
+                )
+            else:
+                resumo = (
+                    "Compensação automática em fatura cabível (crédito em até "
+                    f"{aneel.compensacao_fatura_meses} meses)."
+                )
         else:
             status = ConsumidorStatus.PENDENTE_PRAZO_FORNECEDOR
             direitos.append(
@@ -297,9 +656,7 @@ def evaluate_aneel_energia(
                 f"({inp.horas_desde_pedido_religacao}h decorridas)."
             )
 
-    jec_ref = (
-        quantize_brl(inp.valor_estimado_dano) if inp.valor_estimado_dano > Decimal("0.00") else None
-    )
+    jec_ref = quantize_brl(inp.valor_estimado_dano) if inp.valor_estimado_dano > _ZERO else None
 
     return AneelEnergiaResult(
         versao_parametros=params.meta.version,
@@ -312,6 +669,7 @@ def evaluate_aneel_energia(
         compensacao_fatura_cabivel=comp_fatura,
         prazo_religacao_horas=prazo_relig,
         religacao_gratuita=relig_gratuita,
+        calculo_compensacao=calculo_comp,
         direitos_aplicaveis=direitos,
         prazos=prazos,
         citacoes=citacoes,
@@ -327,4 +685,4 @@ def evaluate_aneel_energia(
     )
 
 
-__all__ = ["evaluate_aneel_energia"]
+__all__ = ["calculate_prodist_compensation", "evaluate_aneel_energia"]
