@@ -12,6 +12,7 @@ from mcp.types import ToolAnnotations
 from pydantic import ValidationError
 
 from direitos_br.core.registry import DomainSpec
+from direitos_br.domains.saude._deprecation import SAUDE_DEPRECATION_SHORT_NOTE
 from direitos_br.domains.saude.catalog import (
     AnvisaGenericosInput,
     CnesUnidadesInput,
@@ -77,7 +78,10 @@ def register_saude_tools(server: MCPServer) -> int:
         perfil: FarmaciaPopularInput,
         data_referencia: str | None = None,
     ) -> dict[str, Any]:
-        """Avalia medicamentos gratuitos, dapagliflozina, fraldas e Dignidade Menstrual."""
+        """Avalia medicamentos gratuitos, dapagliflozina, fraldas e Dignidade Menstrual.
+
+        [Descontinuado: use saude-br / uvx saude-br mcp]
+        """
         try:
             ref_date = _parse_reference_date(data_referencia)
             result = run_farmacia_popular(perfil, reference_date=ref_date)
@@ -93,7 +97,10 @@ def register_saude_tools(server: MCPServer) -> int:
         perfil: RenameInput,
         data_referencia: str | None = None,
     ) -> dict[str, Any]:
-        """Roteia retirada entre CBAF, CESAF, CEAF (1A/1B/2/3 + LME/PCDT) e CACON/CONITEC."""
+        """Roteia retirada entre CBAF, CESAF, CEAF (1A/1B/2/3 + LME/PCDT) e CACON/CONITEC.
+
+        [Descontinuado: use saude-br / uvx saude-br mcp]
+        """
         try:
             ref_date = _parse_reference_date(data_referencia)
             result = run_rename_componente(perfil, reference_date=ref_date)
@@ -109,7 +116,10 @@ def register_saude_tools(server: MCPServer) -> int:
         perfil: FaltaSusInput,
         data_referencia: str | None = None,
     ) -> dict[str, Any]:
-        """Avalia falta no SUS, Ouvidoria 136, Defensoria (DPE/DPU) e SVs 60/61 do STF."""
+        """Avalia falta no SUS, Ouvidoria 136, Defensoria (DPE/DPU) e SVs 60/61 do STF.
+
+        [Descontinuado: use saude-br / uvx saude-br mcp]
+        """
         try:
             ref_date = _parse_reference_date(data_referencia)
             result = run_falta_sus(perfil, reference_date=ref_date)
@@ -146,7 +156,10 @@ def register_saude_tools(server: MCPServer) -> int:
             annotations=READ_ONLY_ANNOTATIONS,
         )
         def consultar_genericos_anvisa(perfil: AnvisaGenericosInput) -> dict[str, Any]:
-            """Identifica princípio ativo e equivalentes genéricos/similares no SQLite ANVISA."""
+            """Identifica princípio ativo e equivalentes genéricos/similares no SQLite ANVISA.
+
+            [Descontinuado: use saude-br / uvx saude-br mcp]
+            """
             try:
                 res = query_anvisa_genericos(perfil)
                 return res.model_dump(mode="json")
@@ -158,7 +171,10 @@ def register_saude_tools(server: MCPServer) -> int:
             annotations=READ_ONLY_ANNOTATIONS,
         )
         def buscar_unidades_sus_cnes(perfil: CnesUnidadesInput) -> dict[str, Any]:
-            """Localiza UBS/UPA/CAPS/Farmácia SUS por UF, IBGE ou raio aproximado Zero-PII."""
+            """Localiza UBS/UPA/CAPS/Farmácia SUS por UF, IBGE ou raio aproximado Zero-PII.
+
+            [Descontinuado: use saude-br / uvx saude-br mcp]
+            """
             try:
                 res = query_cnes_unidades(perfil)
                 return res.model_dump(mode="json")
@@ -190,7 +206,8 @@ SAUDE_DOMAIN_SPEC = DomainSpec(
     title="Saúde & SUS (Farmácia Popular, RENAME & Falta no SUS)",
     description=(
         "Farmácia Popular (41 itens gratuitos + Dignidade Menstrual), roteamento RENAME "
-        "(CBAF/CESAF/CEAF) e falta de medicamento no SUS (Ouvidoria 136, DPE/DPU e SVs 60/61)."
+        "(CBAF/CESAF/CEAF) e falta de medicamento no SUS (Ouvidoria 136, DPE/DPU e SVs 60/61). "
+        f"{SAUDE_DEPRECATION_SHORT_NOTE}"
     ),
     tool_names=SAUDE_TOOL_NAMES,
     register_mcp=register_saude_tools,

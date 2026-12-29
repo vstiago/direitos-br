@@ -9,6 +9,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from direitos_br.core.citations import AVISO_LEGAL_SAUDE, LegalCitation
+from direitos_br.domains.saude._deprecation import warn_saude_domain_deprecated
 from direitos_br.domains.saude.catalog.models import (
     AnvisaGenericosInput,
     AnvisaGenericosResult,
@@ -76,6 +77,7 @@ def query_anvisa_genericos(
     db_path: Path | None = None,
 ) -> AnvisaGenericosResult:
     """Busca medicamento por nome/princípio ativo e retorna equivalentes genéricos ANVISA."""
+    warn_saude_domain_deprecated("query_anvisa_genericos")
     q_norm = normalize_query(inp.consulta)
     engine = active_fuzzy_engine()
     conn = open_saude_db(db_path)

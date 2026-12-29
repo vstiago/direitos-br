@@ -17,6 +17,7 @@ from ecobr_core.snapshots import (
     extract_gzip_file_bounded,
 )
 
+from direitos_br.domains.saude._deprecation import warn_saude_domain_deprecated
 from direitos_br.domains.saude.catalog.models import SaudeSyncResult
 from direitos_br.domains.saude.catalog.store import get_saude_data_dir
 
@@ -137,6 +138,7 @@ def sync_saude_catalog(
     client: httpx.Client | None = None,
 ) -> SaudeSyncResult:
     """Sincroniza `saude.sqlite.gz` e `manifest.json` verificando SHA-256 atomicamente."""
+    warn_saude_domain_deprecated("sync_saude_catalog")
     dest_dir = get_saude_data_dir(target_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_sqlite = dest_dir / "saude.sqlite"
