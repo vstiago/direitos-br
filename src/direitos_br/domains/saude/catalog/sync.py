@@ -11,10 +11,12 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
 from ecobr_core.snapshots import (
-    compute_file_sha256 as _sha256_file,
+    GITHUB_RELEASE_ALLOWED_HOSTS,
+    assert_safe_https_url,
+    extract_gzip_file_bounded,
 )
 from ecobr_core.snapshots import (
-    extract_gzip_file_bounded,
+    compute_file_sha256 as _sha256_file,
 )
 
 from direitos_br.domains.saude._deprecation import warn_saude_domain_deprecated
@@ -38,6 +40,7 @@ def _require_httpx() -> Any:
 
 DEFAULT_GITHUB_REPO = "vstiago/direitos-br"
 _DATA_TAG_PREFIX = "data-saude-"
+_MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
 _MAX_DECOMPRESSED_SQLITE_BYTES = 1024 * 1024 * 1024
 
 
@@ -92,15 +95,41 @@ def _select_github_release_assets(
     )
 
 
-def _download_streaming(client: httpx.Client, url: str, dest: Path) -> str:
+def _download_streaming(
+    client: httpx.Client,
+    url: str,
+    dest: Path,
+    *,
+    max_bytes: int = _MAX_DOWNLOAD_BYTES,
+    allowed_hosts: tuple[str, ...] = GITHUB_RELEASE_ALLOWED_HOSTS,
+) -> str:
+    safe_url = assert_safe_https_url(url, allowed_hosts=allowed_hosts)
     digest = hashlib.sha256()
-    with client.stream("GET", url) as resp:
+    total_bytes = 0
+    with client.stream("GET", safe_url) as resp:
         resp.raise_for_status()
+        assert_safe_https_url(str(resp.url), allowed_hosts=allowed_hosts)
+        content_length = resp.headers.get("content-length")
+        if content_length is not None:
+            try:
+                if int(content_length) > max_bytes:
+                    raise ValueError(
+                        f"Download excedeu limite máximo de {max_bytes} bytes para {safe_url}."
+                    )
+            except ValueError as exc:
+                if "excedeu limite" in str(exc):
+                    raise
         with dest.open("wb") as fh:
             for chunk in resp.iter_bytes(chunk_size=1_048_576):
-                if chunk:
-                    fh.write(chunk)
-                    digest.update(chunk)
+                if not chunk:
+                    continue
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise ValueError(
+                        f"Download excedeu limite máximo de {max_bytes} bytes para {safe_url}."
+                    )
+                fh.write(chunk)
+                digest.update(chunk)
     return digest.hexdigest()
 
 

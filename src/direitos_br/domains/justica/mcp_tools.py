@@ -6,9 +6,9 @@ import json
 from datetime import date
 from typing import Any
 
+from ecobr_core.mcp import READ_ONLY_ANNOTATIONS
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
 from pydantic import ValidationError
 
 from direitos_br.core.registry import DomainSpec
@@ -23,13 +23,6 @@ from direitos_br.domains.justica.models import (
 from direitos_br.domains.justica.params import (
     list_justica_parameter_versions,
     load_justica_params,
-)
-
-READ_ONLY_ANNOTATIONS = ToolAnnotations(
-    read_only_hint=True,
-    destructive_hint=False,
-    idempotent_hint=True,
-    open_world_hint=False,
 )
 
 JUSTICA_TOOL_NAMES: tuple[str, ...] = (

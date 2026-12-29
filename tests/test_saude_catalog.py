@@ -227,6 +227,8 @@ def test_sync_saude_catalog_local_idempotent_corruption_and_github_mock(
     gz_bytes = (assets_dir / "saude.sqlite.gz").read_bytes()
     manifest_bytes = (assets_dir / "manifest.json").read_bytes()
 
+    base_dl = "https://github.com/vstiago/direitos-br/releases/download/data-saude-2026-12"
+
     def _handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if url.endswith("/releases?per_page=30"):
@@ -241,19 +243,19 @@ def test_sync_saude_catalog_local_idempotent_corruption_and_github_mock(
                         "assets": [
                             {
                                 "name": "manifest.json",
-                                "browser_download_url": "https://dl.example/manifest.json",
+                                "browser_download_url": f"{base_dl}/manifest.json",
                             },
                             {
                                 "name": "saude.sqlite.gz",
-                                "browser_download_url": "https://dl.example/saude.sqlite.gz",
+                                "browser_download_url": f"{base_dl}/saude.sqlite.gz",
                             },
                         ],
                     },
                 ],
             )
-        if url == "https://dl.example/manifest.json":
+        if url == f"{base_dl}/manifest.json":
             return httpx.Response(200, content=manifest_bytes)
-        if url == "https://dl.example/saude.sqlite.gz":
+        if url == f"{base_dl}/saude.sqlite.gz":
             return httpx.Response(200, content=gz_bytes)
         return httpx.Response(404)
 
@@ -267,6 +269,19 @@ def test_sync_saude_catalog_local_idempotent_corruption_and_github_mock(
     assert http_res.atualizado is True
     assert http_res.origem == "github:vstiago/direitos-br"
     assert http_res.total_medicamentos_anvisa == 7
+
+    from direitos_br.domains.saude.catalog.sync import _download_streaming
+
+    with httpx.Client(transport=httpx.MockTransport(_handler)) as mock_client:
+        with pytest.raises(ValueError, match="allowlist HTTPS"):
+            _download_streaming(mock_client, "https://evil.example/a.gz", tmp_path / "evil.gz")
+        with pytest.raises(ValueError, match="excedeu limite"):
+            _download_streaming(
+                mock_client,
+                f"{base_dl}/saude.sqlite.gz",
+                tmp_path / "cap.gz",
+                max_bytes=16,
+            )
 
 
 def test_anvisa_brand_fuzzy_difflib_fallback_and_zero_pii(

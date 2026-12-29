@@ -7,9 +7,9 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
 
+from ecobr_core.mcp import READ_ONLY_ANNOTATIONS
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
 from pydantic import ValidationError
 
 from direitos_br.engine import (
@@ -90,13 +90,6 @@ from direitos_br.rules.bolsa_familia import (
     simulate_bolsa_familia_job_transition,
 )
 from direitos_br.rules.bpc_loas import evaluate_bpc_loas
-
-READ_ONLY_ANNOTATIONS = ToolAnnotations(
-    read_only_hint=True,
-    destructive_hint=False,
-    idempotent_hint=True,
-    open_world_hint=False,
-)
 
 SOCIAL_TOOL_NAMES: tuple[str, ...] = (
     "checkup_direitos_familia",
