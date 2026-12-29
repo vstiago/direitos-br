@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "dataset": "aneel-tarifas",
+  "snapshot_tag": "data-aneel-2026-12",
+  "as_of": "2026-12-29",
+  "generated_at": "2026-12-29T15:36:15Z",
+  "built_at_utc": "2026-12-29T15:36:15Z",
+  "json_filename": "aneel-tarifas.v1.json",
+  "archive_filename": "aneel-tarifas.v1.json.gz",
+  "json_bytes": 88239,
+  "archive_bytes": 15071,
+  "json_sha256": "a10ed317f8252b1db8eae9bdeec9e06e30ba65a80931a0366f6d677066585d72",
+  "archive_sha256": "d15528ab362c7b76bd7e1844dbfcb9d99ac93467b7925e8d7ae3fbc15656e4a5",
+  "semantic_sha256": "ccc70f919b9ccd43ca7e0bcb912fa006ed7d909363e52b11c67626acedc49714",
+  "total_distribuidoras": 102,
+  "scale_energy": 100000,
+  "scale_demand": 100,
+  "license": "ODbL",
+  "counts": {
+    "distribuidoras": 102,
+    "com_b1_conv": 102,
+    "com_b1_fio_b": 102,
+    "com_b1_cde": 102,
+    "com_b2": 102,
+    "com_a4": 102,
+    "com_ponta": 29,
+    "prorrogadas": 3
+  },
+  "sources": {
+    "license": "ODbL",
+    "tarifas_package_id": "5a583f3e-1646-4f67-bf0f-69db4203e89e",
+    "componentes_package_id": "613e6b74-1a4b-4c48-a231-096815e96bd5",
+    "pdd_package_id": "6838f13d-7ea5-4482-a2b9-1515fa56ef42",
+    "postos_ponta_sha256": "eda512f0827b1bf8bfdfdeb4e297c599eb3a1cf5c23de2f63f3ab8ce79f3af78",
+    "tarifas_sha256": "ac249b17a1026048ee1ce188c4b72db545c0f7e2a00240278cfadfed8c90cceb",
+    "tarifas_origin": "https://dadosabertos.aneel.gov.br/dataset/5a583f3e-1646-4f67-bf0f-69db4203e89e/resource/fcf2906c-7c32-4b9b-a637-054e7a5234f4/download/tarifas-homologadas-distribuidoras-energia-eletrica.csv",
+    "tarifas_resource_id": "fcf2906c-7c32-4b9b-a637-054e7a5234f4",
+    "tarifas_format": "CSV",
+    "tarifas_last_modified": "2026-12-29T10:01:26.177532+00:00",
+    "componentes_sources": [
+      {
+        "year": 2025,
+        "resource_id": "2a7a5364-8bd7-4464-9c56-587d77329447",
+        "origin": "https://dadosabertos.aneel.gov.br/dataset/613e6b74-1a4b-4c48-a231-096815e96bd5/resource/2a7a5364-8bd7-4464-9c56-587d77329447/download/componentes-tarifarias-2025.parquet",
+        "format": "PARQUET",
+        "last_modified": "2026-12-28T05:19:28.626671+00:00",
+        "sha256": "099e343cd3e4387b98d9d8d3dbf86b1117dccf997a233ff81f44c3821ce98033"
+      },
+      {
+        "year": 2026,
+        "resource_id": "59c32c89-8e86-4122-a7cf-a0d5fa9d0ff5",
+        "origin": "https://dadosabertos.aneel.gov.br/dataset/613e6b74-1a4b-4c48-a231-096815e96bd5/resource/59c32c89-8e86-4122-a7cf-a0d5fa9d0ff5/download/componentes-tarifarias-2026.parquet",
+        "format": "PARQUET",
+        "last_modified": "2026-12-28T05:21:24.971110+00:00",
+        "sha256": "d3f2c440e6fc612448e271f13ec94cc0c5f9afa3fae439bec41751f6b0dc25b1"
+      }
+    ],
+    "pdd_sha256": "91d3350756f39cedd4702e0da9e11631db5463dfcdb1e9b021eed2b8c52086c8",
+    "pdd_origin": "https://dadosabertos.aneel.gov.br/dataset/6838f13d-7ea5-4482-a2b9-1515fa56ef42/resource/30b8fbb7-4d7a-49d1-8985-97e9bb7d65e0/download/pdd-distribuicao-aneel.csv",
+    "pdd_resource_id": "30b8fbb7-4d7a-49d1-8985-97e9bb7d65e0",
+    "pdd_format": "CSV",
+    "pdd_last_modified": "2026-11-30T11:00:57.722529+00:00",
+    "fio_b_components_matched": [
+      "TUSD_FioB"
+    ],
+    "cde_components_matched": [
+      "TUSD_CDE"
+    ],
+    "cde_components_ignored": [
+      "TE_CDE_COVID",
+      "TE_CDE_ELET",
+      "TE_CDE_GD",
+      "TUSD_CDE_COVID"
+    ],
+    "rounding_applied_count": 9268,
+    "component_window_mismatch_count": 0,
+    "dropped_invalid_value_count": 0,
+    "dropped_unknown_unit_count": 0,
+    "dropped_pii_count": 0,
+    "dropped_extinct_count": 12,
+    "cnpj_leading_zero_recovered_count": 37998,
+    "componentes_has_acessante_col": true
+  }
+}
