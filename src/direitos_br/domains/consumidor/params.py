@@ -92,6 +92,31 @@ class AneelProdistParams(BaseModel):
     dise_eventos_inicio: date
 
 
+class AneelTarifaBrancaParams(BaseModel):
+    """Parâmetros de Tarifa Branca, disponibilidade (art. 291) e Tarifa Hora Certa."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    custo_disponibilidade_mono_kwh: int
+    custo_disponibilidade_bifasico_kwh: int
+    custo_disponibilidade_trifasico_kwh: int
+    perfil_conservador_ponta_pct: Decimal
+    perfil_conservador_inter_pct: Decimal
+    perfil_conservador_fora_ponta_pct: Decimal
+    perfil_otimista_ponta_pct: Decimal
+    perfil_otimista_inter_pct: Decimal
+    perfil_otimista_fora_ponta_pct: Decimal
+    hora_certa_aprovacao_data: date
+    hora_certa_faixa1_kwh: int
+    hora_certa_faixa1_mes: str
+    hora_certa_faixa2_kwh: int
+    hora_certa_faixa2_mes: str
+    hora_certa_faixa3_kwh: int
+    hora_certa_faixa3_mes: str
+    hora_certa_gd1_preservacao_fim: date
+    hora_certa_gd_novos_nota: str
+
+
 class AneelParams(BaseModel):
     """Parâmetros da Resolução Normativa ANEEL nº 1.000/2021 e PRODIST."""
 
@@ -114,6 +139,7 @@ class AneelParams(BaseModel):
     religacao_normal_rural_horas: int
     legal_basis: str
     prodist: AneelProdistParams
+    tarifa_branca: AneelTarifaBrancaParams
 
 
 class AnatelParams(BaseModel):
@@ -203,6 +229,7 @@ __all__ = [
     "AnatelParams",
     "AneelParams",
     "AneelProdistParams",
+    "AneelTarifaBrancaParams",
     "AnsParams",
     "CdcParams",
     "ConsumidorParams",

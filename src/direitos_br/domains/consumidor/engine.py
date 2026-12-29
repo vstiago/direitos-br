@@ -11,6 +11,8 @@ from direitos_br.domains.consumidor.models import (
     AnatelTelecomResult,
     AneelEnergiaInput,
     AneelEnergiaResult,
+    AneelTarifaBrancaInput,
+    AneelTarifaBrancaResult,
     AnsPlanoSaudeInput,
     AnsPlanoSaudeResult,
     CdcInput,
@@ -21,6 +23,7 @@ from direitos_br.domains.consumidor.rules import (
     evaluate_anac_voo,
     evaluate_anatel_telecom,
     evaluate_aneel_energia,
+    evaluate_aneel_tarifa_branca,
     evaluate_ans_plano_saude,
     evaluate_cdc,
 )
@@ -82,10 +85,20 @@ def run_ans_plano_saude(
     return evaluate_ans_plano_saude(profile, c_params, salario_minimo=sm)
 
 
+def run_aneel_tarifa_branca(
+    profile: AneelTarifaBrancaInput,
+    reference_date: date | None = None,
+) -> AneelTarifaBrancaResult:
+    """Executa a simulação conservadora de Tarifa Branca e aviso Tarifa Hora Certa."""
+    c_params = load_consumidor_params(reference_date)
+    return evaluate_aneel_tarifa_branca(profile, c_params)
+
+
 __all__ = [
     "run_anac_voo",
     "run_anatel_telecom",
     "run_aneel_energia",
+    "run_aneel_tarifa_branca",
     "run_ans_plano_saude",
     "run_cdc",
 ]

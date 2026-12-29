@@ -17,6 +17,7 @@ from direitos_br.domains.consumidor import (
     AnacVooInput,
     AnatelTelecomInput,
     AneelEnergiaInput,
+    AneelTarifaBrancaInput,
     AnsPlanoSaudeInput,
     CdcInput,
     ProdistCompensacaoInput,
@@ -24,6 +25,7 @@ from direitos_br.domains.consumidor import (
     run_anac_voo,
     run_anatel_telecom,
     run_aneel_energia,
+    run_aneel_tarifa_branca,
     run_ans_plano_saude,
     run_cdc,
 )
@@ -559,3 +561,109 @@ def test_pr95_js_direct_zero_pii_scientific_and_cap_parity() -> None:
     assert res["cap_abate"]["teto_18x_atingido"] is True
     assert res["at_sub"]["compensacao_dise_brl"] is None
     assert res["at_sub"]["abaixo_piso_minimo"] is False
+
+
+@pytest.mark.parametrize("ref_date_str", ["2026-06-15", "2026-10-15", "2027-01-15"])
+def test_tarifa_branca_parity_python_and_js(ref_date_str: str) -> None:
+    ref_date = date.fromisoformat(ref_date_str)
+    cases = [
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("300"),
+            tipo_ligacao="bifasico",
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("0.90"),
+            tarifa_fora_ponta_kwh=Decimal("0.55"),
+            pct_ponta_informado=Decimal("10"),
+            pct_inter_informado=Decimal("10"),
+            icms_aliquota=Decimal("0.18"),
+            piscofins_aliquota=Decimal("0.05"),
+            cosip_fixa_brl=Decimal("15.00"),
+        ),
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("40"),
+            tipo_ligacao="trifasico",
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("0.90"),
+            tarifa_fora_ponta_kwh=Decimal("0.55"),
+        ),
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("1800"),
+            tipo_ligacao="trifasico",
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("0.90"),
+            tarifa_fora_ponta_kwh=Decimal("0.55"),
+            elegivel_tsee_ou_desconto_social=True,
+            possui_geracao_distribuida=True,
+        ),
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("0.55"),
+            tarifa_intermediario_kwh=Decimal("0.55"),
+            tarifa_fora_ponta_kwh=Decimal("0.55"),
+            pct_ponta_informado=Decimal("0E-7"),
+            pct_inter_informado=Decimal("1E-7"),
+        ),
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("0.90"),
+            tarifa_fora_ponta_kwh=Decimal("0.55"),
+            cosip_fixa_brl=Decimal("0.004"),
+        ),
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("1.40"),
+            tarifa_intermediario_kwh=Decimal("1.50"),
+            tarifa_fora_ponta_kwh=Decimal("0.60"),
+            icms_aliquota=Decimal("0.18"),
+        ),
+        AneelTarifaBrancaInput(
+            consumo_mensal_kwh=Decimal("200"),
+            tarifa_convencional_kwh=Decimal("0.70"),
+            tarifa_ponta_kwh=Decimal("0.70"),
+            tarifa_intermediario_kwh=Decimal("0.70"),
+            tarifa_fora_ponta_kwh=Decimal("0.70"),
+            icms_aliquota=Decimal("0"),
+        ),
+    ]
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    harness = (
+        f"import fs from 'node:fs';\n"
+        f"import {{ evaluateAneelTarifaBranca }} from {CONSUMIDOR_JS.as_uri()!r};\n"
+        f"const consBundle = JSON.parse(fs.readFileSync({str(CONSUMIDOR_JSON)!r}, 'utf8'));\n"
+        "const tasks = JSON.parse(fs.readFileSync(0, 'utf8'));\n"
+        "const out = tasks.map((t) => evaluateAneelTarifaBranca(consBundle, t.input, t.date));\n"
+        "let piiBlocked = false;\n"
+        "try { evaluateAneelTarifaBranca(consBundle, { ...tasks[0].input, cpf: '12345678901' }, "
+        "tasks[0].date); } catch (e) { piiBlocked = true; }\n"
+        "let badTipo = false;\n"
+        "try { evaluateAneelTarifaBranca(consBundle, { ...tasks[0].input, tipo_ligacao: 'x' }, "
+        "tasks[0].date); } catch (e) { badTipo = true; }\n"
+        "let overConsumo = false;\n"
+        "try { evaluateAneelTarifaBranca(consBundle, { ...tasks[0].input, "
+        "consumo_mensal_kwh: '1000001' }, tasks[0].date); } catch (e) { overConsumo = true; }\n"
+        "process.stdout.write(JSON.stringify({ out, piiBlocked, badTipo, overConsumo }));\n"
+    )
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", harness],
+        input=json.dumps(
+            [{"input": c.model_dump(mode="json"), "date": ref_date_str} for c in cases]
+        ),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    data = json.loads(proc.stdout)
+    assert data["piiBlocked"] is True
+    assert data["badTipo"] is True
+    assert data["overConsumo"] is True
+    for case, js_res in zip(cases, data["out"], strict=True):
+        py_res = run_aneel_tarifa_branca(case, reference_date=ref_date).model_dump(mode="json")
+        assert js_res == py_res

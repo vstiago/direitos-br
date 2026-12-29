@@ -16,6 +16,9 @@ from direitos_br.core.money import quantize_brl
 from direitos_br.domains.consumidor.models import (
     AneelEnergiaInput,
     AneelEnergiaResult,
+    AneelTarifaBrancaCenario,
+    AneelTarifaBrancaInput,
+    AneelTarifaBrancaResult,
     ConsumidorStatus,
     ProdistCompensacaoInput,
     ProdistCompensacaoResult,
@@ -733,4 +736,286 @@ def evaluate_aneel_energia(
     )
 
 
-__all__ = ["calculate_prodist_compensation", "evaluate_aneel_energia"]
+def _apply_tax_and_cosip(
+    base_value: Decimal,
+    *,
+    divisor: Decimal | None,
+    cosip: Decimal,
+) -> Decimal:
+    with_tax = base_value / divisor if divisor is not None else base_value
+    return quantize_brl(with_tax + cosip)
+
+
+def evaluate_aneel_tarifa_branca(
+    inp: AneelTarifaBrancaInput,
+    params: ConsumidorParams,
+) -> AneelTarifaBrancaResult:
+    """Simulador conservador de Tarifa Branca (art. 291) e aviso Tarifa Hora Certa."""
+    tb = params.aneel.tarifa_branca
+    if inp.tipo_ligacao == "monofasico":
+        custo_disp = tb.custo_disponibilidade_mono_kwh
+    elif inp.tipo_ligacao == "bifasico":
+        custo_disp = tb.custo_disponibilidade_bifasico_kwh
+    else:
+        custo_disp = tb.custo_disponibilidade_trifasico_kwh
+
+    consumo_faturado = max(inp.consumo_mensal_kwh, Decimal(custo_disp))
+    piso_aplicado = inp.consumo_mensal_kwh < Decimal(custo_disp)
+
+    aliquota_icms = inp.icms_aliquota if inp.icms_aliquota is not None else _ZERO
+    aliquota_pis = inp.piscofins_aliquota if inp.piscofins_aliquota is not None else _ZERO
+    aliquota_total = aliquota_icms + aliquota_pis
+    tributos_aplicados = (
+        inp.icms_aliquota is not None
+        or inp.piscofins_aliquota is not None
+        or inp.cosip_fixa_brl > _ZERO
+    )
+    divisor: Decimal | None = (Decimal("1") - aliquota_total) if aliquota_total > _ZERO else None
+    if divisor is not None and divisor <= _ZERO:
+        raise ValueError("Divisor tributário (1 - ICMS - PIS/COFINS) deve ser positivo.")
+
+    ressalvas: list[str] = [
+        "Sem medição horária real (curva de carga), a Tarifa Branca pode encarecer a conta "
+        "caso o consumo no horário de ponta supere o ponto de equilíbrio.",
+    ]
+    if inp.icms_aliquota is None and inp.piscofins_aliquota is None:
+        ressalvas.append(
+            "Tarifas homologadas pela ANEEL são valores sem tributos (ICMS, PIS/COFINS e COSIP); "
+            "informe alíquotas para estimar a fatura final."
+        )
+    elif inp.icms_aliquota is None or inp.piscofins_aliquota is None:
+        faltantes = "ICMS" if inp.icms_aliquota is None else "PIS/COFINS"
+        ressalvas.append(
+            f"Alíquota de {faltantes} não informada: o valor estimado usa tarifas ANEEL "
+            f"sem {faltantes}."
+        )
+    if piso_aplicado:
+        ressalvas.append(
+            f"Consumo abaixo do custo de disponibilidade ({custo_disp} kWh para ligação "
+            f"{inp.tipo_ligacao} — art. 291 da REN ANEEL nº 1.000/2021); aplicado piso mínimo "
+            "de faturamento."
+        )
+
+    # Aviso Tarifa Hora Certa (CP nº 46/2025, aprovada pela Diretoria ANEEL em 11/12/2026)
+    aviso_hc: str | None = None
+    if inp.elegivel_tsee_ou_desconto_social:
+        aviso_hc = (
+            "Tarifa Hora Certa: unidades TSEE e Desconto Social estão excluídas da transição "
+            "automática (aprovada em 11/12/2026, CP nº 46/2025; número final da REN no DOU "
+            "ainda pendente)."
+        )
+    elif inp.consumo_mensal_kwh >= Decimal(tb.hora_certa_faixa1_kwh):
+        aviso_hc = (
+            f"Tarifa Hora Certa: consumo >= {tb.hora_certa_faixa1_kwh} kWh/mês enquadra-se na "
+            f"transição prevista para {tb.hora_certa_faixa1_mes} (aprovada em 11/12/2026, CP nº "
+            "46/2025; número final da REN no DOU ainda pendente)."
+        )
+    elif inp.consumo_mensal_kwh >= Decimal(tb.hora_certa_faixa2_kwh):
+        aviso_hc = (
+            f"Tarifa Hora Certa: consumo >= {tb.hora_certa_faixa2_kwh} kWh/mês enquadra-se na "
+            f"transição prevista para {tb.hora_certa_faixa2_mes} (aprovada em 11/12/2026, CP nº "
+            "46/2025; número final da REN no DOU ainda pendente)."
+        )
+    elif inp.consumo_mensal_kwh >= Decimal(tb.hora_certa_faixa3_kwh):
+        aviso_hc = (
+            f"Tarifa Hora Certa: consumo >= {tb.hora_certa_faixa3_kwh} kWh/mês enquadra-se na "
+            f"transição prevista para {tb.hora_certa_faixa3_mes} (aprovada em 11/12/2026, CP nº "
+            "46/2025; número final da REN no DOU ainda pendente)."
+        )
+
+    aviso_gd: str | None = None
+    if inp.possui_geracao_distribuida:
+        aviso_gd = (
+            "Unidade com geração distribuída (SCEE): fontes secundárias apontam preservação "
+            f"da GD I até {tb.hora_certa_gd1_preservacao_fim.strftime('%d/%m/%Y')}. "
+            f"{tb.hora_certa_gd_novos_nota}. "
+            "Atenção ao fator de conversão/compensação entre postos tarifários no SCEE "
+            "(ex.: energia injetada fora ponta compensada no horário de ponta)."
+        )
+
+    if inp.elegivel_tsee_ou_desconto_social:
+        bloqueio = (
+            "Unidade elegível à Baixa Renda (TSEE ou Desconto Social) não pode optar pela "
+            "Tarifa Branca (vedação da REN ANEEL nº 1.000/2021)."
+        )
+        return AneelTarifaBrancaResult(
+            versao_parametros=params.meta.version,
+            elegivel_tarifa_branca=False,
+            bloqueio_motivo=bloqueio,
+            custo_disponibilidade_kwh=custo_disp,
+            piso_disponibilidade_aplicado=piso_aplicado,
+            tributos_aplicados=tributos_aplicados,
+            tributos_divisor=divisor,
+            cosip_aplicada_brl=quantize_brl(inp.cosip_fixa_brl),
+            pct_ponta_equilibrio_max=None,
+            cenarios=[],
+            recomendacao="bloqueada_baixa_renda",
+            aviso_hora_certa=aviso_hc,
+            aviso_geracao_distribuida=aviso_gd,
+            ressalvas=ressalvas,
+            resumo=bloqueio,
+            aviso_legal=AVISO_LEGAL_CONSUMIDOR,
+        )
+
+    # Break-even exato usando posto intermediário informado (ou perfil conservador)
+    inter_ref = (
+        inp.pct_inter_informado
+        if inp.pct_inter_informado is not None
+        else tb.perfil_conservador_inter_pct
+    )
+    spread_ponta_fp = inp.tarifa_ponta_kwh - inp.tarifa_fora_ponta_kwh
+    pct_equilibrio: Decimal | None = None
+    if spread_ponta_fp <= _ZERO:
+        ressalvas.append(
+            "Tarifa de ponta <= tarifa fora ponta: ponto de equilíbrio (break-even) não aplicável."
+        )
+    else:
+        num = Decimal(100) * (inp.tarifa_convencional_kwh - inp.tarifa_fora_ponta_kwh) - (
+            inter_ref * (inp.tarifa_intermediario_kwh - inp.tarifa_fora_ponta_kwh)
+        )
+        if num <= _ZERO:
+            pct_equilibrio = _ZERO
+            origem_inter = (
+                f"informado ({inter_ref}%)"
+                if inp.pct_inter_informado is not None
+                else f"conservador ({inter_ref}%)"
+            )
+            ressalvas.append(
+                f"Mesmo com 0% de consumo na ponta, o posto intermediário {origem_inter} já "
+                "iguala ou supera o custo da tarifa convencional."
+            )
+        else:
+            max_possible = Decimal(100) - inter_ref
+            if num >= max_possible * spread_ponta_fp:
+                pct_equilibrio = quantize_brl(max_possible)
+            else:
+                pct_equilibrio = quantize_brl(num / spread_ponta_fp)
+
+    perfis: list[
+        tuple[
+            Literal["conservador_estresse", "perfil_informado", "otimista"],
+            Decimal,
+            Decimal,
+            Decimal,
+        ]
+    ] = [
+        (
+            "conservador_estresse",
+            tb.perfil_conservador_ponta_pct,
+            tb.perfil_conservador_inter_pct,
+            tb.perfil_conservador_fora_ponta_pct,
+        ),
+    ]
+    if inp.pct_ponta_informado is not None and inp.pct_inter_informado is not None:
+        pct_fp_inf = Decimal(100) - inp.pct_ponta_informado - inp.pct_inter_informado
+        perfis.append(
+            (
+                "perfil_informado",
+                inp.pct_ponta_informado,
+                inp.pct_inter_informado,
+                pct_fp_inf,
+            )
+        )
+    perfis.append(
+        (
+            "otimista",
+            tb.perfil_otimista_ponta_pct,
+            tb.perfil_otimista_inter_pct,
+            tb.perfil_otimista_fora_ponta_pct,
+        )
+    )
+
+    valor_conv_final = _apply_tax_and_cosip(
+        consumo_faturado * inp.tarifa_convencional_kwh,
+        divisor=divisor,
+        cosip=inp.cosip_fixa_brl,
+    )
+    cenarios: list[AneelTarifaBrancaCenario] = []
+    for nome, p_pct, i_pct, fp_pct in perfis:
+        tarifa_media_branca = (
+            p_pct * inp.tarifa_ponta_kwh
+            + i_pct * inp.tarifa_intermediario_kwh
+            + fp_pct * inp.tarifa_fora_ponta_kwh
+        ) / Decimal(100)
+        valor_branca_final = _apply_tax_and_cosip(
+            consumo_faturado * tarifa_media_branca,
+            divisor=divisor,
+            cosip=inp.cosip_fixa_brl,
+        )
+        diferenca = quantize_brl(valor_branca_final - valor_conv_final)
+        economia_pct = (
+            quantize_brl(
+                ((valor_conv_final - valor_branca_final) * Decimal(100)) / valor_conv_final
+            )
+            if valor_conv_final > _ZERO
+            else None
+        )
+        cenarios.append(
+            AneelTarifaBrancaCenario(
+                nome=nome,
+                pct_ponta=quantize_brl(p_pct),
+                pct_intermediario=quantize_brl(i_pct),
+                pct_fora_ponta=quantize_brl(fp_pct),
+                consumo_faturado_kwh=consumo_faturado,
+                valor_convencional_brl=valor_conv_final,
+                valor_branca_brl=valor_branca_final,
+                diferenca_brl=diferenca,
+                economia_percentual=economia_pct,
+                vantajosa=valor_branca_final < valor_conv_final,
+                piso_disponibilidade_aplicado=piso_aplicado,
+            )
+        )
+
+    c_cons = cenarios[0]
+    c_inf = next((c for c in cenarios if c.nome == "perfil_informado"), None)
+    c_otim = cenarios[-1]
+
+    recomendacao: Literal[
+        "bloqueada_baixa_renda",
+        "manter_convencional",
+        "avaliar_com_medicao_horaria",
+        "favoravel_com_cautela",
+    ]
+    if c_cons.vantajosa:
+        recomendacao = "favoravel_com_cautela"
+        resumo = (
+            f"Tarifa Branca vantajosa mesmo no cenário conservador "
+            f"({tb.perfil_conservador_ponta_pct}% ponta: economia de "
+            f"R$ {abs(c_cons.diferenca_brl)}/mês)."
+        )
+    elif (c_inf is not None and c_inf.vantajosa) or c_otim.vantajosa:
+        recomendacao = "avaliar_com_medicao_horaria"
+        eq_txt = f"{pct_equilibrio}%" if pct_equilibrio is not None else "N/A"
+        resumo = (
+            f"Resultado depende do perfil horário: mantenha consumo na ponta <= {eq_txt} "
+            "(avalie com medição horária antes de migrar)."
+        )
+    else:
+        recomendacao = "manter_convencional"
+        resumo = "Tarifa Convencional recomendada em todos os cenários simulados."
+
+    return AneelTarifaBrancaResult(
+        versao_parametros=params.meta.version,
+        elegivel_tarifa_branca=True,
+        bloqueio_motivo=None,
+        custo_disponibilidade_kwh=custo_disp,
+        piso_disponibilidade_aplicado=piso_aplicado,
+        tributos_aplicados=tributos_aplicados,
+        tributos_divisor=divisor,
+        cosip_aplicada_brl=quantize_brl(inp.cosip_fixa_brl),
+        pct_ponta_equilibrio_max=pct_equilibrio,
+        cenarios=cenarios,
+        recomendacao=recomendacao,
+        aviso_hora_certa=aviso_hc,
+        aviso_geracao_distribuida=aviso_gd,
+        ressalvas=ressalvas,
+        resumo=resumo,
+        aviso_legal=AVISO_LEGAL_CONSUMIDOR,
+    )
+
+
+__all__ = [
+    "calculate_prodist_compensation",
+    "evaluate_aneel_energia",
+    "evaluate_aneel_tarifa_branca",
+]
