@@ -24,6 +24,7 @@ from direitos_br.domains.consumidor.engine import (
     run_cdc,
 )
 from direitos_br.domains.consumidor.mcp_tools import (
+    CONSUMIDOR_CATALOG_TOOL_NAMES,
     CONSUMIDOR_DOMAIN_SPEC,
     CONSUMIDOR_TOOL_NAMES,
     register_consumidor_tools,
@@ -57,6 +58,7 @@ from direitos_br.domains.consumidor.params import (
 )
 
 __all__ = [
+    "CONSUMIDOR_CATALOG_TOOL_NAMES",
     "CONSUMIDOR_DOMAIN_SPEC",
     "CONSUMIDOR_TOOL_NAMES",
     "AnacVooInput",

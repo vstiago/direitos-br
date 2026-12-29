@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
 from direitos_br.core.params_loader import ParameterVersionSummary
+from direitos_br.domains.consumidor.catalog.models import AneelCatalogStatus
 from direitos_br.domains.consumidor.models import (
     AnacVooInput,
     AnacVooResult,
@@ -16,6 +17,8 @@ from direitos_br.domains.consumidor.models import (
     AnatelTelecomResult,
     AneelEnergiaInput,
     AneelEnergiaResult,
+    AneelTarifaBrancaInput,
+    AneelTarifaBrancaResult,
     AnsPlanoSaudeInput,
     AnsPlanoSaudeResult,
     CdcInput,
@@ -298,6 +301,7 @@ def build_openapi_schema(
         CdcInput,
         AnacVooInput,
         AneelEnergiaInput,
+        AneelTarifaBrancaInput,
         AnatelTelecomInput,
         AnsPlanoSaudeInput,
         FarmaciaPopularInput,
@@ -330,6 +334,7 @@ def build_openapi_schema(
         FinanceiroParamsResponse,
         TributarioParamsResponse,
         JusticaParamsResponse,
+        AneelCatalogStatus,
         SaudeCatalogStatus,
         ErrorResponse,
         CheckupReport,
@@ -364,6 +369,7 @@ def build_openapi_schema(
         CdcResult,
         AnacVooResult,
         AneelEnergiaResult,
+        AneelTarifaBrancaResult,
         AnatelTelecomResult,
         AnsPlanoSaudeResult,
         FarmaciaPopularResult,
@@ -871,12 +877,77 @@ def build_openapi_schema(
             summary="Energia elétrica: dano elétrico PID e interrupção (ANEEL REN 1.000/2021)",
             description=(
                 "Avalia prazos de vistoria (1/10d), resposta (15d), ressarcimento (20d), "
-                "continuidade 24h/48h/DIC/FIC/DMIC, corte indevido e religação."
+                "continuidade 24h/48h/DIC/FIC/DMIC/DICRI/DISE, corte indevido e religação."
             ),
             tag="Consumidor",
             request_model="AneelEnergiaInput",
             response_model="AneelEnergiaResult",
         ),
+        "/api/v1/consumidor/aneel/tarifa-branca": _post_operation(
+            operation_id="postConsumidorAneelTarifaBranca",
+            summary="Simulador conservador de Tarifa Branca e aviso Tarifa Hora Certa",
+            description=(
+                "Compara Convencional vs. Branca em até 3 cenários (piso art. 291), "
+                "break-even, tributos opcionais (ICMS por dentro + PIS/COFINS + COSIP), "
+                "bloqueio TSEE e transição Tarifa Hora Certa (CP 46/2025)."
+            ),
+            tag="Consumidor",
+            request_model="AneelTarifaBrancaInput",
+            response_model="AneelTarifaBrancaResult",
+        ),
+        "/api/v1/consumidor/aneel/catalogo/status": {
+            "get": {
+                "operationId": "getConsumidorAneelCatalogoStatus",
+                "summary": "Status e integridade do catálogo offline ANEEL (ODbL)",
+                "tags": ["Consumidor"],
+                "responses": {
+                    "200": {
+                        "description": "Metadados do catálogo local (sem expor caminho de disco).",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/AneelCatalogStatus"}
+                            }
+                        },
+                    }
+                },
+            }
+        },
+        "/api/v1/consumidor/aneel/tarifas": {
+            "get": {
+                "operationId": "getConsumidorAneelTarifas",
+                "summary": "Consulta tarifas homologadas ANEEL (catálogo offline ODbL)",
+                "tags": ["Consumidor"],
+                "parameters": [
+                    {
+                        "name": "uf",
+                        "in": "query",
+                        "required": False,
+                        "schema": {"type": "string"},
+                        "description": "Sigla UF brasileira (ex.: SP).",
+                    },
+                    {
+                        "name": "sigla",
+                        "in": "query",
+                        "required": False,
+                        "schema": {"type": "string"},
+                        "description": "Sigla normalizada da distribuidora.",
+                    },
+                    {
+                        "name": "cnpj",
+                        "in": "query",
+                        "required": False,
+                        "schema": {"type": "string"},
+                        "description": "CNPJ público da distribuidora (14 dígitos).",
+                    },
+                ],
+                "responses": {
+                    "200": {"description": "Distribuidoras encontradas (ODbL)."},
+                    "400": {"description": "Parâmetro ausente ou inválido."},
+                    "404": {"description": "Distribuidora não encontrada."},
+                    "503": {"description": "Catálogo offline ANEEL indisponível ou corrompido."},
+                },
+            }
+        },
         "/api/v1/consumidor/anatel": _post_operation(
             operation_id="postConsumidorAnatel",
             summary="Telecomunicações: fatura, cancelamento e interrupção (Novo RGC Res. 765/2023)",

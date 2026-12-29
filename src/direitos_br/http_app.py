@@ -50,14 +50,22 @@ from direitos_br.bot.whatsapp import (
 from direitos_br.domains.consumidor import (
     AnacVooInput,
     AnatelTelecomInput,
+    AneelCatalogUnavailableError,
+    AneelDistribuidoraTarifa,
     AneelEnergiaInput,
+    AneelTarifaBrancaInput,
     AnsPlanoSaudeInput,
     CdcInput,
+    find_distribuidora_by_cnpj,
+    find_distribuidora_by_sigla,
+    get_aneel_catalog_status,
     list_consumidor_parameter_versions,
+    list_distribuidoras_by_uf,
     load_consumidor_params,
     run_anac_voo,
     run_anatel_telecom,
     run_aneel_energia,
+    run_aneel_tarifa_branca,
     run_ans_plano_saude,
     run_cdc,
 )
@@ -1033,6 +1041,90 @@ async def _consumidor_aneel_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _consumidor_aneel_tarifa_branca_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, AneelTarifaBrancaInput)
+        result = run_aneel_tarifa_branca(profile, reference_date=ref_date)
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _consumidor_aneel_catalogo_status_endpoint(_request: Request) -> Response:
+    status = get_aneel_catalog_status()
+    payload = status.model_dump(mode="json")
+    payload["data_dir"] = "[local]"
+    if payload.get("erro_integridade") is not None:
+        payload["erro_integridade"] = "Catálogo offline ANEEL ausente ou inválido."
+    return JSONResponse(payload)
+
+
+async def _consumidor_aneel_tarifas_endpoint(request: Request) -> Response:
+    uf = request.query_params.get("uf", "").strip()
+    sigla = request.query_params.get("sigla", "").strip()
+    cnpj = request.query_params.get("cnpj", "").strip()
+    if not uf and not sigla and not cnpj:
+        return JSONResponse(
+            {
+                "error": "bad_request",
+                "detail": "Informe ao menos um filtro de consulta: uf, sigla ou cnpj.",
+            },
+            status_code=400,
+        )
+    try:
+        items: list[AneelDistribuidoraTarifa]
+        if cnpj:
+            found = find_distribuidora_by_cnpj(cnpj)
+            if found is None:
+                return JSONResponse(
+                    {"error": "not_found", "detail": "Distribuidora não encontrada para o CNPJ."},
+                    status_code=404,
+                )
+            items = [found]
+        elif sigla:
+            found = find_distribuidora_by_sigla(sigla)
+            if found is None:
+                return JSONResponse(
+                    {"error": "not_found", "detail": "Distribuidora não encontrada para a sigla."},
+                    status_code=404,
+                )
+            items = [found]
+        else:
+            items = list_distribuidoras_by_uf(uf)
+        st = get_aneel_catalog_status()
+    except AneelCatalogUnavailableError:
+        return JSONResponse(
+            {
+                "error": "catalog_unavailable",
+                "detail": "Catálogo offline ANEEL indisponível ou corrompido.",
+            },
+            status_code=503,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+    return JSONResponse(
+        {
+            "total": len(items),
+            "license": st.license or "ODbL",
+            "snapshot_tag": st.snapshot_tag,
+            "as_of": st.as_of,
+            "nota_a4": (
+                "No Grupo A4 do snapshot v1, a4.*.fio_b representa apenas energia (R$/kWh); "
+                "TUSD_FioB em A4 incide em demanda (R$/kW)."
+            ),
+            "distribuidoras": [d.model_dump(mode="json") for d in items],
+        }
+    )
+
+
 async def _consumidor_anatel_endpoint(request: Request) -> Response:
     try:
         profile, ref_date = await _parse_model_request(request, AnatelTelecomInput)
@@ -1413,6 +1505,9 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
             "consumidor_cdc": "/api/v1/consumidor/cdc",
             "consumidor_anac": "/api/v1/consumidor/anac",
             "consumidor_aneel": "/api/v1/consumidor/aneel",
+            "consumidor_aneel_tarifa_branca": "/api/v1/consumidor/aneel/tarifa-branca",
+            "consumidor_aneel_catalogo_status": "/api/v1/consumidor/aneel/catalogo/status",
+            "consumidor_aneel_tarifas": "/api/v1/consumidor/aneel/tarifas",
             "consumidor_anatel": "/api/v1/consumidor/anatel",
             "consumidor_ans": "/api/v1/consumidor/ans",
             "saude_params": "/api/v1/saude/params",
@@ -1782,6 +1877,21 @@ def create_http_app(
             "/api/v1/consumidor/aneel",
             endpoint=_consumidor_aneel_endpoint,
             methods=["POST"],
+        ),
+        Route(
+            "/api/v1/consumidor/aneel/tarifa-branca",
+            endpoint=_consumidor_aneel_tarifa_branca_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/consumidor/aneel/catalogo/status",
+            endpoint=_consumidor_aneel_catalogo_status_endpoint,
+            methods=["GET"],
+        ),
+        Route(
+            "/api/v1/consumidor/aneel/tarifas",
+            endpoint=_consumidor_aneel_tarifas_endpoint,
+            methods=["GET"],
         ),
         Route(
             "/api/v1/consumidor/anatel",

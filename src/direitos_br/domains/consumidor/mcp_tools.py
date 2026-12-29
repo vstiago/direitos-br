@@ -12,10 +12,19 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
 from direitos_br.core.registry import DomainSpec
+from direitos_br.domains.consumidor.catalog import (
+    AneelCatalogUnavailableError,
+    find_distribuidora_by_cnpj,
+    find_distribuidora_by_sigla,
+    get_aneel_catalog_status,
+    is_aneel_catalog_available,
+    list_distribuidoras_by_uf,
+)
 from direitos_br.domains.consumidor.engine import (
     run_anac_voo,
     run_anatel_telecom,
     run_aneel_energia,
+    run_aneel_tarifa_branca,
     run_ans_plano_saude,
     run_cdc,
 )
@@ -23,6 +32,7 @@ from direitos_br.domains.consumidor.models import (
     AnacVooInput,
     AnatelTelecomInput,
     AneelEnergiaInput,
+    AneelTarifaBrancaInput,
     AnsPlanoSaudeInput,
     CdcInput,
 )
@@ -35,9 +45,12 @@ CONSUMIDOR_TOOL_NAMES: tuple[str, ...] = (
     "avaliar_cdc_consumidor",
     "avaliar_voo_anac",
     "avaliar_energia_aneel",
+    "simular_tarifa_branca_aneel",
     "avaliar_telecom_anatel",
     "avaliar_plano_saude_ans",
 )
+
+CONSUMIDOR_CATALOG_TOOL_NAMES: tuple[str, ...] = ("consultar_tarifas_aneel",)
 
 
 def _parse_reference_date(data_referencia: str | None) -> date | None:
@@ -103,6 +116,22 @@ def register_consumidor_tools(server: MCPServer) -> int:
             raise ToolError(str(exc)) from exc
 
     @server.tool(
+        title="Simular Tarifa Branca e Aviso Tarifa Hora Certa (ANEEL)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def simular_tarifa_branca_aneel(
+        perfil: AneelTarifaBrancaInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Simula Tarifa Branca (piso art. 291), break-even, tributos, TSEE e Hora Certa."""
+        try:
+            ref_date = _parse_reference_date(data_referencia)
+            result = run_aneel_tarifa_branca(perfil, reference_date=ref_date)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(
         title="Avaliar Telecomunicações (Novo RGC Anatel Res. 765/2023)",
         annotations=READ_ONLY_ANNOTATIONS,
     )
@@ -155,7 +184,58 @@ def register_consumidor_tools(server: MCPServer) -> int:
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
 
-    return len(CONSUMIDOR_TOOL_NAMES)
+    count = len(CONSUMIDOR_TOOL_NAMES)
+    if is_aneel_catalog_available():
+
+        @server.tool(
+            title="Consultar Tarifas ANEEL (Catálogo Offline ODbL)",
+            annotations=READ_ONLY_ANNOTATIONS,
+        )
+        def consultar_tarifas_aneel(
+            uf: str | None = None,
+            sigla: str | None = None,
+            cnpj: str | None = None,
+        ) -> dict[str, Any]:
+            """Consulta tarifas B1/B2/A4, Fio B, CDE e ponta por UF, sigla ou CNPJ público."""
+            if not uf and not sigla and not cnpj:
+                raise ToolError("Informe ao menos um filtro: `uf`, `sigla` ou `cnpj`.")
+            try:
+                if cnpj:
+                    found = find_distribuidora_by_cnpj(cnpj)
+                    items = [found] if found is not None else []
+                elif sigla:
+                    found = find_distribuidora_by_sigla(sigla)
+                    items = [found] if found is not None else []
+                else:
+                    assert uf is not None
+                    items = list_distribuidoras_by_uf(uf)
+                st = get_aneel_catalog_status()
+            except (AneelCatalogUnavailableError, ValueError) as exc:
+                raise ToolError(str(exc)) from exc
+            return {
+                "total": len(items),
+                "license": st.license or "ODbL",
+                "snapshot_tag": st.snapshot_tag,
+                "as_of": st.as_of,
+                "distribuidoras": [d.model_dump(mode="json") for d in items],
+            }
+
+        @server.resource(
+            "direitos://consumidor/aneel/catalogo/status",
+            name="status_catalogo_aneel",
+            title="Status do Catálogo Offline ANEEL (direitos-br)",
+            description="Versão do snapshot, hashes SHA-256 e contagem de distribuidoras ANEEL.",
+            mime_type="application/json",
+        )
+        def get_aneel_catalogo_status_resource() -> str:
+            """Retorna metadados de integridade do catálogo offline ANEEL (sem caminho local)."""
+            payload = get_aneel_catalog_status().model_dump(mode="json")
+            payload["data_dir"] = "[local]"
+            return json.dumps(payload, ensure_ascii=False, indent=2)
+
+        count += len(CONSUMIDOR_CATALOG_TOOL_NAMES)
+
+    return count
 
 
 CONSUMIDOR_DOMAIN_SPEC = DomainSpec(
@@ -171,6 +251,7 @@ CONSUMIDOR_DOMAIN_SPEC = DomainSpec(
 
 
 __all__ = [
+    "CONSUMIDOR_CATALOG_TOOL_NAMES",
     "CONSUMIDOR_DOMAIN_SPEC",
     "CONSUMIDOR_TOOL_NAMES",
     "register_consumidor_tools",
