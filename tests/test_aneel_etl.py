@@ -26,6 +26,7 @@ from etl.aneel.schema import (
     SCALE_DEMAND,
     SCALE_ENERGY,
     SCHEMA_VERSION,
+    TOP_20_CONCESSIONARIAS,
     VALID_PONTA_STATUSES,
     classify_unit,
     compute_median_int,
@@ -36,6 +37,7 @@ from etl.aneel.schema import (
     is_valid_peak_window,
     load_postos_ponta,
     normalize_cnpj,
+    normalize_cnpj_with_recovery,
     parse_decimal_br_or_en,
     parse_hhmm_minutes,
 )
@@ -49,6 +51,7 @@ from etl.aneel.sources import (
     parse_pdd_ufs,
     parse_tarifas_file,
     select_componentes_resources,
+    select_pdd_resource,
     select_tarifas_resource,
     should_use_parquet,
 )
@@ -133,10 +136,17 @@ def _build_fixture_files(tmp_path: Path) -> tuple[Path, Path, Path]:
         "2026-12-28;REH 3.310/2026;CPFL-PAULISTA;33.050.196/0001-88;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
         "Não se aplica;R$/MWh;COOPERATIVA X;999,99;999,99",
-        # Segunda distribuidora: vigência expirada -> prorrogada=True
-        "2026-12-28;REH 3.100/2024;ENEL CE;07.047.251/0001-70;2024-04-22;2025-04-21;"
+        # Segunda distribuidora: vigência expirada recente (<=540d) -> prorrogada=True
+        "2026-12-28;REH 3.100/2024;ENEL CE;07.047.251/0001-70;2024-07-22;2025-07-21;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
         "Não se aplica;MWh;Não se aplica;410,00;300,00",
+        # Distribuidora extinta (>540d) e placeholder "Não Informado" -> descartadas
+        "2026-12-28;REH 2.000/2023;EXTINTA S A;;2023-01-01;2024-12-31;"
+        "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
+        "Não se aplica;MWh;Não se aplica;400,00;300,00",
+        "2026-12-28;REH 2.001/2026;Não Informado;33.050.196/0001-88;2026-01-01;2027-01-01;"
+        "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
+        "Não se aplica;MWh;Não se aplica;400,00;300,00",
         # Linha com CPF (11 dígitos) -> deve ser descartada por Zero-PII
         "2026-12-28;REH 9.999/2026;PESSOA FISICA;123.456.789-01;2026-01-01;2027-01-01;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
@@ -178,11 +188,11 @@ def _build_fixture_files(tmp_path: Path) -> tuple[Path, Path, Path]:
         "2026-12-27;REH 3.310/2026;CPFL-PAULISTA;33050196000188;2026-04-08;2027-04-07;"
         "Tarifa de Aplicação;A4;Azul;Não se aplica;Não se aplica;Não se aplica;"
         "Fora ponta;R$/MWh;Não se aplica;TUSD_FioB;55,00",
-        # ENEL CE sem TUSD_CDE exato: usa nenhuma variante
-        "2026-12-27;REH 3.100/2024;ENEL CE;07047251000170;2024-04-22;2025-04-21;"
+        # ENEL CE sem TUSD_CDE exato e com CNPJ de 13 dígitos (zero à esquerda perdido no Parquet)
+        "2026-12-27;REH 3.100/2024;ENEL CE;7047251000170;2024-07-22;2025-07-21;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
         "Não se aplica;R$/MWh;Não se aplica;TUSD_FioB;160,00",
-        "2026-12-27;REH 3.100/2024;ENEL CE;07047251000170;2024-04-22;2025-04-21;"
+        "2026-12-27;REH 3.100/2024;ENEL CE;7047251000170;2024-07-22;2025-07-21;"
         "Tarifa de Aplicação;B1;Convencional;Residencial;Residencial;Não se aplica;"
         "Não se aplica;R$/MWh;Não se aplica;TUSD_CDE_GD;15,00",
         # CPF em componentes também é descartado
@@ -253,6 +263,8 @@ def test_build_join_encoding_vigencia_zero_pii_and_inspect(tmp_path: Path) -> No
     assert "/" not in payload["sources"]["tarifas_origin"]
     assert payload["sources"]["pdd_origin"] == "pdd-distribuicao-aneel.csv"
     assert payload["sources"]["dropped_pii_count"] >= 2
+    assert payload["sources"]["dropped_extinct_count"] == 1
+    assert payload["sources"]["cnpj_leading_zero_recovered_count"] == 2
     assert payload["bandeiras_ref"]["vermelha_p2"] == 7877
 
     # Blocker 1: grupo_b_pct / grupo_a_pct + Portaria MME 137/2026
@@ -491,6 +503,39 @@ def test_strict_csv_filters_missing_columns_and_invalid_values(tmp_path: Path) -
     )
     assert list(picked.keys()) == [2026]
     assert picked[2026].resource_id == "new-2026"
+
+    # Recovery mod-11 (13 dígitos válido OK, inválido rejeitado, CPF 11 dígitos sempre rejeitado)
+    assert normalize_cnpj_with_recovery("7047251000170") == ("07047251000170", True)
+    assert normalize_cnpj("7047251000179") is None
+    assert normalize_cnpj("12345678901") is None
+    assert normalize_cnpj("0000000000000") is None
+
+    # CPFL_PIRATININGA inclui alias truncado literal "CPFL PIRATINING"
+    top_map = dict(TOP_20_CONCESSIONARIAS)
+    assert "CPFL PIRATINING" in top_map["CPFL_PIRATININGA"]
+
+    # M-079: select_pdd_resource prioriza CSV contendo "pdd"
+    pdd_picked = select_pdd_resource(
+        [
+            CkanResource(
+                "other",
+                "dicionario-campos.csv",
+                "CSV",
+                "https://dadosabertos.aneel.gov.br/dicionario.csv",
+                ts_new,
+                None,
+            ),
+            CkanResource(
+                "pdd",
+                "pdd-distribuicao-aneel.csv",
+                "CSV",
+                "https://dadosabertos.aneel.gov.br/pdd-distribuicao-aneel.csv",
+                ts_old,
+                None,
+            ),
+        ]
+    )
+    assert pdd_picked is not None and pdd_picked.resource_id == "pdd"
 
 
 def test_circuit_breakers() -> None:
