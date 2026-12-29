@@ -21,7 +21,8 @@ Atribuição: dados abertos públicos da **ANEEL** (Agência Nacional de Energia
    - De-para automático das colunas divergentes (`SigAgente`/`SigNomeAgente`, `NumCNPJDistribuidora`/`NumCPFCNPJ`, `DscSubGrupo`/`DscSubGrupoTarifario`, `NomPostoTarifario`/`DscPostoTarifario`, `DscUnidadeTerciaria`/`DscUnidade`, `DscClasse`/`DscClasseConsumidor`, `DscComponenteTarifario`, `VlrComponenteTarifario`).
    - Matching auditável registrado em `sources.fio_b_components_matched` e `sources.cde_components_matched`:
      - `Fio B`: `TUSD_FioB` (normalizado tolerante a case/espaços/underscore).
-     - `CDE`: allowlist explícita (`TUSD_CDE`, `TE_CDE` como exatos e variantes `TUSD_CDE_GD`, `TUSD_CDE_ENERGIA`, `TUSD_CDE_BAIXA_RENDA`, etc. sem duplicar subtotais quando o rótulo exato estiver presente).
+     - `CDE`: soma apenas rótulos exatos (`TUSD_CDE` e `TE_CDE`) para evitar dupla contagem com subcomponentes sobrepostos (`ESCASSEZ`/`ESCASSEZ_HIDRICA`/`COVID`); variantes vistas sem rótulo exato vão para `sources.cde_components_ignored` (deixando `cde = null` até validação via `--inspect-schema`).
+   - **Nota sobre `A4`:** `a4.verde.fio_b`/`cde` e `a4.azul.fio_b`/`cde` referem-se ao posto `fp` (fora ponta) em `R$/MWh` (fallback `na`, depois `p`), usando `scale_energy = 100000`.
    - **Nota sobre a 1ª execução live:** como `dadosabertos.aneel.gov.br` apresentou timeout na VM de auditoria (#85), valide os nomes literais reais usando `--inspect-schema` no primeiro run do GitHub Actions e ajuste `TARIFA_COL_ALIASES` / `CDE_*_TOKENS` se necessário.
 3. **`indqual-municipio`**: extrai apenas o array enxuto `ufs` por CNPJ (fallback por sigla).
 
@@ -40,10 +41,10 @@ Compartilhado entre **`direitos-br`** e **`campo-br`**:
 - `scale_energy`: `100000` (`10⁻⁵ R$/kWh` = `0,01 R$/MWh`; ex.: `684,21 R$/MWh` → `68421`)
 - `scale_demand`: `100` (`centavos/kW`; ex.: `25,40 R$/kW` → `2540`)
 - `bandeiras_ref`: `{ "verde": 0, "amarela": 1885, "vermelha_p1": 4463, "vermelha_p2": 7877 }`
-- `irrigacao_descontos_art186`: descontos REN ANEEL nº 1.000/2021 art. 186 + Portaria Normativa MME nº 137/2026 (`73%/90%`, `67%/80%`, `60%/70%`, `8.5h/dia` fora de `17:00-21:30`).
+- `irrigacao_descontos_art186`: descontos REN ANEEL nº 1.000/2021 art. 186 + Portaria Normativa MME nº 137/2026 (`grupo_b_pct`: `73`/`67`/`60`, `grupo_a_pct`: `90`/`80`/`70`, `8.5h/dia` em até `3` intervalos, múltiplos de `30 min`, fora de `17:00-21:30 (horario local)`).
 - `resumo_nacional`: medianas inteiras exatas (`b1_tusd_mediana`, `b1_te_mediana`, `b1_total_mediana`, `b1_fio_b_mediana`, `b1_cde_mediana`).
-- `distribuidoras[]`: ordenadas por `id`, contendo `sigla`, `cnpj`, `ufs`, `reh`, `vigencia_ini`, `vigencia_fim`, `prorrogada`, `b1` (`conv`, `branca`, `fio_b`, `cde`), `b2`, `a4` (`verde`, `azul`) e `ponta` (`ini`, `fim`, `inter_antes_min`, `inter_depois_min`, `status`) ou `null`.
-- `manifest.json`: compatível com `fetchVerifyAndCacheJson` (`web/vendor/ecobr/catalog-loader.js`), trazendo `schema_version`, `snapshot_tag`, `generated_at`, `archive_filename`, `archive_bytes`, `archive_sha256`, `json_bytes`, `json_sha256`, `semantic_sha256` (invariante a `generated_at`/`snapshot_tag`), `total_distribuidoras`, `counts` e `sources`.
+- `distribuidoras[]`: ordenadas por `id`, contendo `sigla`, `cnpj`, `ufs`, `reh`, `vigencia_ini`, `vigencia_fim`, `prorrogada`, `b1` (`conv`, `branca`, `fio_b`, `cde`), `b2`, `a4` (`verde`, `azul`) e `ponta` (`ini`, `fim`, `inter_antes_min`, `inter_depois_min`, `status`) ou `null` (entradas `divergencia_a_confirmar` e `pendente_reh` são omitidas como `null`).
+- `manifest.json`: compatível com `fetchVerifyAndCacheJson` (`web/vendor/ecobr/catalog-loader.js`), trazendo `schema_version`, `snapshot_tag`, `generated_at`, `archive_filename`, `archive_bytes`, `archive_sha256`, `json_bytes`, `json_sha256`, `semantic_sha256` (hash apenas de `schema_version`, `dataset`, `scale_energy`, `scale_demand`, `bandeiras_ref`, `irrigacao_descontos_art186`, `resumo_nacional` e `distribuidoras` — invariante a `generated_at`, `snapshot_tag`, `as_of` e `sources`), `total_distribuidoras`, `counts` e `sources` (apenas basename quando origem local).
 
 ## Execução Manual
 

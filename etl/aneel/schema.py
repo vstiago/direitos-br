@@ -47,13 +47,19 @@ BANDEIRAS_REF: dict[str, int] = {
 IRRIGACAO_DESCONTOS_ART186: dict[str, Any] = {
     "base_legal": "REN ANEEL nº 1.000/2021, art. 186; Portaria Normativa MME nº 137/2026",
     "duracao_diaria_horas": "8.5",
-    "janela_bloqueada": "17:00-21:30",
+    "max_intervalos": 3,
+    "multiplo_min": 30,
+    "fuso": "horario_local",
+    "janela_bloqueada": "17:00-21:30 (horario local)",
     "regioes": {
-        "ne_mg_seca_jequitinhonha": {"irrigacao_pct": 73, "aquicultura_pct": 90},
-        "n_co_demais_mg": {"irrigacao_pct": 67, "aquicultura_pct": 80},
-        "demais_regioes": {"irrigacao_pct": 60, "aquicultura_pct": 70},
+        "ne_mg_seca_jequitinhonha": {"grupo_b_pct": 73, "grupo_a_pct": 90},
+        "n_co_demais_mg": {"grupo_b_pct": 67, "grupo_a_pct": 80},
+        "demais_regioes": {"grupo_b_pct": 60, "grupo_a_pct": 70},
     },
 }
+
+DEFAULT_MEDIAN_B1_TOTAL_MIN = 10_000  # R$ 0,10/kWh (scale_energy=100000)
+DEFAULT_MEDIAN_B1_TOTAL_MAX = 300_000  # R$ 3,00/kWh (scale_energy=100000)
 
 # Grupos das 20 maiores concessionárias brasileiras (qualquer alias casa o grupo).
 TOP_20_CONCESSIONARIAS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -226,6 +232,20 @@ def parse_iso_or_br_date(raw: str | None) -> date | None:
     return None
 
 
+def classify_unit(unit: str | None) -> str | None:
+    """Classifica unidade ANEEL pela allowlist explícita (`R$/MWh`, `R$/kWh`, `R$/kW`, `R$/MW`)."""
+    compact = normalize_compact(unit or "")
+    if compact == "RMWH":
+        return "energy_mwh"
+    if compact == "RKWH":
+        return "energy_kwh"
+    if compact == "RKW":
+        return "demand_kw"
+    if compact == "RMW":
+        return "demand_mw"
+    return None
+
+
 def _round_decimal_to_int_checked(value: Decimal) -> tuple[int, bool]:
     rounded = value.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     return int(rounded), rounded != value
@@ -233,22 +253,26 @@ def _round_decimal_to_int_checked(value: Decimal) -> tuple[int, bool]:
 
 def encode_energy_to_int_checked(value: Decimal, unit: str | None = None) -> tuple[int, bool]:
     """Converte energia (`R$/MWh` ou `R$/kWh`) para `scale_energy=100000` e sinaliza rounding."""
-    unit_norm = normalize_compact(unit or "")
-    if "KWH" in unit_norm and "MWH" not in unit_norm:
+    kind = classify_unit(unit)
+    if kind == "energy_kwh":
         scaled = value * Decimal(SCALE_ENERGY)
-    else:
+    elif kind == "energy_mwh":
         # Padrão ANEEL em tarifas homologadas: R$/MWh -> x 100 = 10^-5 R$/kWh
         scaled = value * Decimal(SCALE_ENERGY // 1000)
+    else:
+        raise ValueError(f"Unidade de energia desconhecida ou inválida: {unit!r}")
     return _round_decimal_to_int_checked(scaled)
 
 
 def encode_demand_to_int_checked(value: Decimal, unit: str | None = None) -> tuple[int, bool]:
     """Converte demanda (`R$/kW` ou `R$/MW`) para `scale_demand=100` e sinaliza rounding."""
-    unit_norm = normalize_compact(unit or "")
-    if "MW" in unit_norm and "KW" not in unit_norm:
+    kind = classify_unit(unit)
+    if kind == "demand_mw":
         scaled = value * Decimal(SCALE_DEMAND) / Decimal(1000)
-    else:
+    elif kind == "demand_kw":
         scaled = value * Decimal(SCALE_DEMAND)
+    else:
+        raise ValueError(f"Unidade de demanda desconhecida ou inválida: {unit!r}")
     return _round_decimal_to_int_checked(scaled)
 
 
@@ -393,9 +417,21 @@ def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
     ).encode("utf-8")
 
 
+SEMANTIC_PAYLOAD_KEYS: tuple[str, ...] = (
+    "schema_version",
+    "dataset",
+    "scale_energy",
+    "scale_demand",
+    "bandeiras_ref",
+    "irrigacao_descontos_art186",
+    "resumo_nacional",
+    "distribuidoras",
+)
+
+
 def compute_semantic_sha256(payload: dict[str, Any]) -> str:
-    """Calcula SHA-256 canônico ignorando `generated_at` e `snapshot_tag`."""
-    semantic = {k: v for k, v in payload.items() if k not in {"generated_at", "snapshot_tag"}}
+    """Calcula SHA-256 canônico apenas sobre campos semânticos estáveis."""
+    semantic = {k: payload[k] for k in SEMANTIC_PAYLOAD_KEYS if k in payload}
     return hashlib.sha256(canonical_json_bytes(semantic)).hexdigest()
 
 
@@ -410,6 +446,8 @@ __all__ = [
     "DEFAULT_FIO_B_TUSD_NUM",
     "DEFAULT_MAX_ARCHIVE_BYTES",
     "DEFAULT_MAX_MISSING_B1_RATIO",
+    "DEFAULT_MEDIAN_B1_TOTAL_MAX",
+    "DEFAULT_MEDIAN_B1_TOTAL_MIN",
     "DEFAULT_MIN_DISTRIBUIDORAS",
     "INDQUAL_PACKAGE_ID",
     "IRRIGACAO_DESCONTOS_ART186",
@@ -417,12 +455,14 @@ __all__ = [
     "SCALE_DEMAND",
     "SCALE_ENERGY",
     "SCHEMA_VERSION",
+    "SEMANTIC_PAYLOAD_KEYS",
     "TARIFAS_PACKAGE_ID",
     "TOP_20_CONCESSIONARIAS",
     "VALID_PONTA_STATUSES",
     "VALID_UFS",
     "PostoPontaEntry",
     "canonical_json_bytes",
+    "classify_unit",
     "compute_median_int",
     "compute_semantic_sha256",
     "encode_demand_to_int",

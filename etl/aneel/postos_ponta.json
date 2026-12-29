@@ -327,7 +327,7 @@
       "fonte": "Agência Brasil + neoenergia.com/web/brasilia",
       "fonte_url": "https://www.neoenergia.com/web/brasilia",
       "status": "verificado_oficial",
-      "nota": "Fora ponta 22:00-16:59; confirmar janelas intermediárias na REH."
+      "nota": "Fora ponta 22:00-16:59 (inferência matemática: inter [17:00, 18:00) / [21:00, 22:00), 60/60); manter null/null até confirmação na REH."
     },
     {
       "slug": "dme_pocos_de_caldas",
@@ -535,7 +535,7 @@
       "fonte": "Bulbe + Mobills (secundário)",
       "fonte_url": null,
       "status": "verificado_secundario",
-      "nota": "Confirmar REH oficial e posto intermediário."
+      "nota": "Confirmar REH oficial, posto intermediário e fuso local (AMT, UTC-4)."
     },
     {
       "slug": "energisa_se",
@@ -571,7 +571,7 @@
       "fonte": "Site Energisa",
       "fonte_url": null,
       "status": "divergencia_a_confirmar",
-      "nota": "Ponta [17:30, 20:30) no site, mas faixa intermediária listada (16:00-18:00 / 21:00-22:00) sobrepõe 17:30-18:00; confirmar REH."
+      "nota": "Ponta [17:30, 20:30) no site, mas faixa intermediária listada (16:00-18:00 / 21:00-22:00) sobrepõe 17:30-18:00, deixa hiato de 30 min (20:30-20:59) antes de 21:00-22:00 e mistura notação inclusiva/exclusiva; omitida no artefato até confirmar REH."
     },
     {
       "slug": "energisa_pb",
@@ -626,7 +626,7 @@
       "fonte": "Bulbe vs. página genérica Enel Brasil",
       "fonte_url": null,
       "status": "divergencia_a_confirmar",
-      "nota": "Divergência: Bulbe lista 18:00-20:59; página genérica Enel Brasil lista 18:00-21:00 com inter 16:00-18:00 / 21:00-22:00."
+      "nota": "18:00-20:59 e 18:00-21:00 são equivalentes ([18:00, 21:00), 180 min); divergência real é confirmar em REH específica da Enel RJ a ponta e o intermediário assimétrico 120/60."
     },
     {
       "slug": "energisa_borborema",
