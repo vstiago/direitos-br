@@ -1,6 +1,6 @@
 # ETL Isolado — Snapshot Tarifário ANEEL (`aneel-tarifas-v1`)
 
-Pipeline quinzenal isolado que compila tarifas homologadas da ANEEL (`B1`, `B2` e `A4` Verde/Azul), componentes `TUSD_FioB` e `CDE`, UFs atendidas (`indqual-municipio`) e horários de ponta curados (`postos_ponta.json`) em um único artefato compacto e determinístico (`aneel-tarifas.v1.json.gz`, teto `< 60 KB`, zero-float, Zero-PII, offline-first) compartilhado entre `direitos-br` e `campo-br`.
+Pipeline quinzenal isolado que compila tarifas homologadas da ANEEL (`B1`, `B2` e `A4` Verde/Azul), componentes `TUSD_FioB` e `CDE`, UFs atendidas (`PDD`) e horários de ponta curados (`postos_ponta.json`) em um único artefato compacto e determinístico (`aneel-tarifas.v1.json.gz`, teto `< 60 KB`, zero-float, Zero-PII, offline-first) compartilhado entre `direitos-br` e `campo-br`.
 
 ## Princípios de Isolamento e Segurança
 
@@ -21,7 +21,7 @@ Atribuição: dados abertos públicos da **ANEEL** (Agência Nacional de Energia
    - De-para validado no **dry run ao vivo `52548479355`** (17 colunas em `componentes-tarifarias`: `DatGeracaoConjuntoDados`, `DscResolucaoHomologatoria`, `SigNomeAgente`, `NumCPFCNPJ`, `DatInicioVigencia`, `DatFimVigencia`, `DscBaseTarifaria`, `DscSubGrupoTarifario`, `DscModalidadeTarifaria`, `DscClasseConsumidor`, `DscSubClasseConsumidor`, `DscDetalheConsumidor`, `DscPostoTarifario`, `DscUnidade` [`R$/MWh`/`R$/kW`], `SigNomeAgenteAcessante`, `DscComponenteTarifario`, `VlrComponenteTarifario`). Em `tarifas-distribuidoras`, `DscUnidadeTerciaria` aparece sem prefixo (`MWh`, `kW`).
    - Matching auditável registrado em `sources.fio_b_components_matched` e `sources.cde_components_matched`:
      - `Fio B`: `TUSD_FioB` (confirmado no run `52548479355`).
-     - `CDE`: soma apenas rótulos exatos (`TUSD_CDE` e `TE_CDE`, quando existir). No run `52548479355`, apenas **`TUSD_CDE`** existe como exato (`TE_CDE` aparece apenas como variantes `TE_CDE_COVID`, `TE_CDE_ELET`, `TE_CDE_GD`, além de `TUSD_CDE_COVID` — todas registradas em `sources.cde_components_ignored` sem dupla contagem).
+     - `CDE`: soma apenas rótulos exatos (`TUSD_CDE` e `TE_CDE`, quando existir). No run `52548479355`, apenas **`TUSD_CDE`** existe como exato (`TE_CDE` aparece apenas como variantes `TE_CDE_COVID`, `TE_CDE_ELET`, `TE_CDE_GD`, além de `TUSD_CDE_COVID` — todas registradas em `sources.cde_components_ignored` sem dupla contagem). Como consequência conservadora, `b1.cde` reflete apenas `TUSD_CDE` exato (piso conservador, sem somar parcelas `TE_CDE_*` sobrepostas).
    - **Nota sobre `A4`:** `a4.verde.fio_b`/`cde` e `a4.azul.fio_b`/`cde` referem-se ao posto `fp` (fora ponta) em `R$/MWh` (fallback `na`, depois `p`), usando `scale_energy = 100000`.
 3. **PDD — Plano de Desenvolvimento da Distribuição (`6838f13d-7ea5-4482-a2b9-1515fa56ef42`, `pdd-distribuicao-aneel.csv`, ODbL):**
    - Extrai apenas o array enxuto `ufs` por CNPJ (fallback por sigla) usando `SigAgente`, `NumCPFCNPJ` e `SigUF`.
@@ -68,7 +68,7 @@ uv run python -m etl.aneel.build \
   --as-of 2026-12-29 \
   --tarifas-csv ./tarifas.csv \
   --componentes-inputs ./componentes-2025.parquet ./componentes-2026.csv \
-  --indqual-csv ./indqual.csv
+  --pdd-csv ./pdd-distribuicao-aneel.csv
 ```
 
 ## Distribuição Dupla (`.github/workflows/etl-aneel-biweekly.yml`)

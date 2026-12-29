@@ -822,6 +822,10 @@ def _resource_matches_year(res: CkanResource, year_token: str) -> bool:
     return year_token in res.name or year_token in basename
 
 
+def _resource_sort_key(res: CkanResource) -> tuple[datetime, str]:
+    return (res.last_modified or datetime.min.replace(tzinfo=UTC), res.name)
+
+
 def select_componentes_resources(
     resources: Sequence[CkanResource],
     *,
@@ -831,21 +835,17 @@ def select_componentes_resources(
     """Seleciona recursos dos anos `as_of.year - 1` e `as_of.year` (híbrido Parquet/CSV)."""
     has_pa = is_pyarrow_available() if pyarrow_available is None else pyarrow_available
     selected: list[tuple[int, CkanResource]] = []
-    sort_key = lambda r: (  # noqa: E731
-        r.last_modified or datetime.min.replace(tzinfo=UTC),
-        r.name,
-    )
     for year in (as_of.year - 1, as_of.year):
         year_token = str(year)
         matching = [r for r in resources if _resource_matches_year(r, year_token)]
         csv_candidates = sorted(
             (r for r in matching if r.format == "CSV"),
-            key=sort_key,
+            key=_resource_sort_key,
             reverse=True,
         )
         pq_candidates = sorted(
             (r for r in matching if r.format == "PARQUET"),
-            key=sort_key,
+            key=_resource_sort_key,
             reverse=True,
         )
         csv_res = csv_candidates[0] if csv_candidates else None
@@ -875,22 +875,27 @@ def select_indqual_resource(resources: Sequence[CkanResource]) -> CkanResource |
     """Seleciona recurso CSV mais recente de UF/agente (PDD ou fonte compatível)."""
     csv_res = [r for r in resources if r.format == "CSV"]
     if csv_res:
-        csv_res.sort(
-            key=lambda r: (r.last_modified or datetime.min.replace(tzinfo=UTC), r.name),
-            reverse=True,
-        )
+        csv_res.sort(key=_resource_sort_key, reverse=True)
         return csv_res[0]
     pq_res = [r for r in resources if r.format == "PARQUET"]
     if pq_res and is_pyarrow_available():
-        pq_res.sort(
-            key=lambda r: (r.last_modified or datetime.min.replace(tzinfo=UTC), r.name),
-            reverse=True,
-        )
+        pq_res.sort(key=_resource_sort_key, reverse=True)
         return pq_res[0]
     return None
 
 
-select_pdd_resource = select_indqual_resource
+def select_pdd_resource(resources: Sequence[CkanResource]) -> CkanResource | None:
+    """Seleciona recurso CSV do PDD priorizando arquivos cujo nome/URL contenha `pdd`."""
+    csv_pdd = [
+        r
+        for r in resources
+        if r.format == "CSV"
+        and ("pdd" in r.name.lower() or "pdd" in Path(urlparse(r.url).path).name.lower())
+    ]
+    if csv_pdd:
+        csv_pdd.sort(key=_resource_sort_key, reverse=True)
+        return csv_pdd[0]
+    return select_indqual_resource(resources)
 
 
 __all__ = [
