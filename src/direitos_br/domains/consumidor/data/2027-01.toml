@@ -71,6 +71,22 @@ religacao_normal_urbana_horas = 24
 religacao_normal_rural_horas = 48
 legal_basis = "Resolução Normativa ANEEL nº 1.000/2021 (arts. 362, 599-622, esp. art. 620) e PRODIST Módulo 8 (gatilho de emergência 24h/48h vigente desde 01/01/2026)"
 
+[aneel.prodist]
+horas_mes_referencia = 730
+horas_trimestre = 2190
+horas_ano = 8760
+kei_normal_bt = 34
+kei_normal_mt = 40
+kei_normal_at = 108
+kei_dise_bt = 14
+kei_dise_mt = 20
+# kei_dise_at omitido propositalmente (None) ate conferencia literal no PDF PRODIST Modulo 8 v14
+teto_multiplicador_eusdb = 18
+valor_minimo_compensacao = "0.01"
+pid_revogacao_emergencia_vigencia = "2025-10-30"
+dise_efeitos_retroativos_inicio = "2025-12-31"
+dise_eventos_inicio = "2026-01-01"
+
 [anatel]
 contestacao_prazo_anos = 3
 contestacao_prazo_dias = 1095

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from functools import lru_cache
 
 from pydantic import BaseModel, ConfigDict
@@ -70,6 +71,27 @@ class AnacParams(BaseModel):
     legal_basis: str
 
 
+class AneelProdistParams(BaseModel):
+    """Constantes determinísticas do PRODIST Módulo 8 Versão 14 e REN ANEEL nº 1.137/2025."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    horas_mes_referencia: int
+    horas_trimestre: int
+    horas_ano: int
+    kei_normal_bt: int
+    kei_normal_mt: int
+    kei_normal_at: int
+    kei_dise_bt: int
+    kei_dise_mt: int
+    kei_dise_at: int | None = None
+    teto_multiplicador_eusdb: int
+    valor_minimo_compensacao: Decimal
+    pid_revogacao_emergencia_vigencia: date
+    dise_efeitos_retroativos_inicio: date
+    dise_eventos_inicio: date
+
+
 class AneelParams(BaseModel):
     """Parâmetros da Resolução Normativa ANEEL nº 1.000/2021 e PRODIST."""
 
@@ -91,6 +113,7 @@ class AneelParams(BaseModel):
     religacao_normal_urbana_horas: int
     religacao_normal_rural_horas: int
     legal_basis: str
+    prodist: AneelProdistParams
 
 
 class AnatelParams(BaseModel):
@@ -179,6 +202,7 @@ __all__ = [
     "AnacParams",
     "AnatelParams",
     "AneelParams",
+    "AneelProdistParams",
     "AnsParams",
     "CdcParams",
     "ConsumidorParams",
