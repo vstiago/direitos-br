@@ -1,0 +1,188 @@
+name: Build & Publish Biweekly ANEEL Tariffs Snapshot (aneel-tarifas-v1)
+
+on:
+  schedule:
+    - cron: "0 7 2,16 * *"
+  workflow_dispatch:
+    inputs:
+      snapshot_tag:
+        description: "Tag do snapshot de dados (padrão: data-aneel-YYYY-MM)"
+        required: false
+        default: ""
+        type: string
+      keep_snapshots:
+        description: "Número de snapshots quinzenais data-aneel-* mantidos"
+        required: false
+        default: 3
+        type: number
+      inspect_schema:
+        description: "Gera e publica artifact schema-report.json para auditoria CKAN"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "Executa build e diff sem publicar Release nem abrir PR"
+        required: false
+        default: false
+        type: boolean
+      force:
+        description: "Força publicação mesmo se semantic_sha256 não tiver mudado"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  etl-aneel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install isolated ETL dependencies (etl-aneel group)
+        run: uv sync --frozen --group etl-aneel
+
+      - name: Build ANEEL tariffs snapshot (aneel-tarifas.v1.json.gz)
+        id: build
+        env:
+          INPUT_TAG: ${{ inputs.snapshot_tag }}
+          INPUT_INSPECT: ${{ inputs.inspect_schema }}
+        run: |
+          if [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="data-aneel-$(date -u +%Y-%m)"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
+          EXTRA_ARGS=()
+          if [ "${INPUT_INSPECT}" = "true" ]; then
+            EXTRA_ARGS+=(--inspect-schema)
+          fi
+
+          uv run python -m etl.aneel.build \
+            --output-dir etl_out \
+            --snapshot-tag "${TAG}" \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Upload schema diagnostic report (when --inspect-schema enabled)
+        if: ${{ inputs.inspect_schema }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: aneel-schema-report
+          path: etl_out/schema-report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Compare semantic_sha256 against web/data/aneel/manifest.json
+        id: diff
+        env:
+          INPUT_FORCE: ${{ inputs.force }}
+        run: |
+          uv run python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          new_manifest = json.loads(Path("etl_out/manifest.json").read_text(encoding="utf-8"))
+          new_sha = new_manifest["semantic_sha256"]
+          old_path = Path("web/data/aneel/manifest.json")
+          old_sha = ""
+          if old_path.is_file():
+              old_manifest = json.loads(old_path.read_text(encoding="utf-8"))
+              old_sha = str(old_manifest.get("semantic_sha256", ""))
+
+          force = os.environ.get("INPUT_FORCE", "false").lower() == "true"
+          changed = force or (new_sha != old_sha)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"changed={'true' if changed else 'false'}\n")
+              out.write(f"new_sha={new_sha}\n")
+              out.write(f"old_sha={old_sha}\n")
+          print(
+              f"semantic_sha256: old={old_sha or '<none>'} new={new_sha} "
+              f"force={force} changed={changed}"
+          )
+          PY
+
+      - name: Publish data release assets (without replacing latest code release)
+        if: ${{ steps.diff.outputs.changed == 'true' && !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+          NEW_SHA: ${{ steps.diff.outputs.new_sha }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              etl_out/aneel-tarifas.v1.json.gz \
+              etl_out/manifest.json \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              etl_out/aneel-tarifas.v1.json.gz \
+              etl_out/manifest.json \
+              --title "${TAG} (ANEEL Tariffs Offline Snapshot)" \
+              --notes "Snapshot quinzenal ANEEL (B1/B2/A4 + Fio B + CDE + Postos de Ponta, licença ODbL). semantic_sha256: \`${NEW_SHA}\`." \
+              --latest=false
+          fi
+
+      - name: Prune old data-aneel-* releases and tags
+        if: ${{ steps.diff.outputs.changed == 'true' && !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+          INPUT_KEEP: ${{ inputs.keep_snapshots }}
+          VAR_KEEP: ${{ vars.ANEEL_KEEP_SNAPSHOTS }}
+        run: |
+          KEEP="${INPUT_KEEP:-${VAR_KEEP:-3}}"
+          uv run python scripts/prune_data_releases.py \
+            --prefix data-aneel- \
+            --keep "${KEEP}" \
+            --protect-tag "${TAG}"
+
+      - name: Open or update PR mirroring snapshot to web/data/aneel/
+        if: ${{ steps.diff.outputs.changed == 'true' && !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+          NEW_SHA: ${{ steps.diff.outputs.new_sha }}
+          SYNC_BRANCH: chore/aneel-tarifas-sync
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git fetch origin "${SYNC_BRANCH}" || true
+          git checkout -B "${SYNC_BRANCH}" origin/main
+
+          mkdir -p web/data/aneel
+          cp etl_out/aneel-tarifas.v1.json.gz web/data/aneel/aneel-tarifas.v1.json.gz
+          cp etl_out/manifest.json web/data/aneel/manifest.json
+
+          if git diff --quiet -- web/data/aneel && [ -z "$(git ls-files --others --exclude-standard web/data/aneel)" ]; then
+            echo "No changes in web/data/aneel; skipping PR update."
+            exit 0
+          fi
+
+          git add web/data/aneel/aneel-tarifas.v1.json.gz web/data/aneel/manifest.json
+          git commit -m "chore(data): sincronizar snapshot ANEEL ${TAG}"
+          git push --force-with-lease origin "${SYNC_BRANCH}"
+
+          PR_TITLE="chore(data): sincronizar snapshot ANEEL ${TAG}"
+          PR_BODY="Sincronização automática do snapshot \`${TAG}\` (\`semantic_sha256: ${NEW_SHA}\`, licença ODbL ANEEL) para \`web/data/aneel/\` (CORS nativo no GitHub Pages)."
+          EXISTING_PR="$(gh pr list --head "${SYNC_BRANCH}" --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "${EXISTING_PR}" ]; then
+            gh pr edit "${EXISTING_PR}" --title "${PR_TITLE}" --body "${PR_BODY}"
+          else
+            gh pr create --base main --head "${SYNC_BRANCH}" --title "${PR_TITLE}" --body "${PR_BODY}"
+          fi
