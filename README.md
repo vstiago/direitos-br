@@ -15,7 +15,7 @@ Motor determinístico em Python 3.12 (`Decimal` exato + tabelas normativas versi
 - **Projeto Irmão para Risco Climático & Desastres (`atlas-risco-br`, Zero-PII):** [Web Map](https://vstiago.github.io/atlas-risco-br/) · [GitHub (`vstiago/atlas-risco-br`)](https://github.com/vstiago/atlas-risco-br) — motor local-first nos 5.573 municípios (`GeoParquet 1.1` / `DuckDB-Wasm` / `PMTiles`) com histórico S2iD/DOU e alertas CEMADEN/INMET a cada 3h.
 - **Guia Estruturado para Agentes de IA (`llms.txt`):** https://vstiago.github.io/direitos-br/llms.txt
 - **Official MCP Registry & Diretórios (`io.github.vstiago/direitos-br`):** [Registry](https://registry.modelcontextprotocol.io/?search=io.github.vstiago/direitos-br) · [`server.json`](server.json) (`uvx` PyPI `stdio` + remoto `streamable-http`) · [`glama.json`](glama.json) · [Guia de publicação](docs/MCP_REGISTRY.md)
-- **Servidor MCP Local (55 ferramentas base / 57 com catálogo opcional ANVISA+CNES, custo zero):** `uvx direitos-br serve` *(ou direto do Git: `uvx --from git+https://github.com/vstiago/direitos-br direitos-br-mcp`; extra dados: `pip install "direitos-br[saude-dados]"`)*
+- **Servidor MCP Local (55 ferramentas base / 57 com catálogo opcional ANVISA+CNES, custo zero):** `uvx direitos-br serve` *(ou `uvx --from direitos-br direitos-br-mcp`; extra dados: `pip install "direitos-br[saude-dados]"`)*
 - **API REST Zero-PII + Endpoint Remoto MCP (`/mcp` e `/mcp/{domain}`):** `uv run direitos-br serve --transport http` (inclui `Dockerfile`, opt-in `INSTALL_SAUDE_DADOS=1` e `./deploy/cloudrun-deploy.sh`)
 - **Roadmap & WBS (Backlog):** [docs/WBS.md](docs/WBS.md) · [GitHub Issues](https://github.com/vstiago/direitos-br/issues)
 - **Histórico de Versões (Release Log):** [CHANGELOG.md](CHANGELOG.md)
@@ -305,7 +305,7 @@ DIREITOS_BR_DOMAINS=tributario,justica uv run direitos-br serve --transport http
   "mcpServers": {
     "direitos-br": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/vstiago/direitos-br", "direitos-br-mcp"]
+      "args": ["--from", "direitos-br", "direitos-br-mcp"]
     }
   }
 }
