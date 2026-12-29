@@ -612,7 +612,7 @@ class AneelTarifaBrancaInput(StrictZeroPIIModel):
         lt=Decimal("1.0"),
         description="Alíquota opcional de ICMS em fração decimal (ex.: 0.18 para 18%).",
     )
-    pis_cofins_aliquota: Decimal | None = Field(
+    piscofins_aliquota: Decimal | None = Field(
         default=None,
         ge=Decimal("0.0"),
         lt=Decimal("1.0"),
@@ -634,7 +634,7 @@ class AneelTarifaBrancaInput(StrictZeroPIIModel):
         "pct_ponta_informado",
         "pct_inter_informado",
         "icms_aliquota",
-        "pis_cofins_aliquota",
+        "piscofins_aliquota",
         "cosip_fixa_brl",
         mode="before",
     )
@@ -657,10 +657,10 @@ class AneelTarifaBrancaInput(StrictZeroPIIModel):
     @model_validator(mode="after")
     def _validate_rates_and_profile(self) -> AneelTarifaBrancaInput:
         icms = self.icms_aliquota if self.icms_aliquota is not None else Decimal("0")
-        pis = self.pis_cofins_aliquota if self.pis_cofins_aliquota is not None else Decimal("0")
+        pis = self.piscofins_aliquota if self.piscofins_aliquota is not None else Decimal("0")
         if icms + pis >= Decimal("1"):
             raise ValueError(
-                "icms_aliquota + pis_cofins_aliquota deve ser estritamente menor que 1."
+                "icms_aliquota + piscofins_aliquota deve ser estritamente menor que 1."
             )
         has_p = self.pct_ponta_informado is not None
         has_i = self.pct_inter_informado is not None

@@ -1877,18 +1877,18 @@ export function evaluateAneelTarifaBranca(consumidorBundle, rawInput = {}, refer
   }
 
   const icms = optNonNegDec(rawInput.icms_aliquota, "icms_aliquota");
-  const pis = optNonNegDec(rawInput.pis_cofins_aliquota, "pis_cofins_aliquota");
+  const pis = optNonNegDec(rawInput.piscofins_aliquota, "piscofins_aliquota");
   if (icms !== null && decCmp(icms.dec, d1) >= 0) {
     throw new Error("icms_aliquota deve ser estritamente menor que 1.");
   }
   if (pis !== null && decCmp(pis.dec, d1) >= 0) {
-    throw new Error("pis_cofins_aliquota deve ser estritamente menor que 1.");
+    throw new Error("piscofins_aliquota deve ser estritamente menor que 1.");
   }
   const icmsDec = icms !== null ? icms.dec : d0;
   const pisDec = pis !== null ? pis.dec : d0;
   const aliqTotal = decAdd(icmsDec, pisDec);
   if (decCmp(aliqTotal, d1) >= 0) {
-    throw new Error("icms_aliquota + pis_cofins_aliquota deve ser estritamente menor que 1.");
+    throw new Error("icms_aliquota + piscofins_aliquota deve ser estritamente menor que 1.");
   }
 
   const cosipRaw = optNonNegDec(rawInput.cosip_fixa_brl ?? "0.00", "cosip_fixa_brl");

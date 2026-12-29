@@ -763,11 +763,11 @@ def evaluate_aneel_tarifa_branca(
     piso_aplicado = inp.consumo_mensal_kwh < Decimal(custo_disp)
 
     aliquota_icms = inp.icms_aliquota if inp.icms_aliquota is not None else _ZERO
-    aliquota_pis = inp.pis_cofins_aliquota if inp.pis_cofins_aliquota is not None else _ZERO
+    aliquota_pis = inp.piscofins_aliquota if inp.piscofins_aliquota is not None else _ZERO
     aliquota_total = aliquota_icms + aliquota_pis
     tributos_aplicados = (
         inp.icms_aliquota is not None
-        or inp.pis_cofins_aliquota is not None
+        or inp.piscofins_aliquota is not None
         or inp.cosip_fixa_brl > _ZERO
     )
     divisor: Decimal | None = (Decimal("1") - aliquota_total) if aliquota_total > _ZERO else None
