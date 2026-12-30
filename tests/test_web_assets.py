@@ -589,7 +589,7 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         assert 'property="og:image:alt"' in sub_html
         assert 'name="twitter:image:alt"' in sub_html
         assert f'data-open-slug="{page.slug}" aria-current="page"' in sub_html
-        assert 'href="../styles.css?v=0.25.0"' in sub_html
+        assert 'href="../styles.css?v=0.25.0-eco5"' in sub_html
         assert 'src="../app.js?v=0.25.0"' in sub_html
         assert 'href="../manifest.webmanifest"' in sub_html
         assert 'href="../icons/icon.svg"' in sub_html
@@ -1017,7 +1017,11 @@ def test_eco_wbs_2_2_wave2_regressions(tmp_path: Path) -> None:
     print_section = styles_css.split("@media print", 1)[1]
     assert ':root:not([data-theme="light"])' in print_section
     assert "#active-calc-title" in print_section
-    assert "direitos-br-v0.25.0-eco4" in sw_js
+    assert "direitos-br-v0.25.0-eco5" in sw_js
+    header_pad = re.search(
+        r"\.container\.eco-header-inner\s*\{[^}]*padding-block:\s*0\.9rem", styles_css
+    )
+    assert header_pad is not None, ".container zera o padding-block do cabeçalho"
 
     all_app_js = _all_app_js()
 
@@ -1326,7 +1330,7 @@ def test_wave3_r1_regressions() -> None:
     import shutil
 
     sw_text = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco4"' in sw_text
+    assert 'CACHE_NAME = "direitos-br-v0.25.0-eco5"' in sw_text
     for absent in (
         "./webmcp.js",
         "./vendor/ecobr/ecosystem.json",

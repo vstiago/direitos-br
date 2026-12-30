@@ -229,6 +229,12 @@ select option {
   max-width: 100%;
 }
 
+/* O atalho `padding` de `.container` zerava o `padding-block` do componente
+   compartilhado; restaura o mesmo respiro vertical dos portais irmãos. */
+.container.eco-header-inner {
+  padding-block: 0.9rem;
+}
+
 body.is-tool-mode .brand-sub,
 body.is-tool-mode .badges-row {
   display: none;
