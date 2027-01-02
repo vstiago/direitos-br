@@ -63,6 +63,19 @@ export function validateBcbManifest(rawManifest) {
   return m;
 }
 
+const REQUIRED_BCB_MODALIDADES = Object.freeze([
+  "veiculos_pf",
+  "outros_bens_pf",
+  "pessoal_nao_consignado",
+  "composicao_dividas",
+  "consignado_inss",
+  "consignado_publico",
+  "consignado_privado",
+  "cheque_especial",
+  "cartao_rotativo",
+  "cartao_parcelado",
+]);
+
 /**
  * @param {unknown} parsed
  * @param {Record<string, unknown>} manifest
@@ -84,8 +97,14 @@ export function validateBcbCatalogPayload(parsed, manifest) {
   if (!sgs || typeof sgs !== "object" || !sgs.series || typeof sgs.series !== "object") {
     throw new Error("Bloco 'sgs.series' ausente ou inválido no catálogo BCB.");
   }
-  if (Object.keys(sgs.series).length !== 10) {
+  if (Object.keys(sgs.series).length !== REQUIRED_BCB_MODALIDADES.length) {
     throw new Error("Bloco 'sgs.series' deve conter exatamente 10 modalidades PF.");
+  }
+  const seriesMap = /** @type {Record<string, unknown>} */ (sgs.series);
+  for (const slug of REQUIRED_BCB_MODALIDADES) {
+    if (!Object.hasOwn(seriesMap, slug)) {
+      throw new Error(`Modalidade SGS obrigatória ausente no catálogo BCB: '${slug}'.`);
+    }
   }
   if (!rdr || typeof rdr !== "object" || !Array.isArray(rdr.instituicoes)) {
     throw new Error("Bloco 'rdr.instituicoes' ausente ou inválido no catálogo BCB.");

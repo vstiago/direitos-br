@@ -1396,40 +1396,50 @@ export function evaluateJurosBancarios(
   const parcelasPagas = intDefault(input.parcelas_pagas, 0);
   const parcelaRealNum = parseOptionalNumber(input.parcela_real_contrato);
   const dias1a =
-    input.dias_ate_primeira_parcela === undefined || input.dias_ate_primeira_parcela === ""
+    input.dias_ate_primeira_parcela === undefined ||
+    input.dias_ate_primeira_parcela === null ||
+    input.dias_ate_primeira_parcela === ""
       ? 30
       : Math.trunc(Number(input.dias_ate_primeira_parcela));
   const semTaxaExpressa = boolDefault(input.contrato_sem_taxa_expressa, false);
   const taxaManualBcb = parseOptionalNumber(input.taxa_media_bcb_manual_am_pct);
 
-  if (valorFinanciadoNum < 0) {
-    throw new Error("valor_financiado não pode ser negativo.");
+  if (!Number.isFinite(valorFinanciadoNum) || valorFinanciadoNum < 0) {
+    throw new Error("valor_financiado deve ser numérico e >= 0.");
   }
-  if (numeroParcelas < 0 || numeroParcelas > 420) {
+  if (!Number.isFinite(numeroParcelas) || numeroParcelas < 0 || numeroParcelas > 420) {
     throw new Error("numero_parcelas deve estar entre 0 e 420.");
   }
-  if (parcelasPagas < 0 || parcelasPagas > 420) {
+  if (!Number.isFinite(parcelasPagas) || parcelasPagas < 0 || parcelasPagas > 420) {
     throw new Error("parcelas_pagas deve estar entre 0 e 420.");
   }
   if (parcelasPagas > numeroParcelas) {
     throw new Error("parcelas_pagas não pode ser maior que numero_parcelas.");
   }
-  if (dias1a < 1 || dias1a > 180) {
+  if (!Number.isFinite(dias1a) || dias1a < 1 || dias1a > 180) {
     throw new Error("dias_ate_primeira_parcela deve estar entre 1 e 180.");
   }
-  if (taxaInformadaNum !== null && (taxaInformadaNum < 0 || taxaInformadaNum > 2000)) {
+  if (
+    taxaInformadaNum !== null &&
+    (!Number.isFinite(taxaInformadaNum) || taxaInformadaNum < 0 || taxaInformadaNum > 2000)
+  ) {
     throw new Error("taxa_informada_pct deve estar entre 0 e 2000.");
   }
   if (
     taxaAnualContratoNum !== null &&
-    (taxaAnualContratoNum < 0 || taxaAnualContratoNum > 10000)
+    (!Number.isFinite(taxaAnualContratoNum) ||
+      taxaAnualContratoNum < 0 ||
+      taxaAnualContratoNum > 10000)
   ) {
     throw new Error("taxa_anual_contrato_pct deve estar entre 0 e 10000.");
   }
-  if (parcelaRealNum !== null && parcelaRealNum < 0) {
-    throw new Error("parcela_real_contrato não pode ser negativa.");
+  if (parcelaRealNum !== null && (!Number.isFinite(parcelaRealNum) || parcelaRealNum < 0)) {
+    throw new Error("parcela_real_contrato deve ser numérica e >= 0.");
   }
-  if (taxaManualBcb !== null && (taxaManualBcb <= 0 || taxaManualBcb > 100)) {
+  if (
+    taxaManualBcb !== null &&
+    (!Number.isFinite(taxaManualBcb) || taxaManualBcb <= 0 || taxaManualBcb > 100)
+  ) {
     throw new Error("taxa_media_bcb_manual_am_pct deve ser > 0 e <= 100.");
   }
   if (tipoTaxa === "estimada_pela_parcela") {
