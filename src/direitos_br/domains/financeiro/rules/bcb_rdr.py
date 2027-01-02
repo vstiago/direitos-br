@@ -1,4 +1,4 @@
-"""Regras puras de consulta ao ranking público BCB RDR (Fase 1, Zero-PII, não comercial)."""
+"""Consulta offline determinística ao BCB RDR + Consumidor.gov.br (opcional, Fase 2)."""
 
 from __future__ import annotations
 
@@ -7,12 +7,15 @@ from pathlib import Path
 from direitos_br.core.citations import AVISO_LEGAL_FINANCEIRO, LegalCitation
 from direitos_br.domains.financeiro.catalog.store import (
     BcbCatalogUnavailableError,
+    normalize_institution_key,
+    search_consumidor_gov_empresas,
     search_rdr_instituicoes,
 )
 from direitos_br.domains.financeiro.models import (
     ConsultarInstituicaoBcbRdrInput,
     ConsultarInstituicaoBcbRdrResult,
     InstituicaoBcbRdrItem,
+    InstituicaoConsumidorGovItem,
 )
 
 AVISO_NAO_COMERCIAL_BCB_RDR = (
@@ -21,7 +24,17 @@ AVISO_NAO_COMERCIAL_BCB_RDR = (
     "exclusivamente indicadores públicos oficiais do Banco Central (BCB RDR — reclamações "
     "reguladas procedentes por milhão de clientes CCS/SCR, NÃO sendo taxa de solução ou "
     "resolutividade), com suas respectivas competências trimestrais. Instituições de menor "
-    "porte apresentam maior variância estatística."
+    "porte apresentam maior variância estatística; no Consumidor.gov.br (plataforma opcional "
+    "de mediação), a adesão é voluntária e a ausência não indica irregularidade."
+)
+
+AVISO_METODOLOGICO_CONSUMIDOR_GOV = (
+    "Nota metodológica Consumidor.gov.br (Senacon/MJSP): (1) a adesão das empresas é "
+    "voluntária — a ausência na lista não indica irregularidade; (2) diferentemente do BCB RDR, "
+    "os indicadores não são ponderados pelo número de clientes ativos e reclamações não "
+    "avaliadas pelo consumidor após 20 dias são contabilizadas como 'Resolvidas' pela "
+    "metodologia oficial da Senacon; (3) trata-se de canal de mediação para conflitos "
+    "comerciais e taxa livre (violações de norma BCB devem ser reportadas no BCB RDR)."
 )
 
 ORIENTACAO_CANAIS_BCB_RDR = (
@@ -33,6 +46,7 @@ ORIENTACAO_CANAIS_BCB_RDR = (
 
 _URL_BCB_RANKING = "https://www.bcb.gov.br/ranking/index.asp"
 _URL_BCB_RDR = "https://www.bcb.gov.br/meubc/registrar_reclamacao"
+_URL_CONSUMIDOR_GOV = "https://www.consumidor.gov.br/"
 
 BCB_RDR_CITATIONS: tuple[LegalCitation, ...] = (
     LegalCitation(
@@ -50,6 +64,15 @@ BCB_RDR_CITATIONS: tuple[LegalCitation, ...] = (
         url_oficial=_URL_BCB_RDR,
         resumo="Canal para reportar indício de descumprimento de normas supervisionadas pelo BCB.",
     ),
+    LegalCitation(
+        norma="Consumidor.gov.br (Senacon/MJSP)",
+        dispositivo="Plataforma pública de mediação (adesão voluntária)",
+        url_oficial=_URL_CONSUMIDOR_GOV,
+        resumo=(
+            "Publica indicadores agregados de solução, satisfação, prazo e resposta "
+            "(últimos 365 dias) para empresas participantes."
+        ),
+    ),
 )
 
 
@@ -58,7 +81,7 @@ def evaluate_consultar_instituicao_bcb_rdr(
     *,
     data_dir: Path | None = None,
 ) -> ConsultarInstituicaoBcbRdrResult:
-    """Consulta indicadores públicos offline do BCB RDR (Ranking de Reclamações)."""
+    """Consulta indicadores públicos offline do BCB RDR e Consumidor.gov.br (opcional)."""
     try:
         trimestres, raw_items, total = search_rdr_instituicoes(
             inp.consulta,
@@ -76,6 +99,12 @@ def evaluate_consultar_instituicao_bcb_rdr(
             trimestres_historico=[],
             total_encontrado=0,
             resultados=[],
+            consumidor_gov_disponivel=False,
+            consumidor_gov_periodo_dias=None,
+            consumidor_gov_coleta_em=None,
+            total_consumidor_gov_encontrado=0,
+            resultados_consumidor_gov=[],
+            aviso_metodologico_consumidor_gov=AVISO_METODOLOGICO_CONSUMIDOR_GOV,
             resumo=(
                 "Catálogo offline BCB RDR não está disponível localmente. "
                 "Execute `direitos-br data sync bcb`."
@@ -104,6 +133,30 @@ def evaluate_consultar_instituicao_bcb_rdr(
         for r in raw_items
     ]
 
+    digits = "".join(ch for ch in inp.consulta if ch.isdigit())
+    cg_fallback = (
+        normalize_institution_key(raw_items[0].nome) if len(digits) == 8 and raw_items else None
+    )
+    cg_disp, cg_periodo, cg_coleta, cg_raw_items, cg_total = search_consumidor_gov_empresas(
+        inp.consulta,
+        limite=inp.limite,
+        fallback_query=cg_fallback,
+        data_dir=data_dir,
+    )
+    cg_items = [
+        InstituicaoConsumidorGovItem(
+            id_consumidor_gov=emp.id,
+            nome_fantasia=emp.nome_fantasia,
+            razao_social=emp.razao_social,
+            segmento=emp.segmento,
+            indice_solucao_pct=emp.solucao_decimal,
+            indice_satisfacao=emp.satisfacao_decimal,
+            prazo_medio_resposta_dias=emp.prazo_dias_decimal,
+            reclamacoes_respondidas_pct=emp.respondidas_decimal,
+        )
+        for emp in cg_raw_items
+    ]
+
     trimestre_ref = trimestres[-1] if trimestres else None
     if total == 0:
         resumo = (
@@ -115,6 +168,8 @@ def evaluate_consultar_instituicao_bcb_rdr(
             f"{total} instituição(ões) encontrada(s) no BCB RDR para '{inp.consulta}' "
             f"(exibindo {len(items)}, referência {trimestre_ref or 'N/D'})."
         )
+    if cg_disp:
+        resumo += f" Consumidor.gov.br: {cg_total} perfil(is) encontrado(s)."
 
     return ConsultarInstituicaoBcbRdrResult(
         consulta=inp.consulta,
@@ -125,6 +180,12 @@ def evaluate_consultar_instituicao_bcb_rdr(
         trimestres_historico=trimestres,
         total_encontrado=total,
         resultados=items,
+        consumidor_gov_disponivel=cg_disp,
+        consumidor_gov_periodo_dias=cg_periodo,
+        consumidor_gov_coleta_em=cg_coleta,
+        total_consumidor_gov_encontrado=cg_total,
+        resultados_consumidor_gov=cg_items,
+        aviso_metodologico_consumidor_gov=AVISO_METODOLOGICO_CONSUMIDOR_GOV,
         resumo=resumo,
         orientacao_canais=ORIENTACAO_CANAIS_BCB_RDR,
         aviso_nao_comercial=AVISO_NAO_COMERCIAL_BCB_RDR,
@@ -134,6 +195,7 @@ def evaluate_consultar_instituicao_bcb_rdr(
 
 
 __all__ = [
+    "AVISO_METODOLOGICO_CONSUMIDOR_GOV",
     "AVISO_NAO_COMERCIAL_BCB_RDR",
     "BCB_RDR_CITATIONS",
     "ORIENTACAO_CANAIS_BCB_RDR",

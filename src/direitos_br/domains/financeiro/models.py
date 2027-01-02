@@ -580,8 +580,23 @@ class InstituicaoBcbRdrItem(BaseModel):
     hist_indice_reclamacoes: list[Decimal | None] = Field(default_factory=list)
 
 
+class InstituicaoConsumidorGovItem(BaseModel):
+    """Indicadores públicos agregados de uma instituição no Consumidor.gov.br (Senacon/MJSP)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id_consumidor_gov: str
+    nome_fantasia: str
+    razao_social: str
+    segmento: Literal["bancos_financeiras_cartoes", "pagamentos_eletronicos"]
+    indice_solucao_pct: Decimal | None = None
+    indice_satisfacao: Decimal | None = None
+    prazo_medio_resposta_dias: Decimal | None = None
+    reclamacoes_respondidas_pct: Decimal | None = None
+
+
 class ConsultarInstituicaoBcbRdrResult(BaseModel):
-    """Resultado da consulta offline ao BCB RDR (Ranking de Reclamações)."""
+    """Resultado da consulta offline ao BCB RDR (+ Consumidor.gov.br opcional)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -593,6 +608,12 @@ class ConsultarInstituicaoBcbRdrResult(BaseModel):
     trimestres_historico: list[str] = Field(default_factory=list)
     total_encontrado: int
     resultados: list[InstituicaoBcbRdrItem] = Field(default_factory=list)
+    consumidor_gov_disponivel: bool = False
+    consumidor_gov_periodo_dias: int | None = None
+    consumidor_gov_coleta_em: str | None = None
+    total_consumidor_gov_encontrado: int = 0
+    resultados_consumidor_gov: list[InstituicaoConsumidorGovItem] = Field(default_factory=list)
+    aviso_metodologico_consumidor_gov: str = ""
     resumo: str
     orientacao_canais: str
     aviso_nao_comercial: str
@@ -606,6 +627,7 @@ __all__ = [
     "EnquadramentoTema27",
     "FinanceiroStatus",
     "InstituicaoBcbRdrItem",
+    "InstituicaoConsumidorGovItem",
     "JecRoutingInfo",
     "JurosBancariosInput",
     "JurosBancariosResult",

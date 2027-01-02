@@ -525,6 +525,30 @@ def financeiro_bcb_rdr_cmd(
             f"Procedentes: {item.reg_procedentes} | Total: {item.total_reclamacoes} | "
             f"Clientes CCS+SCR: {item.clientes_ccs_scr:,}".replace(",", ".")
         )
+    if result.resultados_consumidor_gov:
+        lines.append("-" * 78)
+        lines.append(
+            "Consumidor.gov.br (Senacon/MJSP — últimos "
+            f"{result.consumidor_gov_periodo_dias or 365} dias, adesão voluntária):"
+        )
+        for cg in result.resultados_consumidor_gov:
+            sol = f"{cg.indice_solucao_pct}%" if cg.indice_solucao_pct is not None else "N/D"
+            sat = f"{cg.indice_satisfacao}" if cg.indice_satisfacao is not None else "N/D"
+            prz = (
+                f"{cg.prazo_medio_resposta_dias}d"
+                if cg.prazo_medio_resposta_dias is not None
+                else "N/D"
+            )
+            rsp = (
+                f"{cg.reclamacoes_respondidas_pct}%"
+                if cg.reclamacoes_respondidas_pct is not None
+                else "N/D"
+            )
+            lines.append(
+                f"  - {cg.nome_fantasia} | Solução: {sol} | Satisfação: {sat}/5 | "
+                f"Prazo: {prz} | Respondidas: {rsp}"
+            )
+        lines.append(result.aviso_metodologico_consumidor_gov)
     lines.append("-" * 78)
     lines.append(f"Canais: {result.orientacao_canais}")
     lines.append(result.aviso_nao_comercial)
