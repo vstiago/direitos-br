@@ -1,6 +1,6 @@
 # Auditoria Primária & Desenho Jurídico-Estatístico — WBS 23.0 (BCB SGS/RDR & Consumidor.gov.br)
 
-> **Issue:** #110 (Epic #109) | **Data da auditoria:** 2027-01-02 | **Status:** Auditoria documental concluída; implementação das sub-issues #111–#116 rastreada em PRs sequenciais (`Pendente PR/merge`).
+> **Issue:** #110 (Epic #109) | **Data da auditoria:** 2027-01-02 | **Status:** Concluída — WBS 23.0–23.6 entregues nos PRs `#117`–`#124` e Release `data-bcb-2027-01` (`--latest=false`); follow-ups rastreados em `#125`–`#130`.
 
 Este documento consolida a auditoria técnica, estatística e jurídica exigida pelo marco **WBS 23.0** antes da entrega incremental do pipeline ETL (`etl/bcb/`), do catálogo offline (`src/direitos_br/domains/financeiro/catalog/`), das regras determinísticas (`juros_bancarios.py` e `bcb_rdr.py`) e das superfícies CLI, MCP, REST e Web do domínio `financeiro`.
 
@@ -20,6 +20,10 @@ Regra de rigor aplicada em todo o documento: cada afirmação distingue explicit
 | `dados.gov.br` (API CKAN/MJSP) | REST autenticado | **HTTP `401` (exige autenticação/chave)** | Não utilizado para preservar coleta pública sem segredos no workflow. |
 | `www.consumidor.gov.br/.../publicacoes.json` | `GET` JSON | **Timeout por F5 WAF** | Não utilizado; substituído por `ranking/listar.json`. |
 | `DataJud` / CNJ | API processual | **Excluído por escopo** (ver Seção 5.2) | Sem integração judicial automatizada no domínio `financeiro`. |
+
+**Política de transporte e allowlist HTTPS (`M-002`):**
+- O ETL impõe **somente HTTPS** com `follow_redirects=False` (redirects para hosts fora da allowlist ou downgrade para HTTP são rejeitados fail-closed via `assert_safe_https_url`).
+- Allowlist exata de coleta: **`api.bcb.gov.br`**, **`www3.bcb.gov.br`** (`BCB_ALLOWED_HOSTS`) e **`www.consumidor.gov.br`** (`CONSUMIDOR_GOV_ALLOWED_HOSTS`).
 
 ---
 
@@ -78,6 +82,7 @@ No artefato compacto `bcb-credito-v1`, os valores percentuais são armazenados c
 3. **Tabela Price com carência na 1ª parcela:** quando o intervalo até o 1º vencimento difere de 30 dias (`dias_1a != 30`), há capitalização proporcional pré-parcela: `PV_eff = PV × (1 + i)^((dias_1a - 30) / 30)`. Desconsiderar a carência infla artificialmente a taxa implícita estimada pela parcela.
 4. **Modalidades rotativas sem Tabela Price:** `cheque_especial` e `cartao_rotativo` não possuem prestação fixa amortizável por Price; a comparação financeira deve ser apresentada sobre custo mensal estimado (e verificação de teto regulatório aplicável).
 5. **Divergência entre parcela real e parcela teórica (Tema 972 STJ):** diferença relevante (tolerância padrão **`3,00%`**) entre a parcela efetivamente cobrada e a parcela teórica calculada apenas sobre principal + juros puros sinaliza possível financiamento de IOF, tarifas ou seguro prestamista (vedada venda casada).
+6. **Casos-limite da bissecção TIR (`M-011`):** a estimativa implícita pela parcela usa bissecção determinística no intervalo **`[0, 100]` % a.m.** com **`80` iterações** (ajustando carência `dias_1a != 30`); quando `pmt × n <= pv` (ou `< pv`), retorna taxa zero (`0,00% a.m.`); quando a prestação exige taxa acima de **`100% a.m.`**, retorna `None` (indeterminada).
 
 ---
 
@@ -90,19 +95,20 @@ No artefato compacto `bcb-credito-v1`, os valores percentuais são armazenados c
 | **STJ Tema 27** (`REsp 1.061.530/RS`) | A taxa média de mercado do BCB serve apenas como **parâmetro referencial**; a caracterização de abusividade exige exame do caso concreto (risco, garantias, prazo, perfil de crédito). |
 | **Súmula 382 do STJ** | A estipulação de juros remuneratórios superiores a `12%` ao ano, por si só, não indica abusividade. |
 | **Súmula 530 do STJ** | Nos contratos bancários, na impossibilidade de comprovar a taxa de juros efetivamente contratada (taxa ausente), aplica-se a taxa média de mercado divulgada pelo BCB, salvo se a taxa cobrada for mais vantajosa ao cliente. |
-| **Súmulas 539 e 541 do STJ** | É permitida a capitalização mensal de juros quando expressamente pactuada (Súmula 539); a previsão de taxa de juros anual superior ao duodécuplo (`12×`) da taxa mensal basta para comprovar a pactuação (Súmula 541). |
+| **Súmulas 539 e 541 do STJ** | É permitida a capitalização mensal de juros quando expressamente pactuada em contratos celebrados a partir de **`31/03/2000`** — marco da **MP nº 1.963-17/2000**, reeditada como **MP nº 2.170-36/2001** (Súmula 539); a previsão de taxa de juros anual superior ao duodécuplo (`12×`) da taxa mensal basta para comprovar a pactuação (Súmula 541). |
 | **STJ Tema 972** | Validade/abusividade de tarifas e seguros financiados em contratos bancários, vedando venda casada de seguro prestamista. |
 | **Res. CMN nº 3.517/2007 e nº 4.881/2020** | Transparência e obrigatoriedade de informar o **Custo Efetivo Total (CET)** separado da taxa de juros remuneratórios. |
 | **Res. CMN nº 4.292/2013** | Portabilidade de operações de crédito como primeira via concorrencial/administrativa em divergências de taxa livre. |
-| **Res. CMN nº 4.549/2017** | Regras de financiamento do saldo devedor da fatura de cartão de crédito (rotativo e parcelamento). |
+| **Res. CMN nº 4.549/2017**, **Lei nº 14.690/2023** e **Res. CMN nº 5.112/2023** | Regras de financiamento do saldo devedor da fatura de cartão de crédito (rotativo e parcelamento) e **teto legal de 100%** sobre o principal no rotativo/parcelamento de fatura a partir de janeiro/2024 (`Lei nº 14.690/2023`, art. 28). |
 | **Res. CMN nº 4.765/2019** | **Teto objetivo do cheque especial:** **`8,00% a.m.`** (**`151,82% a.a.`**) (art. 3º; vigência em **`06/01/2020`** conforme art. 7º). |
+| **Teto CNPS/INSS (Lei nº 10.820/2003, Leis 14.431/2022, 14.601/2023 e 15.179/2025; IN PRES/INSS nº 138/2022)** | Base normativa do teto de juros do `consignado_inss` (`1,85% a.m.` empréstimo / `2,46% a.m.` cartão nas tabelas versionadas `2026-01`, `2026-10` e `2027-01.toml`). Aplicado com **guarda não retroativa**: apenas para contratos com `data_contratacao >= effective_from` da tabela carregada (contratos anteriores recebem ressalva orientando checar o teto CNPS/INSS histórico vigente na época). |
 | **Decreto nº 6.306/2007** | Alíquotas de referência do IOF PF (`0,38%` fixo + `0,0082%/dia`, limite `365` dias) para alerta na distinção CET vs. juros puros. |
 
 ### 5.2 Guardrails obrigatórios de produto e linguagem
 
 1. **Exclusão explícita de `DataJud` / CNJ:** nenhuma ferramenta consulta decisões judiciais ou estatísticas processuais do DataJud, evitando ruído estatístico, viés de seleção e promessa implícita de resultado judicial.
 2. **Proibição de rotulagem simplista de "juros abusivos":** é proibido classificar automaticamente como "abusivo" qualquer contrato acima de **`1,0×`** ou **`P80`** da média BCB. Adotam-se apenas faixas empíricas prudentes alinhadas ao Tema 27 STJ:
-   - `teto_regulatorio_excedido`: violação objetiva de limite normativo (ex.: cheque especial `> 8,00% a.m.` após `06/01/2020`).
+   - `teto_regulatorio_excedido`: violação objetiva de limite normativo (ex.: cheque especial `> 8,00% a.m.` / `> 151,82% a.a.` a partir de `06/01/2020`, ou `consignado_inss` acima do teto CNPS vigente para contratos com `data_contratacao >= effective_from`).
    - `dentro_ou_abaixo_media`: razão `<= 1,00×` da média BCB.
    - `acima_media_faixa_comum`: `1,00× < razão < 1,50×` (variação usual de mercado).
    - `discrepancia_relevante`: `1,50× <= razão < 2,00×` (priorizar portabilidade/negociação e análise concreta).
@@ -118,17 +124,19 @@ No artefato compacto `bcb-credito-v1`, os valores percentuais são armazenados c
 
 ### 6.1 Contrato `bcb-credito-v1` e dimensões verificadas
 
-- **Formato:** `bcb-credito.v1.json.gz` + `manifest.json` em `web/data/bcb/` (CORS nativo no GitHub Pages), licença **`ODbL`**, `schema_version = 1`.
+- **Formato e licenciamento (`M-010`):** `bcb-credito.v1.json.gz` + `manifest.json` em `web/data/bcb/` (CORS nativo no GitHub Pages), `schema_version = 1`. Os dados do **BCB SGS/RDR** seguem licença **`ODbL`**; o bloco opcional **Consumidor.gov.br** (Fase 2) reúne **dados públicos abertos da Senacon/MJSP** com atribuição obrigatória (fora do escopo ODbL do BCB).
 - **Zero-float estrito:** `scale_rate_bps = 100` (pontos-base inteiros / `% × 100`, resolução de `0,01%` — ex.: `1,97%` → `197` para taxas `% a.m.`/`% a.a.`) e `scale_index_x100 = 100` (índices RDR e métricas Consumidor.gov.br). Integridade validada via `archive_sha256`, `json_sha256` e **`semantic_sha256`** determinístico (ignora campos de data/build como `coleta_em`).
 - **Orçamento de bytes:** limite fail-closed **`< 150 KB gzip`** (`DEFAULT_MAX_ARCHIVE_BYTES = 150_000`).
-- **Dimensões medidas no snapshot local `data-bcb-2027-01`:**
-  - **Fase 1** (apenas BCB SGS + RDR, `--no-consumidor-gov`): **`15.670 bytes gzip`**.
-  - **Fase 2** (BCB SGS + RDR + Consumidor.gov.br opcional): **`32.648 bytes gzip`** (**`193.083 bytes`** JSON descompactado), ou ~**21,8%** do teto de `150 KB`.
+- **Dimensões verificadas no snapshot `data-bcb-2027-01` (`M-012`):**
+  - **Fase 1** (apenas BCB SGS + RDR): **`15.677 bytes gzip`** (`86.269 bytes` JSON).
+  - **Fase 2 (build local inicial no repo `web/data/bcb/`):** **`32.648 bytes gzip`** (**`193.083 bytes`** JSON descompactado), ou ~**21,8%** do teto de `150 KB`.
+  - **Release publicada (`data-bcb-2027-01`, `--latest=false` preservando `v0.25.0`):** asset `bcb-credito.v1.json.gz` compilado no CI com **`32.691 bytes`** (`manifest.json`: `2.250 bytes`).
   - Conteúdo: `10` modalidades SGS (`2011-03..2026-11`, `189` meses), `221` instituições BCB RDR (`2025-T4..2026-T3`), `397` empresas Consumidor.gov.br (`365` dias).
 
 ### 6.2 Atualização mensal automatizada (`etl-bcb-monthly.yml`)
 
 - Agendamento mensal via GitHub Actions: `cron: "0 7 5 * *"`, além de `workflow_dispatch` (`snapshot_tag`, `keep_snapshots`, `dry_run`, `force`).
+- **Privilégio mínimo e supply-chain (`M-003`):** `permissions: {}` no topo do workflow, permissões restritas por job (`contents: write` e `pull-requests: write`) e todas as GitHub Actions fixadas por commit SHA (`actions/checkout`, `astral-sh/setup-uv`).
 - Grupo de dependências isolado fora do wheel PyPI (`[dependency-groups] etl-bcb`).
 - Executa `uv run python -m etl.bcb.build --consumidor-gov-best-effort`, compara `semantic_sha256` contra `web/data/bcb/manifest.json` e, se houver mudança:
   1. publica Release `data-bcb-YYYY-MM` com **`--latest=false`** (sem sobrescrever a release de código mais recente);
@@ -137,7 +145,7 @@ No artefato compacto `bcb-credito-v1`, os valores percentuais são armazenados c
 
 ### 6.3 Arquitetura Zero-PII, Offline-First e UX cidadã
 
-- **Zero-PII estrutural:** entradas Pydantic v2 herdando `StrictZeroPIIModel` (`extra="forbid"`), sem CPF, nome, agência, conta ou número de contrato; zero `float` nas regras financeiras (`Decimal` no Python, `BigInt` no JS).
+- **Contrato Zero-PII estrutural (`M-004`):** entradas Pydantic v2 herdando `StrictZeroPIIModel` (`extra="forbid"`), rejeitando `CPF`, `NIS`, `RG`, `nome`, `email`, `endereco`, `agência`, `conta` e `número de contrato` (e equivalentes em `share-state.js` / `assertZeroPii` no navegador). Compartilhamento de estado usa **somente fragmento `#` na URL** (nunca *query params* `?`), com zero PII em logs, respostas HTTP (`422` sem eco de segredos), sessões efêmeras HMAC de bots e relatórios. Zero `float` nas regras financeiras (`Decimal` no Python, `BigInt` no JS).
 - **Offline-first:** catálogo local cacheado com verificação SHA-256, proteção anti-symlink/traversal e leitura gzip limitada (`direitos-br data sync bcb`), além do carregamento *lazy* em `web/app/bcb-catalog.js` com Service Worker PWA.
 - **Duas ferramentas cidadãs em linguagem simples:**
   1. **`avaliar_juros_bancarios`**: recebe modalidade, competência (`YYYY-MM`) e taxa (ou parcela/prazo/valor), compara com a média histórica BCB SGS da época, verifica teto regulatório (`cheque_especial` / `consignado_inss`), aplica a trava `preliminar_cet_ou_estimada` e devolve passos práticos (CCB, portabilidade, Ouvidoria, Consumidor.gov.br ou BCB RDR) com impacto estimado em reais.
