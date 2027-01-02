@@ -1543,24 +1543,40 @@ export function evaluateJurosBancarios(
       url_oficial: URL_CMN_4765,
       resumo: "Limita os juros remuneratórios do cheque especial PF a 8,00% ao mês.",
     });
-    if (taxaCAmRaw !== null && tipoTaxa === "juros_remuneratorios") {
-      violacaoTeto = taxaCAmRaw > tetoNum;
-    } else if (taxaCAmRaw !== null && taxaCAmRaw > tetoNum) {
+    let excedeTetoCheque = false;
+    if (taxaCAmRaw !== null) {
+      if (
+        periodicidade === "anual" &&
+        tipoTaxa !== "estimada_pela_parcela" &&
+        taxaInformadaNum !== null
+      ) {
+        excedeTetoCheque = taxaInformadaNum > Number(jb.cheque_especial_teto_aa);
+      } else {
+        excedeTetoCheque = taxaCAmRaw > tetoNum;
+      }
+    }
+    if (excedeTetoCheque && tipoTaxa === "juros_remuneratorios") {
+      violacaoTeto = true;
+    } else if (excedeTetoCheque) {
       ressalvas.push(
         "O valor informado supera 8,00% a.m., mas como se trata de CET/estimativa confirme a taxa de juros remuneratórios pura (o limite da Res. CMN 4.765 aplica-se aos juros).",
       );
     }
   } else if (modalidade === "consignado_inss") {
     const tetoNum = Number(rc.inss_teto_juros_emprestimo_am);
-    tetoRegAmStr = roundHalfUp2Str(tetoNum);
-    if (taxaCAmRaw !== null && tipoTaxa === "juros_remuneratorios" && taxaCAmRaw > tetoNum) {
-      violacaoTeto = true;
+    const tetoRefStr = roundHalfUp2Str(tetoNum);
+    if (dataContratacao >= fParams.meta.effective_from) {
+      tetoRegAmStr = tetoRefStr;
+      if (taxaCAmRaw !== null && tipoTaxa === "juros_remuneratorios" && taxaCAmRaw > tetoNum) {
+        violacaoTeto = true;
+      } else if (taxaCAmRaw !== null && taxaCAmRaw <= tetoNum) {
+        ressalvas.push(
+          `No consignado INSS, taxas dentro do teto regulamentar (${tetoRegAmStr}% a.m.) dificilmente são consideradas abusivas pelo Judiciário.`,
+        );
+      }
+    } else {
       ressalvas.push(
-        `Comparação feita contra o teto CNPS/INSS vigente na tabela (${tetoRegAmStr}% a.m.); confirme o teto exato vigente na data histórica da contratação.`,
-      );
-    } else if (taxaCAmRaw !== null && taxaCAmRaw <= tetoNum && dataContratacao >= "2025-01-01") {
-      ressalvas.push(
-        `No consignado INSS, taxas dentro do teto regulamentar (${tetoRegAmStr}% a.m.) dificilmente são consideradas abusivas pelo Judiciário.`,
+        `Contrato anterior à vigência da tabela CNPS/INSS carregada (${fParams.meta.effective_from}); não foi aplicado retroativamente o teto vigente (${tetoRefStr}% a.m.). Verifique o teto CNPS/INSS em vigor na data da contratação.`,
       );
     }
   } else if (modalidade === "cartao_rotativo" || modalidade === "cartao_parcelado") {

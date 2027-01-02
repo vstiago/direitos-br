@@ -379,6 +379,27 @@ def test_juros_bancarios_and_bcb_rdr_parity() -> None:
             taxa_informada_pct=Decimal("9.20"),
             valor_financiado=Decimal("1000.00"),
         ),
+        # Cheque especial anual exato no teto (151,82% a.a.) e acima (151,83% a.a.)
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2026, 6, 15),
+            periodicidade_taxa="anual",
+            taxa_informada_pct=Decimal("151.82"),
+            valor_financiado=Decimal("2000.00"),
+        ),
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2026, 6, 15),
+            periodicidade_taxa="anual",
+            taxa_informada_pct=Decimal("151.83"),
+            valor_financiado=Decimal("2000.00"),
+        ),
+        # Consignado INSS histórico (não deve disparar violação retroativa)
+        JurosBancariosInput(
+            modalidade="consignado_inss",
+            data_contratacao=date(2022, 6, 15),
+            taxa_informada_pct=Decimal("2.10"),
+        ),
         # Súmula 530 e Súmula 541 + divergência > 3%
         JurosBancariosInput(
             modalidade="veiculos_pf",
