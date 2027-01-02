@@ -1512,6 +1512,15 @@ export function evaluateJurosBancarios(
     if (solved !== null) {
       taxaCAmRaw = solved;
       taxaCAaRaw = amPctToAaPctJs(solved);
+      if (parcelaRealNum * numeroParcelas < valorFinanciadoNum) {
+        ressalvas.push(
+          "A soma das parcelas informadas é inferior ao valor financiado (juros totais negativos/nulos); a taxa implícita foi limitada a 0,00% a.m. — confira entrada, desconto ou subsídio na CCB.",
+        );
+      }
+    } else {
+      ressalvas.push(
+        "Não foi possível estimar a taxa implícita pela parcela (exige taxa > 100,00% a.m. ou dados inconsistentes); confira valor financiado, prazo e juros puros diretamente na CCB.",
+      );
     }
     ressalvas.push(
       "Taxa estimada a partir do valor da parcela (TIR): inclui IOF, seguros e tarifas eventualmente financiados. A média do BCB SGS mede apenas juros remuneratórios puros.",
@@ -1531,8 +1540,14 @@ export function evaluateJurosBancarios(
     }
   }
 
+  // Restrito a juros remuneratórios puros para não misturar CET com taxa anual contratada.
   let capMensalS541 = null;
-  if (taxaAnualContratoNum !== null && taxaCAmRaw !== null && !semTaxaExpressa) {
+  if (
+    tipoTaxa === "juros_remuneratorios" &&
+    taxaAnualContratoNum !== null &&
+    taxaCAmRaw !== null &&
+    !semTaxaExpressa
+  ) {
     capMensalS541 = taxaAnualContratoNum > taxaCAmRaw * 12;
     if (capMensalS541) {
       ressalvas.push(
@@ -1782,13 +1797,15 @@ export function evaluateJurosBancarios(
       documentos_sugeridos: ["CCB completa", "Demonstrativo das parcelas pagas"],
       url_oficial: URL_CONSUMIDOR_GOV,
     });
-    passos.push({
-      ordem: ordem++,
-      canal: "Defensoria Pública / Procon / Perícia Contábil",
-      acao: "Avaliar viabilidade de ação revisional com análise do caso concreto (garantias, risco, seguros e tarifas — Tema 27 e Tema 972 STJ).",
-      documentos_sugeridos: ["CCB", "Comprovantes de pagamento", "Parecer técnico"],
-      url_oficial: null,
-    });
+    if (!isPreliminar) {
+      passos.push({
+        ordem: ordem++,
+        canal: "Defensoria Pública / Procon / Perícia Contábil",
+        acao: "Avaliar viabilidade de ação revisional com análise do caso concreto (garantias, risco, seguros e tarifas — Tema 27 e Tema 972 STJ).",
+        documentos_sugeridos: ["CCB", "Comprovantes de pagamento", "Parecer técnico"],
+        url_oficial: null,
+      });
+    }
   } else {
     passos.push({
       ordem: ordem++,
