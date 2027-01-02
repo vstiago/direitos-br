@@ -101,6 +101,7 @@ Resources:
 - `direitos://tributario/parametros/vigente` — Active citizen tax/IRPF/Cashback normative table (`2026-01`, `2026-10`, `2027-01`) and version index (JSON).
 - `direitos://justica/parametros/vigente` — Active access-to-justice/DPU/alimony normative table (`2026-01`, `2026-10`, `2027-01`) and version index (JSON).
 - `direitos://saude/catalogo/status` *(conditional)* — Local ANVISA/CNES SQLite snapshot metadata (tag, SHA-256, row counts, fuzzy engine).
+- `direitos://financeiro/bcb/status` — Offline BCB SGS/RDR (+ optional Consumidor.gov.br) snapshot metadata (tag, SHA-256, coverage, integrity).
 
 ## HTTP / REST API & Streamable HTTP MCP (Self-Hosted)
 
@@ -179,7 +180,6 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/financeiro/juros-bancarios`
 - `POST /api/v1/financeiro/bcb-rdr`
 - `GET /api/v1/financeiro/bcb/status`
-- `direitos://financeiro/bcb/status` *(MCP resource; offline BCB SGS/RDR snapshot status)*
 - `GET /api/v1/tributario/params?data_referencia=YYYY-MM-DD`
 - `POST /api/v1/tributario/ir-doenca-grave`
 - `POST /api/v1/tributario/irpf-anual`
