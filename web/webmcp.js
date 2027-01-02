@@ -1457,6 +1457,7 @@ export const WEBMCP_SLUG_TOOLS = {
   ],
   "juros-bancarios": [
     {
+      // Alias intencional WebMCP (M-053): no servidor MCP Python a tool chama-se `avaliar_juros_bancarios`.
       name: "simular_juros_bancarios",
       title: "Auditoria de Juros vs. Média BCB (Tema 27 STJ)",
       categoria: "Bancos, Crédito & Dívidas",
