@@ -323,7 +323,8 @@ def parse_rdr_csv(raw_bytes: bytes, periodo_label: str) -> list[RdrRawRow]:
         indice_x100 = parse_optional_scaled_int(_cell(raw_row, idx_indice), SCALE_INDEX_X100)
         clientes = parse_nonneg_int(_cell(raw_row, idx_clientes))
 
-        # No layout 2026 do BCB, a coluna 'extrapoladas' é usada no índice quando > procedentes.
+        # No layout 2026 do BCB, preserva-se `procedentes` bruto quando > 0;
+        # `extrapoladas` é usado apenas como fallback quando `procedentes == 0`.
         proc = parse_nonneg_int(_cell(raw_row, idx_proc))
         if idx_proc_extrap is not None and proc == 0:
             proc_extrap = parse_nonneg_int(_cell(raw_row, idx_proc_extrap))
@@ -334,7 +335,8 @@ def parse_rdr_csv(raw_bytes: bytes, periodo_label: str) -> list[RdrRawRow]:
         nao_reg_val = parse_nonneg_int(_cell(raw_row, idx_nao_reg))
 
         if idx_nao_reg is None:
-            # Layout 2026 não separa "não reguladas" de "outras" da mesma forma legada.
+            # Layout 2026 não separa "não reguladas" de "outras": `reg_outras` agrega
+            # todo o restante das reclamações respondidas (`total_rec - proc`).
             nao_reg_val = 0
             outras_val = max(0, total_rec - proc)
 

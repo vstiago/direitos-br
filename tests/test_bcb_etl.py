@@ -177,10 +177,14 @@ def test_parse_rdr_csv_2026_layout_cp1252_and_blank_fields() -> None:
         "2026;3º;Demais Bancos, Financeiras e Instituições de Pagamento;Instituição;"
         "00416968;BANCO PEQUENO S.A.; ;20;0;5;15;250000;200000;50000;"
     )
-    raw_bytes = "\n".join([header, row_conglom, row_small]).encode("cp1252")
+    row_endash = (
+        "2026;3º;Demais Bancos, Financeiras e Instituições de Pagamento;Instituição;"
+        "12345678;BANCO TRACO S.A.;\u2013;10;\u2013;\u2013;10;100000;80000;20000;"
+    )
+    raw_bytes = "\n".join([header, row_conglom, row_small, row_endash]).encode("cp1252")
 
     rows = parse_rdr_csv(raw_bytes, "2026-T3")
-    assert len(rows) == 2
+    assert len(rows) == 3
 
     itau = rows[0]
     assert itau.cnpj8 is None
@@ -200,6 +204,13 @@ def test_parse_rdr_csv_2026_layout_cp1252_and_blank_fields() -> None:
     assert small.reg_procedentes == 5
     assert small.reg_outras == 15
     assert small.nao_reguladas == 0
+
+    endash = rows[2]
+    assert endash.cnpj8 == "12345678"
+    assert endash.indice_x100 is None
+    assert endash.reg_procedentes == 0
+    assert endash.reg_outras == 10
+    assert endash.total_reclamacoes == 10
 
 
 def test_select_latest_rdr_quarters_and_aliases() -> None:

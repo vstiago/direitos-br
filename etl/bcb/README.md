@@ -15,7 +15,8 @@ Coleta dados públicos oficiais do **Banco Central do Brasil (BCB)** sob licenç
    - `cartao_parcelado` (`25478` / `22023`)
 2. **BCB RDR (Ranking de Instituições por Índice de Reclamações)**: últimos 4 trimestres de `Bancos e financeiras`.
    - Mede **reclamações reguladas procedentes por milhão de clientes (CCS/SCR)** — não mede taxa de solução ou resolutividade.
-   - Layout 2026 (`;`, `utf-8-sig`/`cp1252`/`latin-1`): `CNPJ IF` em branco em conglomerados (fallback `NAME:<chave>` + aliases curados) e `Índice` em branco abaixo do corte de divulgação.
+   - Layout 2026 (`;`, `utf-8-sig`/`cp1252`/`latin-1`): `CNPJ IF` em branco em conglomerados (fallback `NAME:<chave>` + aliases curados), `Índice` em branco abaixo do corte de divulgação, e traços `-`/`–`/`—` tratados como ausentes.
+   - Semântica de contadores no layout 2026: `reg_procedentes` preserva o valor bruto não extrapolado quando `> 0` (usando `extrapoladas` apenas como fallback quando `procedentes == 0`) — portanto não equivale a `indice_x100 × clientes_ccs_scr / 1.000.000` em grandes conglomerados — e `reg_outras` agrega todo o restante das reclamações respondidas (`total_reclamacoes - reg_procedentes`, com `nao_reguladas = 0`).
 3. **Campo reservado para Fase 2 (`consumidor_gov_opcional`)**: emitido como `null` na Fase 1 (`sources.consumidor_gov_incluido: false`); a coleta opcional do Consumidor.gov.br (Senacon/MJSP) será adicionada na WBS 23.5 (#115).
 
 ## Execução local

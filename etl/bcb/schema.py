@@ -243,7 +243,7 @@ def parse_optional_scaled_int(raw: str | None, scale: int) -> int | None:
     if raw is None:
         return None
     txt = raw.strip()
-    if not txt or txt in {"-", "—", "N/A", "null"}:
+    if not txt or txt in {"-", "\u2013", "—", "N/A", "null"}:
         return None
     return decimal_to_scaled_int(txt, scale)
 
@@ -253,7 +253,7 @@ def parse_nonneg_int(raw: str | None) -> int:
     if raw is None:
         return 0
     txt = raw.strip().replace(".", "").replace(" ", "")
-    if not txt or txt in {"-", "—"}:
+    if not txt or txt in {"-", "\u2013", "—"}:
         return 0
     if "," in txt:
         val = decimal_to_scaled_int(txt, 1)
