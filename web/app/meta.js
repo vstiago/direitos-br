@@ -203,7 +203,7 @@ for (const [calcKey, aliases] of [
   ["tab-btn-regionais", "regionais cnh-social seguro-defeso defeso transito-ctb transito ctb multa"],
   ["tab-btn-consumidor", "consumidor cdc anac voo aneel energia anatel telecom ans antt onibus-antt onibus plano-saude"],
   ["tab-btn-saude", "saude farmacia-popular dignidade-menstrual rename falta-sus"],
-  ["tab-btn-financeiro", "financeiro pix pix-med med rotativo consignado rotativo-consignado superendividamento negativacao spc serasa nome-sujo"],
+  ["tab-btn-financeiro", "financeiro pix pix-med med rotativo consignado rotativo-consignado superendividamento negativacao spc serasa nome-sujo juros juros-bancarios tema-27 bcb sgs ranking-bancos-bcb bcb-rdr rdr bancos"],
   ["tab-btn-tributario", "tributario ir-doenca-grave doenca-grave irpf-anual cashback cashback-reforma"],
   ["tab-btn-justica", "justica gratuidade gratuidade-justica dpu dpe pensao pensao-alimenticia"],
 ]) {
@@ -250,6 +250,8 @@ for (const [selectId, value, aliases] of [
   ["saude-mode", "rename", "rename"],
   ["saude-mode", "falta_sus", "falta-sus"],
   ["fin-mode", "pix_med", "financeiro pix pix-med med"],
+  ["fin-mode", "juros_bancarios", "juros juros-bancarios tema-27 bcb sgs"],
+  ["fin-mode", "ranking_bancos_bcb", "ranking-bancos-bcb bcb-rdr rdr bancos"],
   ["fin-mode", "rotativo_consignado", "rotativo consignado rotativo-consignado"],
   ["fin-mode", "superendividamento", "superendividamento"],
   ["fin-mode", "negativacao", "negativacao spc serasa nome-sujo"],
@@ -314,6 +316,8 @@ export function resolveCanonicalSlugForTarget(calcKey, submodeValue = "") {
     return "farmacia-popular";
   }
   if (calcKey === "tab-btn-financeiro") {
+    if (submodeValue === "juros_bancarios") return "juros-bancarios";
+    if (submodeValue === "ranking_bancos_bcb") return "ranking-bancos-bcb";
     if (submodeValue === "rotativo_consignado") return "rotativo-consignado";
     if (submodeValue === "superendividamento") return "superendividamento";
     if (submodeValue === "negativacao") return "negativacao";

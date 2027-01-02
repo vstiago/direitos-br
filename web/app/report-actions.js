@@ -139,6 +139,8 @@ export function getCurrentCanonicalTabHash() {
   }
   if (activeCalcKey === "tab-btn-financeiro") {
     const mode = el("fin-mode")?.value;
+    if (mode === "juros_bancarios") return "juros-bancarios";
+    if (mode === "ranking_bancos_bcb") return "ranking-bancos-bcb";
     if (mode === "rotativo_consignado") return "rotativo-consignado";
     if (mode === "superendividamento") return "superendividamento";
     if (mode === "negativacao") return "negativacao";

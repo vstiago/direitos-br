@@ -324,4 +324,5 @@ export function clearLoaderCacheForTests() {
   bundlePromises.clear();
   modCache.clear();
   appState.aneelCatalog = null;
+  appState.bcbCatalog = null;
 }

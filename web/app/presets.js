@@ -1512,6 +1512,20 @@ export const TRIAGE_SITUATIONS = {
       submodeSelect: "fin-mode",
       submodeValue: "negativacao",
     },
+    {
+      title: "Auditoria de Juros vs. Média BCB (Tema 27 STJ)",
+      desc: "Compara 10 modalidades PF com a média BCB na contratação, separando juros puros de CET.",
+      tab: "tab-btn-financeiro",
+      submodeSelect: "fin-mode",
+      submodeValue: "juros_bancarios",
+    },
+    {
+      title: "Ranking de Bancos & Canal Certo (BCB RDR)",
+      desc: "Reclamações procedentes por milhão de clientes (CCS/SCR) e guia BCB RDR vs. Consumidor.gov.br.",
+      tab: "tab-btn-financeiro",
+      submodeSelect: "fin-mode",
+      submodeValue: "ranking_bancos_bcb",
+    },
   ],
   tributario_justica: [
     {
@@ -1594,6 +1608,8 @@ export const PALETTE_FALLBACK_KEYWORDS = {
   "rotativo-consignado": "cartao credito rotativo teto 100 juros lei 14690 consignado inss bpc loas clt margem 45 35 40 desconto nao autorizado",
   superendividamento: "superendividamento dividas lei 14181 minimo existencial decreto 11567 600 plano 5 anos procon cejusc defensoria",
   negativacao: "nome sujo negativacao indevida spc serasa boa vista baixa 5 dias uteis prescricao 5 anos notificacao previa sumula 323 359 385 548",
+  "juros-bancarios": "juros bancarios abusivos bcb sgs taxa media mercado tema 27 stj financiamento veiculo carro consignado pessoal cartao rotativo cheque especial cet price iof",
+  "ranking-bancos-bcb": "ranking bancos financeiro bcb rdr reclamacoes procedentes ouvidoria consumidor gov br cnpj",
   "ir-doenca-grave": "irpf imposto renda isencao doenca grave cancer cardiopatia lei 7713 aposentado pensao laudo oficial sumula 598 627 restituicao 5 anos",
   "irpf-anual": "irpf anual declaracao ajuste simplificado 17640 completo deducao dependente medico educacao pgbl lei 15270 isencao 5000 altas rendas",
   "cashback-reforma": "cashback reforma tributaria cbs ibs cadunico energia agua gas botijao telecom lc 214 lc 227 imposto devolucao",

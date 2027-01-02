@@ -13,10 +13,14 @@ from typing import Any
 import pytest
 
 from direitos_br.domains.financeiro import (
+    ConsultarInstituicaoBcbRdrInput,
+    JurosBancariosInput,
     NegativacaoInput,
     PixMedBancoInput,
     RotativoConsignadoInput,
     SuperendividamentoInput,
+    run_consultar_instituicao_bcb_rdr,
+    run_juros_bancarios,
     run_negativacao_spc_serasa,
     run_pix_med_banco,
     run_rotativo_consignado,
@@ -35,12 +39,17 @@ def _run_financeiro_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, An
     node_bin = shutil.which("node")
     assert node_bin is not None, "Node.js precisa estar instalado para validar financeiro.js"
 
+    bcb_gz = WEB_DIR / "data" / "bcb" / "bcb-credito.v1.json.gz"
     harness = (
         f"import fs from 'node:fs';\n"
+        f"import zlib from 'node:zlib';\n"
         f"import {{ assertZeroPii }} from {ENGINE_JS.as_uri()!r};\n"
         f"import * as fin from {FINANCEIRO_JS.as_uri()!r};\n"
         f"const socialBundle = JSON.parse(fs.readFileSync({str(PARAMS_JSON)!r}, 'utf8'));\n"
         f"const finBundle = JSON.parse(fs.readFileSync({str(FINANCEIRO_JSON)!r}, 'utf8'));\n"
+        f"const bcbCatalog = JSON.parse(\n"
+        f"  zlib.gunzipSync(fs.readFileSync({str(bcb_gz)!r})).toString('utf8')\n"
+        f");\n"
         "const tasks = JSON.parse(fs.readFileSync(0, 'utf8'));\n"
         "const out = tasks.map((t) => {\n"
         "  if (t.kind === 'pix_med') {\n"
@@ -54,6 +63,14 @@ def _run_financeiro_node_batch(tasks: list[dict[str, Any]]) -> list[dict[str, An
         "  }\n"
         "  if (t.kind === 'negativacao') {\n"
         "    return fin.evaluateNegativacaoSpcSerasa(finBundle, socialBundle, t.input, t.date);\n"
+        "  }\n"
+        "  if (t.kind === 'juros_bancarios') {\n"
+        "    return fin.evaluateJurosBancarios(\n"
+        "      finBundle, socialBundle, bcbCatalog, t.input, t.date\n"
+        "    );\n"
+        "  }\n"
+        "  if (t.kind === 'bcb_rdr') {\n"
+        "    return fin.consultarInstituicaoBcbRdr(t.noCatalog ? null : bcbCatalog, t.input);\n"
         "  }\n"
         "  if (t.kind === 'zero_pii') {\n"
         "    try {\n"
@@ -302,3 +319,169 @@ def test_superendividamento_negativacao_and_js_pii_parity() -> None:
             assert js_res[key] == py_res[key]
 
     assert all(entry["rejected"] is True for entry in pii_out)
+
+
+def test_juros_bancarios_and_bcb_rdr_parity() -> None:
+    ref_date_str = "2026-11-01"
+    ref_date = date.fromisoformat(ref_date_str)
+
+    cases: list[JurosBancariosInput] = [
+        JurosBancariosInput(
+            modalidade=mod,
+            data_contratacao=date(2026, 6, 15),
+            taxa_informada_pct=Decimal("3.20"),
+            valor_financiado=Decimal("15000.00"),
+            numero_parcelas=0 if mod in ("cheque_especial", "cartao_rotativo") else 36,
+            parcelas_pagas=0 if mod in ("cheque_especial", "cartao_rotativo") else 6,
+        )
+        for mod in (
+            "veiculos_pf",
+            "outros_bens_pf",
+            "pessoal_nao_consignado",
+            "composicao_dividas",
+            "consignado_inss",
+            "consignado_publico",
+            "consignado_privado",
+            "cheque_especial",
+            "cartao_rotativo",
+            "cartao_parcelado",
+        )
+    ] + [
+        # CET guard
+        JurosBancariosInput(
+            modalidade="veiculos_pf",
+            data_contratacao=date(2026, 6, 15),
+            tipo_taxa_informada="cet",
+            taxa_informada_pct=Decimal("4.80"),
+            valor_financiado=Decimal("30000.00"),
+            numero_parcelas=48,
+        ),
+        # TIR + carência 60 dias
+        JurosBancariosInput(
+            modalidade="pessoal_nao_consignado",
+            data_contratacao=date(2026, 6, 15),
+            tipo_taxa_informada="estimada_pela_parcela",
+            valor_financiado=Decimal("10000.00"),
+            numero_parcelas=24,
+            parcela_real_contrato=Decimal("610.00"),
+            dias_ate_primeira_parcela=60,
+        ),
+        # Cheque especial pré vs pós 2020-01-06
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2019, 12, 15),
+            taxa_informada_pct=Decimal("11.50"),
+            valor_financiado=Decimal("1000.00"),
+        ),
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2026, 6, 15),
+            taxa_informada_pct=Decimal("9.20"),
+            valor_financiado=Decimal("1000.00"),
+        ),
+        # Cheque especial anual exato no teto (151,82% a.a.) e acima (151,83% a.a.)
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2026, 6, 15),
+            periodicidade_taxa="anual",
+            taxa_informada_pct=Decimal("151.82"),
+            valor_financiado=Decimal("2000.00"),
+        ),
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2026, 6, 15),
+            periodicidade_taxa="anual",
+            taxa_informada_pct=Decimal("151.83"),
+            valor_financiado=Decimal("2000.00"),
+        ),
+        # Consignado INSS histórico (não deve disparar violação retroativa)
+        JurosBancariosInput(
+            modalidade="consignado_inss",
+            data_contratacao=date(2022, 6, 15),
+            taxa_informada_pct=Decimal("2.10"),
+        ),
+        # Súmula 530 e Súmula 541 + divergência > 3%
+        JurosBancariosInput(
+            modalidade="veiculos_pf",
+            data_contratacao=date(2026, 6, 15),
+            contrato_sem_taxa_expressa=True,
+        ),
+        JurosBancariosInput(
+            modalidade="veiculos_pf",
+            data_contratacao=date(2026, 6, 15),
+            taxa_informada_pct=Decimal("2.00"),
+            taxa_anual_contrato_pct=Decimal("26.82"),
+            valor_financiado=Decimal("10000.00"),
+            numero_parcelas=24,
+            parcela_real_contrato=Decimal("620.00"),
+        ),
+    ]
+
+    rdr_cases = [
+        ConsultarInstituicaoBcbRdrInput(consulta="itau", porte="todos", limite=5),
+        ConsultarInstituicaoBcbRdrInput(consulta="nubank", porte="top15", limite=5),
+        ConsultarInstituicaoBcbRdrInput(consulta="bb", porte="todos", limite=5),
+        ConsultarInstituicaoBcbRdrInput(consulta="18236120", porte="todos", limite=5),
+    ]
+
+    tasks: list[dict[str, Any]] = [
+        {"kind": "juros_bancarios", "date": ref_date_str, "input": c.model_dump(mode="json")}
+        for c in cases
+    ] + [{"kind": "bcb_rdr", "input": r.model_dump(mode="json")} for r in rdr_cases]
+
+    out = _run_financeiro_node_batch(tasks)
+    jb_out = out[: len(cases)]
+    rdr_out = out[len(cases) :]
+
+    for case, js_res in zip(cases, jb_out, strict=True):
+        py_res = run_juros_bancarios(case, reference_date=ref_date).model_dump(mode="json")
+        for key in (
+            "versao_parametros",
+            "status",
+            "modalidade",
+            "tipo_amortizacao",
+            "mes_referencia_bcb",
+            "usou_fallback_ultimo_mes_bcb",
+            "fonte_dados_bcb",
+            "confianca_comparacao",
+            "taxa_contrato_am_pct",
+            "taxa_contrato_aa_pct",
+            "taxa_media_bcb_am_pct",
+            "taxa_media_bcb_aa_pct",
+            "razao_sobre_media_bcb",
+            "excesso_pontos_percentuais_am",
+            "enquadramento_tema_27",
+            "violacao_teto_regulatorio",
+            "teto_regulatorio_am_pct",
+            "capitalizacao_mensal_sumula_541",
+            "parcela_teorica_contrato",
+            "parcela_referencia_bcb",
+            "economia_mensal_estimada",
+            "diferenca_nominal_pagas",
+            "economia_estimada_vincendas",
+            "economia_total_nominal_estimada",
+            "divergencia_parcela_detectada",
+            "diferenca_parcela_real_vs_teorica",
+        ):
+            assert js_res[key] == py_res[key], (
+                f"Divergência em {case.modalidade}/{key}: js={js_res[key]!r} != py={py_res[key]!r}"
+            )
+
+    for rdr_case, js_res in zip(rdr_cases, rdr_out, strict=True):
+        py_res = run_consultar_instituicao_bcb_rdr(rdr_case).model_dump(mode="json")
+        for key in (
+            "fonte_dados",
+            "trimestre_referencia",
+            "trimestres_historico",
+            "total_encontrado",
+        ):
+            assert js_res[key] == py_res[key], (
+                f"Divergência RDR {rdr_case.consulta}/{key}: {js_res[key]} != {py_res[key]}"
+            )
+        assert [i["nome"] for i in js_res["resultados"]] == [
+            i["nome"] for i in py_res["resultados"]
+        ]
+        assert [i["indice_reclamacoes"] for i in js_res["resultados"]] == [
+            i["indice_reclamacoes"] for i in py_res["resultados"]
+        ]
+        assert js_res["aviso_nao_comercial"] == py_res["aviso_nao_comercial"]

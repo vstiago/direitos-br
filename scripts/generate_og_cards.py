@@ -78,7 +78,7 @@ CATEGORY_PALETTE: dict[str, dict[str, str]] = {
 
 ROOT_OG_SPEC: dict[str, Any] = {
     "category": "Plataforma Cívica",
-    "headline": "46 Calculadoras Gratuitas de Direitos no Brasil",
+    "headline": "48 Calculadoras Gratuitas de Direitos no Brasil",
     "subtitle": (
         "Simule Bolsa Família, BPC, Salário CLT/IRPF, Rescisão, INSS, MCMV, "
         "Consumidor, Saúde/SUS, Pix MED, Impostos e Justiça — 100% no navegador."
@@ -177,6 +177,16 @@ OG_PILLS_BY_SLUG: dict[str, tuple[str, str, str]] = {
         "Prisão 3 Parcelas (528)",
         "Limite Folha 50%",
         "Súmulas 309/358/621 STJ",
+    ),
+    "juros-bancarios": (
+        "10 Modalidades BCB SGS",
+        "Tema 27 STJ (sem CET)",
+        "Cheque Especial 8% a.m.",
+    ),
+    "ranking-bancos-bcb": (
+        "BCB RDR Trimestral",
+        "Aviso Não Comercial",
+        "Clientes CCS/SCR",
     ),
 }
 

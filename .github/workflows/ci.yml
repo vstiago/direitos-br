@@ -45,7 +45,7 @@ jobs:
       - name: Verify vendored ecobr-kit web assets match pinned kit
         run: uv run ecobr-kit sync-web --dest web/vendor/ecobr --profile core --check
 
-      - name: Verify sitemap.xml matches 46 calculators
+      - name: Verify sitemap.xml matches 48 calculators
         run: uv run python scripts/build_web_pages.py --check-sitemap
 
       - name: Mypy strict type check

@@ -43,6 +43,8 @@ import {
   loadSaudeParams,
 } from "./engines/saude.js";
 import {
+  consultarInstituicaoBcbRdr,
+  evaluateJurosBancarios,
   evaluateNegativacaoSpcSerasa,
   evaluatePixMedBanco,
   evaluateRotativoConsignado,
@@ -1453,6 +1455,74 @@ export const WEBMCP_SLUG_TOOLS = {
         ),
     },
   ],
+  "juros-bancarios": [
+    {
+      name: "simular_juros_bancarios",
+      title: "Auditoria de Juros vs. Média BCB (Tema 27 STJ)",
+      categoria: "Bancos, Crédito & Dívidas",
+      description: "Compara taxa PF (10 modalidades SGS) com a média oficial do BCB na contratação, separando juros remuneratórios de CET.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          modalidade: {
+            type: "string",
+            enum: [
+              "veiculos_pf",
+              "outros_bens_pf",
+              "pessoal_nao_consignado",
+              "composicao_dividas",
+              "consignado_inss",
+              "consignado_publico",
+              "consignado_privado",
+              "cheque_especial",
+              "cartao_rotativo",
+              "cartao_parcelado",
+            ],
+          },
+          data_contratacao: { type: "string" },
+          tipo_taxa_informada: { type: "string", enum: ["juros_remuneratorios", "cet", "estimada_pela_parcela"] },
+          taxa_informada_pct: { type: "number", minimum: 0 },
+          valor_financiado: { type: "number", minimum: 0 },
+          numero_parcelas: { type: "integer", minimum: 0 },
+          parcelas_pagas: { type: "integer", minimum: 0 },
+          data_referencia: { type: "string" },
+        },
+      },
+      run: (inp, bundles, refDate) =>
+        evaluateJurosBancarios(
+          bundles.financeiro,
+          bundles.social,
+          bundles.bcb || null,
+          {
+            modalidade: "veiculos_pf",
+            data_contratacao: "2026-06-15",
+            taxa_informada_pct: "3.50",
+            valor_financiado: "30000.00",
+            numero_parcelas: 48,
+            ...inp,
+          },
+          refDate,
+        ),
+    },
+  ],
+  "ranking-bancos-bcb": [
+    {
+      name: "consultar_instituicao_bcb_rdr",
+      title: "Ranking de Bancos — BCB RDR",
+      categoria: "Bancos, Crédito & Dívidas",
+      description: "Consulta indicadores públicos trimestrais do BCB RDR (reclamações procedentes por milhão de clientes CCS/SCR) com aviso metodológico não comercial.",
+      inputSchema: {
+        type: "object",
+        required: ["consulta"],
+        properties: {
+          consulta: { type: "string", minLength: 2, maxLength: 120 },
+          porte: { type: "string", enum: ["todos", "top15", "demais"] },
+          limite: { type: "integer", minimum: 1, maximum: 50 },
+        },
+      },
+      run: (inp, bundles) => consultarInstituicaoBcbRdr(bundles.bcb || null, inp),
+    },
+  ],
   "ir-doenca-grave": [
     {
       name: "simular_ir_doenca_grave",
@@ -1707,7 +1777,7 @@ export function createWebMcpController({
       {
         name: "listar_calculadoras",
         description:
-          "Lista e filtra as 46 calculadoras oficiais do direitos-br com slug, categoria e URL direta.",
+          "Lista e filtra as 48 calculadoras oficiais do direitos-br com slug, categoria e URL direta.",
         inputSchema: {
           type: "object",
           properties: {
@@ -1745,7 +1815,7 @@ export function createWebMcpController({
       {
         name: "abrir_calculadora",
         description:
-          "Abre uma das 46 calculadoras na tela e habilita suas ferramentas de cálculo determinístico para o agente.",
+          "Abre uma das 48 calculadoras na tela e habilita suas ferramentas de cálculo determinístico para o agente.",
         inputSchema: {
           type: "object",
           required: ["slug"],
@@ -1763,7 +1833,7 @@ export function createWebMcpController({
           if (!specs) {
             return {
               ok: false,
-              error: `Calculadora '${slug}' não encontrada. Chame listar_calculadoras para ver os 46 slugs.`,
+              error: `Calculadora '${slug}' não encontrada. Chame listar_calculadoras para ver os 48 slugs.`,
             };
           }
           if (typeof openCalculator === "function") {
