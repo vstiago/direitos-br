@@ -25,3 +25,10 @@ uv run python -m etl.bcb.build \
   --output-dir web/data/bcb \
   --snapshot-tag data-bcb-2027-01
 ```
+
+## Guardrails jurídicos e metodológicos (`WBS 23.0` / `#110`)
+
+- **Juros remuneratórios puros vs. CET/TIR:** as séries do BCB SGS refletem exclusivamente taxas médias de juros remuneratórios puros (sem IOF, tarifas ou seguros). Comparações usando CET ou estimativa pela parcela (TIR) exigem separação explícita (`preliminar_cet_ou_estimada`).
+- **Base legal de referência:** **STJ Tema 27** (`REsp 1.061.530/RS`), **Súmulas 382/530/539/541 STJ**, **Tema 972 STJ** e **Res. CMN nº 3.517/2007, 4.292/2013, 4.549/2017, 4.765/2019 (art. 3º; vigência em `06/01/2020` conforme art. 7º) e 4.881/2020**.
+- **Vedação de rotulagem simplista e exclusão de DataJud/CNJ:** proíbe-se rotular automaticamente como "juros abusivos" contratos acima de `1,0×` ou `P80` da média BCB; este pipeline e domínio não integram `DataJud`/CNJ.
+- **Aviso não comercial (BCB RDR):** os indicadores RDR medem reclamações reguladas procedentes por milhão de clientes ativos (CCS/SCR) — **não** taxa de solução/resolutividade — e não constituem recomendação comercial, análise de crédito nem juízo difamatório.
