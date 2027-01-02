@@ -651,7 +651,7 @@ def test_bot_categories_submenus_and_telegram_commands() -> None:
             seen_flows.add(btn.id.split(":", 1)[1])
 
     all_expected_flows = _LEGACY_FLOWS | set(DECLARATIVE_FLOWS)
-    assert len(all_expected_flows) == 51
+    assert len(all_expected_flows) == 53
     assert seen_flows == all_expected_flows
 
     seen_cmds: set[str] = set()
@@ -703,7 +703,7 @@ def test_chat_engine_all_43_new_flows_end_to_end() -> None:
     from direitos_br.bot.telegram import build_telegram_reply_markup
     from direitos_br.bot.whatsapp import build_whatsapp_payload
 
-    assert len(DECLARATIVE_FLOWS) == 43
+    assert len(DECLARATIVE_FLOWS) == 45
 
     def _run_declarative(
         flow_id: str,
@@ -917,3 +917,83 @@ def test_cli_telegram_set_commands(monkeypatch: pytest.MonkeyPatch) -> None:
     assert res.exit_code == 0, res.output
     assert called == ["123:TEST"]
     assert str(len(TELEGRAM_COMMANDS)) in res.output
+
+
+def test_juros_bancarios_and_bcb_rdr_bot_flows(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pathlib import Path
+
+    from direitos_br.domains.financeiro import (
+        run_consultar_instituicao_bcb_rdr as real_run_rdr,
+    )
+    from direitos_br.domains.financeiro import (
+        run_juros_bancarios as real_run_juros,
+    )
+
+    engine = ChatEngine()
+
+    # /juros happy path (CET guard)
+    r1 = engine.handle_event(channel="telegram", raw_user_id="u_j1", text="/juros")
+    assert "Pergunta 1/" in r1.text
+    r2 = engine.handle_event(
+        channel="telegram", raw_user_id="u_j1", callback_data="q:0:veiculos_pf"
+    )
+    assert "Pergunta 2/" in r2.text
+    r3 = engine.handle_event(channel="telegram", raw_user_id="u_j1", text="2026-06")
+    assert "Pergunta 3/" in r3.text
+    r4 = engine.handle_event(channel="telegram", raw_user_id="u_j1", text="4,5")
+    assert "Pergunta 4/" in r4.text
+    final_j = engine.handle_event(
+        channel="telegram", raw_user_id="u_j1", callback_data="q:3:cet_ou_estimada"
+    )
+    assert "Tema 27" in final_j.text
+    assert "CET" in final_j.text
+    assert "https://vstiago.github.io/direitos-br/juros-bancarios/" in final_j.text
+
+    # Alias command routing
+    assert (
+        "Pergunta 1/"
+        in engine.handle_event(channel="telegram", raw_user_id="u_j2", text="/juros-bancarios").text
+    )
+
+    # /bancos happy path + Zero-PII reminder + mandatory notices
+    b1 = engine.handle_event(channel="telegram", raw_user_id="u_b1", text="/bancos")
+    assert "Zero-PII" in b1.text
+    assert "CPF" in b1.text
+    final_b = engine.handle_event(channel="telegram", raw_user_id="u_b1", text="itau")
+    assert "BCB RDR" in final_b.text
+    assert "NÃO faz recomendação comercial" in final_b.text
+    assert "NÃO taxa de solução" in final_b.text
+    assert "voluntária" in final_b.text
+    assert "20 dias" in final_b.text
+    assert "https://vstiago.github.io/direitos-br/ranking-bancos-bcb/" in final_b.text
+
+    for cmd in ("/bcb", "/rdr"):
+        rb = engine.handle_event(channel="telegram", raw_user_id=f"u_{cmd}", text=cmd)
+        assert "Pergunta 1/" in rb.text
+
+    # Graceful unavailable catalog handling
+    missing_dir = Path("/tmp/direitos-br-missing-bcb-catalog-bot-test")
+    monkeypatch.setattr(
+        "direitos_br.bot.flows_domains.run_juros_bancarios",
+        lambda inp, reference_date=None: real_run_juros(
+            inp, reference_date=reference_date, data_dir=missing_dir
+        ),
+    )
+    monkeypatch.setattr(
+        "direitos_br.bot.flows_domains.run_consultar_instituicao_bcb_rdr",
+        lambda inp: real_run_rdr(inp, data_dir=missing_dir),
+    )
+    engine.handle_event(channel="telegram", raw_user_id="u_jm", text="/juros")
+    engine.handle_event(channel="telegram", raw_user_id="u_jm", callback_data="q:0:veiculos_pf")
+    engine.handle_event(channel="telegram", raw_user_id="u_jm", text="2026-06")
+    engine.handle_event(channel="telegram", raw_user_id="u_jm", text="2,5")
+    jm_final = engine.handle_event(
+        channel="telegram", raw_user_id="u_jm", callback_data="q:3:juros_puros"
+    )
+    assert "indisponível" in jm_final.text
+    assert "direitos-br data sync bcb" in jm_final.text
+
+    engine.handle_event(channel="telegram", raw_user_id="u_bm", text="/bancos")
+    bm_final = engine.handle_event(channel="telegram", raw_user_id="u_bm", text="itau")
+    assert "indisponível" in bm_final.text
+    assert "direitos-br data sync bcb" in bm_final.text

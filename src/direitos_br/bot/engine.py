@@ -234,10 +234,12 @@ CATEGORIES: dict[str, CategorySpec] = {
         button_label="Bancos, Pix & Dívida",
         title="Bancos, Pix MED, Dívidas & Nome Sujo",
         description=(
-            "Pix MED 2.0/Fraudes, Rotativo 100%/Consignado, Superendividamento e SPC/Serasa."
+            "Pix MED 2.0, Juros BCB (Tema 27), Ranking BCB RDR, Rotativo, Dívidas e SPC/Serasa."
         ),
         items=(
             ("flow:pix_med", "Pix MED & Fraudes"),
+            ("flow:juros_bancarios", "Juros BCB (Tema 27)"),
+            ("flow:bcb_rdr", "Ranking Bancos BCB"),
             ("flow:rotativo", "Rotativo & Consig."),
             ("flow:superendiv", "Superendividamento"),
             ("flow:negativacao", "Negativação SPC"),

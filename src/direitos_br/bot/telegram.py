@@ -89,6 +89,8 @@ TELEGRAM_COMMANDS: list[dict[str, str]] = [
     {"command": "rotativo", "description": "Teto Rotativo 100% e Consignado"},
     {"command": "dividas", "description": "Superendividamento e Mínimo Existencial"},
     {"command": "serasa", "description": "Negativação indevida SPC/Serasa"},
+    {"command": "juros", "description": "Auditar juros bancários vs. BCB SGS"},
+    {"command": "bancos", "description": "Ranking de reclamações BCB RDR"},
     {"command": "doencagrave", "description": "Isenção IRPF por Doença Grave"},
     {"command": "irpfanual", "description": "IRPF Anual (Simplificado x Completo)"},
     {"command": "cashback", "description": "Cashback da Reforma Tributária"},
