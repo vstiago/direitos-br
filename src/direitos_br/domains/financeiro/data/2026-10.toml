@@ -10,6 +10,7 @@ legal_sources = [
   "Lei nº 10.820/2003, Lei nº 14.601/2023 e Lei nº 15.179/2025 (Consignado INSS, BPC e CLT Crédito do Trabalhador)",
   "Lei nº 14.181/2021 (Lei do Superendividamento, arts. 54-A a 54-G e 104-A a 104-C do CDC) e Decreto nº 11.567/2023",
   "Lei nº 8.078/1990 (CDC, arts. 14, 27, 42 parágrafo único e 43) e Súmulas 323, 359, 385, 479 e 548 do STJ",
+  "STJ Tema 27 (REsp 1.061.530/RS), Tema 972 e Súmulas 382, 530, 539 e 541; Resoluções CMN nº 3.517/2007, 4.292/2013, 4.549/2017, 4.765/2019 e 4.881/2020",
 ]
 
 [jec]
@@ -64,3 +65,15 @@ prazo_max_cadastro_dias = 1825
 prazo_baixa_pos_pagamento_dias_uteis = 5
 notificacao_previa_obrigatoria = true
 legal_basis = "CDC art. 43 §§ 1º e 2º; Súmulas 323, 359, 385 e 548 do STJ"
+
+[juros_bancarios]
+cheque_especial_teto_am = "8.00"
+cheque_especial_teto_aa = "151.82"
+cheque_especial_teto_vigencia = 2020-01-06
+faixa_discrepancia_relevante_mult = "1.50"
+faixa_discrepancia_substancial_mult = "2.00"
+tolerancia_parcela_divergencia_pct = "3.00"
+iof_aliquota_fixa_pct = "0.38"
+iof_aliquota_diaria_pct = "0.0082"
+iof_max_dias = 365
+legal_basis = "STJ Tema 27 (REsp 1.061.530/RS), Tema 972 e Súmulas 382, 530, 539 e 541; Res. CMN nº 3.517/2007, 4.292/2013, 4.549/2017, 4.765/2019 e 4.881/2020; Decreto nº 6.306/2007 (IOF PF)"

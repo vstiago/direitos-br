@@ -849,7 +849,7 @@ def test_mcp_streamable_http_stateless_roundtrip() -> None:
         assert list_res.status_code == 200
         tools_payload = _extract_jsonrpc_body(list_res.text)
         tool_names = {t["name"] for t in tools_payload["result"]["tools"]}
-        assert len(tool_names) == 57
+        assert len(tool_names) == 59
         assert "simular_tarifa_branca_aneel" in tool_names
         assert "consultar_tarifas_aneel" in tool_names
         assert "checkup_direitos_familia" in tool_names

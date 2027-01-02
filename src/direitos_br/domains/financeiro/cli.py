@@ -12,12 +12,16 @@ import click
 from pydantic import BaseModel, ValidationError
 
 from direitos_br.domains.financeiro.engine import (
+    run_consultar_instituicao_bcb_rdr,
+    run_juros_bancarios,
     run_negativacao_spc_serasa,
     run_pix_med_banco,
     run_rotativo_consignado,
     run_superendividamento,
 )
 from direitos_br.domains.financeiro.models import (
+    ConsultarInstituicaoBcbRdrInput,
+    JurosBancariosInput,
     NegativacaoInput,
     PixMedBancoInput,
     RotativoConsignadoInput,
@@ -360,6 +364,171 @@ def financeiro_negativacao_cmd(
     model = _load_or_build_model(input_json, NegativacaoInput, payload)
     result = run_negativacao_spc_serasa(model, reference_date=ref_date)
     _emit_result("Negativação Indevida (SPC/Serasa)", result, as_json=as_json)
+
+
+@financeiro_group.command("juros-bancarios")
+@click.option(
+    "--modalidade",
+    type=click.Choice(
+        [
+            "veiculos_pf",
+            "outros_bens_pf",
+            "pessoal_nao_consignado",
+            "composicao_dividas",
+            "consignado_inss",
+            "consignado_publico",
+            "consignado_privado",
+            "cheque_especial",
+            "cartao_rotativo",
+            "cartao_parcelado",
+        ]
+    ),
+    default="veiculos_pf",
+    show_default=True,
+)
+@click.option(
+    "--data-contratacao",
+    "data_contratacao_str",
+    default="2026-06-15",
+    show_default=True,
+    help="Data aproximada de contratação (YYYY-MM-DD).",
+)
+@click.option(
+    "--tipo-taxa",
+    type=click.Choice(["juros_remuneratorios", "cet", "estimada_pela_parcela"]),
+    default="juros_remuneratorios",
+    show_default=True,
+)
+@click.option("--taxa", default=None, help="Taxa informada (% a.m. ou % a.a.).")
+@click.option(
+    "--periodicidade",
+    type=click.Choice(["mensal", "anual"]),
+    default="mensal",
+    show_default=True,
+)
+@click.option("--taxa-anual-contrato", default=None, help="Taxa anual na CCB (Súmula 541 STJ).")
+@click.option("--valor-financiado", default="0.00", show_default=True)
+@click.option("--parcelas", type=int, default=0, show_default=True)
+@click.option("--parcelas-pagas", type=int, default=0, show_default=True)
+@click.option("--parcela-real", default=None, help="Parcela real cobrada no boleto (R$).")
+@click.option("--dias-primeira-parcela", type=int, default=30, show_default=True)
+@click.option("--sem-taxa-expressa", is_flag=True, default=False, help="Súmula 530 STJ.")
+@click.option("--taxa-bcb-manual", default=None, help="Taxa média BCB manual (% a.m.).")
+@click.option(
+    "--data-dir",
+    "data_dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Diretório opcional do catálogo offline BCB.",
+)
+@click.option("--input-json", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--date", "reference_date_str", default=None, help="Data normativa (YYYY-MM-DD).")
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def financeiro_juros_bancarios_cmd(
+    modalidade: str,
+    data_contratacao_str: str,
+    tipo_taxa: str,
+    taxa: str | None,
+    periodicidade: str,
+    taxa_anual_contrato: str | None,
+    valor_financiado: str,
+    parcelas: int,
+    parcelas_pagas: int,
+    parcela_real: str | None,
+    dias_primeira_parcela: int,
+    sem_taxa_expressa: bool,
+    taxa_bcb_manual: str | None,
+    data_dir: Path | None,
+    input_json: Path | None,
+    reference_date_str: str | None,
+    as_json: bool,
+) -> None:
+    """Audita taxa de juros PF vs. média BCB SGS na contratação (Tema 27 STJ)."""
+    ref_date = _parse_optional_date(reference_date_str)
+    data_contr = _parse_optional_date(data_contratacao_str)
+    if data_contr is None:
+        raise click.ClickException("Informe --data-contratacao válida (YYYY-MM-DD).")
+    payload: dict[str, Any] = {
+        "modalidade": modalidade,
+        "data_contratacao": data_contr.isoformat(),
+        "tipo_taxa_informada": tipo_taxa,
+        "taxa_informada_pct": _parse_decimal(taxa, label="taxa") if taxa is not None else None,
+        "periodicidade_taxa": periodicidade,
+        "taxa_anual_contrato_pct": (
+            _parse_decimal(taxa_anual_contrato, label="taxa-anual-contrato")
+            if taxa_anual_contrato is not None
+            else None
+        ),
+        "valor_financiado": _parse_decimal(valor_financiado, label="valor-financiado"),
+        "numero_parcelas": parcelas,
+        "parcelas_pagas": parcelas_pagas,
+        "parcela_real_contrato": (
+            _parse_decimal(parcela_real, label="parcela-real") if parcela_real is not None else None
+        ),
+        "dias_ate_primeira_parcela": dias_primeira_parcela,
+        "contrato_sem_taxa_expressa": sem_taxa_expressa,
+        "taxa_media_bcb_manual_am_pct": (
+            _parse_decimal(taxa_bcb_manual, label="taxa-bcb-manual")
+            if taxa_bcb_manual is not None
+            else None
+        ),
+    }
+    model = _load_or_build_model(input_json, JurosBancariosInput, payload)
+    result = run_juros_bancarios(model, reference_date=ref_date, data_dir=data_dir)
+    _emit_result("Auditoria de Juros Bancários (BCB SGS / Tema 27 STJ)", result, as_json=as_json)
+
+
+@financeiro_group.command("bcb-rdr")
+@click.option("--consulta", required=True, help="Nome, apelido ou CNPJ8 da instituição financeira.")
+@click.option(
+    "--porte",
+    type=click.Choice(["todos", "top15", "demais"]),
+    default="todos",
+    show_default=True,
+)
+@click.option("--limite", type=int, default=10, show_default=True)
+@click.option(
+    "--data-dir",
+    "data_dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Diretório opcional do catálogo offline BCB.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Exibe saída em formato JSON.")
+def financeiro_bcb_rdr_cmd(
+    consulta: str,
+    porte: str,
+    limite: int,
+    data_dir: Path | None,
+    as_json: bool,
+) -> None:
+    """Consulta indicadores regulatórios trimestrais offline do BCB RDR (licença ODbL)."""
+    try:
+        model = ConsultarInstituicaoBcbRdrInput.model_validate(
+            {"consulta": consulta, "porte": porte, "limite": limite}
+        )
+    except (ValidationError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    result = run_consultar_instituicao_bcb_rdr(model, data_dir=data_dir)
+    if as_json:
+        click.echo(json.dumps(result.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        return
+    lines = [
+        f"BCB RDR — Ranking de Reclamações | Referência: {result.trimestre_referencia or 'N/D'}",
+        result.resumo,
+        "-" * 78,
+    ]
+    for item in result.resultados:
+        idx_str = f"{item.indice_reclamacoes}" if item.indice_reclamacoes is not None else "N/D"
+        lines.append(
+            f"  - {item.nome} [{item.porte}] | Índice: {idx_str} / 1M clientes | "
+            f"Procedentes: {item.reg_procedentes} | Total: {item.total_reclamacoes} | "
+            f"Clientes CCS+SCR: {item.clientes_ccs_scr:,}".replace(",", ".")
+        )
+    lines.append("-" * 78)
+    lines.append(f"Canais: {result.orientacao_canais}")
+    lines.append(result.aviso_nao_comercial)
+    click.echo("\n".join(lines))
 
 
 __all__ = ["financeiro_group"]
