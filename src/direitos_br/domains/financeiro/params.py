@@ -86,6 +86,23 @@ class NegativacaoParams(BaseModel):
     legal_basis: str
 
 
+class JurosBancariosParams(BaseModel):
+    """Parâmetros normativos de auditoria de juros bancários (Tema 27 STJ, CMN 4.765/3.517)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    cheque_especial_teto_am: Decimal
+    cheque_especial_teto_aa: Decimal
+    cheque_especial_teto_vigencia: date
+    faixa_discrepancia_relevante_mult: Decimal
+    faixa_discrepancia_substancial_mult: Decimal
+    tolerancia_parcela_divergencia_pct: Decimal
+    iof_aliquota_fixa_pct: Decimal
+    iof_aliquota_diaria_pct: Decimal
+    iof_max_dias: int
+    legal_basis: str
+
+
 class FinanceiroParams(BaseModel):
     """Tabela normativa completa e versionada do domínio `financeiro`."""
 
@@ -97,6 +114,7 @@ class FinanceiroParams(BaseModel):
     rotativo_consignado: RotativoConsignadoParams
     superendividamento: SuperendividamentoParams
     negativacao: NegativacaoParams
+    juros_bancarios: JurosBancariosParams
 
 
 @lru_cache(maxsize=1)
@@ -124,6 +142,7 @@ def load_financeiro_params(reference_date: date | None = None) -> FinanceiroPara
 
 __all__ = [
     "FinanceiroParams",
+    "JurosBancariosParams",
     "NegativacaoParams",
     "PixMedParams",
     "RotativoConsignadoParams",
