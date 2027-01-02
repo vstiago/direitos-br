@@ -21,6 +21,7 @@ export const appState = {
   tributarioBundle: null,
   justicaBundle: null,
   aneelCatalog: null,
+  bcbCatalog: null,
   membersState: [],
   householdFallback: null,
   activeCalcKey: null,

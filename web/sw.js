@@ -24,6 +24,7 @@ const PRECACHE_URLS = [
   "./vendor/ecobr/text-params.js",
   "./app.js",
   "./app/aneel-catalog.js",
+  "./app/bcb-catalog.js",
   "./app/loaders.js",
   "./app/meta.js",
   "./app/presets.js",
@@ -106,7 +107,8 @@ self.EcoBrSw.registerServiceWorker(self, {
       p.includes("/vendor/ecobr/") ||
       p.includes("/app/") ||
       p.includes("/engines/") ||
-      p.includes("/data/aneel/")
+      p.includes("/data/aneel/") ||
+      p.includes("/data/bcb/")
     ) {
       return true;
     }

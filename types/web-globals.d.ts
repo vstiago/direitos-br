@@ -19,6 +19,7 @@ interface DireitosAppState {
   tributarioBundle: Record<string, unknown> | null;
   justicaBundle: Record<string, unknown> | null;
   aneelCatalog: Record<string, unknown> | null;
+  bcbCatalog: Record<string, unknown> | null;
   membersState: Array<Record<string, unknown>>;
   householdFallback: Record<string, unknown> | null;
   activeCalcKey: string | null;

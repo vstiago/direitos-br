@@ -829,7 +829,15 @@ async function init() {
       .then(([_params, { createWebMcpController }, cons, sau, fin, trib, just]) => {
         appState.webMcpController = createWebMcpController({
           modelContext: webMcpContext,
-          bundles: { social: appState.paramsBundle, consumidor: cons, saude: sau, financeiro: fin, tributario: trib, justica: just },
+          bundles: {
+            social: appState.paramsBundle,
+            consumidor: cons,
+            saude: sau,
+            financeiro: fin,
+            tributario: trib,
+            justica: just,
+            get bcb() { return appState.bcbCatalog; },
+          },
           openCalculator: (slug) => { void applyHashOrShareState(`#${slug}`, { updateHash: true, scrollTop: true }); },
           getActiveSlug: () =>
             appState.activeCalcKey ? resolveCanonicalSlugForTarget(appState.activeCalcKey, getActiveSubmodeValue()) : null,
