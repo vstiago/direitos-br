@@ -56,6 +56,8 @@ def bps_to_pct(bps: int) -> Decimal:
 class BcbCreditoManifest(BaseModel):
     """Manifesto verificado do snapshot compacto `bcb-credito.v1.json.gz`."""
 
+    # `extra="allow"` preserva compatibilidade direta quando futuros snapshots adicionarem
+    # metadados informativos no manifesto (o payload interno segue `extra="forbid"`).
     model_config = ConfigDict(extra="allow")
 
     schema_version: Literal[1] = 1

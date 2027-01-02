@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ecobr_core.snapshots import compute_file_sha256, extract_gzip_file_bounded
 
@@ -43,6 +45,24 @@ def normalize_institution_key(nome: str) -> str:
 
 class BcbCatalogUnavailableError(RuntimeError):
     """Erro emitido quando o catálogo offline BCB está ausente, corrompido ou inválido."""
+
+
+def _compute_semantic_sha256(payload: dict[str, Any]) -> str:
+    """Calcula SHA-256 semântico determinístico (autônomo, sem importar `etl/`)."""
+    semantic = {
+        "schema_version": payload["schema_version"],
+        "dataset": payload["dataset"],
+        "license": payload["license"],
+        "scale_rate_bps": payload["scale_rate_bps"],
+        "scale_index_x100": payload["scale_index_x100"],
+        "sgs": payload["sgs"],
+        "rdr": payload["rdr"],
+        "consumidor_gov_opcional": payload.get("consumidor_gov_opcional"),
+    }
+    raw = json.dumps(semantic, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    return hashlib.sha256(raw).hexdigest()
 
 
 def _assert_regular_child(base_dir: Path, filename: str) -> Path:
@@ -226,6 +246,28 @@ def _load_verified_entry(data_dir: Path | None = None) -> _CacheEntry:
             raise BcbCatalogUnavailableError(
                 f"Payload JSON BCB inválido ou corrompido: {exc}"
             ) from exc
+
+        actual_semantic_sha = _compute_semantic_sha256(raw_payload).lower()
+        if actual_semantic_sha != manifest.semantic_sha256:
+            raise BcbCatalogUnavailableError(
+                f"semantic_sha256 divergente do manifesto: esperado {manifest.semantic_sha256}, "
+                f"obtido {actual_semantic_sha}."
+            )
+        if payload.sgs.months_count != manifest.sgs_months_count:
+            raise BcbCatalogUnavailableError(
+                f"Contagem sgs_months_count diverge do manifesto: "
+                f"{payload.sgs.months_count} != {manifest.sgs_months_count}."
+            )
+        if len(payload.sgs.series) != manifest.total_modalidades:
+            raise BcbCatalogUnavailableError(
+                f"Contagem total_modalidades diverge do manifesto: "
+                f"{len(payload.sgs.series)} != {manifest.total_modalidades}."
+            )
+        if len(payload.rdr.instituicoes) != manifest.total_instituicoes_rdr:
+            raise BcbCatalogUnavailableError(
+                f"Contagem total_instituicoes_rdr diverge do manifesto: "
+                f"{len(payload.rdr.instituicoes)} != {manifest.total_instituicoes_rdr}."
+            )
 
     indexed = tuple(
         (
