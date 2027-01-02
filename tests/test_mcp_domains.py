@@ -12,7 +12,7 @@ import anyio
 import pytest
 from click.testing import CliRunner
 from mcp import Client, StdioServerParameters
-from mcp.types import TextContent
+from mcp.types import TextContent, TextResourceContents
 from pydantic import ValidationError
 from starlette.testclient import TestClient
 
@@ -142,7 +142,7 @@ def test_domain_tool_partition_is_disjoint_and_complete() -> None:
     assert len(TRABALHO_TOOL_NAMES) == 15
     assert len(CONSUMIDOR_TOOL_NAMES) == 6
     assert len(SAUDE_TOOL_NAMES) == 3
-    assert len(FINANCEIRO_TOOL_NAMES) == 4
+    assert len(FINANCEIRO_TOOL_NAMES) == 6
     assert len(TRIBUTARIO_TOOL_NAMES) == 3
     assert len(JUSTICA_TOOL_NAMES) == 2
     assert social_set.isdisjoint(trabalho_set)
@@ -168,7 +168,7 @@ def test_domain_tool_partition_is_disjoint_and_complete() -> None:
             | tributario_set
             | justica_set
         )
-        == 56
+        == 58
     )
 
 
@@ -180,7 +180,7 @@ def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPa
         all_srv = create_mcp_server()
         async with Client(all_srv) as client_all:
             tools_all = await client_all.list_tools()
-            assert len(tools_all.tools) == 56
+            assert len(tools_all.tools) == 58
 
         social_srv = create_mcp_server(domains=["social"])
         async with Client(social_srv) as client_social:
@@ -282,6 +282,46 @@ def test_create_mcp_server_in_memory_domain_scoping(monkeypatch: pytest.MonkeyPa
             assert isinstance(fp_block, TextContent)
             assert json.loads(fp_block.text)["gratuidade_percentual"] == 100
 
+        fin_srv = create_mcp_server(domains=["financeiro"])
+        async with Client(fin_srv) as client_fin:
+            tools_fin = await client_fin.list_tools()
+            assert {t.name for t in tools_fin.tools} == set(FINANCEIRO_TOOL_NAMES)
+            resources_fin = await client_fin.list_resources()
+            fin_uris = {str(res.uri) for res in resources_fin.resources}
+            assert "direitos://financeiro/parametros/vigente" in fin_uris
+            assert "direitos://financeiro/bcb/status" in fin_uris
+            status_res = await client_fin.read_resource("direitos://financeiro/bcb/status")
+            status_block = (
+                status_res.content[0] if hasattr(status_res, "content") else status_res.contents[0]
+            )
+            assert isinstance(status_block, TextResourceContents)
+            assert json.loads(status_block.text)["disponivel"] is True
+            call_jb = await client_fin.call_tool(
+                "avaliar_juros_bancarios",
+                {
+                    "perfil": {
+                        "modalidade": "veiculos_pf",
+                        "data_contratacao": "2026-06-15",
+                        "taxa_informada_pct": "3.50",
+                        "valor_financiado": "30000.00",
+                        "numero_parcelas": 48,
+                    },
+                    "data_referencia": "2026-10-15",
+                },
+            )
+            assert call_jb.is_error is False
+            jb_block = call_jb.content[0]
+            assert isinstance(jb_block, TextContent)
+            assert json.loads(jb_block.text)["fonte_dados_bcb"] == "catalogo_local"
+            call_rdr = await client_fin.call_tool(
+                "consultar_instituicao_bcb_rdr",
+                {"perfil": {"consulta": "itau"}},
+            )
+            assert call_rdr.is_error is False
+            rdr_block = call_rdr.content[0]
+            assert isinstance(rdr_block, TextContent)
+            assert json.loads(rdr_block.text)["total_encontrado"] >= 1
+
         trib_srv = create_mcp_server(domains=["tributario"])
         async with Client(trib_srv) as client_trib:
             tools_trib = await client_trib.list_tools()
@@ -347,7 +387,7 @@ def test_mcp_stdio_cli_flags_and_subprocess_scoping() -> None:
     assert "trabalho (15 tools)" in list_proc.stdout
     assert "consumidor (6 tools)" in list_proc.stdout
     assert "saude (3 tools)" in list_proc.stdout
-    assert "financeiro (4 tools)" in list_proc.stdout
+    assert "financeiro (6 tools)" in list_proc.stdout
     assert "tributario (3 tools)" in list_proc.stdout
     assert "justica (2 tools)" in list_proc.stdout
 
@@ -469,7 +509,7 @@ def test_http_app_scoped_mcp_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
             "justica": "/mcp/justica",
         }
 
-        assert len(_http_mcp_list_tools(client, "/mcp")) == 57
+        assert len(_http_mcp_list_tools(client, "/mcp")) == 59
         assert _http_mcp_list_tools(client, "/mcp/social") == set(SOCIAL_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/trabalho") == set(TRABALHO_TOOL_NAMES)
         assert _http_mcp_list_tools(client, "/mcp/consumidor") == (

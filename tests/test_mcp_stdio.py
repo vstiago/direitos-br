@@ -69,6 +69,8 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
                 "avaliar_rotativo_consignado",
                 "avaliar_superendividamento",
                 "avaliar_negativacao_spc_serasa",
+                "avaliar_juros_bancarios",
+                "consultar_instituicao_bcb_rdr",
                 "avaliar_ir_doenca_grave",
                 "avaliar_irpf_anual",
                 "avaliar_cashback_reforma",
@@ -93,6 +95,7 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert "direitos://consumidor/parametros/vigente" in uris
             assert "direitos://saude/parametros/vigente" in uris
             assert "direitos://financeiro/parametros/vigente" in uris
+            assert "direitos://financeiro/bcb/status" in uris
             assert "direitos://tributario/parametros/vigente" in uris
             assert "direitos://justica/parametros/vigente" in uris
 
@@ -169,7 +172,7 @@ def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:
         )
         async with Client(params) as client:
             tools_res = await client.list_tools()
-            assert len(tools_res.tools) == 57
+            assert len(tools_res.tools) == 59
             assert "consultar_tarifas_aneel" in {t.name for t in tools_res.tools}
 
             # 1) Check-up completo em 2026-10
