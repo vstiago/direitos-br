@@ -379,3 +379,225 @@ def test_consultar_instituicao_bcb_rdr_and_missing_catalog_and_zero_pii(tmp_path
         ConsultarInstituicaoBcbRdrInput.model_validate(
             {"consulta": "itau", "conta_bancaria": "123"}
         )
+
+
+@pytest.mark.parametrize(
+    "pii_field,pii_value",
+    [
+        ("cpf", "12345678900"),
+        ("nis", "12345678901"),
+        ("nome", "Maria Silva"),
+        ("rg", "123456789"),
+        ("email", "maria@example.com"),
+        ("endereco", "Rua A, 100"),
+        ("conta_bancaria", "12345-6"),
+        ("contrato", "CCB-2026-999"),
+    ],
+)
+def test_zero_pii_full_matrix_rejected(pii_field: str, pii_value: str) -> None:
+    with pytest.raises(ValidationError):
+        JurosBancariosInput.model_validate(
+            {"modalidade": "veiculos_pf", "taxa_informada_pct": "2.50", pii_field: pii_value}
+        )
+    with pytest.raises(ValidationError):
+        ConsultarInstituicaoBcbRdrInput.model_validate({"consulta": "itau", pii_field: pii_value})
+
+
+@pytest.mark.parametrize(
+    "bad_consulta",
+    [
+        "123.456.789-00",
+        "10.506.341/0001-00",
+        "contato@banco.com.br",
+    ],
+)
+def test_consulta_rejects_pii_like_text(bad_consulta: str) -> None:
+    with pytest.raises(ValidationError):
+        ConsultarInstituicaoBcbRdrInput.model_validate({"consulta": bad_consulta})
+
+
+def test_edge_cases_boundaries_tir_and_gating(tmp_path: Path) -> None:
+    # M-044: cheque_especial exact date boundary 2020-01-05 vs 2020-01-06
+    d_pre = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2020, 1, 5),
+            taxa_informada_pct=Decimal("8.50"),
+            taxa_media_bcb_manual_am_pct=Decimal("7.50"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert d_pre.violacao_teto_regulatorio is False
+    assert d_pre.teto_regulatorio_am_pct is None
+
+    d_exact = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2020, 1, 6),
+            taxa_informada_pct=Decimal("8.00"),
+            taxa_media_bcb_manual_am_pct=Decimal("7.50"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert d_exact.violacao_teto_regulatorio is False
+    assert d_exact.teto_regulatorio_am_pct == Decimal("8.00")
+
+    d_over = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2020, 1, 6),
+            taxa_informada_pct=Decimal("8.01"),
+            taxa_media_bcb_manual_am_pct=Decimal("7.50"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert d_over.violacao_teto_regulatorio is True
+    assert d_over.enquadramento_tema_27 == "teto_regulatorio_excedido"
+
+    # M-044: reject estimada_pela_parcela on revolving modalities
+    for rev_mod in ("cheque_especial", "cartao_rotativo"):
+        with pytest.raises(ValidationError):
+            JurosBancariosInput(
+                modalidade=rev_mod,
+                tipo_taxa_informada="estimada_pela_parcela",
+                valor_financiado=Decimal("1000.00"),
+                numero_parcelas=12,
+                parcela_real_contrato=Decimal("100.00"),
+            )
+
+    # M-043 / M-044: zero-rate (pmt * n == pv), pmt * n < pv, n = 1, TIR > 100% a.m.
+    tir_zero = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="pessoal_nao_consignado",
+            tipo_taxa_informada="estimada_pela_parcela",
+            valor_financiado=Decimal("1200.00"),
+            numero_parcelas=12,
+            parcela_real_contrato=Decimal("100.00"),
+            taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert tir_zero.taxa_contrato_am_pct == Decimal("0.00")
+
+    tir_neg = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="pessoal_nao_consignado",
+            tipo_taxa_informada="estimada_pela_parcela",
+            valor_financiado=Decimal("1200.00"),
+            numero_parcelas=12,
+            parcela_real_contrato=Decimal("90.00"),
+            taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert tir_neg.taxa_contrato_am_pct == Decimal("0.00")
+    assert any("inferior ao valor financiado" in r for r in tir_neg.ressalvas)
+
+    tir_n1 = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="pessoal_nao_consignado",
+            tipo_taxa_informada="estimada_pela_parcela",
+            valor_financiado=Decimal("1000.00"),
+            numero_parcelas=1,
+            parcela_real_contrato=Decimal("1050.00"),
+            taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert tir_n1.taxa_contrato_am_pct == Decimal("5.00")
+
+    tir_huge = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="pessoal_nao_consignado",
+            tipo_taxa_informada="estimada_pela_parcela",
+            valor_financiado=Decimal("1000.00"),
+            numero_parcelas=2,
+            parcela_real_contrato=Decimal("2500.00"),
+            taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert tir_huge.taxa_contrato_am_pct is None
+    assert any("> 100,00% a.m." in r for r in tir_huge.ressalvas)
+
+    # M-044: fora_da_janela_bcb (< 2011-03) and catalogo_nao_baixado
+    pre_bcb = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="veiculos_pf",
+            data_contratacao=date(2010, 6, 15),
+            taxa_informada_pct=Decimal("2.50"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert pre_bcb.fonte_dados_bcb == "fora_da_janela_bcb"
+
+    missing_cat = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="veiculos_pf",
+            data_contratacao=date(2026, 6, 15),
+            taxa_informada_pct=Decimal("2.50"),
+        ),
+        reference_date=date(2026, 11, 1),
+        data_dir=tmp_path / "missing-bcb",
+    )
+    assert missing_cat.fonte_dados_bcb == "catalogo_nao_baixado"
+
+    # M-041: preliminar (CET) must NOT recommend Defensoria/Procon/Perícia revisional action
+    cet_sub = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="veiculos_pf",
+            data_contratacao=date(2026, 6, 15),
+            tipo_taxa_informada="cet",
+            taxa_informada_pct=Decimal("5.00"),
+            taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+            taxa_anual_contrato_pct=Decimal("79.59"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert cet_sub.enquadramento_tema_27 == "discrepancia_substancial"
+    assert not any("ação revisional" in s.acao for s in cet_sub.passos_acao)
+    # M-042: CET must NOT populate Súmula 541 check
+    assert cet_sub.capitalizacao_mensal_sumula_541 is None
+
+    # Non-preliminar substantial discrepancy includes revisional step and avoids simplistic label
+    pure_sub = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="veiculos_pf",
+            data_contratacao=date(2026, 6, 15),
+            tipo_taxa_informada="juros_remuneratorios",
+            taxa_informada_pct=Decimal("5.00"),
+            taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+            taxa_anual_contrato_pct=Decimal("79.59"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert any("ação revisional" in s.acao for s in pure_sub.passos_acao)
+    assert pure_sub.capitalizacao_mensal_sumula_541 is True
+    assert "juros abusivos" not in pure_sub.resumo.lower()
+
+    # M-045: version-selected consignado_inss cap (2026-11-01 vs 2027-01-02)
+    inss_2026_11 = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="consignado_inss",
+            data_contratacao=date(2026, 11, 1),
+            taxa_informada_pct=Decimal("1.90"),
+            taxa_media_bcb_manual_am_pct=Decimal("1.75"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert inss_2026_11.versao_parametros == "2026-10"
+    assert inss_2026_11.violacao_teto_regulatorio is True
+
+    # Under 2027-01 table (effective_from=2027-01-01), 2026-11-01 is historical (non-retroactive)
+    inss_2027_ref = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="consignado_inss",
+            data_contratacao=date(2026, 11, 1),
+            taxa_informada_pct=Decimal("1.90"),
+            taxa_media_bcb_manual_am_pct=Decimal("1.75"),
+        ),
+        reference_date=date(2027, 1, 2),
+    )
+    assert inss_2027_ref.versao_parametros == "2027-01"
+    assert inss_2027_ref.violacao_teto_regulatorio is False
+    assert inss_2027_ref.teto_regulatorio_am_pct is None

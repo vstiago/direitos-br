@@ -519,3 +519,151 @@ def test_cnpj14_boundary_and_direct_catalog_lookup() -> None:
     assert js_out[0]["total_encontrado"] == 1
     assert js_out[0]["resultados"][0]["cnpj8"] == "10506341"
     assert js_out[0]["resultados"][0]["nome"] == items[0].nome
+
+
+def test_rules_refinements_python_js_parity() -> None:
+    ref_2026 = "2026-11-01"
+    ref_2027 = "2027-01-02"
+    cases: list[tuple[str, JurosBancariosInput]] = [
+        # M-044: cheque_especial exact date and rate boundaries
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="cheque_especial",
+                data_contratacao=date(2020, 1, 5),
+                taxa_informada_pct=Decimal("8.50"),
+                taxa_media_bcb_manual_am_pct=Decimal("7.50"),
+            ),
+        ),
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="cheque_especial",
+                data_contratacao=date(2020, 1, 6),
+                taxa_informada_pct=Decimal("8.00"),
+                taxa_media_bcb_manual_am_pct=Decimal("7.50"),
+            ),
+        ),
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="cheque_especial",
+                data_contratacao=date(2020, 1, 6),
+                taxa_informada_pct=Decimal("8.01"),
+                taxa_media_bcb_manual_am_pct=Decimal("7.50"),
+            ),
+        ),
+        # M-043: zero-rate, negative-total-interest clamp, n=1, TIR > 100% a.m.
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="pessoal_nao_consignado",
+                tipo_taxa_informada="estimada_pela_parcela",
+                valor_financiado=Decimal("1200.00"),
+                numero_parcelas=12,
+                parcela_real_contrato=Decimal("100.00"),
+                taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+            ),
+        ),
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="pessoal_nao_consignado",
+                tipo_taxa_informada="estimada_pela_parcela",
+                valor_financiado=Decimal("1200.00"),
+                numero_parcelas=12,
+                parcela_real_contrato=Decimal("90.00"),
+                taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+            ),
+        ),
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="pessoal_nao_consignado",
+                tipo_taxa_informada="estimada_pela_parcela",
+                valor_financiado=Decimal("1000.00"),
+                numero_parcelas=1,
+                parcela_real_contrato=Decimal("1050.00"),
+                taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+            ),
+        ),
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="pessoal_nao_consignado",
+                tipo_taxa_informada="estimada_pela_parcela",
+                valor_financiado=Decimal("1000.00"),
+                numero_parcelas=2,
+                parcela_real_contrato=Decimal("2500.00"),
+                taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+            ),
+        ),
+        # M-041 & M-042: CET gating for revisional step & Súmula 541
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="veiculos_pf",
+                data_contratacao=date(2026, 6, 15),
+                tipo_taxa_informada="cet",
+                taxa_informada_pct=Decimal("5.00"),
+                taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+                taxa_anual_contrato_pct=Decimal("79.59"),
+            ),
+        ),
+        # M-045: version-selected consignado_inss cap
+        (
+            ref_2027,
+            JurosBancariosInput(
+                modalidade="consignado_inss",
+                data_contratacao=date(2026, 11, 1),
+                taxa_informada_pct=Decimal("1.90"),
+                taxa_media_bcb_manual_am_pct=Decimal("1.75"),
+            ),
+        ),
+        # M-044: fora_da_janela_bcb
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="veiculos_pf",
+                data_contratacao=date(2010, 6, 15),
+                taxa_informada_pct=Decimal("2.50"),
+            ),
+        ),
+    ]
+
+    js_out = _run_financeiro_node_batch(
+        [
+            {"kind": "juros_bancarios", "date": d_str, "input": inp.model_dump(mode="json")}
+            for d_str, inp in cases
+        ]
+    )
+    for (d_str, inp), js_res in zip(cases, js_out, strict=True):
+        py_res = run_juros_bancarios(inp, reference_date=date.fromisoformat(d_str)).model_dump(
+            mode="json"
+        )
+        for key in (
+            "versao_parametros",
+            "status",
+            "fonte_dados_bcb",
+            "taxa_contrato_am_pct",
+            "enquadramento_tema_27",
+            "violacao_teto_regulatorio",
+            "teto_regulatorio_am_pct",
+            "capitalizacao_mensal_sumula_541",
+        ):
+            assert js_res[key] == py_res[key], (
+                f"Divergência {inp.modalidade}/{key}: js={js_res[key]!r} != py={py_res[key]!r}"
+            )
+        assert [s["canal"] for s in js_res["passos_acao"]] == [
+            s["canal"] for s in py_res["passos_acao"]
+        ]
+        assert any("ação revisional" in s["acao"] for s in js_res["passos_acao"]) == any(
+            "ação revisional" in s["acao"] for s in py_res["passos_acao"]
+        )
+        # M-043 ressalvas parity
+        assert any("> 100,00% a.m." in r for r in js_res["ressalvas"]) == any(
+            "> 100,00% a.m." in r for r in py_res["ressalvas"]
+        )
+        assert any("inferior ao valor financiado" in r for r in js_res["ressalvas"]) == any(
+            "inferior ao valor financiado" in r for r in py_res["ressalvas"]
+        )
