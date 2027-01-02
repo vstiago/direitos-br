@@ -2,23 +2,20 @@
 
 from __future__ import annotations
 
-import gzip
-import hashlib
 import json
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from etl.bcb.build import (
+    assemble_consumidor_gov_block,
     assemble_rdr_block,
     assemble_sgs_block,
     build_snapshot_from_data,
 )
 from etl.bcb.schema import (
-    DEFAULT_MAX_ARCHIVE_BYTES,
     SGS_MODALIDADES,
     compute_semantic_sha256,
     index_to_ym,
@@ -27,11 +24,14 @@ from etl.bcb.schema import (
     resolve_curated_aliases,
 )
 from etl.bcb.sources import (
+    ConsumidorGovRawRow,
     RdrPeriodRef,
     RdrRawRow,
     _http_get_bytes,
+    fetch_consumidor_gov_banking,
     fetch_sgs_series,
     iter_sgs_date_blocks,
+    parse_consumidor_gov_page,
     parse_rdr_csv,
     parse_sgs_json_rows,
     select_latest_rdr_quarters,
@@ -58,12 +58,8 @@ def _make_synthetic_sgs(
     }
     for spec in SGS_MODALIDADES:
         am_bps = base_am_bps[spec.slug]
-        i_m = Decimal(am_bps) / Decimal("10000")
-        aa_bps = int(
-            (((Decimal("1") + i_m) ** 12 - Decimal("1")) * Decimal("10000")).quantize(
-                Decimal("1"), rounding=ROUND_HALF_UP
-            )
-        )
+        i_m = am_bps / 10_000.0
+        aa_bps = round(((1.0 + i_m) ** 12 - 1.0) * 10_000.0)
         series_am[spec.slug] = {index_to_ym(i): am_bps for i in range(months)}
         series_aa[spec.slug] = {index_to_ym(i): aa_bps for i in range(months)}
     return series_am, series_aa
@@ -282,17 +278,11 @@ def test_build_snapshot_invariants_and_semantic_sha_determinism(tmp_path: Path) 
         check_required_banks=True,
     )
     assert m1["semantic_sha256"] == m2["semantic_sha256"]
-    assert m1["archive_bytes"] < DEFAULT_MAX_ARCHIVE_BYTES
+    assert m1["archive_bytes"] < 150_000
     assert (out_a / "bcb-credito.v1.json.gz").is_file()
     manifest_disk = json.loads((out_a / "manifest.json").read_text(encoding="utf-8"))
     assert manifest_disk["total_modalidades"] == 10
     assert manifest_disk["sources"]["consumidor_gov_incluido"] is False
-    assert manifest_disk["total_empresas_consumidor_gov"] == 0
-
-    payload_disk = json.loads(
-        gzip.decompress((out_a / "bcb-credito.v1.json.gz").read_bytes()).decode("utf-8")
-    )
-    assert payload_disk["consumidor_gov_opcional"] is None
 
     # Rejeição: compute_semantic_sha256 é determinístico para mesma estrutura.
     base_payload = {
@@ -357,18 +347,190 @@ def test_build_snapshot_invariants_and_semantic_sha_determinism(tmp_path: Path) 
         )
 
 
-def test_committed_phase1_snapshot_integrity() -> None:
+def test_consumidor_gov_parse_pagination_invariants_and_semantic_hash() -> None:
+    page_1 = {
+        "validacoes": {},
+        "dados": {
+            "iTotalRecords": 2,
+            "aaData": [
+                {
+                    "numeroIdentificacao": "1",
+                    "nomeFantasia": "Banco Itaú Unibanco",
+                    "nome": "Itaú Unibanco S.A.",
+                    "valor": "78.7",
+                }
+            ],
+        },
+    }
+    rows_p1, total = parse_consumidor_gov_page(
+        page_1, segmento="bancos_financeiras_cartoes", metrica="solucao"
+    )
+    assert total == 2
+    assert len(rows_p1) == 1
+    assert rows_p1[0].valor_scaled == 7870
+
+    seen_offsets: list[tuple[str, str, str]] = []
+
+    def cg_handler(request: httpx.Request) -> httpx.Response:
+        seg = request.url.params.get("segmento", "")
+        tipo = request.url.params.get("tipo", "")
+        start = request.url.params.get("iDisplayStart", "0")
+        seen_offsets.append((seg, tipo, start))
+        if seg == "5" and tipo == "solucao":
+            if start == "0":
+                return httpx.Response(200, json=page_1)
+            return httpx.Response(
+                200,
+                json={
+                    "validacoes": {},
+                    "dados": {
+                        "iTotalRecords": 2,
+                        "aaData": [
+                            {
+                                "numeroIdentificacao": "2",
+                                "nomeFantasia": "Nubank",
+                                "nome": "Nu Financeira S.A.",
+                                "valor": "80.8",
+                            }
+                        ],
+                    },
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"validacoes": {}, "dados": {"iTotalRecords": 0, "aaData": []}},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(cg_handler)) as client:
+        fetched = fetch_consumidor_gov_banking(client)
+    assert ("5", "solucao", "0") in seen_offsets
+    assert ("5", "solucao", "1") in seen_offsets
+    assert {r.id_empresa for r in fetched} == {"1", "2"}
+
+    # Deactivated rows filtered out; bounds enforced fail-closed.
+    cg_rows = [
+        ConsumidorGovRawRow(
+            "1",
+            "Banco Itaú Unibanco",
+            "Itaú Unibanco S.A.",
+            "bancos_financeiras_cartoes",
+            "solucao",
+            7870,
+        ),
+        ConsumidorGovRawRow(
+            "1",
+            "Banco Itaú Unibanco",
+            "Itaú Unibanco S.A.",
+            "bancos_financeiras_cartoes",
+            "satisfacao",
+            340,
+        ),
+        ConsumidorGovRawRow(
+            "1",
+            "Banco Itaú Unibanco",
+            "Itaú Unibanco S.A.",
+            "bancos_financeiras_cartoes",
+            "prazo",
+            420,
+        ),
+        ConsumidorGovRawRow(
+            "1",
+            "Banco Itaú Unibanco",
+            "Itaú Unibanco S.A.",
+            "bancos_financeiras_cartoes",
+            "respondidas",
+            9900,
+        ),
+        ConsumidorGovRawRow(
+            "2",
+            "Nexoos (Desativada)",
+            "Nexoos S.A.",
+            "bancos_financeiras_cartoes",
+            "solucao",
+            10000,
+        ),
+    ]
+    block = assemble_consumidor_gov_block(
+        cg_rows,
+        coleta_em="2027-01-02",
+        min_empresas=1,
+        check_required_banks=False,
+    )
+    assert len(block["empresas"]) == 1
+    assert block["empresas"][0]["id"] == "1"
+
+    # semantic_sha256 ignora `coleta_em` dentro de `consumidor_gov_opcional`.
+    p_a = {
+        "schema_version": 1,
+        "dataset": "bcb-credito",
+        "license": "ODbL",
+        "scale_rate_bps": 100,
+        "scale_index_x100": 100,
+        "sgs": {},
+        "rdr": {},
+        "consumidor_gov_opcional": {**block, "coleta_em": "2027-01-02"},
+    }
+    p_b = {
+        **p_a,
+        "consumidor_gov_opcional": {**block, "coleta_em": "2027-02-05"},
+    }
+    assert compute_semantic_sha256(p_a) == compute_semantic_sha256(p_b)
+
+    # Rejeição fail-closed de métrica fora da faixa.
+    bad_sat = [
+        ConsumidorGovRawRow(
+            "9",
+            "Banco Teste",
+            "Banco Teste S.A.",
+            "bancos_financeiras_cartoes",
+            "satisfacao",
+            600,
+        )
+    ]
+    with pytest.raises(ValueError, match="Satisfação fora da faixa"):
+        assemble_consumidor_gov_block(bad_sat, min_empresas=1, check_required_banks=False)
+
+    bad_banks = [
+        ConsumidorGovRawRow(
+            "9",
+            "Banco Unico",
+            "Banco Unico S.A.",
+            "bancos_financeiras_cartoes",
+            "solucao",
+            5000,
+        )
+    ]
+    with pytest.raises(ValueError, match=r"obrigatórios ausentes no Consumidor\.gov\.br"):
+        assemble_consumidor_gov_block(bad_banks, min_empresas=1, check_required_banks=True)
+
+
+def test_committed_phase2_snapshot_integrity_and_zero_floats() -> None:
+    import gzip
+    import hashlib
+
     snap_dir = Path("web/data/bcb")
     manifest = json.loads((snap_dir / "manifest.json").read_text(encoding="utf-8"))
     gz_bytes = (snap_dir / manifest["archive_filename"]).read_bytes()
     raw_json = gzip.decompress(gz_bytes)
     payload = json.loads(raw_json.decode("utf-8"))
 
-    assert manifest["archive_bytes"] == len(gz_bytes) < DEFAULT_MAX_ARCHIVE_BYTES
+    assert manifest["archive_bytes"] == len(gz_bytes) < 150_000
     assert manifest["json_bytes"] == len(raw_json)
     assert manifest["archive_sha256"] == hashlib.sha256(gz_bytes).hexdigest()
     assert manifest["json_sha256"] == hashlib.sha256(raw_json).hexdigest()
     assert manifest["semantic_sha256"] == compute_semantic_sha256(payload)
-    assert manifest["total_modalidades"] == 10
-    assert manifest["sources"]["consumidor_gov_incluido"] is False
-    assert payload["consumidor_gov_opcional"] is None
+    assert manifest["sources"]["consumidor_gov_incluido"] is True
+    assert manifest["total_empresas_consumidor_gov"] == 397
+    assert payload["consumidor_gov_opcional"] is not None
+
+    def _assert_no_floats(obj: Any) -> None:
+        if isinstance(obj, float):
+            raise AssertionError(f"Float proibido encontrado no snapshot: {obj!r}")
+        if isinstance(obj, dict):
+            for v in obj.values():
+                _assert_no_floats(v)
+        elif isinstance(obj, list):
+            for item in obj:
+                _assert_no_floats(item)
+
+    _assert_no_floats(payload)

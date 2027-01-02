@@ -16,6 +16,11 @@ from ecobr_core.snapshots import assert_safe_https_url
 
 from etl.bcb.schema import (
     BCB_ALLOWED_HOSTS,
+    CONSUMIDOR_GOV_ALLOWED_HOSTS,
+    CONSUMIDOR_GOV_METRICAS,
+    CONSUMIDOR_GOV_PERIODO_DIAS,
+    CONSUMIDOR_GOV_RANKING_URL,
+    CONSUMIDOR_GOV_SEGMENTOS,
     RDR_FILE_URL,
     RDR_LIST_URL,
     RDR_QUARTERS_KEEP,
@@ -36,6 +41,7 @@ _MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 _DEFAULT_TIMEOUT = 30.0
 _MAX_RETRIES = 3
 _SGS_BLOCK_YEARS = 8
+_CONSUMIDOR_GOV_PAGE_SIZE = 500
 
 
 @dataclass(frozen=True)
@@ -64,6 +70,16 @@ class RdrRawRow:
     nao_reguladas: int
     total_reclamacoes: int
     clientes_ccs_scr: int
+
+
+@dataclass(frozen=True)
+class ConsumidorGovRawRow:
+    id_empresa: str
+    nome_fantasia: str
+    razao_social: str
+    segmento: str
+    metrica: str
+    valor_scaled: int | None
 
 
 def _http_get_bytes(
@@ -387,6 +403,94 @@ def fetch_rdr_recent_quarters(
     return periods, all_rows
 
 
+def parse_consumidor_gov_page(
+    payload: Any,
+    *,
+    segmento: str,
+    metrica: str,
+) -> tuple[list[ConsumidorGovRawRow], int]:
+    """Parseia página JSON de `indicador/ranking/listar.json` do Consumidor.gov.br."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("dados"), dict):
+        raise ValueError(
+            f"Resposta Consumidor.gov.br inválida ({segmento}/{metrica}): campo 'dados' ausente."
+        )
+    dados = payload["dados"]
+    total_raw = dados.get("iTotalRecords", 0)
+    total = int(total_raw) if isinstance(total_raw, int) and total_raw >= 0 else 0
+    rows_raw = dados.get("aaData")
+    if not isinstance(rows_raw, list):
+        raise ValueError(
+            f"Resposta Consumidor.gov.br inválida ({segmento}/{metrica}): 'aaData' ausente."
+        )
+
+    out: list[ConsumidorGovRawRow] = []
+    for item in rows_raw:
+        if not isinstance(item, dict):
+            continue
+        id_emp = str(item.get("numeroIdentificacao") or "").strip()
+        nome_fantasia = str(
+            item.get("nomeFantasia") or item.get("nomeFantasiaOuRazaoSocial") or ""
+        ).strip()
+        razao_social = str(item.get("nome") or nome_fantasia).strip()
+        if not id_emp or not (nome_fantasia or razao_social):
+            continue
+        raw_val = item.get("valor")
+        val_str = "" if raw_val is None else str(raw_val).strip()
+        valor_scaled = parse_optional_scaled_int(val_str, SCALE_INDEX_X100)
+        out.append(
+            ConsumidorGovRawRow(
+                id_empresa=id_emp,
+                nome_fantasia=nome_fantasia or razao_social,
+                razao_social=razao_social or nome_fantasia,
+                segmento=segmento,
+                metrica=metrica,
+                valor_scaled=valor_scaled,
+            )
+        )
+    return out, total
+
+
+def fetch_consumidor_gov_banking(
+    client: httpx.Client,
+    *,
+    periodo_dias: int = CONSUMIDOR_GOV_PERIODO_DIAS,
+) -> list[ConsumidorGovRawRow]:
+    """Coleta indicadores públicos dos segmentos financeiros/pagamentos do Consumidor.gov.br."""
+    all_rows: list[ConsumidorGovRawRow] = []
+    for seg_id, seg_slug in CONSUMIDOR_GOV_SEGMENTOS:
+        for metrica in CONSUMIDOR_GOV_METRICAS:
+            offset = 0
+            echo = 1
+            while True:
+                raw_bytes = _http_get_bytes(
+                    client,
+                    CONSUMIDOR_GOV_RANKING_URL,
+                    params={
+                        "sEcho": echo,
+                        "iDisplayStart": offset,
+                        "iDisplayLength": _CONSUMIDOR_GOV_PAGE_SIZE,
+                        "periodo": periodo_dias,
+                        "segmento": seg_id,
+                        "tipo": metrica,
+                    },
+                    allowed_hosts=CONSUMIDOR_GOV_ALLOWED_HOSTS,
+                )
+                parsed = json.loads(raw_bytes.decode("utf-8"))
+                page_rows, total = parse_consumidor_gov_page(
+                    parsed,
+                    segmento=seg_slug,
+                    metrica=metrica,
+                )
+                all_rows.extend(page_rows)
+                if not page_rows:
+                    break
+                offset += len(page_rows)
+                echo += 1
+                if offset >= total:
+                    break
+    return all_rows
+
+
 def create_bcb_http_client(timeout: float = _DEFAULT_TIMEOUT) -> httpx.Client:
     """Cria cliente HTTP seguro com timeout explícito e User-Agent institucional."""
     return httpx.Client(
@@ -399,12 +503,15 @@ def create_bcb_http_client(timeout: float = _DEFAULT_TIMEOUT) -> httpx.Client:
 
 
 __all__ = [
+    "ConsumidorGovRawRow",
     "RdrPeriodRef",
     "RdrRawRow",
     "create_bcb_http_client",
+    "fetch_consumidor_gov_banking",
     "fetch_rdr_recent_quarters",
     "fetch_sgs_series",
     "iter_sgs_date_blocks",
+    "parse_consumidor_gov_page",
     "parse_rdr_csv",
     "parse_sgs_json_rows",
     "select_latest_rdr_quarters",

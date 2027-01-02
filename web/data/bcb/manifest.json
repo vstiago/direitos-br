@@ -3,15 +3,15 @@
   "dataset": "bcb-credito",
   "snapshot_tag": "data-bcb-2027-01",
   "as_of": "2027-01-02",
-  "generated_at": "2027-01-02T07:09:36Z",
-  "built_at_utc": "2027-01-02T07:09:36Z",
+  "generated_at": "2027-01-02T05:51:01Z",
+  "built_at_utc": "2027-01-02T05:51:01Z",
   "json_filename": "bcb-credito.v1.json",
   "archive_filename": "bcb-credito.v1.json.gz",
-  "json_bytes": 86269,
-  "archive_bytes": 15677,
-  "json_sha256": "c5ad7518c15b90c6bd326226c015a5a984f4701628765254ec3d118a5218ebe8",
-  "archive_sha256": "be3eebaad6637b4baa5bb541c44d2af9ec64d07cb2656aacccc953b480f0a853",
-  "semantic_sha256": "828da16cf1402ac7ff67703a06934443755a114c3d2fe595e76d82609d5b240b",
+  "json_bytes": 193083,
+  "archive_bytes": 32648,
+  "json_sha256": "31e267c28545f7883e74974c713c4c3a3c0a625df06948aaf2fa0c3c15a16d28",
+  "archive_sha256": "688a8f627376c9d1906e6f13da8ed336ef70169fd71d29dc7f8d4c17630c66d0",
+  "semantic_sha256": "7d6cd5c18efa05a5d0a0437cb9258fa2ab18ac98ef38db598b4320b276c414be",
   "scale_rate_bps": 100,
   "scale_index_x100": 100,
   "license": "ODbL",
@@ -27,7 +27,7 @@
   ],
   "rdr_ultimo_trimestre": "2026-T3",
   "total_instituicoes_rdr": 221,
-  "total_empresas_consumidor_gov": 0,
+  "total_empresas_consumidor_gov": 397,
   "sources": {
     "license": "ODbL",
     "sgs_endpoint": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{cod}/dados",
@@ -75,6 +75,8 @@
     },
     "rdr_list_endpoint": "https://www3.bcb.gov.br/rdrweb/rest/ext/ranking",
     "rdr_file_endpoint": "https://www3.bcb.gov.br/rdrweb/rest/ext/ranking/arquivo",
-    "consumidor_gov_incluido": false
+    "consumidor_gov_incluido": true,
+    "consumidor_gov_endpoint": "https://www.consumidor.gov.br/pages/indicador/ranking/listar.json",
+    "consumidor_gov_periodo_dias": 365
   }
 }
