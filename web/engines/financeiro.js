@@ -1402,8 +1402,35 @@ export function evaluateJurosBancarios(
   const semTaxaExpressa = boolDefault(input.contrato_sem_taxa_expressa, false);
   const taxaManualBcb = parseOptionalNumber(input.taxa_media_bcb_manual_am_pct);
 
+  if (valorFinanciadoNum < 0) {
+    throw new Error("valor_financiado não pode ser negativo.");
+  }
+  if (numeroParcelas < 0 || numeroParcelas > 420) {
+    throw new Error("numero_parcelas deve estar entre 0 e 420.");
+  }
+  if (parcelasPagas < 0 || parcelasPagas > 420) {
+    throw new Error("parcelas_pagas deve estar entre 0 e 420.");
+  }
   if (parcelasPagas > numeroParcelas) {
     throw new Error("parcelas_pagas não pode ser maior que numero_parcelas.");
+  }
+  if (dias1a < 1 || dias1a > 180) {
+    throw new Error("dias_ate_primeira_parcela deve estar entre 1 e 180.");
+  }
+  if (taxaInformadaNum !== null && (taxaInformadaNum < 0 || taxaInformadaNum > 2000)) {
+    throw new Error("taxa_informada_pct deve estar entre 0 e 2000.");
+  }
+  if (
+    taxaAnualContratoNum !== null &&
+    (taxaAnualContratoNum < 0 || taxaAnualContratoNum > 10000)
+  ) {
+    throw new Error("taxa_anual_contrato_pct deve estar entre 0 e 10000.");
+  }
+  if (parcelaRealNum !== null && parcelaRealNum < 0) {
+    throw new Error("parcela_real_contrato não pode ser negativa.");
+  }
+  if (taxaManualBcb !== null && (taxaManualBcb <= 0 || taxaManualBcb > 100)) {
+    throw new Error("taxa_media_bcb_manual_am_pct deve ser > 0 e <= 100.");
   }
   if (tipoTaxa === "estimada_pela_parcela") {
     if (modalidade === "cheque_especial" || modalidade === "cartao_rotativo") {
@@ -1990,7 +2017,7 @@ export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
   const trimestres = Array.isArray(bcbCatalog.rdr.trimestres) ? bcbCatalog.rdr.trimestres : [];
   const trimestreRef = trimestres.length ? trimestres[trimestres.length - 1] : null;
   const qNorm = normalizeSearchText(consulta);
-  const hasAlpha = /[A-Za-z]/.test(consulta);
+  const hasAlpha = /[A-Z]/.test(qNorm);
   const digits = consulta.replace(/\D+/g, "");
   const cnpjPrefix =
     !hasAlpha && (digits.length === 8 || digits.length === 14) ? digits.slice(0, 8) : null;
@@ -2018,7 +2045,9 @@ export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
     if (a.inst.clientes_ccs_scr !== b.inst.clientes_ccs_scr) {
       return b.inst.clientes_ccs_scr - a.inst.clientes_ccs_scr;
     }
-    return String(a.inst.nome).localeCompare(String(b.inst.nome));
+    const na = String(a.inst.nome);
+    const nb = String(b.inst.nome);
+    return na < nb ? -1 : na > nb ? 1 : 0;
   });
 
   const total = matches.length;

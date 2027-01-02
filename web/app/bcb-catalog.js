@@ -84,12 +84,17 @@ export function validateBcbCatalogPayload(parsed, manifest) {
   if (!sgs || typeof sgs !== "object" || !sgs.series || typeof sgs.series !== "object") {
     throw new Error("Bloco 'sgs.series' ausente ou inválido no catálogo BCB.");
   }
+  if (Object.keys(sgs.series).length !== 10) {
+    throw new Error("Bloco 'sgs.series' deve conter exatamente 10 modalidades PF.");
+  }
   if (!rdr || typeof rdr !== "object" || !Array.isArray(rdr.instituicoes)) {
     throw new Error("Bloco 'rdr.instituicoes' ausente ou inválido no catálogo BCB.");
   }
   if (rdr.instituicoes.length !== Number(manifest.total_instituicoes_rdr)) {
     throw new Error("Contagem de instituições RDR diverge do manifest BCB.");
   }
+  // Nota (M-048): `archive_sha256` é verificado no navegador antes da descompressão gzip em
+  // `fetchVerifyAndCacheJson`; `json_sha256` descomprimido é validado no store/sync Python.
   return p;
 }
 
@@ -106,8 +111,15 @@ export async function loadBcbCatalog(options = {}) {
     return bcbCatalogPromise;
   }
   const doLoad = async () => {
-    const baseHref = options.baseUrl ?? new URL("data/bcb/", APP_BASE_URL).href;
-    const normalizedBase = baseHref.endsWith("/") ? baseHref : `${baseHref}/`;
+    const { fetchVerifyAndCacheJson, validateSafeDataBaseUrl } = await import(
+      new URL("vendor/ecobr/catalog-loader.js", APP_BASE_URL).href
+    );
+    const rawBaseHref = options.baseUrl ?? new URL("data/bcb/", APP_BASE_URL).href;
+    const normalizedBase = options.baseUrl
+      ? validateSafeDataBaseUrl(rawBaseHref, { trailingSlash: true })
+      : rawBaseHref.endsWith("/")
+        ? rawBaseHref
+        : `${rawBaseHref}/`;
     const fetchFn = options.fetchImpl ?? globalThis.fetch;
     if (typeof fetchFn !== "function") {
       throw new Error("Fetch indisponível para carregar catálogo BCB.");
@@ -118,9 +130,6 @@ export async function loadBcbCatalog(options = {}) {
     }
     const manifest = validateBcbManifest(await manifestResp.json());
     const archiveUrl = `${normalizedBase}${String(manifest.archive_filename)}`;
-    const { fetchVerifyAndCacheJson } = await import(
-      new URL("vendor/ecobr/catalog-loader.js", APP_BASE_URL).href
-    );
     const manifestJsonBytes = /** @type {number} */ (manifest.json_bytes);
     const parsed = /** @type {Record<string, unknown>} */ (
       await fetchVerifyAndCacheJson(archiveUrl, {
