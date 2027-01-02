@@ -667,3 +667,197 @@ def test_rules_refinements_python_js_parity() -> None:
         assert any("inferior ao valor financiado" in r for r in js_res["ressalvas"]) == any(
             "inferior ao valor financiado" in r for r in py_res["ressalvas"]
         )
+
+
+def test_web_ux_boundaries_range_checks_and_cnpj8_fallback_parity() -> None:
+    import shutil
+    import subprocess
+
+    # M-056: borderline razao rounding (1.495 -> 1.50 -> discrepancia_relevante) + dias_1a < 30
+    cases: list[tuple[str, JurosBancariosInput]] = [
+        (
+            "2026-11-01",
+            JurosBancariosInput(
+                modalidade="veiculos_pf",
+                data_contratacao=date(2026, 6, 15),
+                taxa_informada_pct=Decimal("2.99"),
+                taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+            ),
+        ),
+        (
+            "2026-11-01",
+            JurosBancariosInput(
+                modalidade="pessoal_nao_consignado",
+                data_contratacao=date(2026, 6, 15),
+                taxa_informada_pct=Decimal("3.00"),
+                taxa_media_bcb_manual_am_pct=Decimal("2.00"),
+                valor_financiado=Decimal("10000.00"),
+                numero_parcelas=24,
+                dias_ate_primeira_parcela=15,
+            ),
+        ),
+    ]
+    js_out = _run_financeiro_node_batch(
+        [
+            {"kind": "juros_bancarios", "date": d_str, "input": inp.model_dump(mode="json")}
+            for d_str, inp in cases
+        ]
+    )
+    for (d_str, inp), js_res in zip(cases, js_out, strict=True):
+        py_res = run_juros_bancarios(inp, reference_date=date.fromisoformat(d_str)).model_dump(
+            mode="json"
+        )
+        assert js_res["razao_sobre_media_bcb"] == py_res["razao_sobre_media_bcb"]
+        assert js_res["enquadramento_tema_27"] == py_res["enquadramento_tema_27"]
+        assert js_res["parcela_teorica_contrato"] == py_res["parcela_teorica_contrato"]
+    assert js_out[0]["razao_sobre_media_bcb"] == "1.50"
+    assert js_out[0]["enquadramento_tema_27"] == "discrepancia_relevante"
+
+    # M-056: catalogo_nao_baixado (bcbCatalog = null)
+    rdr_null = _run_financeiro_node_batch(
+        [{"kind": "bcb_rdr", "noCatalog": True, "input": {"consulta": "itau", "limite": 5}}]
+    )
+    assert rdr_null[0]["fonte_dados"] == "catalogo_nao_baixado"
+    assert rdr_null[0]["resultados"] == []
+
+    # M-055: JS numeric range checks + M-062: synthetic CNPJ8 -> normalized name fallback +
+    # M-054: Unicode codepoint tie-breaker + M-048: series count validation
+    bad_inputs: list[dict[str, Any]] = [
+        {"modalidade": "veiculos_pf", "taxa_informada_pct": "-1.0"},
+        {"modalidade": "veiculos_pf", "taxa_informada_pct": "2.0", "dias_ate_primeira_parcela": 0},
+        {
+            "modalidade": "veiculos_pf",
+            "taxa_informada_pct": "2.0",
+            "dias_ate_primeira_parcela": 181,
+        },
+        {"modalidade": "veiculos_pf", "taxa_informada_pct": "2.0", "valor_financiado": "-10"},
+        {"modalidade": "veiculos_pf", "taxa_informada_pct": "2.0", "numero_parcelas": 421},
+        {
+            "modalidade": "veiculos_pf",
+            "taxa_informada_pct": "2.0",
+            "taxa_media_bcb_manual_am_pct": "0",
+        },
+    ]
+    syn_cat: dict[str, Any] = {
+        "schema_version": 1,
+        "dataset": "bcb-credito",
+        "scale_rate_bps": 100,
+        "scale_index_x100": 100,
+        "sgs": {"start_ym": "2026-01", "end_ym": "2026-01", "months_count": 1, "series": {}},
+        "rdr": {
+            "trimestres": ["2026-T3"],
+            "instituicoes": [
+                {
+                    "cnpj8": "18236120",
+                    "nome": "NU (conglomerado)",
+                    "aliases": ["NUBANK"],
+                    "tipo": "conglomerado",
+                    "porte": "top15",
+                    "ultimo_trimestre": "2026-T3",
+                    "clientes_ccs_scr": 70_000_000,
+                    "indice_x100": 780,
+                    "reg_procedentes": 80,
+                    "reg_outras": 15,
+                    "nao_reguladas": 0,
+                    "total_reclamacoes": 95,
+                    "hist_indice_x100": [780],
+                },
+                {
+                    "cnpj8": "11111111",
+                    "nome": "ZETA B",
+                    "aliases": ["TESTE"],
+                    "tipo": "banco_financeira",
+                    "porte": "demais",
+                    "ultimo_trimestre": "2026-T3",
+                    "clientes_ccs_scr": 1000,
+                    "indice_x100": 100,
+                    "reg_procedentes": 1,
+                    "reg_outras": 0,
+                    "nao_reguladas": 0,
+                    "total_reclamacoes": 1,
+                    "hist_indice_x100": [100],
+                },
+                {
+                    "cnpj8": "22222222",
+                    "nome": "BETA A",
+                    "aliases": ["TESTE"],
+                    "tipo": "banco_financeira",
+                    "porte": "demais",
+                    "ultimo_trimestre": "2026-T3",
+                    "clientes_ccs_scr": 1000,
+                    "indice_x100": 100,
+                    "reg_procedentes": 1,
+                    "reg_outras": 0,
+                    "nao_reguladas": 0,
+                    "total_reclamacoes": 1,
+                    "hist_indice_x100": [100],
+                },
+            ],
+        },
+        "consumidor_gov_opcional": {
+            "periodo_dias": 365,
+            "coleta_em": "2027-01-02",
+            "empresas": [
+                {
+                    "id": "2",
+                    "nome_fantasia": "Nubank",
+                    "razao_social": "Nu Financeira S.A.",
+                    "aliases": ["NU"],
+                    "segmento": "bancos_financeiras_cartoes",
+                    "solucao_bps": 8080,
+                    "satisfacao_x100": 360,
+                    "prazo_dias_x100": 450,
+                    "respondidas_bps": 9900,
+                }
+            ],
+        },
+    }
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    script = (
+        "import fs from 'node:fs';\n"
+        f"import * as fin from {FINANCEIRO_JS.as_uri()!r};\n"
+        "import { validateBcbCatalogPayload } from "
+        f"{(WEB_DIR / 'app' / 'bcb-catalog.js').as_uri()!r};\n"
+        f"const sb = JSON.parse(fs.readFileSync({str(PARAMS_JSON)!r}, 'utf8'));\n"
+        f"const fb = JSON.parse(fs.readFileSync({str(FINANCEIRO_JSON)!r}, 'utf8'));\n"
+        "const { badInputs, synCat } = JSON.parse(fs.readFileSync(0, 'utf8'));\n"
+        "const rangeResults = badInputs.map((inp) => {\n"
+        "  try { fin.evaluateJurosBancarios(fb, sb, null, inp, '2026-11-01'); return false; }\n"
+        "  catch { return true; }\n"
+        "});\n"
+        "const fbRes = fin.consultarInstituicaoBcbRdr(\n"
+        "  synCat, { consulta: '18236120', limite: 5 }\n"
+        ");\n"
+        "const sortRes = fin.consultarInstituicaoBcbRdr(\n"
+        "  synCat, { consulta: 'teste', limite: 5 }\n"
+        ");\n"
+        "const jbNull = fin.evaluateJurosBancarios(\n"
+        "  fb, sb, null, { modalidade: 'veiculos_pf', taxa_informada_pct: '2.50' }, '2026-11-01'\n"
+        ");\n"
+        "let badSeriesRejected = false;\n"
+        "try {\n"
+        "  validateBcbCatalogPayload(synCat, { total_instituicoes_rdr: 3 });\n"
+        "} catch { badSeriesRejected = true; }\n"
+        "console.log(JSON.stringify({\n"
+        "  rangeResults,\n"
+        "  fbCount: fbRes.total_consumidor_gov_encontrado,\n"
+        "  fbName: fbRes.resultados_consumidor_gov[0]?.nome_fantasia,\n"
+        "  sortNames: sortRes.resultados.map((r) => r.nome),\n"
+        "  jbNullSource: jbNull.fonte_dados_bcb,\n"
+        "  badSeriesRejected,\n"
+        "}));\n"
+    )
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", script],
+        input=json.dumps({"badInputs": bad_inputs, "synCat": syn_cat}),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    res = json.loads(proc.stdout.strip())
+    assert all(res["rangeResults"]), f"Range check failed: {res['rangeResults']}"
+    assert res["fbCount"] == 1 and res["fbName"] == "Nubank"
+    assert res["sortNames"] == ["BETA A", "ZETA B"]
+    assert res["jbNullSource"] == "catalogo_nao_baixado"
+    assert res["badSeriesRejected"] is True
