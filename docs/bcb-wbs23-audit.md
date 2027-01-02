@@ -95,7 +95,7 @@ No artefato compacto `bcb-credito-v1`, os valores percentuais são armazenados c
 | **Res. CMN nº 3.517/2007 e nº 4.881/2020** | Transparência e obrigatoriedade de informar o **Custo Efetivo Total (CET)** separado da taxa de juros remuneratórios. |
 | **Res. CMN nº 4.292/2013** | Portabilidade de operações de crédito como primeira via concorrencial/administrativa em divergências de taxa livre. |
 | **Res. CMN nº 4.549/2017** | Regras de financiamento do saldo devedor da fatura de cartão de crédito (rotativo e parcelamento). |
-| **Res. CMN nº 4.765/2019** | **Teto objetivo do cheque especial:** **`8,00% a.m.`** (**`151,82% a.a.`**), vigente desde **`06/01/2020`** (art. 2º). |
+| **Res. CMN nº 4.765/2019** | **Teto objetivo do cheque especial:** **`8,00% a.m.`** (**`151,82% a.a.`**) (art. 3º; vigência em **`06/01/2020`** conforme art. 7º). |
 | **Decreto nº 6.306/2007** | Alíquotas de referência do IOF PF (`0,38%` fixo + `0,0082%/dia`, limite `365` dias) para alerta na distinção CET vs. juros puros. |
 
 ### 5.2 Guardrails obrigatórios de produto e linguagem
@@ -119,7 +119,7 @@ No artefato compacto `bcb-credito-v1`, os valores percentuais são armazenados c
 ### 6.1 Contrato `bcb-credito-v1` e dimensões verificadas
 
 - **Formato:** `bcb-credito.v1.json.gz` + `manifest.json` em `web/data/bcb/` (CORS nativo no GitHub Pages), licença **`ODbL`**, `schema_version = 1`.
-- **Zero-float estrito:** `scale_rate_bps = 100` (bps×100 para taxas `% a.m.`/`% a.a.`) e `scale_index_x100 = 100` (índices RDR e métricas Consumidor.gov.br). Integridade validada via `archive_sha256`, `json_sha256` e **`semantic_sha256`** determinístico (ignora campos de data/build como `coleta_em`).
+- **Zero-float estrito:** `scale_rate_bps = 100` (pontos-base inteiros / `% × 100`, resolução de `0,01%` — ex.: `1,97%` → `197` para taxas `% a.m.`/`% a.a.`) e `scale_index_x100 = 100` (índices RDR e métricas Consumidor.gov.br). Integridade validada via `archive_sha256`, `json_sha256` e **`semantic_sha256`** determinístico (ignora campos de data/build como `coleta_em`).
 - **Orçamento de bytes:** limite fail-closed **`< 150 KB gzip`** (`DEFAULT_MAX_ARCHIVE_BYTES = 150_000`).
 - **Dimensões medidas no snapshot local `data-bcb-2027-01`:**
   - **Fase 1** (apenas BCB SGS + RDR, `--no-consumidor-gov`): **`15.670 bytes gzip`**.
