@@ -52,6 +52,8 @@ class QuestionSpec:
     min_decimal: Decimal | None = None
     max_decimal: Decimal | None = None
     condition: Callable[[dict[str, Any]], bool] | None = None
+    text_validator: Callable[[str], bool] | None = None
+    validation_hint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -221,6 +223,8 @@ def parse_question_answer(
             return False, None
         cleaned = raw.strip()
         if not (2 <= len(cleaned) <= 120):
+            return False, None
+        if q.text_validator is not None and not q.text_validator(cleaned):
             return False, None
         return True, cleaned
 

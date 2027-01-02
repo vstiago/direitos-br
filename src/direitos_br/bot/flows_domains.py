@@ -458,13 +458,32 @@ def _eval_negativacao(answers: dict[str, Any], ref_date: date | None) -> str:
     )
 
 
-_YM_BOT_RE = re.compile(r"^([0-9]{4})-(0[1-9]|1[0-2])$")
+_YM_BOT_RE = re.compile(r"^(199[0-9]|20[0-9]{2}|2100)-(0[1-9]|1[0-2])$")
+
+
+def _is_valid_mes_contrato(raw: str) -> bool:
+    txt = raw.strip().lower()
+    return txt == "padrao" or bool(_YM_BOT_RE.match(txt))
 
 
 def _eval_juros_bancarios(answers: dict[str, Any], ref_date: date | None) -> str:
-    raw_mes = str(answers.get("mes_contrato", "2026-06")).strip()
-    m = _YM_BOT_RE.match(raw_mes)
-    data_contr = date(int(m.group(1)), int(m.group(2)), 15) if m else date(2026, 6, 15)
+    raw_mes = str(answers.get("mes_contrato", "padrao")).strip()
+    usou_padrao = raw_mes.lower() == "padrao"
+    if usou_padrao:
+        data_contr = date(2026, 6, 15)
+    else:
+        m = _YM_BOT_RE.match(raw_mes)
+        if not m:
+            return format_bot_result(
+                "Auditoria de Juros (BCB SGS / Tema 27)",
+                f"Competência inválida: '{raw_mes}'. Envie no formato AAAA-MM (ex.: 2024-06).",
+                [
+                    "Use o comando /juros novamente ou informe um mês válido "
+                    "entre 1990-01 e 2100-12."
+                ],
+                web_slug="juros-bancarios",
+            )
+        data_contr = date(int(m.group(1)), int(m.group(2)), 15)
     tipo_raw = str(answers.get("tipo_taxa", "juros_puros"))
     tipo_taxa = "juros_remuneratorios" if tipo_raw == "juros_puros" else "cet"
     res = run_juros_bancarios(
@@ -483,8 +502,9 @@ def _eval_juros_bancarios(answers: dict[str, Any], ref_date: date | None) -> str
             ["Execute `direitos-br data sync bcb` ou use a calculadora web offline."],
             web_slug="juros-bancarios",
         )
+    mes_label = f"{res.mes_referencia_bcb} (padrão)" if usou_padrao else f"{res.mes_referencia_bcb}"
     lines = [
-        f"Contrato: {res.taxa_contrato_am_pct}% a.m. | Média BCB ({res.mes_referencia_bcb}): "
+        f"Contrato: {res.taxa_contrato_am_pct}% a.m. | Média BCB ({mes_label}): "
         f"{res.taxa_media_bcb_am_pct}% a.m.",
         f"Razão: {res.razao_sobre_media_bcb or 'N/D'}x | "
         f"Faixa Tema 27: {res.enquadramento_tema_27}",
@@ -535,7 +555,10 @@ def _eval_bcb_rdr(answers: dict[str, Any], _ref_date: date | None) -> str:
         "BCB RDR mede reclamações procedentes/1M clientes (NÃO taxa de solução)."
     )
     if res.consumidor_gov_disponivel:
-        aviso += " Consumidor.gov: adesão voluntária e regra de 20 dias ('Resolvidas')."
+        aviso += (
+            " Consumidor.gov: adesão voluntária, sem denominador de clientes e regra de "
+            "20 dias ('Resolvidas')."
+        )
     return format_bot_result(
         "Ranking de Bancos (BCB RDR)",
         res.resumo,
@@ -1338,6 +1361,10 @@ DOMAIN_FLOWS: tuple[FlowSpec, ...] = (
                     ("2025-06", "Jun/2025"),
                     ("2024-06", "Jun/2024"),
                     ("padrao", "Usar Jun/2026"),
+                ),
+                text_validator=_is_valid_mes_contrato,
+                validation_hint=(
+                    "Envie o mês/ano no formato `AAAA-MM` (ex.: `2024-06`) ou toque em um botão."
                 ),
             ),
             QuestionSpec(

@@ -290,6 +290,13 @@ def _validation_hint_for_question(q: QuestionSpec) -> str:
         return "Escolha uma das opções acima (toque no botão ou digite o número)."
     if q.kind == "int":
         return f"Informe um número inteiro entre {q.min_int} e {q.max_int}."
+    if q.kind == "text":
+        if q.validation_hint:
+            return q.validation_hint
+        return (
+            "Envie um texto válido entre 2 e 120 caracteres "
+            "(sem dados pessoais ou caracteres de controle)."
+        )
     if q.min_decimal is not None and q.max_decimal is not None:
         return (
             f"Informe um valor válido entre {q.min_decimal} e {q.max_decimal} "

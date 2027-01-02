@@ -938,6 +938,11 @@ def test_juros_bancarios_and_bcb_rdr_bot_flows(monkeypatch: pytest.MonkeyPatch) 
         channel="telegram", raw_user_id="u_j1", callback_data="q:0:veiculos_pf"
     )
     assert "Pergunta 2/" in r2.text
+    for bad_mes in ("2026-13", "06/2026", "junho"):
+        bad_reply = engine.handle_event(channel="telegram", raw_user_id="u_j1", text=bad_mes)
+        assert "Pergunta 2/" in bad_reply.text
+        assert "AAAA-MM" in bad_reply.text
+        assert "numérico" not in bad_reply.text
     r3 = engine.handle_event(channel="telegram", raw_user_id="u_j1", text="2026-06")
     assert "Pergunta 3/" in r3.text
     r4 = engine.handle_event(channel="telegram", raw_user_id="u_j1", text="4,5")
@@ -949,21 +954,32 @@ def test_juros_bancarios_and_bcb_rdr_bot_flows(monkeypatch: pytest.MonkeyPatch) 
     assert "CET" in final_j.text
     assert "https://vstiago.github.io/direitos-br/juros-bancarios/" in final_j.text
 
-    # Alias command routing
+    # Alias command routing & explicit padrao button label
     assert (
         "Pergunta 1/"
         in engine.handle_event(channel="telegram", raw_user_id="u_j2", text="/juros-bancarios").text
     )
+    engine.handle_event(channel="telegram", raw_user_id="u_j2", callback_data="q:0:veiculos_pf")
+    engine.handle_event(channel="telegram", raw_user_id="u_j2", callback_data="q:1:padrao")
+    engine.handle_event(channel="telegram", raw_user_id="u_j2", text="2,5")
+    padrao_final = engine.handle_event(
+        channel="telegram", raw_user_id="u_j2", callback_data="q:3:juros_puros"
+    )
+    assert "(padrão)" in padrao_final.text
 
-    # /bancos happy path + Zero-PII reminder + mandatory notices
+    # /bancos happy path + Zero-PII reminder + text hint + mandatory notices
     b1 = engine.handle_event(channel="telegram", raw_user_id="u_b1", text="/bancos")
     assert "Zero-PII" in b1.text
     assert "CPF" in b1.text
+    bad_b = engine.handle_event(channel="telegram", raw_user_id="u_b1", text="a")
+    assert "texto válido" in bad_b.text
+    assert "numérico" not in bad_b.text
     final_b = engine.handle_event(channel="telegram", raw_user_id="u_b1", text="itau")
     assert "BCB RDR" in final_b.text
     assert "NÃO faz recomendação comercial" in final_b.text
     assert "NÃO taxa de solução" in final_b.text
     assert "voluntária" in final_b.text
+    assert "sem denominador de clientes" in final_b.text
     assert "20 dias" in final_b.text
     assert "https://vstiago.github.io/direitos-br/ranking-bancos-bcb/" in final_b.text
 
