@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 
 from direitos_br.domains.financeiro.models import (
+    ConsultarInstituicaoBcbRdrInput,
+    ConsultarInstituicaoBcbRdrResult,
+    JurosBancariosInput,
+    JurosBancariosResult,
     NegativacaoInput,
     NegativacaoResult,
     PixMedBancoInput,
@@ -16,6 +21,8 @@ from direitos_br.domains.financeiro.models import (
 )
 from direitos_br.domains.financeiro.params import load_financeiro_params
 from direitos_br.domains.financeiro.rules import (
+    evaluate_consultar_instituicao_bcb_rdr,
+    evaluate_juros_bancarios,
     evaluate_negativacao_spc_serasa,
     evaluate_pix_med_banco,
     evaluate_rotativo_consignado,
@@ -64,7 +71,30 @@ def run_negativacao_spc_serasa(
     return evaluate_negativacao_spc_serasa(profile, f_params, salario_minimo=sm)
 
 
+def run_juros_bancarios(
+    profile: JurosBancariosInput,
+    reference_date: date | None = None,
+    *,
+    data_dir: Path | None = None,
+) -> JurosBancariosResult:
+    """Audita taxa de juros PF contra a média BCB SGS na data da contratação (Tema 27 STJ)."""
+    f_params = load_financeiro_params(reference_date)
+    sm = load_params(reference_date).salario_minimo.valor
+    return evaluate_juros_bancarios(profile, f_params, salario_minimo=sm, data_dir=data_dir)
+
+
+def run_consultar_instituicao_bcb_rdr(
+    profile: ConsultarInstituicaoBcbRdrInput,
+    *,
+    data_dir: Path | None = None,
+) -> ConsultarInstituicaoBcbRdrResult:
+    """Consulta indicadores públicos offline do BCB RDR por nome, apelido ou CNPJ8."""
+    return evaluate_consultar_instituicao_bcb_rdr(profile, data_dir=data_dir)
+
+
 __all__ = [
+    "run_consultar_instituicao_bcb_rdr",
+    "run_juros_bancarios",
     "run_negativacao_spc_serasa",
     "run_pix_med_banco",
     "run_rotativo_consignado",

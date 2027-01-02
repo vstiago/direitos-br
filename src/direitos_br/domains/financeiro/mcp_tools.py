@@ -12,13 +12,18 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
 from direitos_br.core.registry import DomainSpec
+from direitos_br.domains.financeiro.catalog.store import get_bcb_catalog_status
 from direitos_br.domains.financeiro.engine import (
+    run_consultar_instituicao_bcb_rdr,
+    run_juros_bancarios,
     run_negativacao_spc_serasa,
     run_pix_med_banco,
     run_rotativo_consignado,
     run_superendividamento,
 )
 from direitos_br.domains.financeiro.models import (
+    ConsultarInstituicaoBcbRdrInput,
+    JurosBancariosInput,
     NegativacaoInput,
     PixMedBancoInput,
     RotativoConsignadoInput,
@@ -34,6 +39,8 @@ FINANCEIRO_TOOL_NAMES: tuple[str, ...] = (
     "avaliar_rotativo_consignado",
     "avaliar_superendividamento",
     "avaliar_negativacao_spc_serasa",
+    "avaliar_juros_bancarios",
+    "consultar_instituicao_bcb_rdr",
 )
 
 
@@ -49,7 +56,7 @@ def _parse_reference_date(data_referencia: str | None) -> date | None:
 
 
 def register_financeiro_tools(server: MCPServer) -> int:
-    """Registra as 4 ferramentas MCP e o recurso normativo do domínio `financeiro`."""
+    """Registra as 6 ferramentas MCP e os recursos normativo/empírico do domínio `financeiro`."""
 
     @server.tool(
         title="Avaliar Pix MED 2.0, Fraude Bancária e Pacote Essencial",
@@ -115,13 +122,43 @@ def register_financeiro_tools(server: MCPServer) -> int:
         except (ValueError, ValidationError) as exc:
             raise ToolError(str(exc)) from exc
 
+    @server.tool(
+        title="Auditar Juros Bancários vs. Média BCB SGS (Tema 27 STJ)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def avaliar_juros_bancarios(
+        perfil: JurosBancariosInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Compara taxa PF (10 séries SGS) com a média BCB na contratação, CET vs. juros e Price."""
+        try:
+            ref_date = _parse_reference_date(data_referencia)
+            result = run_juros_bancarios(perfil, reference_date=ref_date)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @server.tool(
+        title="Consultar Banco no Ranking de Reclamações (BCB RDR)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def consultar_instituicao_bcb_rdr(
+        perfil: ConsultarInstituicaoBcbRdrInput,
+    ) -> dict[str, Any]:
+        """Consulta indicadores regulatórios trimestrais offline do BCB RDR (licença ODbL)."""
+        try:
+            result = run_consultar_instituicao_bcb_rdr(perfil)
+            return result.model_dump(mode="json")
+        except (ValueError, ValidationError) as exc:
+            raise ToolError(str(exc)) from exc
+
     @server.resource(
         "direitos://financeiro/parametros/vigente",
         name="parametros_financeiro_vigentes",
         title="Parâmetros Legais do Domínio Financeiro (direitos-br)",
         description=(
             "Prazos do Pix MED 2.0, Serviços Essenciais CMN 3.919, teto do rotativo 100%, "
-            "margens consignáveis INSS/BPC/CLT, superendividamento e negativação em JSON."
+            "margens consignáveis INSS/BPC/CLT, superendividamento, negativação e juros em JSON."
         ),
         mime_type="application/json",
     )
@@ -136,15 +173,33 @@ def register_financeiro_tools(server: MCPServer) -> int:
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
 
+    @server.resource(
+        "direitos://financeiro/bcb/status",
+        name="status_catalogo_bcb_credito",
+        title="Status do Catálogo Offline BCB Crédito PF (SGS + RDR)",
+        description=(
+            "Disponibilidade, integridade SHA-256, competências SGS (10 modalidades PF) e "
+            "trimestre RDR do snapshot local `bcb-credito.v1.json.gz`."
+        ),
+        mime_type="application/json",
+    )
+    def get_bcb_status_resource() -> str:
+        """Retorna metadados de integridade do catálogo offline BCB."""
+        return json.dumps(
+            get_bcb_catalog_status().model_dump(mode="json"),
+            ensure_ascii=False,
+            indent=2,
+        )
+
     return len(FINANCEIRO_TOOL_NAMES)
 
 
 FINANCEIRO_DOMAIN_SPEC = DomainSpec(
     name="financeiro",
-    title="Bancos, Dívidas & Golpes (Pix MED, Rotativo, Consignado, Superendividamento e SPC)",
+    title="Bancos, Dívidas & Golpes (Pix MED, Juros BCB, RDR, Rotativo, Dívidas e SPC)",
     description=(
-        "Pix MED 2.0 (80d) e Pacote Essencial CMN 3.919, teto de 100% do rotativo, margem "
-        "consignável INSS/BPC/CLT, Superendividamento (Lei 14.181/2021) e SPC/Serasa."
+        "Pix MED 2.0 (80d), auditoria de juros PF vs. BCB SGS (Tema 27 STJ), consulta BCB RDR, "
+        "teto de 100% do rotativo, margem consignável, Superendividamento e SPC/Serasa."
     ),
     tool_names=FINANCEIRO_TOOL_NAMES,
     register_mcp=register_financeiro_tools,
