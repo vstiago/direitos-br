@@ -421,8 +421,9 @@ def parse_consumidor_gov_page(
     total_raw = dados.get("iTotalRecords", 0)
     if isinstance(total_raw, int) and not isinstance(total_raw, bool) and total_raw >= 0:
         total = total_raw
-    elif isinstance(total_raw, str) and total_raw.strip().isdigit():
-        total = int(total_raw.strip())
+    elif isinstance(total_raw, str):
+        total_str = total_raw.strip()
+        total = int(total_str) if (total_str.isascii() and total_str.isdigit()) else 0
     else:
         total = 0
     rows_raw = dados.get("aaData")

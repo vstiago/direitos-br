@@ -223,7 +223,7 @@ def assemble_rdr_block(
         aliases = resolve_curated_aliases(latest_row.nome)
         instituicoes.append(
             {
-                "cnpj8": latest_row.cnpj8,
+                "cnpj8": latest_row.cnpj8 or unique_cnpj_by_name.get(latest_row.nome_key),
                 "nome": latest_row.nome,
                 "aliases": aliases,
                 "tipo": latest_row.tipo,
