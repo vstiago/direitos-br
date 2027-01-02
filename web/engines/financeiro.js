@@ -1157,7 +1157,16 @@ export const AVISO_NAO_COMERCIAL_BCB_RDR =
   "exclusivamente indicadores públicos oficiais do Banco Central (BCB RDR — reclamações " +
   "reguladas procedentes por milhão de clientes CCS/SCR, NÃO sendo taxa de solução ou " +
   "resolutividade), com suas respectivas competências trimestrais. Instituições de menor " +
-  "porte apresentam maior variância estatística.";
+  "porte apresentam maior variância estatística; no Consumidor.gov.br (plataforma opcional " +
+  "de mediação), a adesão é voluntária e a ausência não indica irregularidade.";
+
+export const AVISO_METODOLOGICO_CONSUMIDOR_GOV =
+  "Nota metodológica Consumidor.gov.br (Senacon/MJSP): (1) a adesão das empresas é " +
+  "voluntária — a ausência na lista não indica irregularidade; (2) diferentemente do BCB RDR, " +
+  "os indicadores não são ponderados pelo número de clientes ativos e reclamações não " +
+  "avaliadas pelo consumidor após 20 dias são contabilizadas como 'Resolvidas' pela " +
+  "metodologia oficial da Senacon; (3) trata-se de canal de mediação para conflitos " +
+  "comerciais e taxa livre (violações de norma BCB devem ser reportadas no BCB RDR).";
 
 export const ORIENTACAO_CANAIS_BCB_RDR =
   "Violação de norma do BCB (teto 8% cheque especial, teto 100% rotativo, consignado não " +
@@ -1849,6 +1858,55 @@ export function evaluateJurosBancarios(
   };
 }
 
+function normalizeInstitutionKey(nome) {
+  return normalizeSearchText(String(nome || ""))
+    .replace(/\s*\(CONGLOMERADO\)\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function matchConsumidorGovQuery(empresas, qNorm) {
+  if (!qNorm) return [];
+  const matches = [];
+  for (const emp of empresas) {
+    const nfNorm = normalizeSearchText(emp.nome_fantasia);
+    const razaoNorm = normalizeSearchText(emp.razao_social);
+    const aliasNorms = (emp.aliases || []).map(normalizeSearchText);
+    let rank = null;
+    if (nfNorm === qNorm || razaoNorm === qNorm || aliasNorms.includes(qNorm)) {
+      rank = 1;
+    } else if (
+      nfNorm.startsWith(qNorm) ||
+      razaoNorm.startsWith(qNorm) ||
+      aliasNorms.some((a) => a.startsWith(qNorm))
+    ) {
+      rank = 2;
+    } else if (
+      nfNorm.includes(qNorm) ||
+      razaoNorm.includes(qNorm) ||
+      aliasNorms.some((a) => a.includes(qNorm))
+    ) {
+      rank = 3;
+    }
+    if (rank !== null) {
+      matches.push({ rank, nfNorm, emp });
+    }
+  }
+  matches.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    const sa = a.emp.segmento === "bancos_financeiras_cartoes" ? 0 : 1;
+    const sb = b.emp.segmento === "bancos_financeiras_cartoes" ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    if (a.nfNorm !== b.nfNorm) return a.nfNorm < b.nfNorm ? -1 : 1;
+    return String(a.emp.id) < String(b.emp.id)
+      ? -1
+      : String(a.emp.id) > String(b.emp.id)
+        ? 1
+        : 0;
+  });
+  return matches;
+}
+
 function scaledTo2Str(val) {
   return val !== null && val !== undefined ? roundHalfUp2Str(val / 100) : null;
 }
@@ -1878,6 +1936,13 @@ export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
       url_oficial: URL_BCB_RDR,
       resumo: "Canal para reportar indício de descumprimento de normas supervisionadas pelo BCB.",
     },
+    {
+      norma: "Consumidor.gov.br (Senacon/MJSP)",
+      dispositivo: "Plataforma pública de mediação (adesão voluntária)",
+      url_oficial: URL_CONSUMIDOR_GOV,
+      resumo:
+        "Publica indicadores agregados de solução, satisfação, prazo e resposta (últimos 365 dias) para empresas participantes.",
+    },
   ];
 
   if (!bcbCatalog || !bcbCatalog.rdr || !Array.isArray(bcbCatalog.rdr.instituicoes)) {
@@ -1890,6 +1955,12 @@ export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
       trimestres_historico: [],
       total_encontrado: 0,
       resultados: [],
+      consumidor_gov_disponivel: false,
+      consumidor_gov_periodo_dias: null,
+      consumidor_gov_coleta_em: null,
+      total_consumidor_gov_encontrado: 0,
+      resultados_consumidor_gov: [],
+      aviso_metodologico_consumidor_gov: AVISO_METODOLOGICO_CONSUMIDOR_GOV,
       resumo:
         "Catálogo offline BCB RDR não está disponível localmente. Recarregue ou execute `direitos-br data sync bcb`.",
       orientacao_canais: ORIENTACAO_CANAIS_BCB_RDR,
@@ -1944,10 +2015,35 @@ export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
     hist_indice_reclamacoes: (inst.hist_indice_x100 || []).map(scaledTo2Str),
   }));
 
-  const resumo =
+  const cgBlock = bcbCatalog.consumidor_gov_opcional;
+  const cgDisp = Boolean(cgBlock && Array.isArray(cgBlock.empresas));
+  let cgMatches = [];
+  if (cgDisp) {
+    cgMatches = matchConsumidorGovQuery(cgBlock.empresas, qNorm);
+    if (!cgMatches.length && digits.length === 8 && resultados.length > 0) {
+      const fallbackNorm = normalizeInstitutionKey(resultados[0].nome);
+      cgMatches = matchConsumidorGovQuery(cgBlock.empresas, fallbackNorm);
+    }
+  }
+  const cgTotal = cgMatches.length;
+  const resultadosCg = cgMatches.slice(0, limite).map(({ emp }) => ({
+    id_consumidor_gov: emp.id,
+    nome_fantasia: emp.nome_fantasia,
+    razao_social: emp.razao_social,
+    segmento: emp.segmento,
+    indice_solucao_pct: scaledTo2Str(emp.solucao_bps),
+    indice_satisfacao: scaledTo2Str(emp.satisfacao_x100),
+    prazo_medio_resposta_dias: scaledTo2Str(emp.prazo_dias_x100),
+    reclamacoes_respondidas_pct: scaledTo2Str(emp.respondidas_bps),
+  }));
+
+  let resumo =
     total === 0
       ? `Nenhuma instituição encontrada no BCB RDR para '${consulta}' (porte=${porte}, referência=${trimestreRef || "N/D"}).`
       : `${total} instituição(ões) encontrada(s) no BCB RDR para '${consulta}' (exibindo ${resultados.length}, referência ${trimestreRef || "N/D"}).`;
+  if (cgDisp) {
+    resumo += ` Consumidor.gov.br: ${cgTotal} perfil(is) encontrado(s).`;
+  }
 
   return {
     consulta,
@@ -1958,6 +2054,12 @@ export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
     trimestres_historico: trimestres,
     total_encontrado: total,
     resultados,
+    consumidor_gov_disponivel: cgDisp,
+    consumidor_gov_periodo_dias: cgDisp ? cgBlock.periodo_dias : null,
+    consumidor_gov_coleta_em: cgDisp ? cgBlock.coleta_em : null,
+    total_consumidor_gov_encontrado: cgTotal,
+    resultados_consumidor_gov: resultadosCg,
+    aviso_metodologico_consumidor_gov: AVISO_METODOLOGICO_CONSUMIDOR_GOV,
     resumo,
     orientacao_canais: ORIENTACAO_CANAIS_BCB_RDR,
     aviso_nao_comercial: AVISO_NAO_COMERCIAL_BCB_RDR,

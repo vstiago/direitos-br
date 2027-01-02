@@ -19,6 +19,7 @@ from direitos_br.domains.financeiro.models import (
     EnquadramentoTema27,
     FinanceiroStatus,
     InstituicaoBcbRdrItem,
+    InstituicaoConsumidorGovItem,
     JecRoutingInfo,
     JurosBancariosInput,
     JurosBancariosResult,
@@ -39,11 +40,13 @@ from direitos_br.domains.financeiro.params import (
     load_financeiro_params,
 )
 from direitos_br.domains.financeiro.rules.bcb_rdr import (
+    AVISO_METODOLOGICO_CONSUMIDOR_GOV,
     AVISO_NAO_COMERCIAL_BCB_RDR,
     ORIENTACAO_CANAIS_BCB_RDR,
 )
 
 __all__ = [
+    "AVISO_METODOLOGICO_CONSUMIDOR_GOV",
     "AVISO_NAO_COMERCIAL_BCB_RDR",
     "FINANCEIRO_DOMAIN_SPEC",
     "FINANCEIRO_TOOL_NAMES",
@@ -54,6 +57,7 @@ __all__ = [
     "FinanceiroParams",
     "FinanceiroStatus",
     "InstituicaoBcbRdrItem",
+    "InstituicaoConsumidorGovItem",
     "JecRoutingInfo",
     "JurosBancariosInput",
     "JurosBancariosParams",

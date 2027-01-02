@@ -118,7 +118,17 @@ SGS_MODALIDADES: tuple[SgsModalidadeSpec, ...] = (
 
 SGS_MODALIDADES_BY_SLUG: dict[str, SgsModalidadeSpec] = {m.slug: m for m in SGS_MODALIDADES}
 
-# Aliases curados para melhorar busca por nome comercial/apelido no BCB RDR.
+CONSUMIDOR_GOV_ALLOWED_HOSTS: tuple[str, ...] = ("www.consumidor.gov.br",)
+CONSUMIDOR_GOV_RANKING_URL = "https://www.consumidor.gov.br/pages/indicador/ranking/listar.json"
+CONSUMIDOR_GOV_PERIODO_DIAS = 365
+CONSUMIDOR_GOV_SEGMENTOS: tuple[tuple[str, str], ...] = (
+    ("5", "bancos_financeiras_cartoes"),
+    ("10", "pagamentos_eletronicos"),
+)
+CONSUMIDOR_GOV_METRICAS: tuple[str, ...] = ("solucao", "satisfacao", "prazo", "respondidas")
+DEFAULT_MIN_CONSUMIDOR_GOV_EMPRESAS = 150
+
+# Aliases curados para melhorar busca por nome comercial/apelido no BCB RDR e Consumidor.gov.br.
 CURATED_BANK_ALIASES: dict[str, tuple[str, ...]] = {
     "ITAU": ("ITAU UNIBANCO", "ITAUCARD", "CREDICARD", "HIPERCARD", "ITAU CONSIGNADO"),
     "BB": ("BANCO DO BRASIL", "BB", "OUROCARD"),
@@ -146,6 +156,14 @@ CURATED_BANK_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 REQUIRED_RETAIL_BANKS: tuple[str, ...] = ("ITAU", "BRADESCO", "SANTANDER", "CAIXA", "BB")
+REQUIRED_CONSUMIDOR_GOV_BANKS: tuple[str, ...] = (
+    "ITAU",
+    "BRADESCO",
+    "SANTANDER",
+    "CAIXA",
+    "BANCO DO BRASIL",
+    "NUBANK",
+)
 
 _YM_RE = re.compile(r"^([0-9]{4})-(0[1-9]|1[0-2])$")
 _CONGLOM_SUFFIX_RE = re.compile(r"\s*\(CONGLOMERADO\)\s*$", re.IGNORECASE)
@@ -267,6 +285,11 @@ def parse_nonneg_int(raw: str | None) -> int:
 
 def compute_semantic_sha256(payload: dict[str, Any]) -> str:
     """SHA-256 determinístico do conteúdo semântico (ignorando campos de data/build)."""
+    cg_raw = payload.get("consumidor_gov_opcional")
+    if isinstance(cg_raw, dict):
+        cg_semantic: dict[str, Any] | None = {k: v for k, v in cg_raw.items() if k != "coleta_em"}
+    else:
+        cg_semantic = None
     semantic = {
         "schema_version": payload["schema_version"],
         "dataset": payload["dataset"],
@@ -275,7 +298,7 @@ def compute_semantic_sha256(payload: dict[str, Any]) -> str:
         "scale_index_x100": payload["scale_index_x100"],
         "sgs": payload["sgs"],
         "rdr": payload["rdr"],
-        "consumidor_gov_opcional": payload.get("consumidor_gov_opcional"),
+        "consumidor_gov_opcional": cg_semantic,
     }
     raw = json.dumps(semantic, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
         "utf-8"
@@ -286,17 +309,24 @@ def compute_semantic_sha256(payload: dict[str, Any]) -> str:
 __all__ = [
     "ARCHIVE_FILENAME",
     "BCB_ALLOWED_HOSTS",
+    "CONSUMIDOR_GOV_ALLOWED_HOSTS",
+    "CONSUMIDOR_GOV_METRICAS",
+    "CONSUMIDOR_GOV_PERIODO_DIAS",
+    "CONSUMIDOR_GOV_RANKING_URL",
+    "CONSUMIDOR_GOV_SEGMENTOS",
     "CURATED_BANK_ALIASES",
     "DATASET_NAME",
     "DEFAULT_MAX_ARCHIVE_BYTES",
     "DEFAULT_MAX_MISSING_RECENT_RATIO",
     "DEFAULT_MAX_RATE_AM_BPS",
+    "DEFAULT_MIN_CONSUMIDOR_GOV_EMPRESAS",
     "DEFAULT_MIN_MONTHS",
     "DEFAULT_MIN_RDR_INSTITUICOES",
     "JSON_FILENAME",
     "RDR_FILE_URL",
     "RDR_LIST_URL",
     "RDR_QUARTERS_KEEP",
+    "REQUIRED_CONSUMIDOR_GOV_BANKS",
     "REQUIRED_RETAIL_BANKS",
     "SCALE_INDEX_X100",
     "SCALE_RATE_BPS",

@@ -1,4 +1,4 @@
-"""Testes das regras determinísticas de juros PF (Tema 27 STJ) e consulta BCB RDR (Fase 1)."""
+"""Testes das regras determinísticas de juros PF (Tema 27 STJ) e consulta BCB RDR."""
 
 from __future__ import annotations
 
@@ -196,7 +196,7 @@ def test_regulatory_caps_cheque_especial_and_inss() -> None:
     assert pre.violacao_teto_regulatorio is False
     assert pre.teto_regulatorio_am_pct is None
 
-    # Cheque especial após 2020-01-06: teto objetivo de 8% a.m. (Res. CMN 4.765/2019, art. 3º).
+    # Cheque especial após 2020-01-06: teto objetivo de 8% a.m. (Res. CMN 4.765/2019).
     post = run_juros_bancarios(
         JurosBancariosInput(
             modalidade="cheque_especial",
@@ -284,12 +284,77 @@ def test_consultar_instituicao_bcb_rdr_and_missing_catalog_and_zero_pii(tmp_path
     assert res.aviso_nao_comercial == AVISO_NAO_COMERCIAL_BCB_RDR
     assert "NÃO faz recomendação comercial" in res.aviso_nao_comercial
     assert "resolutividade" in res.aviso_nao_comercial
+    assert res.consumidor_gov_disponivel is True
+    assert res.consumidor_gov_periodo_dias == 365
+    assert res.total_consumidor_gov_encontrado >= 1
+    assert len(res.resultados_consumidor_gov) >= 1
+    assert "voluntária" in res.aviso_metodologico_consumidor_gov
+    assert "20 dias" in res.aviso_metodologico_consumidor_gov
 
     # Live snapshot: aliases de conglomerados (sem CNPJ IF no CSV oficial do BCB 2026-T3)
     by_alias = run_consultar_instituicao_bcb_rdr(
         ConsultarInstituicaoBcbRdrInput(consulta="nubank", porte="todos", limite=5)
     )
     assert by_alias.total_encontrado >= 1
+    assert by_alias.consumidor_gov_disponivel is True
+    assert by_alias.total_consumidor_gov_encontrado >= 1
+
+    # Fallback determinístico CNPJ8 -> nome normalizado RDR no Consumidor.gov.br
+    from etl.bcb.build import build_snapshot_from_data
+    from etl.bcb.schema import SGS_MODALIDADES, index_to_ym, normalize_institution_key
+    from etl.bcb.sources import ConsumidorGovRawRow, RdrPeriodRef, RdrRawRow
+
+    syn_dir = tmp_path / "syn_cnpj8"
+    s_am = {s.slug: {index_to_ym(i): 200 for i in range(185)} for s in SGS_MODALIDADES}
+    aa_bps = round(((1.0 + 0.02) ** 12 - 1.0) * 10_000.0)
+    s_aa = {s.slug: {index_to_ym(i): aa_bps for i in range(185)} for s in SGS_MODALIDADES}
+    build_snapshot_from_data(
+        series_am=s_am,
+        series_aa=s_aa,
+        rdr_periods=[RdrPeriodRef(2026, "Trimestral", 3, "Bancos e financeiras")],
+        rdr_rows=[
+            RdrRawRow(
+                "2026-T3",
+                "18236120",
+                "NU (conglomerado)",
+                normalize_institution_key("NU (conglomerado)"),
+                "conglomerado",
+                "top15",
+                780,
+                80,
+                15,
+                0,
+                95,
+                70_000_000,
+            )
+        ],
+        output_dir=syn_dir,
+        snapshot_tag="data-bcb-2027-01",
+        as_of="2027-01-02",
+        min_months=180,
+        min_instituicoes=1,
+        check_required_banks=False,
+        consumidor_gov_rows=[
+            ConsumidorGovRawRow(
+                "2",
+                "Nubank",
+                "Nu Financeira S.A.",
+                "bancos_financeiras_cartoes",
+                "solucao",
+                8080,
+            )
+        ],
+        min_consumidor_gov_empresas=1,
+        check_required_consumidor_gov_banks=False,
+    )
+    by_cnpj = run_consultar_instituicao_bcb_rdr(
+        ConsultarInstituicaoBcbRdrInput(consulta="18236120", porte="todos", limite=5),
+        data_dir=syn_dir,
+    )
+    assert by_cnpj.total_encontrado == 1
+    assert by_cnpj.consumidor_gov_disponivel is True
+    assert by_cnpj.total_consumidor_gov_encontrado == 1
+    assert by_cnpj.resultados_consumidor_gov[0].nome_fantasia == "Nubank"
 
     missing = run_consultar_instituicao_bcb_rdr(
         ConsultarInstituicaoBcbRdrInput(consulta="itau"),
@@ -297,6 +362,9 @@ def test_consultar_instituicao_bcb_rdr_and_missing_catalog_and_zero_pii(tmp_path
     )
     assert missing.fonte_dados == "catalogo_nao_baixado"
     assert missing.resultados == []
+    assert missing.consumidor_gov_disponivel is False
+    assert missing.resultados_consumidor_gov == []
+    assert "voluntária" in missing.aviso_metodologico_consumidor_gov
 
     # Rejeição Zero-PII nos novos modelos
     with pytest.raises(ValidationError):

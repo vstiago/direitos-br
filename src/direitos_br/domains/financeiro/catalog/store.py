@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +18,7 @@ from direitos_br.domains.financeiro.catalog.models import (
     BcbCreditoPayload,
     BcbRdrInstituicao,
     BcbSgsLookupResult,
+    ConsumidorGovEmpresa,
     bps_to_pct,
     normalize_search_text,
     ym_to_offset,
@@ -24,11 +26,19 @@ from direitos_br.domains.financeiro.catalog.models import (
 
 MAX_BCB_ARCHIVE_BYTES = 1 * 1024 * 1024  # 1 MiB (orçamento alvo <= 150 KB)
 MAX_BCB_JSON_BYTES = 8 * 1024 * 1024  # 8 MiB descomprimido
+_CONGLOM_SUFFIX_RE = re.compile(r"\s*\(CONGLOMERADO\)\s*$", re.IGNORECASE)
+_SPACE_RE = re.compile(r"\s+")
 
 _SYNC_INSTRUCTION = (
     "Execute `direitos-br data sync bcb` para baixar o snapshot verificado de juros PF e "
     "ranking de reclamações do Banco Central (licença ODbL)."
 )
+
+
+def normalize_institution_key(nome: str) -> str:
+    """Normaliza nome de instituição/conglomerado removendo sufixo '(conglomerado)'."""
+    cleaned = _CONGLOM_SUFFIX_RE.sub("", normalize_search_text(nome))
+    return _SPACE_RE.sub(" ", cleaned).strip()
 
 
 class BcbCatalogUnavailableError(RuntimeError):
@@ -56,6 +66,7 @@ class _CacheEntry:
     manifest: BcbCreditoManifest
     payload: BcbCreditoPayload
     indexed_rdr: tuple[tuple[str | None, str, tuple[str, ...], BcbRdrInstituicao], ...]
+    indexed_cg: tuple[tuple[str, str, tuple[str, ...], ConsumidorGovEmpresa], ...]
 
 
 _CACHE: dict[str, _CacheEntry] = {}
@@ -225,11 +236,26 @@ def _load_verified_entry(data_dir: Path | None = None) -> _CacheEntry:
         )
         for inst in payload.rdr.instituicoes
     )
+    cg_block = payload.consumidor_gov_opcional
+    indexed_cg = (
+        tuple(
+            (
+                normalize_search_text(emp.nome_fantasia),
+                normalize_search_text(emp.razao_social),
+                tuple(normalize_search_text(a) for a in emp.aliases),
+                emp,
+            )
+            for emp in cg_block.empresas
+        )
+        if cg_block is not None
+        else ()
+    )
     entry = _CacheEntry(
         fingerprint=fingerprint,
         manifest=manifest,
         payload=payload,
         indexed_rdr=indexed,
+        indexed_cg=indexed_cg,
     )
     _CACHE[cache_key] = entry
     return entry
@@ -269,6 +295,7 @@ def get_bcb_catalog_status(data_dir: Path | None = None) -> BcbCatalogStatus:
             instrucao_sync=_SYNC_INSTRUCTION,
         )
     m = entry.manifest
+    cg_block = entry.payload.consumidor_gov_opcional
     return BcbCatalogStatus(
         disponivel=True,
         data_dir=str(effective_dir),
@@ -281,8 +308,8 @@ def get_bcb_catalog_status(data_dir: Path | None = None) -> BcbCatalogStatus:
         total_modalidades=m.total_modalidades,
         rdr_ultimo_trimestre=m.rdr_ultimo_trimestre,
         total_instituicoes_rdr=m.total_instituicoes_rdr,
-        consumidor_gov_disponivel=False,
-        total_empresas_consumidor_gov=0,
+        consumidor_gov_disponivel=cg_block is not None,
+        total_empresas_consumidor_gov=len(cg_block.empresas) if cg_block is not None else 0,
         archive_bytes=m.archive_bytes,
         archive_sha256=m.archive_sha256,
         semantic_sha256=m.semantic_sha256,
@@ -390,6 +417,68 @@ def search_rdr_instituicoes(
     return list(entry.payload.rdr.trimestres), [item[4] for item in matches[:limite]], total
 
 
+def _match_cg_query(
+    indexed_cg: tuple[tuple[str, str, tuple[str, ...], ConsumidorGovEmpresa], ...],
+    q_norm: str,
+) -> list[tuple[int, int, str, str, ConsumidorGovEmpresa]]:
+    if not q_norm:
+        return []
+    matches: list[tuple[int, int, str, str, ConsumidorGovEmpresa]] = []
+    for nf_norm, razao_norm, alias_norms, emp in indexed_cg:
+        rank: int | None = None
+        if nf_norm == q_norm or razao_norm == q_norm or q_norm in alias_norms:
+            rank = 1
+        elif (
+            nf_norm.startswith(q_norm)
+            or razao_norm.startswith(q_norm)
+            or any(a.startswith(q_norm) for a in alias_norms)
+        ):
+            rank = 2
+        elif q_norm in nf_norm or q_norm in razao_norm or any(q_norm in a for a in alias_norms):
+            rank = 3
+        if rank is not None:
+            matches.append(
+                (
+                    rank,
+                    0 if emp.segmento == "bancos_financeiras_cartoes" else 1,
+                    nf_norm,
+                    emp.id,
+                    emp,
+                )
+            )
+    matches.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
+    return matches
+
+
+def search_consumidor_gov_empresas(
+    consulta: str,
+    *,
+    limite: int = 10,
+    fallback_query: str | None = None,
+    data_dir: Path | None = None,
+) -> tuple[bool, int | None, str | None, list[ConsumidorGovEmpresa], int]:
+    """Busca lexical determinística no bloco opcional Consumidor.gov.br.
+
+    Retorna `(disponivel, periodo_dias, coleta_em, resultados_limitados, total_encontrado)`.
+    """
+    entry = _load_verified_entry(data_dir)
+    cg_block = entry.payload.consumidor_gov_opcional
+    if cg_block is None:
+        return False, None, None, [], 0
+
+    matches = _match_cg_query(entry.indexed_cg, normalize_search_text(consulta))
+    if not matches and fallback_query:
+        matches = _match_cg_query(entry.indexed_cg, normalize_search_text(fallback_query))
+    total = len(matches)
+    return (
+        True,
+        cg_block.periodo_dias,
+        cg_block.coleta_em,
+        [item[4] for item in matches[:limite]],
+        total,
+    )
+
+
 __all__ = [
     "MAX_BCB_ARCHIVE_BYTES",
     "MAX_BCB_JSON_BYTES",
@@ -400,8 +489,10 @@ __all__ = [
     "is_bcb_catalog_available",
     "load_bcb_credito",
     "lookup_sgs_rate",
+    "normalize_institution_key",
     "resolve_bcb_archive_path",
     "resolve_bcb_data_dir",
     "resolve_bcb_manifest_path",
+    "search_consumidor_gov_empresas",
     "search_rdr_instituicoes",
 ]

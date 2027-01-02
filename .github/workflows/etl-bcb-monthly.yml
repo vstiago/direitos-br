@@ -72,7 +72,8 @@ jobs:
 
           uv run python -m etl.bcb.build \
             --output-dir etl_out \
-            --snapshot-tag "${TAG}"
+            --snapshot-tag "${TAG}" \
+            --consumidor-gov-best-effort
 
       - name: Compare semantic_sha256 against web/data/bcb/manifest.json
         id: diff

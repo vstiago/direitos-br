@@ -13,14 +13,19 @@ from typing import Any
 
 from etl.bcb.schema import (
     ARCHIVE_FILENAME,
+    CONSUMIDOR_GOV_PERIODO_DIAS,
+    CONSUMIDOR_GOV_RANKING_URL,
+    CONSUMIDOR_GOV_SEGMENTOS,
     DATASET_NAME,
     DEFAULT_MAX_ARCHIVE_BYTES,
     DEFAULT_MAX_MISSING_RECENT_RATIO,
     DEFAULT_MAX_RATE_AM_BPS,
+    DEFAULT_MIN_CONSUMIDOR_GOV_EMPRESAS,
     DEFAULT_MIN_MONTHS,
     DEFAULT_MIN_RDR_INSTITUICOES,
     JSON_FILENAME,
     RDR_QUARTERS_KEEP,
+    REQUIRED_CONSUMIDOR_GOV_BANKS,
     REQUIRED_RETAIL_BANKS,
     SCALE_INDEX_X100,
     SCALE_RATE_BPS,
@@ -29,13 +34,16 @@ from etl.bcb.schema import (
     START_YM,
     compute_semantic_sha256,
     index_to_ym,
+    normalize_text,
     resolve_curated_aliases,
     ym_to_index,
 )
 from etl.bcb.sources import (
+    ConsumidorGovRawRow,
     RdrPeriodRef,
     RdrRawRow,
     create_bcb_http_client,
+    fetch_consumidor_gov_banking,
     fetch_rdr_recent_quarters,
     fetch_sgs_series,
 )
@@ -237,6 +245,124 @@ def assemble_rdr_block(
     }
 
 
+def assemble_consumidor_gov_block(
+    raw_rows: list[ConsumidorGovRawRow],
+    *,
+    periodo_dias: int = CONSUMIDOR_GOV_PERIODO_DIAS,
+    coleta_em: str | None = None,
+    min_empresas: int = DEFAULT_MIN_CONSUMIDOR_GOV_EMPRESAS,
+    check_required_banks: bool = True,
+) -> dict[str, Any]:
+    """Consolida métricas do Consumidor.gov.br (segmentos financeiros) com validação fail-closed."""
+    grouped: dict[str, dict[str, Any]] = {}
+    for row in raw_rows:
+        nf_norm = normalize_text(row.nome_fantasia)
+        rs_norm = normalize_text(row.razao_social)
+        if "DESATIVAD" in nf_norm or "DESATIVAD" in rs_norm:
+            continue
+        entry = grouped.get(row.id_empresa)
+        if entry is None:
+            entry = {
+                "id": row.id_empresa,
+                "nome_fantasia": row.nome_fantasia,
+                "razao_social": row.razao_social,
+                "segmento": row.segmento,
+                "solucao_bps": None,
+                "satisfacao_x100": None,
+                "prazo_dias_x100": None,
+                "respondidas_bps": None,
+            }
+            grouped[row.id_empresa] = entry
+        elif (
+            entry["segmento"] != "bancos_financeiras_cartoes"
+            and row.segmento == "bancos_financeiras_cartoes"
+        ):
+            entry["segmento"] = row.segmento
+
+        val = row.valor_scaled
+        if val is None:
+            continue
+        if row.metrica == "solucao":
+            if not (0 <= val <= 10_000):
+                raise ValueError(
+                    f"Índice de solução fora da faixa [0..100%] em {row.nome_fantasia}: {val}."
+                )
+            entry["solucao_bps"] = val
+        elif row.metrica == "respondidas":
+            if not (0 <= val <= 10_000):
+                raise ValueError(
+                    f"Índice de respondidas fora da faixa [0..100%] em {row.nome_fantasia}: {val}."
+                )
+            entry["respondidas_bps"] = val
+        elif row.metrica == "satisfacao":
+            if not (100 <= val <= 500):
+                raise ValueError(f"Satisfação fora da faixa [1..5] em {row.nome_fantasia}: {val}.")
+            entry["satisfacao_x100"] = val
+        elif row.metrica == "prazo":
+            if not (0 <= val <= 1_000):
+                raise ValueError(
+                    f"Prazo médio fora da faixa [0..10 dias] em {row.nome_fantasia}: {val}."
+                )
+            entry["prazo_dias_x100"] = val
+
+    empresas: list[dict[str, Any]] = []
+    for entry in grouped.values():
+        if (
+            entry["solucao_bps"] is None
+            and entry["satisfacao_x100"] is None
+            and entry["prazo_dias_x100"] is None
+            and entry["respondidas_bps"] is None
+        ):
+            continue
+        aliases = resolve_curated_aliases(f"{entry['nome_fantasia']} {entry['razao_social']}")
+        empresas.append(
+            {
+                "id": entry["id"],
+                "nome_fantasia": entry["nome_fantasia"],
+                "razao_social": entry["razao_social"],
+                "aliases": aliases,
+                "segmento": entry["segmento"],
+                "solucao_bps": entry["solucao_bps"],
+                "satisfacao_x100": entry["satisfacao_x100"],
+                "prazo_dias_x100": entry["prazo_dias_x100"],
+                "respondidas_bps": entry["respondidas_bps"],
+            }
+        )
+
+    empresas.sort(
+        key=lambda item: (
+            0 if item["segmento"] == "bancos_financeiras_cartoes" else 1,
+            normalize_text(str(item["nome_fantasia"])),
+            str(item["id"]),
+        )
+    )
+
+    if len(empresas) < min_empresas:
+        raise ValueError(
+            f"Consumidor.gov.br insuficiente: {len(empresas)} empresas < mínimo {min_empresas}."
+        )
+
+    if check_required_banks:
+        haystack = " | ".join(
+            normalize_text(f"{e['nome_fantasia']} {e['razao_social']} {' '.join(e['aliases'])}")
+            for e in empresas
+        )
+        missing = [bank for bank in REQUIRED_CONSUMIDOR_GOV_BANKS if bank not in haystack]
+        if missing:
+            raise ValueError(
+                f"Bancos de varejo obrigatórios ausentes no Consumidor.gov.br: {missing}."
+            )
+
+    coleta_str = coleta_em or date.today().isoformat()
+    return {
+        "fonte": "Consumidor.gov.br (Senacon/MJSP)",
+        "periodo_dias": periodo_dias,
+        "coleta_em": coleta_str,
+        "segmentos": [slug for _, slug in CONSUMIDOR_GOV_SEGMENTOS],
+        "empresas": empresas,
+    }
+
+
 def build_snapshot_from_data(
     *,
     series_am: dict[str, dict[str, int]],
@@ -250,6 +376,10 @@ def build_snapshot_from_data(
     min_instituicoes: int = DEFAULT_MIN_RDR_INSTITUICOES,
     max_archive_bytes: int = DEFAULT_MAX_ARCHIVE_BYTES,
     check_required_banks: bool = True,
+    consumidor_gov_rows: list[ConsumidorGovRawRow] | None = None,
+    consumidor_gov_periodo_dias: int = CONSUMIDOR_GOV_PERIODO_DIAS,
+    min_consumidor_gov_empresas: int = DEFAULT_MIN_CONSUMIDOR_GOV_EMPRESAS,
+    check_required_consumidor_gov_banks: bool = True,
 ) -> dict[str, Any]:
     """Compila, valida fail-closed e grava `bcb-credito.v1.json.gz` + `manifest.json`."""
     sgs_block = assemble_sgs_block(series_am, series_aa, min_months=min_months)
@@ -263,6 +393,16 @@ def build_snapshot_from_data(
     as_of_str = as_of or now_utc.date().isoformat()
     built_at = now_utc.isoformat().replace("+00:00", "Z")
 
+    cg_block: dict[str, Any] | None = None
+    if consumidor_gov_rows is not None:
+        cg_block = assemble_consumidor_gov_block(
+            consumidor_gov_rows,
+            periodo_dias=consumidor_gov_periodo_dias,
+            coleta_em=as_of_str,
+            min_empresas=min_consumidor_gov_empresas,
+            check_required_banks=check_required_consumidor_gov_banks,
+        )
+
     payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "dataset": DATASET_NAME,
@@ -272,8 +412,7 @@ def build_snapshot_from_data(
         "scale_index_x100": SCALE_INDEX_X100,
         "sgs": sgs_block,
         "rdr": rdr_block,
-        # Reservado para Fase 2 (#115): indicadores opcionais do Consumidor.gov.br.
-        "consumidor_gov_opcional": None,
+        "consumidor_gov_opcional": cg_block,
     }
     semantic_sha = compute_semantic_sha256(payload)
     raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -294,8 +433,11 @@ def build_snapshot_from_data(
         "sgs_series": {m.slug: {"am": m.sgs_am, "aa": m.sgs_aa} for m in SGS_MODALIDADES},
         "rdr_list_endpoint": "https://www3.bcb.gov.br/rdrweb/rest/ext/ranking",
         "rdr_file_endpoint": "https://www3.bcb.gov.br/rdrweb/rest/ext/ranking/arquivo",
-        "consumidor_gov_incluido": False,
+        "consumidor_gov_incluido": cg_block is not None,
     }
+    if cg_block is not None:
+        sources_dict["consumidor_gov_endpoint"] = CONSUMIDOR_GOV_RANKING_URL
+        sources_dict["consumidor_gov_periodo_dias"] = consumidor_gov_periodo_dias
 
     manifest: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -321,7 +463,7 @@ def build_snapshot_from_data(
         "rdr_trimestres": rdr_block["trimestres"],
         "rdr_ultimo_trimestre": rdr_block["trimestres"][-1],
         "total_instituicoes_rdr": len(rdr_block["instituicoes"]),
-        "total_empresas_consumidor_gov": 0,
+        "total_empresas_consumidor_gov": len(cg_block["empresas"]) if cg_block is not None else 0,
         "sources": sources_dict,
     }
     manifest_path = output_dir / "manifest.json"
@@ -340,11 +482,14 @@ def build_snapshot_live(
     min_instituicoes: int = DEFAULT_MIN_RDR_INSTITUICOES,
     max_archive_bytes: int = DEFAULT_MAX_ARCHIVE_BYTES,
     quarters_keep: int = RDR_QUARTERS_KEEP,
+    include_consumidor_gov: bool = True,
+    consumidor_gov_best_effort: bool = False,
 ) -> dict[str, Any]:
-    """Coleta dados ao vivo do BCB (SGS + RDR)."""
+    """Coleta dados ao vivo do BCB (SGS + RDR) e opcionalmente Consumidor.gov.br."""
     today = date.today()
     series_am: dict[str, dict[str, int]] = {}
     series_aa: dict[str, dict[str, int]] = {}
+    cg_rows: list[ConsumidorGovRawRow] | None = None
     with create_bcb_http_client() as client:
         for spec in SGS_MODALIDADES:
             print(f"[SGS] Baixando {spec.slug} (am={spec.sgs_am}, aa={spec.sgs_aa})...")
@@ -352,6 +497,18 @@ def build_snapshot_live(
             series_aa[spec.slug] = fetch_sgs_series(client, spec.sgs_aa, end_date=today)
         print(f"[RDR] Baixando últimos {quarters_keep} trimestres de Bancos e financeiras...")
         rdr_periods, rdr_rows = fetch_rdr_recent_quarters(client, keep=quarters_keep)
+        if include_consumidor_gov:
+            print("[CGOV] Baixando indicadores de bancos/pagamentos (últimos 365 dias)...")
+            try:
+                cg_rows = fetch_consumidor_gov_banking(client)
+            except Exception as exc:
+                if not consumidor_gov_best_effort:
+                    raise
+                print(
+                    f"[AVISO] Consumidor.gov.br indisponível ({exc}); "
+                    "mantendo consumidor_gov_opcional=null."
+                )
+                cg_rows = None
 
     manifest = build_snapshot_from_data(
         series_am=series_am,
@@ -363,13 +520,15 @@ def build_snapshot_live(
         min_months=min_months,
         min_instituicoes=min_instituicoes,
         max_archive_bytes=max_archive_bytes,
+        consumidor_gov_rows=cg_rows,
     )
     print(
         f"[OK] {ARCHIVE_FILENAME}: {manifest['archive_bytes']} bytes gzip "
         f"({manifest['json_bytes']} bytes JSON) | SGS: {manifest['sgs_start_ym']}.."
         f"{manifest['sgs_end_ym']} ({manifest['sgs_months_count']}m) | "
         f"RDR: {manifest['total_instituicoes_rdr']} instituições "
-        f"({manifest['rdr_ultimo_trimestre']})"
+        f"({manifest['rdr_ultimo_trimestre']}) | "
+        f"CGOV: {manifest['total_empresas_consumidor_gov']} empresas"
     )
     return manifest
 
@@ -377,7 +536,8 @@ def build_snapshot_live(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Compila snapshot offline BCB Crédito PF (SGS 10 modalidades + RDR trimestral)."
+            "Compila snapshot offline BCB Crédito PF "
+            "(SGS 10 modalidades + RDR trimestral + Consumidor.gov.br opcional)."
         )
     )
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -385,6 +545,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-months", type=int, default=DEFAULT_MIN_MONTHS)
     parser.add_argument("--min-instituicoes", type=int, default=DEFAULT_MIN_RDR_INSTITUICOES)
     parser.add_argument("--max-archive-bytes", type=int, default=DEFAULT_MAX_ARCHIVE_BYTES)
+    parser.add_argument(
+        "--no-consumidor-gov",
+        action="store_true",
+        help="Mantém consumidor_gov_opcional=null (modo Fase 1).",
+    )
+    parser.add_argument(
+        "--consumidor-gov-best-effort",
+        action="store_true",
+        help="Em caso de falha de rede na Senacon, mantém consumidor_gov_opcional=null.",
+    )
     args = parser.parse_args(argv)
 
     build_snapshot_live(
@@ -393,6 +563,8 @@ def main(argv: list[str] | None = None) -> int:
         min_months=args.min_months,
         min_instituicoes=args.min_instituicoes,
         max_archive_bytes=args.max_archive_bytes,
+        include_consumidor_gov=not args.no_consumidor_gov,
+        consumidor_gov_best_effort=args.consumidor_gov_best_effort,
     )
     return 0
 
