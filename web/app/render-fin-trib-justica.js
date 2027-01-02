@@ -1,5 +1,6 @@
 /** Renderizadores de domínio: Bancos/Dívidas, Tributário/Reforma e Acesso à Justiça/Pensão. */
 
+import { loadBcbCatalog } from "./bcb-catalog.js";
 import { getDomainEngine } from "./loaders.js";
 import { formatUnitPt, statusBadge } from "./render-utils.js";
 import {
@@ -85,8 +86,142 @@ export function renderFinanceiroResults() {
       evaluateRotativoConsignado,
       evaluateSuperendividamento,
       evaluateNegativacaoSpcSerasa,
+      evaluateJurosBancarios,
+      consultarInstituicaoBcbRdr,
     } = getDomainEngine("financeiro.js");
     const refDate = getSelectedRefDate();
+    if (mode === "juros_bancarios") {
+      const renderWithCat = (bcbCat) => {
+        const taxaVal = (el("fin-juros-taxa")?.value || "").trim();
+        const taxaAnualCcbVal = (el("fin-juros-taxa-anual-ccb")?.value || "").trim();
+        const parcelaRealVal = (el("fin-juros-parcela-real")?.value || "").trim();
+        const res = evaluateJurosBancarios(
+          appState.financeiroBundle,
+          appState.paramsBundle,
+          bcbCat,
+          {
+            modalidade: el("fin-juros-modalidade").value,
+            data_contratacao: el("fin-juros-data").value || "2026-06-15",
+            tipo_taxa_informada: el("fin-juros-tipo-taxa").value,
+            taxa_informada_pct: taxaVal || null,
+            periodicidade_taxa: el("fin-juros-periodicidade").value,
+            taxa_anual_contrato_pct: taxaAnualCcbVal || null,
+            valor_financiado: el("fin-juros-valor").value || "0.00",
+            numero_parcelas: Number(el("fin-juros-parcelas").value || 0),
+            parcelas_pagas: Number(el("fin-juros-pagas").value || 0),
+            parcela_real_contrato: parcelaRealVal || null,
+            dias_ate_primeira_parcela: Number(el("fin-juros-dias-1a").value || 30),
+            contrato_sem_taxa_expressa: el("fin-juros-sem-taxa").checked,
+          },
+          refDate,
+        );
+        const razaoTxt = res.razao_sobre_media_bcb ? `${res.razao_sobre_media_bcb}× média` : "N/D";
+        const kpisHtml = `
+          <div class="kpi-box highlight">
+            <span class="kpi-label">Sua taxa vs. BCB</span>
+            <span class="kpi-value">${esc(razaoTxt)}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Taxa informada</span>
+            <span class="kpi-value">${res.taxa_contrato_am_pct ? `${esc(res.taxa_contrato_am_pct)}% a.m.` : "Ausente"}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Média BCB (${esc(res.mes_referencia_bcb || "N/D")})</span>
+            <span class="kpi-value">${res.taxa_media_bcb_am_pct ? `${esc(res.taxa_media_bcb_am_pct)}% a.m.` : "N/D"}</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">${res.tipo_amortizacao === "rotativo" ? "Excesso mensal est." : "Impacto nominal total"}</span>
+            <span class="kpi-value">${esc(formatBrlStr(res.economia_total_nominal_estimada))}</span>
+          </div>
+        `;
+        const extraLines = [];
+        if (res.parcela_teorica_contrato && res.parcela_referencia_bcb) {
+          extraLines.push(
+            `<strong>Parcela teórica no contrato:</strong> ${esc(formatBrlStr(res.parcela_teorica_contrato))} · ` +
+              `<strong>Na média BCB:</strong> ${esc(formatBrlStr(res.parcela_referencia_bcb))} · ` +
+              `<strong>Diferença/mês:</strong> ${esc(formatBrlStr(res.economia_mensal_estimada))}<br/>` +
+              `<strong>Já pagas (nominal):</strong> ${esc(formatBrlStr(res.diferenca_nominal_pagas))} · ` +
+              `<strong>Vincendas (nominal):</strong> ${esc(formatBrlStr(res.economia_estimada_vincendas))}`,
+          );
+        }
+        if (res.divergencia_parcela_detectada) {
+          extraLines.push(
+            `<strong>Alerta de parcela real:</strong> diferença de ${esc(formatBrlStr(res.diferenca_parcela_real_vs_teorica))} — verifique IOF, tarifas ou seguro prestamista (Tema 972 STJ).`,
+          );
+        }
+        const pctBar = res.razao_sobre_media_bcb
+          ? Math.min(100, Math.max(4, Math.round((Number(res.razao_sobre_media_bcb) / 2.5) * 100)))
+          : 0;
+        const barHtml = res.razao_sobre_media_bcb
+          ? `<div style="margin:8px 0 6px"><div style="height:10px;border-radius:999px;background:var(--line);overflow:hidden"><div style="width:${pctBar}%;height:100%;background:${res.violacao_teto_regulatorio || res.enquadramento_tema_27 === "discrepancia_substancial" ? "var(--danger,#b91c1c)" : res.enquadramento_tema_27 === "discrepancia_relevante" ? "var(--warn,#b45309)" : "var(--blue,#1d4ed8)"}"></div></div><div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--ink-muted)"><span>0×</span><span>1,0× média</span><span>1,5×</span><span>2,0×</span><span>2,5×+</span></div></div>`
+          : "";
+        const extraHtml = `<div class="rule-row"><div class="program-head"><span class="program-name">Comparativo SGS ${res.sgs_codigo_am} (% a.m.) / ${res.sgs_codigo_aa} (% a.a.)</span><span class="program-amount">${esc(res.enquadramento_tema_27)}</span></div>${barHtml}<div style="font-size:0.86rem;color:var(--ink-secondary)">${extraLines.join("<br/>") || "Informe valor financiado e parcelas para estimar o impacto nominal em reais."}</div></div>`;
+        renderFinanceiroResultCard(
+          target,
+          "Auditoria de Juros vs. Média BCB (Tema 27 STJ)",
+          kpisHtml,
+          res,
+          extraHtml,
+        );
+      };
+      if (appState.bcbCatalog) {
+        renderWithCat(appState.bcbCatalog);
+      } else {
+        target.innerHTML = `<div class="sheet-header"><h2>Carregando séries oficiais do Banco Central…</h2></div>`;
+        loadBcbCatalog()
+          .then((cat) => {
+            if (el("fin-mode")?.value === "juros_bancarios") renderWithCat(cat);
+          })
+          .catch(() => {
+            if (el("fin-mode")?.value === "juros_bancarios") renderWithCat(null);
+          });
+      }
+      return;
+    }
+    if (mode === "ranking_bancos_bcb") {
+      const renderRdr = (bcbCat) => {
+        const res = consultarInstituicaoBcbRdr(bcbCat, {
+          consulta: el("fin-rdr-consulta").value || "itau",
+          porte: el("fin-rdr-porte").value || "todos",
+          limite: Number(el("fin-rdr-limite").value || 10),
+        });
+        const rowsHtml = res.resultados.length
+          ? `<div class="rule-row"><table style="width:100%;border-collapse:collapse;font-size:0.84rem"><thead><tr><th style="text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)">Instituição</th><th style="text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)">Porte</th><th style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)">Índice / 1M</th><th style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)">Procedentes</th><th style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)">Total</th><th style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)">Clientes CCS+SCR</th></tr></thead><tbody>${res.resultados.map((item) => `<tr><td style="padding:6px 4px;border-bottom:1px solid var(--line)"><strong>${esc(item.nome)}</strong>${item.cnpj8 ? ` <span class="mono" style="font-size:0.74rem;color:var(--ink-muted)">(${esc(item.cnpj8)})</span>` : ""}</td><td style="padding:6px 4px;border-bottom:1px solid var(--line)">${item.porte === "top15" ? "Top 15 / ≥4M" : "Demais"}</td><td style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)" class="mono">${item.indice_reclamacoes ? esc(item.indice_reclamacoes) : "N/D"}</td><td style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)" class="mono">${esc(item.reg_procedentes)}</td><td style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)" class="mono">${esc(item.total_reclamacoes)}</td><td style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)" class="mono">${Number(item.clientes_ccs_scr).toLocaleString("pt-BR")}</td></tr>`).join("")}</tbody></table></div>`
+          : `<div class="rule-row"><div style="font-size:0.86rem;color:var(--ink-secondary)">Nenhum resultado encontrado no BCB RDR para a busca informada.</div></div>`;
+        target.innerHTML = `
+          <div class="sheet-header">
+            <h2>Ranking de Bancos — BCB RDR</h2>
+            ${statusBadge(res.fonte_dados === "catalogo_local" ? "elegivel_com_ressalvas" : "pendente_analise_ou_prazo")}
+          </div>
+          <p style="margin:0 0 12px;color:var(--ink-primary);font-weight:500">${esc(res.resumo)}</p>
+          <div class="kpi-strip">
+            <div class="kpi-box highlight"><span class="kpi-label">Trimestre BCB RDR</span><span class="kpi-value">${esc(res.trimestre_referencia || "N/D")}</span></div>
+            <div class="kpi-box"><span class="kpi-label">Instituições</span><span class="kpi-value">${esc(res.total_encontrado)}</span></div>
+            <div class="kpi-box"><span class="kpi-label">Fonte</span><span class="kpi-value">BCB RDR (ODbL)</span></div>
+          </div>
+          ${rowsHtml}
+          <div class="rule-row" style="border-left:4px solid var(--blue)">
+            <div class="program-head"><span class="program-name">Qual canal usar?</span></div>
+            <div style="font-size:0.86rem;color:var(--ink-secondary)">${esc(res.orientacao_canais)}</div>
+          </div>
+          <p style="margin:8px 0 0;font-size:0.78rem;color:var(--ink-muted)"><strong>${esc(res.aviso_nao_comercial)}</strong></p>
+          <p style="margin:6px 0 0;font-size:0.76rem;color:var(--ink-muted)">${esc(res.aviso_legal)}</p>
+        `;
+      };
+      if (appState.bcbCatalog) {
+        renderRdr(appState.bcbCatalog);
+      } else {
+        target.innerHTML = `<div class="sheet-header"><h2>Carregando BCB RDR…</h2></div>`;
+        loadBcbCatalog()
+          .then((cat) => {
+            if (el("fin-mode")?.value === "ranking_bancos_bcb") renderRdr(cat);
+          })
+          .catch(() => {
+            if (el("fin-mode")?.value === "ranking_bancos_bcb") renderRdr(null);
+          });
+      }
+      return;
+    }
     if (mode === "pix_med") {
       const dataEventoVal = (el("fin-pix-data")?.value || "").trim();
       const res = evaluatePixMedBanco(
