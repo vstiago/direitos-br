@@ -1219,7 +1219,8 @@ def build_openapi_schema(
                 "Consulta offline por nome, alias curado ou CNPJ8 no ranking trimestral BCB RDR "
                 "(reclamações reguladas procedentes por milhão de clientes CCS/SCR — NÃO é taxa "
                 "de solução) e, quando disponível, indicadores de 365 dias do Consumidor.gov.br "
-                "(adesão voluntária, regra de 20 dias). Aviso não comercial obrigatório; Zero-PII."
+                "(adesão voluntária, sem denominador de clientes, regra de 20 dias). "
+                "Aviso não comercial obrigatório; Zero-PII."
             ),
             tag="Financeiro & Bancos",
             request_model="ConsultarInstituicaoBcbRdrInput",
