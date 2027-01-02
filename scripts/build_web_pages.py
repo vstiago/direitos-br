@@ -1424,7 +1424,8 @@ def _reference_entries_for_slug(
                 "BCB RDR (licença ODbL): mede reclamações reguladas procedentes por milhão de "
                 "clientes (CCS/SCR) por trimestre - não representa taxa de solução.",
                 "Consumidor.gov.br (Senacon/MJSP, 365 dias): solução, satisfação (1-5), prazo "
-                "e resposta; adesão voluntária e sem ponderação por número de clientes.",
+                "e resposta; adesão voluntária, sem ponderação por clientes e não avaliadas "
+                "após 20 dias contam como 'Resolvidas'.",
                 "Canal prioritário: descumprimento de norma BCB -> Ouvidoria + BCB RDR; "
                 "taxa livre (Tema 27 STJ) -> Portabilidade + Consumidor.gov.br.",
             ],
