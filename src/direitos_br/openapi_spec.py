@@ -25,7 +25,12 @@ from direitos_br.domains.consumidor.models import (
     CdcResult,
 )
 from direitos_br.domains.consumidor.params import ConsumidorParams
+from direitos_br.domains.financeiro.catalog.models import BcbCatalogStatus
 from direitos_br.domains.financeiro.models import (
+    ConsultarInstituicaoBcbRdrInput,
+    ConsultarInstituicaoBcbRdrResult,
+    JurosBancariosInput,
+    JurosBancariosResult,
     NegativacaoInput,
     NegativacaoResult,
     PixMedBancoInput,
@@ -225,6 +230,12 @@ _REF_DATE_PARAM: dict[str, Any] = {
 }
 
 
+_CATALOG_UNAVAILABLE_RESPONSE: dict[str, Any] = {
+    "description": "Catálogo offline BCB indisponível ou corrompido.",
+    "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}},
+}
+
+
 def _post_operation(
     *,
     operation_id: str,
@@ -233,7 +244,19 @@ def _post_operation(
     tag: str,
     request_model: str,
     response_model: str,
+    extra_responses: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    responses: dict[str, Any] = {
+        "200": {
+            "description": "Resultado determinístico calculado sem persistência nem PII.",
+            "content": {
+                "application/json": {"schema": {"$ref": f"#/components/schemas/{response_model}"}}
+            },
+        },
+        **_ERROR_RESPONSES,
+    }
+    if extra_responses:
+        responses.update(extra_responses)
     return {
         "post": {
             "operationId": operation_id,
@@ -249,17 +272,7 @@ def _post_operation(
                     }
                 },
             },
-            "responses": {
-                "200": {
-                    "description": "Resultado determinístico calculado sem persistência nem PII.",
-                    "content": {
-                        "application/json": {
-                            "schema": {"$ref": f"#/components/schemas/{response_model}"}
-                        }
-                    },
-                },
-                **_ERROR_RESPONSES,
-            },
+            "responses": responses,
         }
     }
 
@@ -313,6 +326,8 @@ def build_openapi_schema(
         RotativoConsignadoInput,
         SuperendividamentoInput,
         NegativacaoInput,
+        JurosBancariosInput,
+        ConsultarInstituicaoBcbRdrInput,
         IrDoencaGraveInput,
         IrpfAnualInput,
         CashbackReformaInput,
@@ -335,6 +350,7 @@ def build_openapi_schema(
         TributarioParamsResponse,
         JusticaParamsResponse,
         AneelCatalogStatus,
+        BcbCatalogStatus,
         SaudeCatalogStatus,
         ErrorResponse,
         CheckupReport,
@@ -381,6 +397,8 @@ def build_openapi_schema(
         RotativoConsignadoResult,
         SuperendividamentoResult,
         NegativacaoResult,
+        JurosBancariosResult,
+        ConsultarInstituicaoBcbRdrResult,
         IrDoencaGraveResult,
         IrpfAnualResult,
         CashbackReformaResult,
@@ -1178,6 +1196,53 @@ def build_openapi_schema(
             request_model="NegativacaoInput",
             response_model="NegativacaoResult",
         ),
+        "/api/v1/financeiro/juros-bancarios": _post_operation(
+            operation_id="postFinanceiroJurosBancarios",
+            summary="Auditoria de juros bancários PF vs. média BCB SGS (Tema 27 STJ)",
+            description=(
+                "Compara taxa contratada (10 modalidades SGS PF desde 2011-03) com a média BCB "
+                "da competência, separando juros remuneratórios puros de CET/TIR "
+                "(guarda preliminar_cet_ou_estimada), Tabela Price com carência, Súmulas "
+                "382/530/539/541, Tema 972 e teto de 8% a.m. no cheque especial (Res. CMN nº "
+                "4.765/2019, art. 3º; vigência em 06/01/2020 conforme art. 7º). Zero-PII; sem "
+                "DataJud/CNJ."
+            ),
+            tag="Financeiro & Bancos",
+            request_model="JurosBancariosInput",
+            response_model="JurosBancariosResult",
+            extra_responses={"503": _CATALOG_UNAVAILABLE_RESPONSE},
+        ),
+        "/api/v1/financeiro/bcb-rdr": _post_operation(
+            operation_id="postFinanceiroBcbRdr",
+            summary="Consulta ranking público BCB RDR (+ Consumidor.gov.br opcional)",
+            description=(
+                "Consulta offline por nome, alias curado ou CNPJ8 no ranking trimestral BCB RDR "
+                "(reclamações reguladas procedentes por milhão de clientes CCS/SCR — NÃO é taxa "
+                "de solução) e, quando disponível, indicadores de 365 dias do Consumidor.gov.br "
+                "(adesão voluntária, regra de 20 dias). Aviso não comercial obrigatório; Zero-PII."
+            ),
+            tag="Financeiro & Bancos",
+            request_model="ConsultarInstituicaoBcbRdrInput",
+            response_model="ConsultarInstituicaoBcbRdrResult",
+            extra_responses={"503": _CATALOG_UNAVAILABLE_RESPONSE},
+        ),
+        "/api/v1/financeiro/bcb/status": {
+            "get": {
+                "operationId": "getFinanceiroBcbStatus",
+                "summary": "Status e integridade do catálogo offline BCB Crédito PF (ODbL)",
+                "tags": ["Financeiro & Bancos"],
+                "responses": {
+                    "200": {
+                        "description": "Metadados do catálogo local (sem expor caminho de disco).",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/BcbCatalogStatus"}
+                            }
+                        },
+                    }
+                },
+            }
+        },
         "/api/v1/tributario/params": {
             "get": {
                 "operationId": "getTributarioParams",

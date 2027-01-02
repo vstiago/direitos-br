@@ -176,6 +176,9 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/financeiro/rotativo-consignado`
 - `POST /api/v1/financeiro/superendividamento`
 - `POST /api/v1/financeiro/negativacao`
+- `POST /api/v1/financeiro/juros-bancarios`
+- `POST /api/v1/financeiro/bcb-rdr`
+- `GET /api/v1/financeiro/bcb/status`
 - `direitos://financeiro/bcb/status` *(MCP resource; offline BCB SGS/RDR snapshot status)*
 - `GET /api/v1/tributario/params?data_referencia=YYYY-MM-DD`
 - `POST /api/v1/tributario/ir-doenca-grave`
