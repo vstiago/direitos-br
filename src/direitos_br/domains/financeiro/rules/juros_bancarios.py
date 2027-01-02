@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from pathlib import Path
 from typing import Literal
@@ -450,33 +449,43 @@ def evaluate_juros_bancarios(
                 resumo="Limita os juros remuneratórios do cheque especial PF a 8,00% ao mês.",
             )
         )
-        if taxa_c_am_raw is not None and inp.tipo_taxa_informada == "juros_remuneratorios":
-            violacao_teto = taxa_c_am_raw > teto_reg_am
-        elif taxa_c_am_raw is not None and taxa_c_am_raw > teto_reg_am:
+        excede_teto_cheque = False
+        if taxa_c_am_raw is not None:
+            if (
+                inp.periodicidade_taxa == "anual"
+                and inp.tipo_taxa_informada != "estimada_pela_parcela"
+                and inp.taxa_informada_pct is not None
+            ):
+                excede_teto_cheque = inp.taxa_informada_pct > jb.cheque_especial_teto_aa
+            else:
+                excede_teto_cheque = taxa_c_am_raw > teto_reg_am
+        if excede_teto_cheque and inp.tipo_taxa_informada == "juros_remuneratorios":
+            violacao_teto = True
+        elif excede_teto_cheque:
             ressalvas.append(
                 "O valor informado supera 8,00% a.m., mas como se trata de CET/estimativa confirme "
                 "a taxa de juros pura (o limite da Res. CMN 4.765 aplica-se aos juros)."
             )
     elif inp.modalidade == "consignado_inss":
-        teto_reg_am = rc.inss_teto_juros_emprestimo_am
-        if (
-            taxa_c_am_raw is not None
-            and inp.tipo_taxa_informada == "juros_remuneratorios"
-            and taxa_c_am_raw > teto_reg_am
-        ):
-            violacao_teto = True
+        if inp.data_contratacao >= params.meta.effective_from:
+            teto_reg_am = rc.inss_teto_juros_emprestimo_am
+            if (
+                taxa_c_am_raw is not None
+                and inp.tipo_taxa_informada == "juros_remuneratorios"
+                and taxa_c_am_raw > teto_reg_am
+            ):
+                violacao_teto = True
+            elif taxa_c_am_raw is not None and taxa_c_am_raw <= teto_reg_am:
+                ressalvas.append(
+                    f"No consignado INSS, taxas dentro do teto regulamentar ({teto_reg_am}% a.m.) "
+                    "dificilmente são consideradas abusivas pelo Judiciário."
+                )
+        else:
             ressalvas.append(
-                f"Comparação feita contra o teto CNPS/INSS vigente ({teto_reg_am}% a.m.); "
-                "confirme o teto exato vigente na data histórica da contratação."
-            )
-        elif (
-            taxa_c_am_raw is not None
-            and taxa_c_am_raw <= teto_reg_am
-            and inp.data_contratacao >= date(2025, 1, 1)
-        ):
-            ressalvas.append(
-                f"No consignado INSS, taxas dentro do teto regulamentar ({teto_reg_am}% a.m.) "
-                "dificilmente são consideradas abusivas pelo Judiciário."
+                f"Contrato anterior à vigência da tabela CNPS/INSS carregada "
+                f"({params.meta.effective_from.isoformat()}); não foi aplicado retroativamente o "
+                f"teto vigente ({rc.inss_teto_juros_emprestimo_am}% a.m.). Verifique o teto "
+                "CNPS/INSS em vigor na data da contratação."
             )
     elif inp.modalidade in ("cartao_rotativo", "cartao_parcelado"):
         ressalvas.append(

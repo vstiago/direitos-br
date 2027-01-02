@@ -215,11 +215,41 @@ def test_regulatory_caps_cheque_especial_and_inss() -> None:
     assert "Art. 3º" in cmn_4765.dispositivo
     assert "art. 7º" in cmn_4765.dispositivo
 
-    # Consignado INSS acima do teto CNPS.
+    # Cheque especial anual exato no teto (151,82% a.a.) -> conforme (sem falso positivo).
+    aa_ok = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2026, 6, 15),
+            periodicidade_taxa="anual",
+            taxa_informada_pct=Decimal("151.82"),
+            taxa_media_bcb_manual_am_pct=Decimal("7.50"),
+            valor_financiado=Decimal("2000.00"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert aa_ok.violacao_teto_regulatorio is False
+    assert aa_ok.enquadramento_tema_27 != "teto_regulatorio_excedido"
+
+    # Cheque especial anual acima do teto (151,83% a.a.) -> violação objetiva.
+    aa_over = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="cheque_especial",
+            data_contratacao=date(2026, 6, 15),
+            periodicidade_taxa="anual",
+            taxa_informada_pct=Decimal("151.83"),
+            taxa_media_bcb_manual_am_pct=Decimal("7.50"),
+            valor_financiado=Decimal("2000.00"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert aa_over.violacao_teto_regulatorio is True
+    assert aa_over.enquadramento_tema_27 == "teto_regulatorio_excedido"
+
+    # Consignado INSS vigente (>= effective_from 2026-10-26) acima do teto CNPS.
     inss_over = run_juros_bancarios(
         JurosBancariosInput(
             modalidade="consignado_inss",
-            data_contratacao=date(2026, 6, 15),
+            data_contratacao=date(2026, 11, 1),
             taxa_informada_pct=Decimal("2.10"),
             taxa_media_bcb_manual_am_pct=Decimal("1.75"),
         ),
@@ -227,6 +257,21 @@ def test_regulatory_caps_cheque_especial_and_inss() -> None:
     )
     assert inss_over.violacao_teto_regulatorio is True
     assert inss_over.enquadramento_tema_27 == "teto_regulatorio_excedido"
+
+    # Consignado INSS histórico (ex.: 2022-06-15 a 2,10% a.m.) não deve acusar violação retroativa.
+    inss_hist = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade="consignado_inss",
+            data_contratacao=date(2022, 6, 15),
+            taxa_informada_pct=Decimal("2.10"),
+            taxa_media_bcb_manual_am_pct=Decimal("1.95"),
+        ),
+        reference_date=date(2026, 11, 1),
+    )
+    assert inss_hist.violacao_teto_regulatorio is False
+    assert inss_hist.teto_regulatorio_am_pct is None
+    assert inss_hist.enquadramento_tema_27 != "teto_regulatorio_excedido"
+    assert any("CNPS/INSS" in r and "retroativamente" in r for r in inss_hist.ressalvas)
 
 
 def test_consultar_instituicao_bcb_rdr_and_missing_catalog_and_zero_pii(tmp_path: Path) -> None:
