@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -22,12 +23,16 @@ from direitos_br.domains.consumidor.models import (
     CdcInput,
 )
 from direitos_br.domains.financeiro.engine import (
+    run_consultar_instituicao_bcb_rdr,
+    run_juros_bancarios,
     run_negativacao_spc_serasa,
     run_pix_med_banco,
     run_rotativo_consignado,
     run_superendividamento,
 )
 from direitos_br.domains.financeiro.models import (
+    ConsultarInstituicaoBcbRdrInput,
+    JurosBancariosInput,
     NegativacaoInput,
     PixMedBancoInput,
     RotativoConsignadoInput,
@@ -450,6 +455,117 @@ def _eval_negativacao(answers: dict[str, Any], ref_date: date | None) -> str:
         ],
         web_slug="negativacao",
         step=res.passos_acao[0].acao if res.passos_acao else None,
+    )
+
+
+_YM_BOT_RE = re.compile(r"^(199[0-9]|20[0-9]{2}|2100)-(0[1-9]|1[0-2])$")
+
+
+def _is_valid_mes_contrato(raw: str) -> bool:
+    txt = raw.strip().lower()
+    return txt == "padrao" or bool(_YM_BOT_RE.match(txt))
+
+
+def _eval_juros_bancarios(answers: dict[str, Any], ref_date: date | None) -> str:
+    raw_mes = str(answers.get("mes_contrato", "padrao")).strip()
+    usou_padrao = raw_mes.lower() == "padrao"
+    if usou_padrao:
+        data_contr = date(2026, 6, 15)
+    else:
+        m = _YM_BOT_RE.match(raw_mes)
+        if not m:
+            return format_bot_result(
+                "Auditoria de Juros (BCB SGS / Tema 27)",
+                f"Competência inválida: '{raw_mes}'. Envie no formato AAAA-MM (ex.: 2024-06).",
+                [
+                    "Use o comando /juros novamente ou informe um mês válido "
+                    "entre 1990-01 e 2100-12."
+                ],
+                web_slug="juros-bancarios",
+            )
+        data_contr = date(int(m.group(1)), int(m.group(2)), 15)
+    tipo_raw = str(answers.get("tipo_taxa", "juros_puros"))
+    tipo_taxa = "juros_remuneratorios" if tipo_raw == "juros_puros" else "cet"
+    res = run_juros_bancarios(
+        JurosBancariosInput(
+            modalidade=str(answers["modalidade"]),  # type: ignore[arg-type]
+            data_contratacao=data_contr,
+            tipo_taxa_informada=tipo_taxa,  # type: ignore[arg-type]
+            taxa_informada_pct=answers["taxa_mensal"],
+        ),
+        reference_date=ref_date,
+    )
+    if res.fonte_dados_bcb == "catalogo_nao_baixado":
+        return format_bot_result(
+            "Auditoria de Juros (BCB SGS / Tema 27)",
+            "Catálogo offline do Banco Central indisponível no momento.",
+            ["Execute `direitos-br data sync bcb` ou use a calculadora web offline."],
+            web_slug="juros-bancarios",
+        )
+    mes_label = f"{res.mes_referencia_bcb} (padrão)" if usou_padrao else f"{res.mes_referencia_bcb}"
+    lines = [
+        f"Contrato: {res.taxa_contrato_am_pct}% a.m. | Média BCB ({mes_label}): "
+        f"{res.taxa_media_bcb_am_pct}% a.m.",
+        f"Razão: {res.razao_sobre_media_bcb or 'N/D'}x | "
+        f"Faixa Tema 27: {res.enquadramento_tema_27}",
+    ]
+    alert = (
+        "CET/estimativa inclui IOF, tarifas e seguros — confirme juros puros na CCB "
+        "(guarda preliminar)."
+        if tipo_taxa != "juros_remuneratorios"
+        else "BCB SGS mede juros remuneratórios puros (sem IOF/tarifas/seguros)."
+    )
+    return format_bot_result(
+        "Auditoria de Juros (BCB SGS / Tema 27)",
+        res.resumo,
+        lines,
+        web_slug="juros-bancarios",
+        alert=alert,
+        step=res.passos_acao[0].acao if res.passos_acao else None,
+        citation="STJ Tema 27 (REsp 1.061.530/RS); Res. CMN nº 4.765/2019, art. 3º",
+    )
+
+
+def _eval_bcb_rdr(answers: dict[str, Any], _ref_date: date | None) -> str:
+    consulta = str(answers["consulta"]).strip()
+    res = run_consultar_instituicao_bcb_rdr(
+        ConsultarInstituicaoBcbRdrInput(consulta=consulta, porte="todos", limite=3)
+    )
+    if res.fonte_dados == "catalogo_nao_baixado":
+        return format_bot_result(
+            "Ranking de Bancos (BCB RDR)",
+            "Catálogo offline BCB RDR indisponível no momento.",
+            ["Execute `direitos-br data sync bcb` ou consulte a página web offline."],
+            web_slug="ranking-bancos-bcb",
+        )
+    lines: list[str] = []
+    for item in res.resultados[:2]:
+        idx_str = f"{item.indice_reclamacoes}" if item.indice_reclamacoes is not None else "N/D"
+        lines.append(
+            f"• {item.nome}: {idx_str}/1M clientes (proc.: {item.reg_procedentes}, "
+            f"total: {item.total_reclamacoes})"
+        )
+    if res.consumidor_gov_disponivel and res.resultados_consumidor_gov:
+        cg = res.resultados_consumidor_gov[0]
+        sol = f"{cg.indice_solucao_pct}%" if cg.indice_solucao_pct is not None else "N/D"
+        sat = f"{cg.indice_satisfacao}/5" if cg.indice_satisfacao is not None else "N/D"
+        lines.append(f"• Consumidor.gov (365d): {cg.nome_fantasia} — solução {sol}, sat. {sat}")
+    aviso = (
+        "Aviso não comercial: NÃO faz recomendação comercial nem juízo difamatório. "
+        "BCB RDR mede reclamações procedentes/1M clientes (NÃO taxa de solução)."
+    )
+    if res.consumidor_gov_disponivel:
+        aviso += (
+            " Consumidor.gov: adesão voluntária, sem denominador de clientes e regra de "
+            "20 dias ('Resolvidas')."
+        )
+    return format_bot_result(
+        "Ranking de Bancos (BCB RDR)",
+        res.resumo,
+        lines,
+        web_slug="ranking-bancos-bcb",
+        alert=aviso,
+        step="Norma BCB -> Ouvidoria + BCB RDR; taxa livre -> Portabilidade + Consumidor.gov.br.",
     )
 
 
@@ -1211,6 +1327,89 @@ DOMAIN_FLOWS: tuple[FlowSpec, ...] = (
             ),
         ),
         evaluate=_eval_negativacao,
+    ),
+    FlowSpec(
+        flow_id="juros_bancarios",
+        category_id="financeiro",
+        button_label="Juros BCB (Tema 27)",
+        title="Auditoria de Juros PF (BCB SGS / Tema 27)",
+        web_slug="juros-bancarios",
+        commands=("/juros", "/juros_bancarios", "/juros-bancarios"),
+        questions=(
+            QuestionSpec(
+                "modalidade",
+                "Qual modalidade de crédito pessoa física?",
+                "choice",
+                options=(
+                    ("veiculos_pf", "Veículos PF"),
+                    ("pessoal_nao_consignado", "Crédito pessoal"),
+                    ("consignado_inss", "Consignado INSS"),
+                    ("consignado_publico", "Consig. público"),
+                    ("consignado_privado", "Consig. CLT"),
+                    ("cheque_especial", "Cheque especial"),
+                    ("cartao_rotativo", "Cartão rotativo"),
+                    ("cartao_parcelado", "Cartão parcelado"),
+                    ("outros_bens_pf", "Outros bens"),
+                ),
+            ),
+            QuestionSpec(
+                "mes_contrato",
+                "Qual o mês/ano da contratação? (envie AAAA-MM ou escolha abaixo)",
+                "text",
+                options=(
+                    ("2026-06", "Jun/2026"),
+                    ("2025-06", "Jun/2025"),
+                    ("2024-06", "Jun/2024"),
+                    ("padrao", "Usar Jun/2026"),
+                ),
+                text_validator=_is_valid_mes_contrato,
+                validation_hint=(
+                    "Envie o mês/ano no formato `AAAA-MM` (ex.: `2024-06`) ou toque em um botão."
+                ),
+            ),
+            QuestionSpec(
+                "taxa_mensal",
+                "Qual a taxa mensal cobrada (% a.m.)? Ex.: 2,5 ou 9,5",
+                "decimal",
+                options=(("1.90", "1,9% a.m."), ("3.50", "3,5% a.m."), ("9.50", "9,5% a.m.")),
+                min_decimal=Decimal("0.00"),
+                max_decimal=Decimal("100.00"),
+            ),
+            QuestionSpec(
+                "tipo_taxa",
+                "Essa taxa é de juros puros da CCB ou CET/estimativa (inclui IOF/tarifas)?",
+                "choice",
+                options=(
+                    ("juros_puros", "Juros puros (CCB)"),
+                    ("cet_ou_estimada", "CET ou estimativa"),
+                ),
+            ),
+        ),
+        evaluate=_eval_juros_bancarios,
+    ),
+    FlowSpec(
+        flow_id="bcb_rdr",
+        category_id="financeiro",
+        button_label="Ranking Bancos BCB",
+        title="Ranking de Bancos (BCB RDR)",
+        web_slug="ranking-bancos-bcb",
+        commands=("/bancos", "/bcb", "/rdr"),
+        questions=(
+            QuestionSpec(
+                "consulta",
+                "Qual banco/financeira quer consultar? (Zero-PII: NÃO envie CPF, agência ou conta)",
+                "text",
+                options=(
+                    ("itau", "Itaú"),
+                    ("nubank", "Nubank"),
+                    ("caixa", "Caixa"),
+                    ("bb", "Banco do Brasil"),
+                    ("bradesco", "Bradesco"),
+                    ("santander", "Santander"),
+                ),
+            ),
+        ),
+        evaluate=_eval_bcb_rdr,
     ),
     FlowSpec(
         flow_id="ir_doenca",

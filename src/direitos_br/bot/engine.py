@@ -234,10 +234,12 @@ CATEGORIES: dict[str, CategorySpec] = {
         button_label="Bancos, Pix & Dívida",
         title="Bancos, Pix MED, Dívidas & Nome Sujo",
         description=(
-            "Pix MED 2.0/Fraudes, Rotativo 100%/Consignado, Superendividamento e SPC/Serasa."
+            "Pix MED 2.0, Juros BCB (Tema 27), Ranking BCB RDR, Rotativo, Dívidas e SPC/Serasa."
         ),
         items=(
             ("flow:pix_med", "Pix MED & Fraudes"),
+            ("flow:juros_bancarios", "Juros BCB (Tema 27)"),
+            ("flow:bcb_rdr", "Ranking Bancos BCB"),
             ("flow:rotativo", "Rotativo & Consig."),
             ("flow:superendiv", "Superendividamento"),
             ("flow:negativacao", "Negativação SPC"),
@@ -288,6 +290,13 @@ def _validation_hint_for_question(q: QuestionSpec) -> str:
         return "Escolha uma das opções acima (toque no botão ou digite o número)."
     if q.kind == "int":
         return f"Informe um número inteiro entre {q.min_int} e {q.max_int}."
+    if q.kind == "text":
+        if q.validation_hint:
+            return q.validation_hint
+        return (
+            "Envie um texto válido entre 2 e 120 caracteres "
+            "(sem dados pessoais ou caracteres de controle)."
+        )
     if q.min_decimal is not None and q.max_decimal is not None:
         return (
             f"Informe um valor válido entre {q.min_decimal} e {q.max_decimal} "

@@ -45,13 +45,15 @@ class QuestionSpec:
 
     key: str
     prompt: str
-    kind: Literal["choice", "decimal", "int", "yes_no"]
+    kind: Literal["choice", "decimal", "int", "yes_no", "text"]
     options: tuple[tuple[str, str], ...] = ()
     min_int: int = 0
     max_int: int = 1_000_000
     min_decimal: Decimal | None = None
     max_decimal: Decimal | None = None
     condition: Callable[[dict[str, Any]], bool] | None = None
+    text_validator: Callable[[str], bool] | None = None
+    validation_hint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -215,6 +217,16 @@ def parse_question_answer(
     if q.kind == "int":
         parsed_int = parse_nonneg_int(raw, min_val=q.min_int, max_val=q.max_int)
         return (parsed_int is not None), parsed_int
+
+    if q.kind == "text":
+        if re.search(r"[\x00-\x1f\x7f]", raw):
+            return False, None
+        cleaned = raw.strip()
+        if not (2 <= len(cleaned) <= 120):
+            return False, None
+        if q.text_validator is not None and not q.text_validator(cleaned):
+            return False, None
+        return True, cleaned
 
     # q.kind == "choice"
     raw_low = raw.lower()

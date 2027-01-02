@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from starlette.testclient import TestClient
 
 from direitos_br import __version__
@@ -1013,6 +1014,9 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/financeiro/rotativo-consignado",
             "/api/v1/financeiro/superendividamento",
             "/api/v1/financeiro/negativacao",
+            "/api/v1/financeiro/juros-bancarios",
+            "/api/v1/financeiro/bcb-rdr",
+            "/api/v1/financeiro/bcb/status",
             "/api/v1/tributario/params",
             "/api/v1/tributario/ir-doenca-grave",
             "/api/v1/tributario/irpf-anual",
@@ -1028,7 +1032,7 @@ def test_openapi_schema_and_docs_endpoints() -> None:
             "/api/v1/transito-ctb",
             "/api/v1/prioridades-meia-entrada",
         }
-        assert len(spec["paths"]) == 66
+        assert len(spec["paths"]) == 69
         assert expected_paths.issubset(set(spec["paths"].keys()))
         schemas = spec["components"]["schemas"]
         assert schemas["SalarioLiquidoInput"]["additionalProperties"] is False
@@ -1207,3 +1211,135 @@ def test_v023_mobilidade_cidadania_http_endpoints_and_zero_pii() -> None:
         )
         assert r_pii_prio.status_code == 422
         assert "CIP-SECRET" not in r_pii_prio.text
+
+
+def test_financeiro_bcb_rest_and_openapi_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = create_http_app(serve_web=False)
+    with TestClient(app) as client:
+        # Discovery map
+        root = client.get("/")
+        assert root.status_code == 200
+        endpoints = root.json()["endpoints"]
+        assert endpoints["financeiro_juros_bancarios"] == "/api/v1/financeiro/juros-bancarios"
+        assert endpoints["financeiro_bcb_rdr"] == "/api/v1/financeiro/bcb-rdr"
+        assert endpoints["financeiro_bcb_status"] == "/api/v1/financeiro/bcb/status"
+
+        # OpenAPI spec presence & response codes
+        spec = client.get("/openapi.json").json()
+        paths = spec["paths"]
+        assert "503" in paths["/api/v1/financeiro/juros-bancarios"]["post"]["responses"]
+        assert "422" in paths["/api/v1/financeiro/juros-bancarios"]["post"]["responses"]
+        assert "503" in paths["/api/v1/financeiro/bcb-rdr"]["post"]["responses"]
+        assert "422" in paths["/api/v1/financeiro/bcb-rdr"]["post"]["responses"]
+        assert "200" in paths["/api/v1/financeiro/bcb/status"]["get"]["responses"]
+
+        # GET status (redacts filesystem path)
+        st = client.get("/api/v1/financeiro/bcb/status")
+        assert st.status_code == 200
+        st_json = st.json()
+        assert st_json["disponivel"] is True
+        assert st_json["data_dir"] == "[local]"
+        assert st_json["total_modalidades"] == 10
+        assert st_json["total_instituicoes_rdr"] == 221
+
+        # POST juros-bancarios happy path
+        jb = client.post(
+            "/api/v1/financeiro/juros-bancarios?data_referencia=2026-11-01",
+            json={
+                "modalidade": "veiculos_pf",
+                "data_contratacao": "2026-06-15",
+                "taxa_informada_pct": "3.50",
+                "valor_financiado": "30000.00",
+                "numero_parcelas": 48,
+            },
+        )
+        assert jb.status_code == 200
+        jb_json = jb.json()
+        assert jb_json["fonte_dados_bcb"] == "catalogo_local"
+        assert jb_json["enquadramento_tema_27"] == "discrepancia_relevante"
+
+        # POST bcb-rdr happy path (Phase 2 snapshot with Consumidor.gov.br)
+        rdr = client.post("/api/v1/financeiro/bcb-rdr", json={"consulta": "itau", "limite": 5})
+        assert rdr.status_code == 200
+        rdr_json = rdr.json()
+        assert rdr_json["fonte_dados"] == "catalogo_local"
+        assert rdr_json["total_encontrado"] >= 1
+        assert "NÃO faz recomendação comercial" in rdr_json["aviso_nao_comercial"]
+        assert rdr_json["consumidor_gov_disponivel"] is True
+        assert "voluntária" in rdr_json["aviso_metodologico_consumidor_gov"]
+
+        # Zero-PII 422 rejections (must not echo secrets)
+        jb_pii = client.post(
+            "/api/v1/financeiro/juros-bancarios",
+            json={
+                "modalidade": "veiculos_pf",
+                "taxa_informada_pct": "2.50",
+                "cpf": "12345678900",
+                "nome": "MARIA SECRET",
+            },
+        )
+        assert jb_pii.status_code == 422
+        assert "12345678900" not in jb_pii.text
+        assert "MARIA SECRET" not in jb_pii.text
+
+        rdr_pii = client.post(
+            "/api/v1/financeiro/bcb-rdr",
+            json={"consulta": "itau", "cpf": "98765432100"},
+        )
+        assert rdr_pii.status_code == 422
+        assert "98765432100" not in rdr_pii.text
+
+        # Invalid input 422
+        rdr_bad = client.post("/api/v1/financeiro/bcb-rdr", json={"consulta": "x"})
+        assert rdr_bad.status_code == 422
+
+        # 503 when BCB catalog is unavailable (and no manual rate provided)
+        monkeypatch.setattr(
+            "direitos_br.http_app.run_juros_bancarios",
+            lambda profile, reference_date=None: _juros_unavailable_stub(profile, reference_date),
+        )
+        monkeypatch.setattr(
+            "direitos_br.http_app.run_consultar_instituicao_bcb_rdr",
+            lambda profile: _rdr_unavailable_stub(profile),
+        )
+        assert (
+            client.post(
+                "/api/v1/financeiro/juros-bancarios",
+                json={"modalidade": "veiculos_pf", "taxa_informada_pct": "2.50"},
+            ).status_code
+            == 503
+        )
+        assert (
+            client.post(
+                "/api/v1/financeiro/juros-bancarios",
+                json={
+                    "modalidade": "veiculos_pf",
+                    "taxa_informada_pct": "2.50",
+                    "taxa_media_bcb_manual_am_pct": "2.00",
+                },
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post("/api/v1/financeiro/bcb-rdr", json={"consulta": "itau"}).status_code == 503
+        )
+
+
+def _juros_unavailable_stub(profile: Any, reference_date: Any) -> Any:
+    from pathlib import Path
+
+    from direitos_br.domains.financeiro import run_juros_bancarios as real_run
+
+    return real_run(
+        profile,
+        reference_date=reference_date,
+        data_dir=Path("/tmp/direitos-br-missing-bcb-catalog-test"),
+    )
+
+
+def _rdr_unavailable_stub(profile: Any) -> Any:
+    from pathlib import Path
+
+    from direitos_br.domains.financeiro import run_consultar_instituicao_bcb_rdr as real_run
+
+    return real_run(profile, data_dir=Path("/tmp/direitos-br-missing-bcb-catalog-test"))
