@@ -6,6 +6,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import re
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -78,12 +79,9 @@ def assemble_sgs_block(
     min_months: int = DEFAULT_MIN_MONTHS,
 ) -> dict[str, Any]:
     """Alinha as 10 duplas de séries mensais/anuais em arrays posicionais e valida invariantes."""
-    all_yms: set[str] = set()
     for spec in SGS_MODALIDADES:
         if spec.slug not in series_am or spec.slug not in series_aa:
             raise ValueError(f"Série SGS obrigatória ausente: {spec.slug}.")
-        all_yms.update(series_am[spec.slug].keys())
-        all_yms.update(series_aa[spec.slug].keys())
 
     # Usa o último mês onde ao menos todas as séries mensais tenham dado (evita ponta parcial).
     common_am_yms = set.intersection(*(set(series_am[s.slug].keys()) for s in SGS_MODALIDADES))
@@ -145,7 +143,7 @@ def assemble_sgs_block(
             i_m = Decimal(am_v) / Decimal(SCALE_RATE_BPS * 100)
             calc_aa_pct = ((Decimal("1") + i_m) ** 12 - Decimal("1")) * Decimal("100")
             actual_aa_pct = Decimal(aa_v) / Decimal(SCALE_RATE_BPS)
-            tol_pp = max(Decimal("3.5"), actual_aa_pct * Decimal("0.06"))
+            tol_pp = max(Decimal("1.5"), actual_aa_pct * Decimal("0.03"))
             if abs(calc_aa_pct - actual_aa_pct) > tol_pp:
                 raise ValueError(
                     f"Inconsistência mensal/anual em {spec.slug}/{ym}: "
@@ -169,6 +167,9 @@ def assemble_sgs_block(
     }
 
 
+_DESATIVADO_RE = re.compile(r"\bDESATIVAD[OA]S?\b")
+
+
 def assemble_rdr_block(
     periods: list[RdrPeriodRef],
     raw_rows: list[RdrRawRow],
@@ -183,16 +184,34 @@ def assemble_rdr_block(
     latest_q = trimestres[-1]
     q_pos = {label: i for i, label in enumerate(trimestres)}
 
-    grouped: dict[str, list[RdrRawRow]] = {}
-    for row in raw_rows:
-        if row.periodo_label not in q_pos:
-            continue
-        key = row.cnpj8 if row.cnpj8 else f"NAME:{row.nome_key}"
-        grouped.setdefault(key, []).append(row)
+    valid_rows = [row for row in raw_rows if row.periodo_label in q_pos]
+    # Mapeia transições `cnpj8=None` <-> `cnpj8` preenchido quando um único CNPJ8
+    # corresponde ao mesmo nome normalizado dentro da janela trimestral.
+    cnpjs_by_name: dict[str, set[str]] = {}
+    for row in valid_rows:
+        if row.cnpj8:
+            cnpjs_by_name.setdefault(row.nome_key, set()).add(row.cnpj8)
+    unique_cnpj_by_name = {
+        name_k: next(iter(cnpjs)) for name_k, cnpjs in cnpjs_by_name.items() if len(cnpjs) == 1
+    }
+
+    # Resolve duplicatas no mesmo trimestre de forma determinística pelo maior
+    # `(clientes_ccs_scr, total_reclamacoes)`.
+    grouped_by_q: dict[str, dict[str, RdrRawRow]] = {}
+    for row in valid_rows:
+        canonical_cnpj = row.cnpj8 or unique_cnpj_by_name.get(row.nome_key)
+        key = canonical_cnpj if canonical_cnpj else f"NAME:{row.nome_key}"
+        per_q = grouped_by_q.setdefault(key, {})
+        prev = per_q.get(row.periodo_label)
+        if prev is None or (row.clientes_ccs_scr, row.total_reclamacoes) > (
+            prev.clientes_ccs_scr,
+            prev.total_reclamacoes,
+        ):
+            per_q[row.periodo_label] = row
 
     instituicoes: list[dict[str, Any]] = []
-    for rows in grouped.values():
-        rows_sorted = sorted(rows, key=lambda r: q_pos[r.periodo_label])
+    for per_q in grouped_by_q.values():
+        rows_sorted = sorted(per_q.values(), key=lambda r: q_pos[r.periodo_label])
         latest_row = rows_sorted[-1]
         # Prioriza instituições presentes no último trimestre (ou Top 15/relevantes no histórico).
         if latest_row.periodo_label != latest_q:
@@ -234,8 +253,14 @@ def assemble_rdr_block(
         )
 
     if check_required_banks:
-        haystack = " | ".join(f"{i['nome']} {' '.join(i['aliases'])}" for i in instituicoes).upper()
-        missing = [bank for bank in REQUIRED_RETAIL_BANKS if bank not in haystack]
+        haystack = " | ".join(
+            normalize_text(f"{i['nome']} {' '.join(i['aliases'])}") for i in instituicoes
+        )
+        missing = [
+            bank
+            for bank in REQUIRED_RETAIL_BANKS
+            if not re.search(rf"\b{re.escape(bank)}\b", haystack)
+        ]
         if missing:
             raise ValueError(f"Bancos de varejo obrigatórios ausentes no RDR: {missing}.")
 
@@ -258,7 +283,7 @@ def assemble_consumidor_gov_block(
     for row in raw_rows:
         nf_norm = normalize_text(row.nome_fantasia)
         rs_norm = normalize_text(row.razao_social)
-        if "DESATIVAD" in nf_norm or "DESATIVAD" in rs_norm:
+        if _DESATIVADO_RE.search(nf_norm) or _DESATIVADO_RE.search(rs_norm):
             continue
         entry = grouped.get(row.id_empresa)
         if entry is None:
@@ -299,6 +324,8 @@ def assemble_consumidor_gov_block(
                 raise ValueError(f"Satisfação fora da faixa [1..5] em {row.nome_fantasia}: {val}.")
             entry["satisfacao_x100"] = val
         elif row.metrica == "prazo":
+            # Metodologia Senacon/MJSP: fornecedores têm até 10 dias corridos para responder
+            # (escala `x100` -> `0..1_000` representa `0,00..10,00` dias).
             if not (0 <= val <= 1_000):
                 raise ValueError(
                     f"Prazo médio fora da faixa [0..10 dias] em {row.nome_fantasia}: {val}."
@@ -347,7 +374,11 @@ def assemble_consumidor_gov_block(
             normalize_text(f"{e['nome_fantasia']} {e['razao_social']} {' '.join(e['aliases'])}")
             for e in empresas
         )
-        missing = [bank for bank in REQUIRED_CONSUMIDOR_GOV_BANKS if bank not in haystack]
+        missing = [
+            bank
+            for bank in REQUIRED_CONSUMIDOR_GOV_BANKS
+            if not re.search(rf"\b{re.escape(bank)}\b", haystack)
+        ]
         if missing:
             raise ValueError(
                 f"Bancos de varejo obrigatórios ausentes no Consumidor.gov.br: {missing}."

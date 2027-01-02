@@ -148,6 +148,7 @@ CURATED_BANK_ALIASES: dict[str, tuple[str, ...]] = {
     "PICPAY": ("PICPAY", "BANCO ORIGINAL"),
     "MERCADO PAGO": ("MERCADO PAGO", "MERCADOLIVRE"),
     "PAGBANK": ("PAGBANK", "PAGSEGURO"),
+    "PAGSEGURO": ("PAGBANK",),
     "SICOOB": ("SICOOB", "BANCOOB"),
     "SICREDI": ("SICREDI",),
     "BV": ("BV FINANCEIRA", "BANCO BV", "VOTORANTIM"),
@@ -198,12 +199,21 @@ def normalize_cnpj8(raw: str | None) -> str | None:
     return prefix if _CNPJ8_RE.match(prefix) else None
 
 
+_ALIAS_SEGMENT_RE = re.compile(r"[/,;()\-]+")
+
+
 def resolve_curated_aliases(nome: str) -> list[str]:
-    """Retorna aliases curados correspondentes ao nome normalizado da instituição."""
+    """Retorna aliases curados correspondentes ao nome normalizado (suporta `/` e pontuação)."""
     key = normalize_institution_key(nome)
+    segments = [seg.strip() for seg in _ALIAS_SEGMENT_RE.split(key) if seg.strip()]
+    padded_segments = [f" {seg} " for seg in segments]
     aliases: list[str] = []
     for match_key, extra in CURATED_BANK_ALIASES.items():
-        if key == match_key or key.startswith(f"{match_key} ") or f" {match_key} " in f" {key} ":
+        matched = any(
+            seg == match_key or f" {match_key} " in padded
+            for seg, padded in zip(segments, padded_segments, strict=True)
+        )
+        if matched:
             for item in extra:
                 norm_item = normalize_text(item)
                 if norm_item and norm_item != key and norm_item not in aliases:
