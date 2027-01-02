@@ -1,0 +1,363 @@
+"""Testes unitários do ETL offline BCB (`etl.bcb`: SGS JSON + RDR CSV + invariantes)."""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from etl.bcb.build import (
+    assemble_rdr_block,
+    assemble_sgs_block,
+    build_snapshot_from_data,
+)
+from etl.bcb.schema import (
+    DEFAULT_MAX_ARCHIVE_BYTES,
+    SGS_MODALIDADES,
+    compute_semantic_sha256,
+    index_to_ym,
+    normalize_cnpj8,
+    normalize_institution_key,
+    resolve_curated_aliases,
+)
+from etl.bcb.sources import (
+    RdrPeriodRef,
+    RdrRawRow,
+    _http_get_bytes,
+    fetch_sgs_series,
+    iter_sgs_date_blocks,
+    parse_rdr_csv,
+    parse_sgs_json_rows,
+    select_latest_rdr_quarters,
+)
+
+
+def _make_synthetic_sgs(
+    months: int = 185,
+) -> tuple[dict[str, dict[str, int]], dict[str, dict[str, int]]]:
+    """Gera 10 pares de séries mensais/anuais coerentes a partir de 2011-03."""
+    series_am: dict[str, dict[str, int]] = {}
+    series_aa: dict[str, dict[str, int]] = {}
+    base_am_bps = {
+        "veiculos_pf": 180,
+        "outros_bens_pf": 260,
+        "pessoal_nao_consignado": 420,
+        "composicao_dividas": 310,
+        "consignado_inss": 175,
+        "consignado_publico": 160,
+        "consignado_privado": 240,
+        "cheque_especial": 750,
+        "cartao_rotativo": 1350,
+        "cartao_parcelado": 540,
+    }
+    for spec in SGS_MODALIDADES:
+        am_bps = base_am_bps[spec.slug]
+        i_m = Decimal(am_bps) / Decimal("10000")
+        aa_bps = int(
+            (((Decimal("1") + i_m) ** 12 - Decimal("1")) * Decimal("10000")).quantize(
+                Decimal("1"), rounding=ROUND_HALF_UP
+            )
+        )
+        series_am[spec.slug] = {index_to_ym(i): am_bps for i in range(months)}
+        series_aa[spec.slug] = {index_to_ym(i): aa_bps for i in range(months)}
+    return series_am, series_aa
+
+
+def _make_synthetic_rdr() -> tuple[list[RdrPeriodRef], list[RdrRawRow]]:
+    periods = [
+        RdrPeriodRef(ano=2025, periodicidade="Trimestral", periodo=4, tipo="Bancos e financeiras"),
+        RdrPeriodRef(ano=2026, periodicidade="Trimestral", periodo=1, tipo="Bancos e financeiras"),
+        RdrPeriodRef(ano=2026, periodicidade="Trimestral", periodo=2, tipo="Bancos e financeiras"),
+        RdrPeriodRef(ano=2026, periodicidade="Trimestral", periodo=3, tipo="Bancos e financeiras"),
+    ]
+    banks = [
+        (None, "ITAU (conglomerado)", "conglomerado", "top15", 50_000_000, 1234),
+        ("00000000", "BB (conglomerado)", "conglomerado", "top15", 48_000_000, 1050),
+        ("00360305", "CAIXA ECONOMICA FEDERAL", "banco_financeira", "top15", 80_000_000, 990),
+        (None, "BRADESCO (conglomerado)", "conglomerado", "top15", 45_000_000, 1180),
+        ("90400888", "SANTANDER (conglomerado)", "conglomerado", "top15", 35_000_000, 1420),
+        ("18236120", "NU (conglomerado)", "conglomerado", "top15", 70_000_000, 820),
+        ("00416968", "BANCO INTER S.A.", "banco_financeira", "demais", 12_000_000, None),
+    ]
+    rows: list[RdrRawRow] = []
+    for p in periods:
+        for cnpj8, nome, tipo, porte, clientes, indice in banks:
+            rows.append(
+                RdrRawRow(
+                    periodo_label=p.label,
+                    cnpj8=cnpj8,
+                    nome=nome,
+                    nome_key=normalize_institution_key(nome),
+                    tipo=tipo,
+                    porte=porte,
+                    indice_x100=indice,
+                    reg_procedentes=100,
+                    reg_outras=50,
+                    nao_reguladas=0,
+                    total_reclamacoes=150,
+                    clientes_ccs_scr=clientes,
+                )
+            )
+    return periods, rows
+
+
+def test_iter_sgs_date_blocks_and_parse_rows() -> None:
+    blocks = iter_sgs_date_blocks("2011-03", end_date=date(2027, 1, 2))
+    assert blocks[0] == ("01/03/2011", "31/12/2018")
+    assert blocks[1] == ("01/01/2019", "31/12/2026")
+    assert blocks[2] == ("01/01/2027", "02/01/2027")
+
+    parsed = parse_sgs_json_rows(
+        [
+            {"data": "01/03/2011", "valor": "1.97"},
+            {"data": "01/04/2011", "valor": "2,05"},
+            {"data": "01/05/2011", "valor": "-"},
+            {"data": "01/03/2011", "valor": "1.98"},  # dedup mantém o mais recente
+        ]
+    )
+    assert parsed == {"2011-03": 198, "2011-04": 205}
+
+
+def test_fetch_sgs_series_skips_404_empty_block_and_fast_fails_other_4xx(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    sleep_calls: list[float] = []
+    monkeypatch.setattr("etl.bcb.sources.time.sleep", lambda s: sleep_calls.append(s))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        di = request.url.params.get("dataInicial", "")
+        calls.append(di)
+        if di == "01/01/2027":
+            return httpx.Response(404, json={"erro": "sem dados"})
+        if di == "01/03/2011":
+            return httpx.Response(200, json=[{"data": "01/03/2011", "valor": "1.90"}])
+        return httpx.Response(200, json=[{"data": "01/06/2026", "valor": "1.85"}])
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        data = fetch_sgs_series(client, 25471, start_ym="2011-03", end_date=date(2027, 1, 2))
+    assert data == {"2011-03": 190, "2026-06": 185}
+    assert "01/01/2027" in calls
+    # HTTP 404 não deve acionar retry sleep.
+    assert sleep_calls == []
+
+    def bad_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, text="bad request")
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(bad_handler)) as client,
+        pytest.raises(httpx.HTTPStatusError) as exc_info,
+    ):
+        _http_get_bytes(client, "https://api.bcb.gov.br/dados/serie/bcdata.sgs.25471/dados")
+    assert exc_info.value.response.status_code == 400
+    assert sleep_calls == []
+
+
+def test_parse_rdr_csv_2026_layout_cp1252_and_blank_fields() -> None:
+    header = (
+        "Ano;Trimestre;Categoria;Tipo;CNPJ IF;Instituição financeira;Índice;"
+        "Quantidade total de reclamações respondidas;Quantidade de reclamações procedentes;"
+        "Quantidade de reclamações procedentes extrapoladas;"
+        "Quantidade total de reclamações analisadas;"
+        "Quantidade total de clientes \u2013 CCS e SCR;"
+        "Quantidade total de clientes \u2013 CCS;"
+        "Quantidade total de clientes \u2013 SCR;"
+    )
+    row_conglom = (
+        "2026;3º;Top 15 - Bancos e financeiras;Conglomerado; ;"
+        "ITAU (conglomerado);12,34;500;120;130;400;50.000.000;40.000.000;10.000.000;"
+    )
+    row_small = (
+        "2026;3º;Demais Bancos, Financeiras e Instituições de Pagamento;Instituição;"
+        "00416968;BANCO PEQUENO S.A.; ;20;0;5;15;250000;200000;50000;"
+    )
+    raw_bytes = "\n".join([header, row_conglom, row_small]).encode("cp1252")
+
+    rows = parse_rdr_csv(raw_bytes, "2026-T3")
+    assert len(rows) == 2
+
+    itau = rows[0]
+    assert itau.cnpj8 is None
+    assert itau.tipo == "conglomerado"
+    assert itau.porte == "top15"
+    assert itau.nome_key == "ITAU"
+    assert itau.indice_x100 == 1234
+    assert itau.reg_procedentes == 120
+    assert itau.total_reclamacoes == 500
+    assert itau.clientes_ccs_scr == 50_000_000
+
+    small = rows[1]
+    assert small.cnpj8 == "00416968"
+    assert small.porte == "demais"
+    assert small.indice_x100 is None
+    # Layout 2026 sem proc -> usa extrapoladas (5)
+    assert small.reg_procedentes == 5
+    assert small.reg_outras == 15
+    assert small.nao_reguladas == 0
+
+
+def test_select_latest_rdr_quarters_and_aliases() -> None:
+    listing: dict[str, Any] = {
+        "anos": [
+            {
+                "ano": 2025,
+                "periodicidades": [
+                    {
+                        "periodicidade": "Trimestral",
+                        "periodos": [
+                            {"periodo": 3, "tipos": [{"tipo": "Bancos e financeiras"}]},
+                            {"periodo": 4, "tipos": [{"tipo": "Bancos e financeiras"}]},
+                        ],
+                    }
+                ],
+            },
+            {
+                "ano": 2026,
+                "periodicidades": [
+                    {
+                        "periodicidade": "Trimestral",
+                        "periodos": [
+                            {"periodo": 1, "tipos": [{"tipo": "Bancos e financeiras"}]},
+                            {"periodo": 2, "tipos": [{"tipo": "Consórcios"}]},
+                            {"periodo": 3, "tipos": [{"tipo": "Bancos e financeiras"}]},
+                        ],
+                    }
+                ],
+            },
+        ]
+    }
+    selected = select_latest_rdr_quarters(listing, keep=2)
+    assert [p.label for p in selected] == ["2026-T1", "2026-T3"]
+
+    assert normalize_cnpj8("90.400.888/0001-42") == "90400888"
+    assert normalize_cnpj8("   ") is None
+    assert "NUBANK" in resolve_curated_aliases("NU (conglomerado)")
+
+
+def test_build_snapshot_invariants_and_semantic_sha_determinism(tmp_path: Path) -> None:
+    s_am, s_aa = _make_synthetic_sgs(185)
+    periods, rows = _make_synthetic_rdr()
+
+    out_a = tmp_path / "a"
+    out_b = tmp_path / "b"
+    m1 = build_snapshot_from_data(
+        series_am=s_am,
+        series_aa=s_aa,
+        rdr_periods=periods,
+        rdr_rows=rows,
+        output_dir=out_a,
+        snapshot_tag="data-bcb-2027-01",
+        as_of="2027-01-02",
+        min_months=180,
+        min_instituicoes=5,
+        check_required_banks=True,
+    )
+    m2 = build_snapshot_from_data(
+        series_am=s_am,
+        series_aa=s_aa,
+        rdr_periods=periods,
+        rdr_rows=rows,
+        output_dir=out_b,
+        snapshot_tag="data-bcb-2027-01",
+        as_of="2027-01-03",  # muda as_of, mas semantic_sha256 não depende de as_of
+        min_months=180,
+        min_instituicoes=5,
+        check_required_banks=True,
+    )
+    assert m1["semantic_sha256"] == m2["semantic_sha256"]
+    assert m1["archive_bytes"] < DEFAULT_MAX_ARCHIVE_BYTES
+    assert (out_a / "bcb-credito.v1.json.gz").is_file()
+    manifest_disk = json.loads((out_a / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest_disk["total_modalidades"] == 10
+    assert manifest_disk["sources"]["consumidor_gov_incluido"] is False
+    assert manifest_disk["total_empresas_consumidor_gov"] == 0
+
+    payload_disk = json.loads(
+        gzip.decompress((out_a / "bcb-credito.v1.json.gz").read_bytes()).decode("utf-8")
+    )
+    assert payload_disk["consumidor_gov_opcional"] is None
+
+    # Rejeição: compute_semantic_sha256 é determinístico para mesma estrutura.
+    base_payload = {
+        "schema_version": 1,
+        "dataset": "bcb-credito",
+        "license": "ODbL",
+        "scale_rate_bps": 100,
+        "scale_index_x100": 100,
+        "sgs": {"a": 1},
+        "rdr": {"b": 2},
+        "as_of": "2027-01-01",
+    }
+    alt_payload = {
+        "as_of": "2027-02-01",
+        "rdr": {"b": 2},
+        "sgs": {"a": 1},
+        "scale_index_x100": 100,
+        "scale_rate_bps": 100,
+        "license": "ODbL",
+        "dataset": "bcb-credito",
+        "schema_version": 1,
+    }
+    assert compute_semantic_sha256(base_payload) == compute_semantic_sha256(alt_payload)
+
+    # Rejeição fail-closed: taxa mensal absurda (> 35% a.m.)
+    bad_am = {k: dict(v) for k, v in s_am.items()}
+    bad_am["veiculos_pf"]["2026-01"] = 5000
+    with pytest.raises(ValueError, match="fora da faixa plausível"):
+        assemble_sgs_block(bad_am, s_aa, min_months=180)
+
+    # Rejeição fail-closed: incoerência mensal vs. anual
+    bad_aa = {k: dict(v) for k, v in s_aa.items()}
+    bad_aa["veiculos_pf"][index_to_ym(184)] = 9999
+    with pytest.raises(ValueError, match="Inconsistência mensal/anual"):
+        assemble_sgs_block(s_am, bad_aa, min_months=180)
+
+    # Rejeição fail-closed: banco de varejo obrigatório ausente
+    no_itau = [r for r in rows if "ITAU" not in r.nome]
+    with pytest.raises(ValueError, match="obrigatórios ausentes"):
+        assemble_rdr_block(periods, no_itau, min_instituicoes=5, check_required_banks=True)
+
+    # Rejeição fail-closed: excesso de nulos recentes
+    null_am = {k: dict(v) for k, v in s_am.items()}
+    for i in range(180, 184):
+        null_am["veiculos_pf"].pop(index_to_ym(i), None)
+    with pytest.raises(ValueError, match="Muitos nulos recentes"):
+        assemble_sgs_block(null_am, s_aa, min_months=180)
+
+    # Rejeição fail-closed: orçamento de bytes gzip
+    with pytest.raises(ValueError, match="excedeu orçamento máximo"):
+        build_snapshot_from_data(
+            series_am=s_am,
+            series_aa=s_aa,
+            rdr_periods=periods,
+            rdr_rows=rows,
+            output_dir=tmp_path / "tiny",
+            snapshot_tag="data-bcb-2027-01",
+            min_months=180,
+            min_instituicoes=5,
+            max_archive_bytes=50,
+            check_required_banks=True,
+        )
+
+
+def test_committed_phase1_snapshot_integrity() -> None:
+    snap_dir = Path("web/data/bcb")
+    manifest = json.loads((snap_dir / "manifest.json").read_text(encoding="utf-8"))
+    gz_bytes = (snap_dir / manifest["archive_filename"]).read_bytes()
+    raw_json = gzip.decompress(gz_bytes)
+    payload = json.loads(raw_json.decode("utf-8"))
+
+    assert manifest["archive_bytes"] == len(gz_bytes) < DEFAULT_MAX_ARCHIVE_BYTES
+    assert manifest["json_bytes"] == len(raw_json)
+    assert manifest["archive_sha256"] == hashlib.sha256(gz_bytes).hexdigest()
+    assert manifest["json_sha256"] == hashlib.sha256(raw_json).hexdigest()
+    assert manifest["semantic_sha256"] == compute_semantic_sha256(payload)
+    assert manifest["total_modalidades"] == 10
+    assert manifest["sources"]["consumidor_gov_incluido"] is False
+    assert payload["consumidor_gov_opcional"] is None
