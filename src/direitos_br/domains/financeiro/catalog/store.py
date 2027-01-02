@@ -49,6 +49,11 @@ class BcbCatalogUnavailableError(RuntimeError):
 
 def _compute_semantic_sha256(payload: dict[str, Any]) -> str:
     """Calcula SHA-256 semântico determinístico (autônomo, sem importar `etl/`)."""
+    cg_raw = payload.get("consumidor_gov_opcional")
+    if isinstance(cg_raw, dict):
+        cg_semantic: dict[str, Any] | None = {k: v for k, v in cg_raw.items() if k != "coleta_em"}
+    else:
+        cg_semantic = None
     semantic = {
         "schema_version": payload["schema_version"],
         "dataset": payload["dataset"],
@@ -57,7 +62,7 @@ def _compute_semantic_sha256(payload: dict[str, Any]) -> str:
         "scale_index_x100": payload["scale_index_x100"],
         "sgs": payload["sgs"],
         "rdr": payload["rdr"],
-        "consumidor_gov_opcional": payload.get("consumidor_gov_opcional"),
+        "consumidor_gov_opcional": cg_semantic,
     }
     raw = json.dumps(semantic, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
         "utf-8"

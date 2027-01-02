@@ -422,6 +422,7 @@ def test_juros_bancarios_and_bcb_rdr_parity() -> None:
         ConsultarInstituicaoBcbRdrInput(consulta="nubank", porte="top15", limite=5),
         ConsultarInstituicaoBcbRdrInput(consulta="bb", porte="todos", limite=5),
         ConsultarInstituicaoBcbRdrInput(consulta="18236120", porte="todos", limite=5),
+        ConsultarInstituicaoBcbRdrInput(consulta="10506341", porte="todos", limite=5),
     ]
 
     tasks: list[dict[str, Any]] = [
@@ -494,3 +495,27 @@ def test_juros_bancarios_and_bcb_rdr_parity() -> None:
             js_res["aviso_metodologico_consumidor_gov"]
             == py_res["aviso_metodologico_consumidor_gov"]
         )
+
+
+def test_cnpj14_boundary_and_direct_catalog_lookup() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from direitos_br.domains.financeiro.catalog import search_rdr_instituicoes
+
+    # Boundary Pydantic model rejects full 14-digit CNPJ via StrictZeroPIIModel
+    with pytest.raises(ValidationError):
+        ConsultarInstituicaoBcbRdrInput(consulta="10.506.341/0001-00")
+
+    # Direct internal catalog lookup (Python) and JS engine match by 8-digit prefix
+    # without storing full CNPJ
+    _, items, total = search_rdr_instituicoes("10.506.341/0001-00")
+    assert total == 1
+    assert items[0].cnpj8 == "10506341"
+
+    js_out = _run_financeiro_node_batch(
+        [{"kind": "bcb_rdr", "input": {"consulta": "10.506.341/0001-00", "limite": 5}}]
+    )
+    assert js_out[0]["total_encontrado"] == 1
+    assert js_out[0]["resultados"][0]["cnpj8"] == "10506341"
+    assert js_out[0]["resultados"][0]["nome"] == items[0].nome
