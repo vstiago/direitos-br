@@ -171,6 +171,7 @@ def evaluate_consultar_instituicao_bcb_rdr(
     if cg_disp:
         resumo += f" Consumidor.gov.br: {cg_total} perfil(is) encontrado(s)."
 
+    # `inp.consulta` é sanitizada/validada previamente por `StrictZeroPIIModel` (Zero-PII).
     return ConsultarInstituicaoBcbRdrResult(
         consulta=inp.consulta,
         porte_filtrado=inp.porte,

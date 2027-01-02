@@ -246,18 +246,19 @@ def _build_steps(
             )
         )
         ordem += 1
-        steps.append(
-            ActionStep(
-                ordem=ordem,
-                canal="Defensoria Pública / Procon / Perícia Contábil",
-                acao=(
-                    "Avaliar viabilidade de ação revisional com análise do caso concreto "
-                    "(garantias, risco, seguros e tarifas — Tema 27 e Tema 972 STJ)."
-                ),
-                documentos_sugeridos=["CCB", "Comprovantes de pagamento", "Parecer técnico"],
+        if not is_preliminar:
+            steps.append(
+                ActionStep(
+                    ordem=ordem,
+                    canal="Defensoria Pública / Procon / Perícia Contábil",
+                    acao=(
+                        "Avaliar viabilidade de ação revisional com análise do caso concreto "
+                        "(garantias, risco, seguros e tarifas — Tema 27 e Tema 972 STJ)."
+                    ),
+                    documentos_sugeridos=["CCB", "Comprovantes de pagamento", "Parecer técnico"],
+                )
             )
-        )
-        ordem += 1
+            ordem += 1
     else:
         steps.append(
             ActionStep(
@@ -398,6 +399,18 @@ def evaluate_juros_bancarios(
         if solved is not None:
             taxa_c_am_raw = solved
             taxa_c_aa_raw = _am_pct_to_aa_pct(solved)
+            if inp.parcela_real_contrato * Decimal(inp.numero_parcelas) < inp.valor_financiado:
+                ressalvas.append(
+                    "A soma das parcelas informadas é inferior ao valor financiado "
+                    "(juros totais negativos/nulos); a taxa implícita foi limitada a 0,00% a.m. — "
+                    "confira entrada, desconto ou subsídio na CCB."
+                )
+        else:
+            ressalvas.append(
+                "Não foi possível estimar a taxa implícita pela parcela (exige taxa > 100,00% "
+                "a.m. ou dados inconsistentes); confira valor financiado, prazo e juros puros "
+                "diretamente na CCB."
+            )
         ressalvas.append(
             "Taxa estimada a partir do valor da parcela (TIR): inclui IOF, seguros e tarifas "
             "eventualmente financiados. A média do BCB SGS mede apenas juros remuneratórios puros."
@@ -419,9 +432,11 @@ def evaluate_juros_bancarios(
             )
 
     # 3. Súmula 541 STJ (capitalização mensal quando taxa anual > 12x mensal).
+    # Restrito a juros remuneratórios puros para não misturar CET com taxa anual contratada.
     cap_mensal_s541: bool | None = None
     if (
-        inp.taxa_anual_contrato_pct is not None
+        inp.tipo_taxa_informada == "juros_remuneratorios"
+        and inp.taxa_anual_contrato_pct is not None
         and taxa_c_am_raw is not None
         and not inp.contrato_sem_taxa_expressa
     ):
@@ -467,6 +482,8 @@ def evaluate_juros_bancarios(
                 "a taxa de juros pura (o limite da Res. CMN 4.765 aplica-se aos juros)."
             )
     elif inp.modalidade == "consignado_inss":
+        # Guarda não retroativa: aplica o teto CNPS/INSS apenas quando a contratação ocorre
+        # na vigência da tabela carregada (`data_contratacao >= params.meta.effective_from`).
         if inp.data_contratacao >= params.meta.effective_from:
             teto_reg_am = rc.inss_teto_juros_emprestimo_am
             if (
@@ -512,6 +529,8 @@ def evaluate_juros_bancarios(
     razao: Decimal | None = None
     excesso_pp: Decimal | None = None
     if taxa_c_am_raw is not None and bcb_am_pct is not None and bcb_am_pct > Decimal("0"):
+        # Decisão intencional (M-037): as faixas Tema 27 são avaliadas sobre `razao` já
+        # arredondada em 2 casas para alinhar exatamente a classificação ao número exibido.
         razao = _q2(taxa_c_am_raw / bcb_am_pct)
         excesso_pp = _q2(taxa_c_am_raw - bcb_am_pct)
 
