@@ -519,6 +519,8 @@ def test_committed_phase2_snapshot_integrity_and_zero_floats() -> None:
     assert manifest["archive_sha256"] == hashlib.sha256(gz_bytes).hexdigest()
     assert manifest["json_sha256"] == hashlib.sha256(raw_json).hexdigest()
     assert manifest["semantic_sha256"] == compute_semantic_sha256(payload)
+    assert payload["scale_rate_bps"] == 100
+    assert payload["scale_index_x100"] == 100
     assert manifest["sources"]["consumidor_gov_incluido"] is True
     assert manifest["total_empresas_consumidor_gov"] == 397
     assert payload["consumidor_gov_opcional"] is not None
@@ -534,3 +536,276 @@ def test_committed_phase2_snapshot_integrity_and_zero_floats() -> None:
                 _assert_no_floats(item)
 
     _assert_no_floats(payload)
+
+
+def test_alias_splitting_exact_rdr_type_and_retry_behavior(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # M-020: split on '/' and reverse alias PAGSEGURO -> PAGBANK
+    btg_aliases = resolve_curated_aliases("BTG PACTUAL/BANCO PAN (conglomerado)")
+    assert "BTG" in btg_aliases
+    assert "BTG PACTUAL" in btg_aliases
+    assert "BANCO PAN" in btg_aliases
+    assert "PAGBANK" in resolve_curated_aliases("PAGSEGURO INTERNET S.A.")
+
+    # M-024: exact normalized match for "BANCOS E FINANCEIRAS" (reject substrings)
+    listing: dict[str, Any] = {
+        "anos": [
+            {
+                "ano": 2026,
+                "periodicidades": [
+                    {
+                        "periodicidade": "Trimestral",
+                        "periodos": [
+                            {
+                                "periodo": 2,
+                                "tipos": [
+                                    {"tipo": "Bancos de Investimento"},
+                                    {"tipo": "Bancos e financeiras"},
+                                ],
+                            },
+                            {
+                                "periodo": 3,
+                                "tipos": [{"tipo": "Cooperativas e Bancos Regionais"}],
+                            },
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    selected = select_latest_rdr_quarters(listing, keep=4)
+    assert [(p.periodo, p.tipo) for p in selected] == [(2, "Bancos e financeiras")]
+
+    # M-017: fetch_rdr_recent_quarters passes query params via httpx `params=`
+    from etl.bcb.sources import fetch_rdr_recent_quarters
+
+    captured_params: dict[str, str] = {}
+
+    def rdr_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/ranking"):
+            return httpx.Response(200, json=listing)
+        captured_params.update(dict(request.url.params))
+        csv_body = (
+            "Ano;Trimestre;Categoria;Tipo;CNPJ IF;Instituição financeira;Índice;"
+            "Quantidade total de reclamações respondidas;Quantidade de reclamações procedentes;"
+            "Quantidade total de clientes \u2013 CCS e SCR;\n"
+            "2026;2º;Demais;Instituição;12345678;BANCO EXEMPLO; ;10;2;500000;\n"
+        ).encode("cp1252")
+        return httpx.Response(200, content=csv_body)
+
+    with httpx.Client(transport=httpx.MockTransport(rdr_handler)) as client:
+        periods, rows = fetch_rdr_recent_quarters(client, keep=1)
+    assert len(periods) == 1
+    assert len(rows) == 1
+    assert captured_params["tipo"] == "Bancos e financeiras"
+    assert captured_params["periodo"] == "2"
+
+    # M-023: retry on 429 and 503 with backoff, no retry on 404
+    sleeps: list[float] = []
+    monkeypatch.setattr("etl.bcb.sources.time.sleep", lambda s: sleeps.append(s))
+    attempts = {"count": 0}
+
+    def retry_handler(_request: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            return httpx.Response(429, text="rate limited")
+        if attempts["count"] == 2:
+            return httpx.Response(503, text="unavailable")
+        return httpx.Response(200, text="ok")
+
+    with httpx.Client(transport=httpx.MockTransport(retry_handler)) as client:
+        body = _http_get_bytes(client, "https://api.bcb.gov.br/dados/serie/bcdata.sgs.25471/dados")
+    assert body == b"ok"
+    assert attempts["count"] == 3
+    assert len(sleeps) == 2
+
+
+def test_builder_hardening_invariants_and_cgov_limits() -> None:
+    # M-023: min_months fail-closed
+    s_am, s_aa = _make_synthetic_sgs(120)
+    with pytest.raises(ValueError, match="Janela SGS insuficiente"):
+        assemble_sgs_block(s_am, s_aa, min_months=180)
+
+    # M-018: duplicate row in same quarter keeps higher (clientes, total_reclamacoes)
+    # and merges 4-quarter history across cnpj8=None <-> populated transition
+    periods = [
+        RdrPeriodRef(ano=2026, periodicidade="Trimestral", periodo=1, tipo="Bancos e financeiras"),
+        RdrPeriodRef(ano=2026, periodicidade="Trimestral", periodo=2, tipo="Bancos e financeiras"),
+        RdrPeriodRef(ano=2026, periodicidade="Trimestral", periodo=3, tipo="Bancos e financeiras"),
+    ]
+    rdr_rows = [
+        RdrRawRow(
+            "2026-T1",
+            None,
+            "NU (conglomerado)",
+            "NU",
+            "conglomerado",
+            "top15",
+            700,
+            10,
+            5,
+            0,
+            15,
+            60_000_000,
+        ),
+        RdrRawRow(
+            "2026-T2",
+            "18236120",
+            "NU (conglomerado)",
+            "NU",
+            "conglomerado",
+            "top15",
+            750,
+            12,
+            5,
+            0,
+            17,
+            65_000_000,
+        ),
+        # Duplicate in 2026-T3 (lower vs higher clientes)
+        RdrRawRow(
+            "2026-T3",
+            "18236120",
+            "NU (conglomerado)",
+            "NU",
+            "conglomerado",
+            "top15",
+            999,
+            1,
+            1,
+            0,
+            2,
+            100,
+        ),
+        RdrRawRow(
+            "2026-T3",
+            "18236120",
+            "NU (conglomerado)",
+            "NU",
+            "conglomerado",
+            "top15",
+            800,
+            20,
+            10,
+            0,
+            30,
+            70_000_000,
+        ),
+    ]
+    rdr_block = assemble_rdr_block(
+        periods, rdr_rows, min_instituicoes=1, check_required_banks=False
+    )
+    assert len(rdr_block["instituicoes"]) == 1
+    nu = rdr_block["instituicoes"][0]
+    assert nu["indice_x100"] == 800
+    assert nu["clientes_ccs_scr"] == 70_000_000
+    assert nu["hist_indice_x100"] == [700, 750, 800]
+
+    # M-022: word-boundary check rejects "BBX" masquerading as "BB"
+    _, base_rows = _make_synthetic_rdr()
+    fake_bb = [
+        RdrRawRow(
+            r.periodo_label,
+            r.cnpj8,
+            "BBX FINANCEIRA S.A." if r.nome.startswith("BB ") else r.nome,
+            "BBX FINANCEIRA" if r.nome.startswith("BB ") else r.nome_key,
+            r.tipo,
+            r.porte,
+            r.indice_x100,
+            r.reg_procedentes,
+            r.reg_outras,
+            r.nao_reguladas,
+            r.total_reclamacoes,
+            r.clientes_ccs_scr,
+        )
+        for r in base_rows
+    ]
+    with pytest.raises(ValueError, match=r"\['BB'\]"):
+        assemble_rdr_block(
+            [
+                RdrPeriodRef(2025, "Trimestral", 4, "Bancos e financeiras"),
+                RdrPeriodRef(2026, "Trimestral", 1, "Bancos e financeiras"),
+                RdrPeriodRef(2026, "Trimestral", 2, "Bancos e financeiras"),
+                RdrPeriodRef(2026, "Trimestral", 3, "Bancos e financeiras"),
+            ],
+            fake_bb,
+            min_instituicoes=5,
+            check_required_banks=True,
+        )
+
+    # M-058: stringified iTotalRecords ("600") and bool ignored
+    _, total_str = parse_consumidor_gov_page(
+        {"dados": {"iTotalRecords": "600", "aaData": []}},
+        segmento="bancos_financeiras_cartoes",
+        metrica="solucao",
+    )
+    assert total_str == 600
+    _, total_bool = parse_consumidor_gov_page(
+        {"dados": {"iTotalRecords": True, "aaData": []}},
+        segmento="bancos_financeiras_cartoes",
+        metrica="solucao",
+    )
+    assert total_bool == 0
+
+    # M-057: _MAX_CG_PAGES fail-closed on runaway pagination
+    def endless_cg_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "dados": {
+                    "iTotalRecords": 99_999,
+                    "aaData": [
+                        {
+                            "numeroIdentificacao": "1",
+                            "nomeFantasia": "Banco Loop",
+                            "nome": "Banco Loop S.A.",
+                            "valor": "80.0",
+                        }
+                    ],
+                }
+            },
+        )
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(endless_cg_handler)) as client,
+        pytest.raises(ValueError, match="limite seguro de 20 páginas"),
+    ):
+        fetch_consumidor_gov_banking(client)
+
+    # M-059: word-boundary DESATIVADO filter keeps normal words like "DESATIVADORA"
+    cg_mixed = [
+        ConsumidorGovRawRow(
+            "1", "Banco (Desativada)", "Banco X", "bancos_financeiras_cartoes", "solucao", 5000
+        ),
+        ConsumidorGovRawRow(
+            "2", "Banco Ativo", "Banco Ativo S.A.", "bancos_financeiras_cartoes", "solucao", 7500
+        ),
+        ConsumidorGovRawRow(
+            "3", "Desativadora Pay", "Desativadora S.A.", "pagamentos_eletronicos", "solucao", 8000
+        ),
+    ]
+    cg_block = assemble_consumidor_gov_block(cg_mixed, min_empresas=1, check_required_banks=False)
+    assert [e["id"] for e in cg_block["empresas"]] == ["2", "3"]
+
+    # Out-of-range solucao & prazo rejected fail-closed
+    with pytest.raises(ValueError, match="solução fora da faixa"):
+        assemble_consumidor_gov_block(
+            [
+                ConsumidorGovRawRow(
+                    "3", "Banco A", "Banco A S.A.", "bancos_financeiras_cartoes", "solucao", 10_500
+                )
+            ],
+            min_empresas=1,
+            check_required_banks=False,
+        )
+    with pytest.raises(ValueError, match="Prazo médio fora da faixa"):
+        assemble_consumidor_gov_block(
+            [
+                ConsumidorGovRawRow(
+                    "4", "Banco B", "Banco B S.A.", "bancos_financeiras_cartoes", "prazo", 1_200
+                )
+            ],
+            min_empresas=1,
+            check_required_banks=False,
+        )
