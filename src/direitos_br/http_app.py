@@ -70,17 +70,22 @@ from direitos_br.domains.consumidor import (
     run_cdc,
 )
 from direitos_br.domains.financeiro import (
+    ConsultarInstituicaoBcbRdrInput,
+    JurosBancariosInput,
     NegativacaoInput,
     PixMedBancoInput,
     RotativoConsignadoInput,
     SuperendividamentoInput,
     list_financeiro_parameter_versions,
     load_financeiro_params,
+    run_consultar_instituicao_bcb_rdr,
+    run_juros_bancarios,
     run_negativacao_spc_serasa,
     run_pix_med_banco,
     run_rotativo_consignado,
     run_superendividamento,
 )
+from direitos_br.domains.financeiro.catalog import get_bcb_catalog_status
 from direitos_br.domains.justica import (
     GratuidadeAcessoInput,
     PensaoAlimenticiaInput,
@@ -1349,6 +1354,66 @@ async def _financeiro_negativacao_endpoint(request: Request) -> Response:
         return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
 
 
+async def _financeiro_juros_bancarios_endpoint(request: Request) -> Response:
+    try:
+        profile, ref_date = await _parse_model_request(request, JurosBancariosInput)
+        result = run_juros_bancarios(profile, reference_date=ref_date)
+        if (
+            result.fonte_dados_bcb == "catalogo_nao_baixado"
+            and profile.taxa_media_bcb_manual_am_pct is None
+        ):
+            return JSONResponse(
+                {
+                    "error": "catalog_unavailable",
+                    "detail": "Catálogo offline BCB indisponível ou corrompido.",
+                },
+                status_code=503,
+            )
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _financeiro_bcb_rdr_endpoint(request: Request) -> Response:
+    try:
+        profile, _ref_date = await _parse_model_request(request, ConsultarInstituicaoBcbRdrInput)
+        result = run_consultar_instituicao_bcb_rdr(profile)
+        if result.fonte_dados == "catalogo_nao_baixado":
+            return JSONResponse(
+                {
+                    "error": "catalog_unavailable",
+                    "detail": "Catálogo offline BCB indisponível ou corrompido.",
+                },
+                status_code=503,
+            )
+        return JSONResponse(result.model_dump(mode="json"))
+    except _PayloadTooLargeError as exc:
+        return JSONResponse({"error": "payload_too_large", "detail": str(exc)}, status_code=413)
+    except ValidationError as exc:
+        return JSONResponse(
+            {"error": "validation_error", "detail": _sanitize_validation_errors(exc)},
+            status_code=422,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": "bad_request", "detail": str(exc)}, status_code=400)
+
+
+async def _financeiro_bcb_status_endpoint(_request: Request) -> Response:
+    status = get_bcb_catalog_status()
+    payload = status.model_dump(mode="json")
+    payload["data_dir"] = "[local]"
+    if payload.get("erro_integridade") is not None:
+        payload["erro_integridade"] = "Catálogo offline BCB ausente ou inválido."
+    return JSONResponse(payload)
+
+
 async def _tributario_params_endpoint(request: Request) -> Response:
     try:
         ref_date = _parse_query_date(request)
@@ -1529,6 +1594,9 @@ def _build_root_discovery_payload(active_domains: tuple[str, ...]) -> dict[str, 
             "financeiro_rotativo_consignado": "/api/v1/financeiro/rotativo-consignado",
             "financeiro_superendividamento": "/api/v1/financeiro/superendividamento",
             "financeiro_negativacao": "/api/v1/financeiro/negativacao",
+            "financeiro_juros_bancarios": "/api/v1/financeiro/juros-bancarios",
+            "financeiro_bcb_rdr": "/api/v1/financeiro/bcb-rdr",
+            "financeiro_bcb_status": "/api/v1/financeiro/bcb/status",
             "tributario_params": "/api/v1/tributario/params",
             "tributario_ir_doenca_grave": "/api/v1/tributario/ir-doenca-grave",
             "tributario_irpf_anual": "/api/v1/tributario/irpf-anual",
@@ -1969,6 +2037,21 @@ def create_http_app(
             "/api/v1/financeiro/negativacao",
             endpoint=_financeiro_negativacao_endpoint,
             methods=["POST"],
+        ),
+        Route(
+            "/api/v1/financeiro/juros-bancarios",
+            endpoint=_financeiro_juros_bancarios_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/financeiro/bcb-rdr",
+            endpoint=_financeiro_bcb_rdr_endpoint,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/financeiro/bcb/status",
+            endpoint=_financeiro_bcb_status_endpoint,
+            methods=["GET"],
         ),
         Route(
             "/api/v1/tributario/params",
