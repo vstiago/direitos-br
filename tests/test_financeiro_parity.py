@@ -610,7 +610,16 @@ def test_rules_refinements_python_js_parity() -> None:
                 taxa_anual_contrato_pct=Decimal("79.59"),
             ),
         ),
-        # M-045: version-selected consignado_inss cap
+        # M-045 / M-082: paired version-selected consignado_inss cap (2026-11-01 vs 2027-01-02)
+        (
+            ref_2026,
+            JurosBancariosInput(
+                modalidade="consignado_inss",
+                data_contratacao=date(2026, 11, 1),
+                taxa_informada_pct=Decimal("1.90"),
+                taxa_media_bcb_manual_am_pct=Decimal("1.75"),
+            ),
+        ),
         (
             ref_2027,
             JurosBancariosInput(
@@ -735,6 +744,11 @@ def test_web_ux_boundaries_range_checks_and_cnpj8_fallback_parity() -> None:
         {
             "modalidade": "veiculos_pf",
             "taxa_informada_pct": "2.0",
+            "dias_ate_primeira_parcela": "abc",
+        },
+        {
+            "modalidade": "veiculos_pf",
+            "taxa_informada_pct": "2.0",
             "taxa_media_bcb_manual_am_pct": "0",
         },
     ]
@@ -839,6 +853,17 @@ def test_web_ux_boundaries_range_checks_and_cnpj8_fallback_parity() -> None:
         "try {\n"
         "  validateBcbCatalogPayload(synCat, { total_instituicoes_rdr: 3 });\n"
         "} catch { badSeriesRejected = true; }\n"
+        "const swappedCat = structuredClone(synCat);\n"
+        "swappedCat.sgs.series = {\n"
+        "  veiculos_pf: {}, outros_bens_pf: {}, pessoal_nao_consignado: {},\n"
+        "  composicao_dividas: {}, consignado_inss: {}, consignado_publico: {},\n"
+        "  consignado_privado: {}, cheque_especial: {}, cartao_rotativo: {},\n"
+        "  slug_invalido_10: {},\n"
+        "};\n"
+        "let swappedSeriesRejected = false;\n"
+        "try {\n"
+        "  validateBcbCatalogPayload(swappedCat, { total_instituicoes_rdr: 3 });\n"
+        "} catch { swappedSeriesRejected = true; }\n"
         "console.log(JSON.stringify({\n"
         "  rangeResults,\n"
         "  fbCount: fbRes.total_consumidor_gov_encontrado,\n"
@@ -846,6 +871,7 @@ def test_web_ux_boundaries_range_checks_and_cnpj8_fallback_parity() -> None:
         "  sortNames: sortRes.resultados.map((r) => r.nome),\n"
         "  jbNullSource: jbNull.fonte_dados_bcb,\n"
         "  badSeriesRejected,\n"
+        "  swappedSeriesRejected,\n"
         "}));\n"
     )
     proc = subprocess.run(
@@ -861,3 +887,4 @@ def test_web_ux_boundaries_range_checks_and_cnpj8_fallback_parity() -> None:
     assert res["sortNames"] == ["BETA A", "ZETA B"]
     assert res["jbNullSource"] == "catalogo_nao_baixado"
     assert res["badSeriesRejected"] is True
+    assert res["swappedSeriesRejected"] is True
