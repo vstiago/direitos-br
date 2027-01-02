@@ -1,0 +1,401 @@
+"""Compilador do snapshot offline `bcb-credito.v1.json.gz` + `manifest.json` (fail-closed)."""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from etl.bcb.schema import (
+    ARCHIVE_FILENAME,
+    DATASET_NAME,
+    DEFAULT_MAX_ARCHIVE_BYTES,
+    DEFAULT_MAX_MISSING_RECENT_RATIO,
+    DEFAULT_MAX_RATE_AM_BPS,
+    DEFAULT_MIN_MONTHS,
+    DEFAULT_MIN_RDR_INSTITUICOES,
+    JSON_FILENAME,
+    RDR_QUARTERS_KEEP,
+    REQUIRED_RETAIL_BANKS,
+    SCALE_INDEX_X100,
+    SCALE_RATE_BPS,
+    SCHEMA_VERSION,
+    SGS_MODALIDADES,
+    START_YM,
+    compute_semantic_sha256,
+    index_to_ym,
+    resolve_curated_aliases,
+    ym_to_index,
+)
+from etl.bcb.sources import (
+    RdrPeriodRef,
+    RdrRawRow,
+    create_bcb_http_client,
+    fetch_rdr_recent_quarters,
+    fetch_sgs_series,
+)
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _write_deterministic_gzip(path: Path, raw_json: bytes) -> tuple[str, int]:
+    """Grava gzip determinístico (mtime=0, compresslevel=9) e retorna (sha256, size_bytes)."""
+    with (
+        path.open("wb") as fh,
+        gzip.GzipFile(
+            filename="",
+            mode="wb",
+            fileobj=fh,
+            mtime=0,
+            compresslevel=9,
+        ) as gz,
+    ):
+        gz.write(raw_json)
+    gz_bytes = path.read_bytes()
+    return _sha256_bytes(gz_bytes), len(gz_bytes)
+
+
+def assemble_sgs_block(
+    series_am: dict[str, dict[str, int]],
+    series_aa: dict[str, dict[str, int]],
+    *,
+    start_ym: str = START_YM,
+    min_months: int = DEFAULT_MIN_MONTHS,
+) -> dict[str, Any]:
+    """Alinha as 10 duplas de séries mensais/anuais em arrays posicionais e valida invariantes."""
+    all_yms: set[str] = set()
+    for spec in SGS_MODALIDADES:
+        if spec.slug not in series_am or spec.slug not in series_aa:
+            raise ValueError(f"Série SGS obrigatória ausente: {spec.slug}.")
+        all_yms.update(series_am[spec.slug].keys())
+        all_yms.update(series_aa[spec.slug].keys())
+
+    # Usa o último mês onde ao menos todas as séries mensais tenham dado (evita ponta parcial).
+    common_am_yms = set.intersection(*(set(series_am[s.slug].keys()) for s in SGS_MODALIDADES))
+    if not common_am_yms:
+        raise ValueError("Nenhuma competência comum encontrada entre as 10 séries mensais SGS.")
+    end_ym = max(common_am_yms)
+    if end_ym < start_ym:
+        raise ValueError(f"end_ym ({end_ym}) anterior a start_ym ({start_ym}).")
+
+    start_idx = ym_to_index(start_ym, start_ym)
+    end_idx = ym_to_index(end_ym, start_ym)
+    months_count = end_idx - start_idx + 1
+    if months_count < min_months:
+        raise ValueError(
+            f"Janela SGS insuficiente: {months_count} meses < mínimo {min_months} "
+            f"({start_ym}..{end_ym})."
+        )
+
+    out_series: dict[str, dict[str, Any]] = {}
+    recent_window = min(24, months_count)
+    for spec in SGS_MODALIDADES:
+        am_map = series_am[spec.slug]
+        aa_map = series_aa[spec.slug]
+        am_arr: list[int | None] = []
+        aa_arr: list[int | None] = []
+        for idx in range(months_count):
+            ym = index_to_ym(idx, start_ym)
+            am_val = am_map.get(ym)
+            aa_val = aa_map.get(ym)
+            if am_val is not None and not (0 < am_val <= DEFAULT_MAX_RATE_AM_BPS):
+                raise ValueError(
+                    f"Taxa mensal fora da faixa plausível em {spec.slug}/{ym}: "
+                    f"{am_val} bps (limite 1..{DEFAULT_MAX_RATE_AM_BPS})."
+                )
+            if aa_val is not None and aa_val <= 0:
+                raise ValueError(f"Taxa anual não positiva em {spec.slug}/{ym}: {aa_val} bps.")
+            am_arr.append(am_val)
+            aa_arr.append(aa_val)
+
+        # Invariante de nulos nos últimos 24 meses.
+        recent_am_nulls = sum(1 for v in am_arr[-recent_window:] if v is None)
+        recent_aa_nulls = sum(1 for v in aa_arr[-recent_window:] if v is None)
+        if Decimal(recent_am_nulls) / Decimal(recent_window) > DEFAULT_MAX_MISSING_RECENT_RATIO:
+            raise ValueError(
+                f"Muitos nulos recentes em {spec.slug} mensal: {recent_am_nulls}/{recent_window}."
+            )
+        if Decimal(recent_aa_nulls) / Decimal(recent_window) > DEFAULT_MAX_MISSING_RECENT_RATIO:
+            raise ValueError(
+                f"Muitos nulos recentes em {spec.slug} anual: {recent_aa_nulls}/{recent_window}."
+            )
+
+        # Checagem cruzada mensal vs. anual nos meses recentes (tolerância para arredondamento BCB).
+        for offset in range(months_count - recent_window, months_count):
+            am_v = am_arr[offset]
+            aa_v = aa_arr[offset]
+            if am_v is None or aa_v is None:
+                continue
+            ym = index_to_ym(offset, start_ym)
+            i_m = Decimal(am_v) / Decimal(SCALE_RATE_BPS * 100)
+            calc_aa_pct = ((Decimal("1") + i_m) ** 12 - Decimal("1")) * Decimal("100")
+            actual_aa_pct = Decimal(aa_v) / Decimal(SCALE_RATE_BPS)
+            tol_pp = max(Decimal("3.5"), actual_aa_pct * Decimal("0.06"))
+            if abs(calc_aa_pct - actual_aa_pct) > tol_pp:
+                raise ValueError(
+                    f"Inconsistência mensal/anual em {spec.slug}/{ym}: "
+                    f"calc={calc_aa_pct:.2f}% vs bcb={actual_aa_pct:.2f}% (tol={tol_pp:.2f} p.p.)."
+                )
+
+        out_series[spec.slug] = {
+            "sgs_am": spec.sgs_am,
+            "sgs_aa": spec.sgs_aa,
+            "label": spec.label,
+            "tipo_amortizacao": spec.tipo_amortizacao,
+            "am_bps": am_arr,
+            "aa_bps": aa_arr,
+        }
+
+    return {
+        "start_ym": start_ym,
+        "end_ym": end_ym,
+        "months_count": months_count,
+        "series": out_series,
+    }
+
+
+def assemble_rdr_block(
+    periods: list[RdrPeriodRef],
+    raw_rows: list[RdrRawRow],
+    *,
+    min_instituicoes: int = DEFAULT_MIN_RDR_INSTITUICOES,
+    check_required_banks: bool = True,
+) -> dict[str, Any]:
+    """Consolida os últimos trimestres do BCB RDR por instituição/conglomerado."""
+    trimestres = [p.label for p in periods]
+    if not trimestres:
+        raise ValueError("Lista de trimestres RDR vazia.")
+    latest_q = trimestres[-1]
+    q_pos = {label: i for i, label in enumerate(trimestres)}
+
+    grouped: dict[str, list[RdrRawRow]] = {}
+    for row in raw_rows:
+        if row.periodo_label not in q_pos:
+            continue
+        key = row.cnpj8 if row.cnpj8 else f"NAME:{row.nome_key}"
+        grouped.setdefault(key, []).append(row)
+
+    instituicoes: list[dict[str, Any]] = []
+    for rows in grouped.values():
+        rows_sorted = sorted(rows, key=lambda r: q_pos[r.periodo_label])
+        latest_row = rows_sorted[-1]
+        # Prioriza instituições presentes no último trimestre (ou Top 15/relevantes no histórico).
+        if latest_row.periodo_label != latest_q:
+            continue
+        hist: list[int | None] = [None] * len(trimestres)
+        for r in rows_sorted:
+            hist[q_pos[r.periodo_label]] = r.indice_x100
+
+        aliases = resolve_curated_aliases(latest_row.nome)
+        instituicoes.append(
+            {
+                "cnpj8": latest_row.cnpj8,
+                "nome": latest_row.nome,
+                "aliases": aliases,
+                "tipo": latest_row.tipo,
+                "porte": latest_row.porte,
+                "ultimo_trimestre": latest_row.periodo_label,
+                "clientes_ccs_scr": latest_row.clientes_ccs_scr,
+                "indice_x100": latest_row.indice_x100,
+                "reg_procedentes": latest_row.reg_procedentes,
+                "reg_outras": latest_row.reg_outras,
+                "nao_reguladas": latest_row.nao_reguladas,
+                "total_reclamacoes": latest_row.total_reclamacoes,
+                "hist_indice_x100": hist,
+            }
+        )
+
+    instituicoes.sort(
+        key=lambda item: (
+            0 if item["porte"] == "top15" else 1,
+            -int(item["clientes_ccs_scr"]),
+            str(item["nome"]),
+        )
+    )
+
+    if len(instituicoes) < min_instituicoes:
+        raise ValueError(
+            f"RDR insuficiente: {len(instituicoes)} instituições < mínimo {min_instituicoes}."
+        )
+
+    if check_required_banks:
+        haystack = " | ".join(f"{i['nome']} {' '.join(i['aliases'])}" for i in instituicoes).upper()
+        missing = [bank for bank in REQUIRED_RETAIL_BANKS if bank not in haystack]
+        if missing:
+            raise ValueError(f"Bancos de varejo obrigatórios ausentes no RDR: {missing}.")
+
+    return {
+        "trimestres": trimestres,
+        "instituicoes": instituicoes,
+    }
+
+
+def build_snapshot_from_data(
+    *,
+    series_am: dict[str, dict[str, int]],
+    series_aa: dict[str, dict[str, int]],
+    rdr_periods: list[RdrPeriodRef],
+    rdr_rows: list[RdrRawRow],
+    output_dir: Path,
+    snapshot_tag: str,
+    as_of: str | None = None,
+    min_months: int = DEFAULT_MIN_MONTHS,
+    min_instituicoes: int = DEFAULT_MIN_RDR_INSTITUICOES,
+    max_archive_bytes: int = DEFAULT_MAX_ARCHIVE_BYTES,
+    check_required_banks: bool = True,
+) -> dict[str, Any]:
+    """Compila, valida fail-closed e grava `bcb-credito.v1.json.gz` + `manifest.json`."""
+    sgs_block = assemble_sgs_block(series_am, series_aa, min_months=min_months)
+    rdr_block = assemble_rdr_block(
+        rdr_periods,
+        rdr_rows,
+        min_instituicoes=min_instituicoes,
+        check_required_banks=check_required_banks,
+    )
+    now_utc = datetime.now(UTC).replace(microsecond=0)
+    as_of_str = as_of or now_utc.date().isoformat()
+    built_at = now_utc.isoformat().replace("+00:00", "Z")
+
+    payload: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "dataset": DATASET_NAME,
+        "as_of": as_of_str,
+        "license": "ODbL",
+        "scale_rate_bps": SCALE_RATE_BPS,
+        "scale_index_x100": SCALE_INDEX_X100,
+        "sgs": sgs_block,
+        "rdr": rdr_block,
+        # Reservado para Fase 2 (#115): indicadores opcionais do Consumidor.gov.br.
+        "consumidor_gov_opcional": None,
+    }
+    semantic_sha = compute_semantic_sha256(payload)
+    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    json_sha = _sha256_bytes(raw_json)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    archive_path = output_dir / ARCHIVE_FILENAME
+    archive_sha, archive_bytes = _write_deterministic_gzip(archive_path, raw_json)
+    if archive_bytes > max_archive_bytes:
+        archive_path.unlink(missing_ok=True)
+        raise ValueError(
+            f"Snapshot gzip excedeu orçamento máximo: {archive_bytes} > {max_archive_bytes} bytes."
+        )
+
+    sources_dict: dict[str, Any] = {
+        "license": "ODbL",
+        "sgs_endpoint": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{cod}/dados",
+        "sgs_series": {m.slug: {"am": m.sgs_am, "aa": m.sgs_aa} for m in SGS_MODALIDADES},
+        "rdr_list_endpoint": "https://www3.bcb.gov.br/rdrweb/rest/ext/ranking",
+        "rdr_file_endpoint": "https://www3.bcb.gov.br/rdrweb/rest/ext/ranking/arquivo",
+        "consumidor_gov_incluido": False,
+    }
+
+    manifest: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "dataset": DATASET_NAME,
+        "snapshot_tag": snapshot_tag,
+        "as_of": as_of_str,
+        "generated_at": built_at,
+        "built_at_utc": built_at,
+        "json_filename": JSON_FILENAME,
+        "archive_filename": ARCHIVE_FILENAME,
+        "json_bytes": len(raw_json),
+        "archive_bytes": archive_bytes,
+        "json_sha256": json_sha,
+        "archive_sha256": archive_sha,
+        "semantic_sha256": semantic_sha,
+        "scale_rate_bps": SCALE_RATE_BPS,
+        "scale_index_x100": SCALE_INDEX_X100,
+        "license": "ODbL",
+        "sgs_start_ym": sgs_block["start_ym"],
+        "sgs_end_ym": sgs_block["end_ym"],
+        "sgs_months_count": sgs_block["months_count"],
+        "total_modalidades": len(sgs_block["series"]),
+        "rdr_trimestres": rdr_block["trimestres"],
+        "rdr_ultimo_trimestre": rdr_block["trimestres"][-1],
+        "total_instituicoes_rdr": len(rdr_block["instituicoes"]),
+        "total_empresas_consumidor_gov": 0,
+        "sources": sources_dict,
+    }
+    manifest_path = output_dir / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return manifest
+
+
+def build_snapshot_live(
+    *,
+    output_dir: Path,
+    snapshot_tag: str,
+    min_months: int = DEFAULT_MIN_MONTHS,
+    min_instituicoes: int = DEFAULT_MIN_RDR_INSTITUICOES,
+    max_archive_bytes: int = DEFAULT_MAX_ARCHIVE_BYTES,
+    quarters_keep: int = RDR_QUARTERS_KEEP,
+) -> dict[str, Any]:
+    """Coleta dados ao vivo do BCB (SGS + RDR)."""
+    today = date.today()
+    series_am: dict[str, dict[str, int]] = {}
+    series_aa: dict[str, dict[str, int]] = {}
+    with create_bcb_http_client() as client:
+        for spec in SGS_MODALIDADES:
+            print(f"[SGS] Baixando {spec.slug} (am={spec.sgs_am}, aa={spec.sgs_aa})...")
+            series_am[spec.slug] = fetch_sgs_series(client, spec.sgs_am, end_date=today)
+            series_aa[spec.slug] = fetch_sgs_series(client, spec.sgs_aa, end_date=today)
+        print(f"[RDR] Baixando últimos {quarters_keep} trimestres de Bancos e financeiras...")
+        rdr_periods, rdr_rows = fetch_rdr_recent_quarters(client, keep=quarters_keep)
+
+    manifest = build_snapshot_from_data(
+        series_am=series_am,
+        series_aa=series_aa,
+        rdr_periods=rdr_periods,
+        rdr_rows=rdr_rows,
+        output_dir=output_dir,
+        snapshot_tag=snapshot_tag,
+        min_months=min_months,
+        min_instituicoes=min_instituicoes,
+        max_archive_bytes=max_archive_bytes,
+    )
+    print(
+        f"[OK] {ARCHIVE_FILENAME}: {manifest['archive_bytes']} bytes gzip "
+        f"({manifest['json_bytes']} bytes JSON) | SGS: {manifest['sgs_start_ym']}.."
+        f"{manifest['sgs_end_ym']} ({manifest['sgs_months_count']}m) | "
+        f"RDR: {manifest['total_instituicoes_rdr']} instituições "
+        f"({manifest['rdr_ultimo_trimestre']})"
+    )
+    return manifest
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Compila snapshot offline BCB Crédito PF (SGS 10 modalidades + RDR trimestral)."
+        )
+    )
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--snapshot-tag", default=f"data-bcb-{date.today().strftime('%Y-%m')}")
+    parser.add_argument("--min-months", type=int, default=DEFAULT_MIN_MONTHS)
+    parser.add_argument("--min-instituicoes", type=int, default=DEFAULT_MIN_RDR_INSTITUICOES)
+    parser.add_argument("--max-archive-bytes", type=int, default=DEFAULT_MAX_ARCHIVE_BYTES)
+    args = parser.parse_args(argv)
+
+    build_snapshot_live(
+        output_dir=args.output_dir,
+        snapshot_tag=args.snapshot_tag,
+        min_months=args.min_months,
+        min_instituicoes=args.min_instituicoes,
+        max_archive_bytes=args.max_archive_bytes,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

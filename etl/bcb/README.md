@@ -1,0 +1,27 @@
+# ETL BCB Crédito PF (`bcb-credito-v1`)
+
+Coleta dados públicos oficiais do **Banco Central do Brasil (BCB)** sob licença **ODbL** em um artefato compacto zero-float (`bcb-credito.v1.json.gz`, orçamento `< 150 KB gzip`):
+
+1. **BCData/SGS (REST JSON, sem WSDL)**: 10 modalidades PF (mensal + anual), desde `2011-03`, fatiadas em blocos de até 8 anos.
+   - `veiculos_pf` (`25471` / `20749`)
+   - `outros_bens_pf` (`25472` / `20750`)
+   - `pessoal_nao_consignado` (`25464` / `20742`)
+   - `composicao_dividas` (`25465` / `20743`)
+   - `consignado_inss` (`25468` / `20746`)
+   - `consignado_publico` (`25467` / `20745`)
+   - `consignado_privado` (`25466` / `20744`)
+   - `cheque_especial` (`25463` / `20741`)
+   - `cartao_rotativo` (`25477` / `22022`)
+   - `cartao_parcelado` (`25478` / `22023`)
+2. **BCB RDR (Ranking de Instituições por Índice de Reclamações)**: últimos 4 trimestres de `Bancos e financeiras`.
+   - Mede **reclamações reguladas procedentes por milhão de clientes (CCS/SCR)** — não mede taxa de solução ou resolutividade.
+   - Layout 2026 (`;`, `utf-8-sig`/`cp1252`/`latin-1`): `CNPJ IF` em branco em conglomerados (fallback `NAME:<chave>` + aliases curados) e `Índice` em branco abaixo do corte de divulgação.
+3. **Campo reservado para Fase 2 (`consumidor_gov_opcional`)**: emitido como `null` na Fase 1 (`sources.consumidor_gov_incluido: false`); a coleta opcional do Consumidor.gov.br (Senacon/MJSP) será adicionada na WBS 23.5 (#115).
+
+## Execução local
+
+```bash
+uv run python -m etl.bcb.build \
+  --output-dir web/data/bcb \
+  --snapshot-tag data-bcb-2027-01
+```
