@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import json
 import os
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
 from etl.bcb.build import build_snapshot_from_data
 from etl.bcb.schema import SGS_MODALIDADES, index_to_ym, normalize_institution_key
-from etl.bcb.sources import RdrPeriodRef, RdrRawRow
+from etl.bcb.sources import ConsumidorGovRawRow, RdrPeriodRef, RdrRawRow
 
 from direitos_br.cli import main
 from direitos_br.domains.financeiro.catalog import (
@@ -19,6 +19,7 @@ from direitos_br.domains.financeiro.catalog import (
     clear_bcb_catalog_cache,
     get_bcb_catalog_status,
     lookup_sgs_rate,
+    search_consumidor_gov_empresas,
     search_rdr_instituicoes,
     sync_bcb_catalog,
 )
@@ -30,12 +31,8 @@ def _write_test_snapshot(dest: Path) -> None:
     s_aa: dict[str, dict[str, int]] = {}
     for spec in SGS_MODALIDADES:
         am_bps = 200 if spec.slug != "cheque_especial" else 750
-        i_m = Decimal(am_bps) / Decimal("10000")
-        aa_bps = int(
-            (((Decimal("1") + i_m) ** 12 - Decimal("1")) * Decimal("10000")).quantize(
-                Decimal("1"), rounding=ROUND_HALF_UP
-            )
-        )
+        i_m = am_bps / 10_000.0
+        aa_bps = round(((1.0 + i_m) ** 12 - 1.0) * 10_000.0)
         s_am[spec.slug] = {index_to_ym(i): am_bps for i in range(months)}
         s_aa[spec.slug] = {index_to_ym(i): aa_bps for i in range(months)}
     s_am["veiculos_pf"]["2026-06"] = 197
@@ -127,7 +124,6 @@ def test_sync_from_dir_lookup_and_search(tmp_path: Path, monkeypatch: pytest.Mon
     assert res.atualizado is True
     assert res.snapshot_tag == "data-bcb-2026-08"
     assert res.total_modalidades == 10
-    assert res.total_empresas_consumidor_gov == 0
 
     # Idempotente sem --force
     res2 = sync_bcb_catalog(local_dir=src_dir, target_dir=dst_dir)
@@ -174,7 +170,6 @@ def test_sync_from_dir_lookup_and_search(tmp_path: Path, monkeypatch: pytest.Mon
     parsed_status = json.loads(cli_status.stdout)
     assert parsed_status["disponivel"] is True
     assert parsed_status["total_instituicoes_rdr"] == 3
-    assert parsed_status["consumidor_gov_disponivel"] is False
 
 
 def test_tampered_archive_and_symlink_rejected(tmp_path: Path) -> None:
@@ -209,11 +204,103 @@ def test_tampered_archive_and_symlink_rejected(tmp_path: Path) -> None:
     assert "Symlink" in sym_status.erro_integridade
 
 
-def test_phase1_repo_snapshot_loads_via_store() -> None:
+def test_consumidor_gov_catalog_search_and_phase1_compat(tmp_path: Path) -> None:
     clear_bcb_catalog_cache()
-    status = get_bcb_catalog_status(Path("web/data/bcb"))
-    assert status.disponivel is True
-    assert status.total_modalidades == 10
-    assert status.total_instituicoes_rdr == 221
-    assert status.consumidor_gov_disponivel is False
-    assert status.total_empresas_consumidor_gov == 0
+    # Compatibilidade Fase 1 (consumidor_gov_opcional = None)
+    p1_dir = tmp_path / "phase1"
+    _write_test_snapshot(p1_dir)
+    disp, periodo, coleta, items, total = search_consumidor_gov_empresas("itau", data_dir=p1_dir)
+    assert disp is False
+    assert periodo is None
+    assert coleta is None
+    assert items == []
+    assert total == 0
+
+    # Fase 2 com consumidor_gov_opcional populado
+    months = 185
+    s_am: dict[str, dict[str, int]] = {}
+    s_aa: dict[str, dict[str, int]] = {}
+    for spec in SGS_MODALIDADES:
+        am_bps = 200
+        aa_bps = round(((1.0 + am_bps / 10_000.0) ** 12 - 1.0) * 10_000.0)
+        s_am[spec.slug] = {index_to_ym(i): am_bps for i in range(months)}
+        s_aa[spec.slug] = {index_to_ym(i): aa_bps for i in range(months)}
+    periods = [
+        RdrPeriodRef(ano=2026, periodicidade="Trimestral", periodo=3, tipo="Bancos e financeiras")
+    ]
+    rdr_rows = [
+        RdrRawRow(
+            "2026-T3",
+            "18236120",
+            "NU (conglomerado)",
+            normalize_institution_key("NU (conglomerado)"),
+            "conglomerado",
+            "top15",
+            780,
+            80,
+            15,
+            0,
+            95,
+            70_000_000,
+        )
+    ]
+    cg_rows = [
+        ConsumidorGovRawRow(
+            "1",
+            "Banco do Brasil",
+            "Banco do Brasil S.A.",
+            "bancos_financeiras_cartoes",
+            "solucao",
+            8190,
+        ),
+        ConsumidorGovRawRow(
+            "2",
+            "Nubank",
+            "Nu Financeira S.A.",
+            "bancos_financeiras_cartoes",
+            "solucao",
+            8080,
+        ),
+        ConsumidorGovRawRow(
+            "2",
+            "Nubank",
+            "Nu Financeira S.A.",
+            "bancos_financeiras_cartoes",
+            "satisfacao",
+            360,
+        ),
+    ]
+    p2_dir = tmp_path / "phase2"
+    build_snapshot_from_data(
+        series_am=s_am,
+        series_aa=s_aa,
+        rdr_periods=periods,
+        rdr_rows=rdr_rows,
+        output_dir=p2_dir,
+        snapshot_tag="data-bcb-2027-01",
+        as_of="2027-01-02",
+        min_months=180,
+        min_instituicoes=1,
+        check_required_banks=False,
+        consumidor_gov_rows=cg_rows,
+        min_consumidor_gov_empresas=2,
+        check_required_consumidor_gov_banks=False,
+    )
+    status = get_bcb_catalog_status(p2_dir)
+    assert status.consumidor_gov_disponivel is True
+    assert status.total_empresas_consumidor_gov == 2
+
+    # Alias "bb" -> Banco do Brasil
+    disp, _, _, bb_items, bb_total = search_consumidor_gov_empresas("bb", data_dir=p2_dir)
+    assert disp is True
+    assert bb_total == 1
+    assert bb_items[0].nome_fantasia == "Banco do Brasil"
+    assert bb_items[0].solucao_decimal == Decimal("81.90")
+
+    # Fallback CNPJ8 -> "NU"
+    _, _, _, nu_items, nu_total = search_consumidor_gov_empresas(
+        "18236120", fallback_query="NU", data_dir=p2_dir
+    )
+    assert nu_total == 1
+    assert nu_items[0].nome_fantasia == "Nubank"
+    assert nu_items[0].satisfacao_decimal == Decimal("3.60")

@@ -191,6 +191,56 @@ class BcbRdrBlock(BaseModel):
     instituicoes: list[BcbRdrInstituicao]
 
 
+class ConsumidorGovEmpresa(BaseModel):
+    """Indicadores públicos agregados de uma empresa no Consumidor.gov.br (Senacon/MJSP)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str
+    nome_fantasia: str
+    razao_social: str
+    aliases: list[str] = Field(default_factory=list)
+    segmento: Literal["bancos_financeiras_cartoes", "pagamentos_eletronicos"]
+    solucao_bps: int | None = None
+    satisfacao_x100: int | None = None
+    prazo_dias_x100: int | None = None
+    respondidas_bps: int | None = None
+
+    @staticmethod
+    def _scaled_to_dec(value: int | None) -> Decimal | None:
+        if value is None:
+            return None
+        return (Decimal(value) / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    @property
+    def solucao_decimal(self) -> Decimal | None:
+        return self._scaled_to_dec(self.solucao_bps)
+
+    @property
+    def satisfacao_decimal(self) -> Decimal | None:
+        return self._scaled_to_dec(self.satisfacao_x100)
+
+    @property
+    def prazo_dias_decimal(self) -> Decimal | None:
+        return self._scaled_to_dec(self.prazo_dias_x100)
+
+    @property
+    def respondidas_decimal(self) -> Decimal | None:
+        return self._scaled_to_dec(self.respondidas_bps)
+
+
+class ConsumidorGovBlock(BaseModel):
+    """Bloco opcional Consumidor.gov.br no snapshot `bcb-credito-v1` (Fase 2)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    fonte: str
+    periodo_dias: int = Field(gt=0)
+    coleta_em: str
+    segmentos: list[str]
+    empresas: list[ConsumidorGovEmpresa]
+
+
 class BcbCreditoPayload(BaseModel):
     """Snapshot completo decodificado de `bcb-credito.v1.json`."""
 
@@ -204,8 +254,7 @@ class BcbCreditoPayload(BaseModel):
     scale_index_x100: Literal[100] = 100
     sgs: BcbSgsBlock
     rdr: BcbRdrBlock
-    # Reservado para Fase 2 (#115): indicadores opcionais do Consumidor.gov.br.
-    consumidor_gov_opcional: dict[str, Any] | None = None
+    consumidor_gov_opcional: ConsumidorGovBlock | None = None
 
     @classmethod
     def from_compact_payload(cls, raw: Any) -> BcbCreditoPayload:
@@ -303,6 +352,8 @@ __all__ = [
     "BcbSgsLookupResult",
     "BcbSgsSeriesRecord",
     "BcbSyncResult",
+    "ConsumidorGovBlock",
+    "ConsumidorGovEmpresa",
     "bps_to_pct",
     "normalize_search_text",
     "ym_to_offset",

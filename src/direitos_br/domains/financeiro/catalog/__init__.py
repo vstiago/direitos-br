@@ -10,6 +10,8 @@ from direitos_br.domains.financeiro.catalog.models import (
     BcbSgsLookupResult,
     BcbSgsSeriesRecord,
     BcbSyncResult,
+    ConsumidorGovBlock,
+    ConsumidorGovEmpresa,
 )
 from direitos_br.domains.financeiro.catalog.store import (
     BcbCatalogUnavailableError,
@@ -19,9 +21,11 @@ from direitos_br.domains.financeiro.catalog.store import (
     is_bcb_catalog_available,
     load_bcb_credito,
     lookup_sgs_rate,
+    normalize_institution_key,
     resolve_bcb_archive_path,
     resolve_bcb_data_dir,
     resolve_bcb_manifest_path,
+    search_consumidor_gov_empresas,
     search_rdr_instituicoes,
 )
 from direitos_br.domains.financeiro.catalog.sync import sync_bcb_catalog
@@ -37,15 +41,19 @@ __all__ = [
     "BcbSgsLookupResult",
     "BcbSgsSeriesRecord",
     "BcbSyncResult",
+    "ConsumidorGovBlock",
+    "ConsumidorGovEmpresa",
     "clear_bcb_catalog_cache",
     "get_bcb_catalog_status",
     "get_bcb_data_dir",
     "is_bcb_catalog_available",
     "load_bcb_credito",
     "lookup_sgs_rate",
+    "normalize_institution_key",
     "resolve_bcb_archive_path",
     "resolve_bcb_data_dir",
     "resolve_bcb_manifest_path",
+    "search_consumidor_gov_empresas",
     "search_rdr_instituicoes",
     "sync_bcb_catalog",
 ]
