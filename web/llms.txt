@@ -4,7 +4,7 @@
 
 ## Overview
 
-- **Live Web App (100% browser-side, zero PII):** https://vstiago.github.io/direitos-br/ — static Vanilla HTML/JS/CSS PWA featuring 6-situation guided triage, 46-card Hub with 8 category filter chips (103 guided presets), session-only cross-calculator parameter reuse, `#fragment`-only offline config links + pure SVG QR Codes, A4 printable dossiers, and zero-PII protocol draft text.
+- **Live Web App (100% browser-side, zero PII):** https://vstiago.github.io/direitos-br/ — static Vanilla HTML/JS/CSS PWA featuring 6-situation guided triage, 48-card Hub with 8 category filter chips (103 guided presets), session-only cross-calculator parameter reuse, `#fragment`-only offline config links + pure SVG QR Codes, A4 printable dossiers, and zero-PII protocol draft text.
 - **Official MCP Registry & Remote Server:** `io.github.vstiago/direitos-br` (`uvx direitos-br serve` over `stdio` or `streamable-http` at `https://direitos-br-osrkci2akq-rj.a.run.app/mcp`; optional ANVISA+CNES SQLite catalog via `direitos-br[saude-dados]` or Docker `INSTALL_SAUDE_DADOS=1` / `CLOUDRUN_ENABLE_SAUDE_CATALOG`).
 - **Source Code & Documentation:** https://github.com/vstiago/direitos-br
 - **Sister Project (MEI & Microempresa `mei-br`):** https://vstiago.github.io/mei-br/ (source: https://github.com/vstiago/mei-br) — companion zero-PII PWA/CLI/REST/MCP hub covering the 471 Anexo XI CNAE occupations, MEI -> ME threshold transition (LC nº 238/2026), debt forgiveness & `.ics` reminders, 1–2 employee cost, pricing/NFS-e, and public procurement (`Contrata+Brasil`).
@@ -20,9 +20,9 @@
 - `2026-10` (`effective_from = 2026-10-01`): Updates Bolsa Família via Decreto nº 13.120/2026 (piso R$ 691,00, BRC R$ 164,00, BPI R$ 173,00, BVF R$ 58,00), Minha Casa, Minha Vida via Portaria MCID nº 333/2026, ANAC Res. nº 813/819-2026 (from 26/10/2026), Pix MED 2.0 multi-layer tracing & 80d receiver contestation via Res. BCB nº 493/2025 & IN BCB nº 766/2026 (from 26/10/2026), and Farmácia Popular Anexo LXXVII-A (Portaria GM/MS nº 12.091/2026).
 - `2027-01` (`effective_from = 2027-01-01`, `provisional = true`): Applies EC nº 103/2019 statutory INSS progression (`94/104` points, ages `60/65`), official MTE Abono Salarial 2027 ceiling (`R$ 2.874,00`, payments `15/02–16/08/2027`), Tax Reform Cashback CBS effective rate `10,4%` (Senate Res. nº 61/2026 `10,5%` − `0,1 p.p.` LC nº 214/2025 art. 347; effective collection confirmed for `01/03/2027` via Comunicado Conjunto RFB/CGIBS 24/12/2026 and ADIs 8.053/8.071 [21/12/2026, STF plenary referendum pending; Jan–Feb 2027 test-display only]), Simples Nacional 6th bracket (`32,9%`/`30,4%`, Res. CGSN nº 196/2026), SM `R$ 1.743,00` (Decreto nº 13.219/2026), and offline `.ics` 2027 calendar (INSS, Abono, Pé-de-Meia, and Bolsa Família pending MDS note).
 
-## MCP Server (55 Base Tools + 2 Optional ANVISA/CNES Catalog Tools with Domain Scoping)
+## MCP Server (58 Base Tools + 2 Optional ANVISA/CNES Catalog Tools with Domain Scoping)
 
-Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all 7 registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`, `saude`, `financeiro`, `tributario`, `justica`). Installing `direitos-br[saude-dados]` and running `direitos-br data sync saude` adds 2 local SQLite lookup tools (`57` total / `5` in `saude`):
+Install & run locally over `stdio` (zero runtime cost). Omitting `--domains` exposes all 7 registered domains (`all`); use `--domains` or `DIREITOS_BR_DOMAINS` to scope tools for smaller models (`social`, `trabalho`, `consumidor`, `saude`, `financeiro`, `tributario`, `justica`). Installing `direitos-br[saude-dados]` and running `direitos-br data sync saude` adds 2 local SQLite lookup tools (`60` total / `5` in `saude`):
 
 ```bash
 uvx --from direitos-br direitos-br-mcp
@@ -89,6 +89,8 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 55. `avaliar_prioridades_meia_entrada` — Federal Priority Service, Half-Price Tickets & Fast-Track Proceedings (Lei nº 10.048/2000 / 14.626/2023, Estatuto da Pessoa Idosa / Lei 13.466/2017, Lei nº 12.933/2013, CPC art. 1.048 & Lei 9.784 art. 69-A): 80+ superpriority, caput priority + 120d blood donor, 50% half-price (40% cap for CIE/ID Jovem/PcD+companion vs. uncapped 60+), judicial/admin fast-track, CDT special parking (5%/2%), and 65+ federal urban transit.
 56. `consultar_genericos_anvisa` *(conditional — active when `saude-dados` local SQLite is synced via `direitos-br data sync saude`)* — Offline lookup in `DADOS_ABERTOS_MEDICAMENTOS` (ANVISA) by brand name or active ingredient (`rapidfuzz`/`difflib`) returning generic and similar equivalents (Lei nº 9.787/1999).
 57. `buscar_unidades_sus_cnes` *(conditional — active when `saude-dados` local SQLite is synced)* — Offline lookup in CNES/SUS facilities (UBS, UPA, CAPS, Policlínica, Farmácia) filtered by UF + municipality/IBGE or coarse `0.01°` (~1.1 km) Zero-PII grid.
+58. `avaliar_juros_bancarios` — Audits PF loan/credit interest rates across 10 official BCB SGS series (`2011-03+`, ODbL) under STJ Tema 27 (`REsp 1.061.530/RS`), separating pure interest from CET/IOF, handling compound monthly/annual math, Price/TIR, grace period, STJ Súmulas 382/530/539/541, Tema 972 divergence (> 3%), and the 8%/mo overdraft cap (Res. CMN 4.765/2019).
+59. `consultar_instituicao_bcb_rdr` — Offline lookup in BCB RDR quarterly Complaints Ranking (ODbL) by name, curated alias, or CNPJ8, with non-commercial methodology disclaimers (complaints/million clients CCS/SCR, NOT resolution rate) and channel guidance.
 
 Resources:
 
@@ -174,6 +176,7 @@ uv run direitos-br serve --transport http --host 0.0.0.0 --port 8080
 - `POST /api/v1/financeiro/rotativo-consignado`
 - `POST /api/v1/financeiro/superendividamento`
 - `POST /api/v1/financeiro/negativacao`
+- `direitos://financeiro/bcb/status` *(MCP resource; offline BCB SGS/RDR snapshot status)*
 - `GET /api/v1/tributario/params?data_referencia=YYYY-MM-DD`
 - `POST /api/v1/tributario/ir-doenca-grave`
 - `POST /api/v1/tributario/irpf-anual`

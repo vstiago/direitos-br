@@ -253,6 +253,18 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://vstiago.github.io/direitos-br/juros-bancarios/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://vstiago.github.io/direitos-br/ranking-bancos-bcb/</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://vstiago.github.io/direitos-br/ir-doenca-grave/</loc>
     <lastmod>2026-12-15</lastmod>
     <changefreq>weekly</changefreq>

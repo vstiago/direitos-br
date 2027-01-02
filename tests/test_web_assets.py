@@ -255,7 +255,7 @@ def test_card_hub_accessibility_and_folded_dev_section() -> None:
     assert quick_m is not None
     quick_vals = re.findall(r'<option\s+value="([^"]+)"', quick_m.group(1))
     assert sorted(quick_vals) == sorted({spec.slug for spec in CARD_ROUTE_SPECS.values()})
-    assert len(quick_vals) == 46
+    assert len(quick_vals) == 48
 
     page_404 = WEB_DIR / "404.html"
     assert page_404.is_file()
@@ -311,7 +311,7 @@ def test_wave2_hub_cards_presets_and_hashes() -> None:
     sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
 
     hub_cards = re.findall(r'class="hub-card"', html)
-    assert len(hub_cards) >= 46, f"Esperado >= 46 cards no hub, encontrado {len(hub_cards)}"
+    assert len(hub_cards) >= 48, f"Esperado >= 48 cards no hub, encontrado {len(hub_cards)}"
 
     presets = re.findall(r'data-tab-preset="([^"]+)"', html)
     assert len(presets) >= 103, f"Esperado >= 103 presets na UI, encontrado {len(presets)}"
@@ -471,8 +471,8 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
         )
         if node.text
     ]
-    assert len(locs) == 47, f"Esperado 47 URLs no sitemap, obtido {len(locs)}"
-    assert len(set(locs)) == 47
+    assert len(locs) == 49, f"Esperado 49 URLs no sitemap, obtido {len(locs)}"
+    assert len(set(locs)) == 49
     assert locs[0] == "https://vstiago.github.io/direitos-br/"
     assert all(
         url.startswith("https://vstiago.github.io/direitos-br/") and url.endswith("/")
@@ -494,7 +494,7 @@ def test_build_web_pages_and_47_url_sitemap(tmp_path: Path) -> None:
 
     out_dir = tmp_path / "_site"
     pages = build_site(WEB_DIR, out_dir)
-    assert len(pages) == 46
+    assert len(pages) == 48
     assert (out_dir / "404.html").is_file()
     html_404 = (out_dir / "404.html").read_text(encoding="utf-8")
     assert "telegram" not in html_404.lower()
@@ -699,7 +699,7 @@ def test_webmcp_controller_and_all_46_calculators() -> None:
     assert "document.modelContext" in app_js
 
     expected_slugs = sorted({spec.slug for spec in CARD_ROUTE_SPECS.values()})
-    assert len(expected_slugs) == 46
+    assert len(expected_slugs) == 48
 
     node_script = """
 import fs from "node:fs";
@@ -754,8 +754,8 @@ if (!listRes.ok || listRes.total < 1) {
   throw new Error(`Falha em listar_calculadoras: ${JSON.stringify(listRes)}`);
 }
 const listAll = await registered.get("listar_calculadoras").execute({});
-if (!listAll.ok || listAll.total !== 46) {
-  throw new Error(`Esperado 46 calculadoras no catálogo, obtido ${listAll.total}`);
+if (!listAll.ok || listAll.total !== 48) {
+  throw new Error(`Esperado 48 calculadoras no catálogo, obtido ${listAll.total}`);
 }
 
 const paramsRes = await registered.get("consultar_parametros_vigentes").execute({});
@@ -779,7 +779,9 @@ for (const slug of expectedSlugs) {
     throw new Error(`Total de tools fora da faixa [4..6] em ${slug}: ${registered.size}`);
   }
   for (const toolName of openRes.ferramentas_ativas) {
-    const out = await registered.get(toolName).execute({});
+    const out = await registered.get(toolName).execute(
+      toolName === "consultar_instituicao_bcb_rdr" ? { consulta: "banco" } : {},
+    );
     if (!out.ok || !out.resultado) {
       throw new Error(`Execução de ${toolName} (${slug}) falhou: ${JSON.stringify(out)}`);
     }
@@ -789,8 +791,8 @@ for (const slug of expectedSlugs) {
   prevCalcTools = openRes.ferramentas_ativas;
 }
 
-if (executedTools !== 51) {
-  throw new Error(`Esperado 51 ferramentas executadas, obtido ${executedTools}`);
+if (executedTools !== 53) {
+  throw new Error(`Esperado 53 ferramentas executadas, obtido ${executedTools}`);
 }
 
 const badSlug = await registered.get("abrir_calculadora").execute({ slug: "inexistente" });
@@ -821,7 +823,7 @@ console.log(JSON.stringify({ slugs: expectedSlugs.length, executedTools }));
     )
     assert proc.returncode == 0, f"Erro WebMCP Node harness:\n{proc.stderr}\n{proc.stdout}"
     summary = json.loads(proc.stdout.strip().splitlines()[-1])
-    assert summary == {"slugs": 46, "executedTools": 51}
+    assert summary == {"slugs": 48, "executedTools": 53}
 
 
 def test_eco_wbs_1_3_wave1_regressions() -> None:
@@ -1273,7 +1275,7 @@ def test_eco_wbs_3_4_ecobr_kit_adoption(tmp_path: Path) -> None:
 
     out_dir = tmp_path / "built_site"
     pages = build_site(WEB_DIR, out_dir, generate_og_cards=False)
-    assert len(pages) == 46
+    assert len(pages) == 48
     for page in pages:
         sub_html = (out_dir / page.slug / "index.html").read_bytes()
         gz_html = gzip.compress(sub_html)
@@ -2417,7 +2419,7 @@ assert.ok(banner.querySelectorAll(".param-pill").length >= 5);
 
 const quickSel = docMock.getElementById("quick-calc-select");
 const allSlugs = quickSel.options.map((o) => o.value).filter(Boolean);
-assert.equal(allSlugs.length, 46);
+assert.equal(allSlugs.length, 48);
 pushCalls.length = 0;
 for (const slug of allSlugs) {
   quickSel.value = slug;
@@ -2432,7 +2434,7 @@ for (const slug of allSlugs) {
   const bc = docMock.getElementById("active-calc-breadcrumb");
   assert.ok(bc?.querySelector("a.breadcrumb-home"), `Missing breadcrumb link on ${slug}`);
 }
-assert.ok(pushCalls.length >= 46, `Expected pushState navigation calls, got ${pushCalls.length}`);
+assert.ok(pushCalls.length >= 48, `Expected pushState navigation calls, got ${pushCalls.length}`);
 
 const presetBtns = docEl.querySelectorAll("[data-tab-preset]");
 assert.equal(presetBtns.length, Object.keys(TAB_PRESETS).length);
@@ -2542,7 +2544,7 @@ console.log(JSON.stringify({
     assert proc.returncode == 0, f"STDERR:\n{proc.stderr}\nSTDOUT:\n{proc.stdout}"
     payload = json.loads(proc.stdout)
     assert payload["ok"] is True
-    assert payload["slugs"] == 46
+    assert payload["slugs"] == 48
     assert payload["presets"] == 105
 
 

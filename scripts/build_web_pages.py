@@ -75,6 +75,8 @@ CATEGORY_FOR_SLUG: dict[str, str] = {
     "rotativo-consignado": "Bancos & Dívidas",
     "superendividamento": "Bancos & Dívidas",
     "negativacao": "Bancos & Dívidas",
+    "juros-bancarios": "Bancos & Dívidas",
+    "ranking-bancos-bcb": "Bancos & Dívidas",
     "ir-doenca-grave": "Tributário & Justiça",
     "irpf-anual": "Tributário & Justiça",
     "cashback-reforma": "Tributário & Justiça",
@@ -138,7 +140,9 @@ RELATED_SLUGS: dict[str, tuple[str, ...]] = {
     "pix-med": ("rotativo-consignado", "negativacao", "cdc", "gratuidade-justica"),
     "rotativo-consignado": ("superendividamento", "pix-med", "negativacao", "inss"),
     "superendividamento": ("rotativo-consignado", "negativacao", "gratuidade-justica", "pix-med"),
-    "negativacao": ("superendividamento", "pix-med", "cdc", "gratuidade-justica"),
+    "negativacao": ("superendividamento", "pix-med", "juros-bancarios", "gratuidade-justica"),
+    "juros-bancarios": ("ranking-bancos-bcb", "rotativo-consignado", "superendividamento", "cdc"),
+    "ranking-bancos-bcb": ("juros-bancarios", "pix-med", "rotativo-consignado", "cdc"),
     "ir-doenca-grave": ("irpf-anual", "inss", "farmacia-popular", "isencao-veiculo-pcd"),
     "irpf-anual": ("salario-liquido", "ir-doenca-grave", "mei", "pensao-alimenticia"),
     "cashback-reforma": ("bolsa-familia", "aneel", "paa", "irpf-anual"),
@@ -307,6 +311,16 @@ CARD_ROUTE_SPECS: dict[tuple[str, str | None, str | None], RouteSpec] = {
     ("tab-btn-financeiro", "fin-mode", "negativacao"): RouteSpec(
         "negativacao", "panel-financeiro", "fin-mode", "negativacao", "data-fin-group"
     ),
+    ("tab-btn-financeiro", "fin-mode", "juros_bancarios"): RouteSpec(
+        "juros-bancarios", "panel-financeiro", "fin-mode", "juros_bancarios", "data-fin-group"
+    ),
+    ("tab-btn-financeiro", "fin-mode", "ranking_bancos_bcb"): RouteSpec(
+        "ranking-bancos-bcb",
+        "panel-financeiro",
+        "fin-mode",
+        "ranking_bancos_bcb",
+        "data-fin-group",
+    ),
     ("tab-btn-tributario", "trib-mode", "ir_doenca_grave"): RouteSpec(
         "ir-doenca-grave", "panel-tributario", "trib-mode", "ir_doenca_grave", "data-trib-group"
     ),
@@ -457,6 +471,8 @@ _FOOTER_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "rotativo-consignado",
             "superendividamento",
             "negativacao",
+            "juros-bancarios",
+            "ranking-bancos-bcb",
             "cdc",
             "anac",
             "aneel",
@@ -546,7 +562,7 @@ def render_footer_directory(
         [
             (
                 '        <nav class="footer-directory tool-directory" '
-                'aria-label="Mapa das 46 ferramentas">'
+                'aria-label="Mapa das 48 ferramentas">'
             ),
             '          <div class="tool-directory-grid">',
             *groups_html,
@@ -1385,6 +1401,36 @@ def _reference_entries_for_slug(
             f"{ng['legal_basis']}; {jec['legal_basis']}",
         )
 
+    if slug == "juros-bancarios":
+        jb = f["juros_bancarios"]
+        return (
+            [
+                "Benchmark oficial BCB SGS: 10 modalidades PF mensais/anuais desde 2011-03 "
+                "(juros remuneratórios puros, sem IOF/tarifas/seguros - diferença vs. CET).",
+                f"Tema 27 STJ (REsp 1.061.530/RS): faixas prudentes (<=1,0x, "
+                f"1,0x-{jb['faixa_discrepancia_relevante_mult']}x, "
+                f"{jb['faixa_discrepancia_relevante_mult']}x-"
+                f"{jb['faixa_discrepancia_substancial_mult']}x e "
+                f">={jb['faixa_discrepancia_substancial_mult']}x).",
+                f"Cheque especial limitado a {_fmt_pct(jb['cheque_especial_teto_am'])} a.m. "
+                "desde 06/01/2020 (Res. CMN nº 4.765/2019).",
+            ],
+            str(jb["legal_basis"]),
+        )
+
+    if slug == "ranking-bancos-bcb":
+        return (
+            [
+                "BCB RDR (licença ODbL): mede reclamações reguladas procedentes por milhão de "
+                "clientes (CCS/SCR) por trimestre - não representa taxa de solução.",
+                "Aviso não comercial: dados públicos oficiais sem recomendação comercial, "
+                "análise de crédito ou juízo difamatório sobre instituições.",
+                "Canal prioritário: descumprimento de norma BCB -> Ouvidoria + BCB RDR; "
+                "taxa livre (Tema 27 STJ) -> Portabilidade + Ouvidoria / mediação.",
+            ],
+            "Banco Central do Brasil (RDR, licença ODbL); Res. CMN nº 4.292/2013; CDC art. 52",
+        )
+
     if slug == "ir-doenca-grave":
         idg = t["ir_doenca_grave"]
         return (
@@ -2015,12 +2061,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--sync-sitemap",
         action="store_true",
-        help="Atualiza web/sitemap.xml com as 47 URLs (raiz + 46 calculadoras).",
+        help="Atualiza web/sitemap.xml com as 49 URLs (raiz + 48 calculadoras).",
     )
     parser.add_argument(
         "--check-sitemap",
         action="store_true",
-        help="Verifica se web/sitemap.xml está sincronizado com os 46 cards do Hub.",
+        help="Verifica se web/sitemap.xml está sincronizado com os 48 cards do Hub.",
     )
     parser.add_argument(
         "--output-dir",
