@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    StrictStr,
+    field_validator,
+    model_validator,
+)
 
 from direitos_br.core.citations import ActionStep, LegalCitation, StatutoryDeadline
 from direitos_br.core.zero_pii import StrictZeroPIIModel
@@ -343,9 +352,264 @@ class NegativacaoResult(BaseModel):
     aviso_legal: str
 
 
+_CTRL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+ModalidadeCreditoPf = Literal[
+    "veiculos_pf",
+    "outros_bens_pf",
+    "pessoal_nao_consignado",
+    "composicao_dividas",
+    "consignado_inss",
+    "consignado_publico",
+    "consignado_privado",
+    "cheque_especial",
+    "cartao_rotativo",
+    "cartao_parcelado",
+]
+
+EnquadramentoTema27 = Literal[
+    "teto_regulatorio_excedido",
+    "dentro_ou_abaixo_media",
+    "acima_media_faixa_comum",
+    "discrepancia_relevante",
+    "discrepancia_substancial",
+    "indeterminado_sem_referencia",
+]
+
+
+class JurosBancariosInput(StrictZeroPIIModel):
+    """Entrada anônima para auditoria de juros PF vs. média BCB SGS (Tema 27 STJ)."""
+
+    modalidade: ModalidadeCreditoPf = Field(
+        default="veiculos_pf",
+        description="Modalidade PF do Banco Central (10 séries oficiais SGS desde 2011-03).",
+    )
+    data_contratacao: date = Field(
+        default=date(2026, 6, 15),
+        description="Data aproximada de contratação do contrato (YYYY-MM-DD).",
+    )
+    tipo_taxa_informada: Literal["juros_remuneratorios", "cet", "estimada_pela_parcela"] = Field(
+        default="juros_remuneratorios",
+        description=(
+            "Natureza da taxa informada: juros remuneratórios puros (comparável ao BCB SGS), "
+            "CET (inclui IOF/tarifas/seguros — comparação preliminar) ou estimada pela parcela."
+        ),
+    )
+    taxa_informada_pct: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        le=Decimal("2000.00"),
+        description=(
+            "Taxa percentual informada no contrato (% a.m. ou % a.a., conforme periodicidade)."
+        ),
+    )
+    periodicidade_taxa: Literal["mensal", "anual"] = Field(
+        default="mensal",
+        description="Periodicidade da taxa informada ('mensal' ou 'anual').",
+    )
+    taxa_anual_contrato_pct: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        le=Decimal("10000.00"),
+        description="Taxa anual expressa no contrato (opcional, checagem Súmula 541 STJ).",
+    )
+    valor_financiado: Decimal = Field(
+        default=Decimal("0.00"),
+        ge=Decimal("0.00"),
+        description="Valor financiado ou saldo médio de referência (R$).",
+    )
+    numero_parcelas: int = Field(
+        default=0,
+        ge=0,
+        le=420,
+        description="Número total de parcelas (apenas para modalidades com amortização Price).",
+    )
+    parcelas_pagas: int = Field(
+        default=0,
+        ge=0,
+        le=420,
+        description="Quantidade de parcelas já pagas.",
+    )
+    parcela_real_contrato: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0.00"),
+        description="Valor real da parcela cobrada no boleto/app (opcional, cheque > 3% / TIR).",
+    )
+    dias_ate_primeira_parcela: int = Field(
+        default=30,
+        ge=1,
+        le=180,
+        description="Dias entre liberação e 1º vencimento (ajuste de carência na Tabela Price).",
+    )
+    contrato_sem_taxa_expressa: bool = Field(
+        default=False,
+        description="Contrato não informa a taxa de juros pactuada (Súmula 530 STJ).",
+    )
+    taxa_media_bcb_manual_am_pct: Decimal | None = Field(
+        default=None,
+        gt=Decimal("0.00"),
+        le=Decimal("100.00"),
+        description="Taxa média mensal BCB manual opcional (% a.m.), se fora da base offline.",
+    )
+
+    @model_validator(mode="after")
+    def _validate_consistency(self) -> JurosBancariosInput:
+        if self.parcelas_pagas > self.numero_parcelas:
+            raise ValueError("`parcelas_pagas` não pode ser maior que `numero_parcelas`.")
+        if self.tipo_taxa_informada == "estimada_pela_parcela":
+            if self.modalidade in ("cheque_especial", "cartao_rotativo"):
+                raise ValueError(
+                    "Não é possível estimar taxa pela parcela em modalidades rotativas "
+                    "(cheque_especial / cartao_rotativo)."
+                )
+            if self.valor_financiado <= Decimal("0.00"):
+                raise ValueError(
+                    "Para `estimada_pela_parcela`, informe `valor_financiado` maior que zero."
+                )
+            if self.numero_parcelas < 1:
+                raise ValueError("Para `estimada_pela_parcela`, informe `numero_parcelas` >= 1.")
+            if self.parcela_real_contrato is None or self.parcela_real_contrato <= Decimal("0.00"):
+                raise ValueError(
+                    "Para `estimada_pela_parcela`, informe `parcela_real_contrato` maior que zero."
+                )
+        elif not self.contrato_sem_taxa_expressa and self.taxa_informada_pct is None:
+            raise ValueError(
+                "Informe `taxa_informada_pct` ou marque `contrato_sem_taxa_expressa=true` "
+                "(Súmula 530 STJ)."
+            )
+        return self
+
+
+class JurosBancariosResult(BaseModel):
+    """Resultado determinístico da auditoria de juros PF contra o BCB SGS (Tema 27 STJ)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    versao_parametros: str
+    status: FinanceiroStatus
+    modalidade: ModalidadeCreditoPf
+    modalidade_label: str
+    tipo_amortizacao: Literal["price_prefixado", "rotativo"]
+    data_contratacao: date
+    mes_referencia_bcb: str | None = None
+    usou_fallback_ultimo_mes_bcb: bool = False
+    fonte_dados_bcb: Literal[
+        "catalogo_local",
+        "manual",
+        "catalogo_nao_baixado",
+        "fora_da_janela_bcb",
+    ]
+    sgs_codigo_am: int
+    sgs_codigo_aa: int
+    tipo_taxa_informada: Literal["juros_remuneratorios", "cet", "estimada_pela_parcela"]
+    confianca_comparacao: Literal[
+        "alta_juros_remuneratorios",
+        "preliminar_cet_ou_estimada",
+        "sem_taxa_expressa_sumula_530",
+        "sem_referencia_bcb",
+    ]
+    taxa_contrato_am_pct: Decimal | None = None
+    taxa_contrato_aa_pct: Decimal | None = None
+    taxa_media_bcb_am_pct: Decimal | None = None
+    taxa_media_bcb_aa_pct: Decimal | None = None
+    razao_sobre_media_bcb: Decimal | None = None
+    excesso_pontos_percentuais_am: Decimal | None = None
+    enquadramento_tema_27: EnquadramentoTema27
+    violacao_teto_regulatorio: bool = False
+    teto_regulatorio_am_pct: Decimal | None = None
+    capitalizacao_mensal_sumula_541: bool | None = None
+    parcela_teorica_contrato: Decimal | None = None
+    parcela_referencia_bcb: Decimal | None = None
+    economia_mensal_estimada: Decimal = Decimal("0.00")
+    diferenca_nominal_pagas: Decimal = Decimal("0.00")
+    economia_estimada_vincendas: Decimal = Decimal("0.00")
+    economia_total_nominal_estimada: Decimal = Decimal("0.00")
+    divergencia_parcela_detectada: bool = False
+    diferenca_parcela_real_vs_teorica: Decimal | None = None
+    direitos_aplicaveis: list[str]
+    prazos: list[StatutoryDeadline]
+    citacoes: list[LegalCitation]
+    passos_acao: list[ActionStep]
+    juizado_especial: JecRoutingInfo
+    ressalvas: list[str]
+    resumo: str
+    aviso_legal: str
+
+
+class ConsultarInstituicaoBcbRdrInput(StrictZeroPIIModel):
+    """Entrada estrita para consulta offline ao BCB RDR (Ranking de Reclamações)."""
+
+    consulta: StrictStr = Field(
+        description="Nome comercial, razão social, apelido ou 8 primeiros dígitos do CNPJ."
+    )
+    porte: Literal["todos", "top15", "demais"] = Field(
+        default="todos",
+        description="Filtro de porte: todos, top15 (>4M clientes / Top 15) ou demais.",
+    )
+    limite: StrictInt = Field(default=10, ge=1, le=50)
+
+    @field_validator("consulta", mode="before")
+    @classmethod
+    def _validate_consulta_strict(cls, value: object) -> str:
+        if not isinstance(value, str):
+            raise ValueError("'consulta' deve ser string.")
+        if _CTRL_CHAR_RE.search(value):
+            raise ValueError("'consulta' não pode conter caracteres de controle ASCII.")
+        stripped = value.strip()
+        if not (2 <= len(stripped) <= 120):
+            raise ValueError("'consulta' deve ter entre 2 e 120 caracteres.")
+        return stripped
+
+
+class InstituicaoBcbRdrItem(BaseModel):
+    """Indicadores regulatórios públicos de uma instituição/conglomerado no BCB RDR."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cnpj8: str | None = None
+    nome: str
+    tipo: Literal["conglomerado", "banco_financeira"]
+    porte: Literal["top15", "demais"]
+    ultimo_trimestre: str
+    clientes_ccs_scr: int
+    indice_reclamacoes: Decimal | None = None
+    reg_procedentes: int
+    reg_outras: int
+    nao_reguladas: int
+    total_reclamacoes: int
+    hist_indice_reclamacoes: list[Decimal | None] = Field(default_factory=list)
+
+
+class ConsultarInstituicaoBcbRdrResult(BaseModel):
+    """Resultado da consulta offline ao BCB RDR (Ranking de Reclamações)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    consulta: str
+    porte_filtrado: Literal["todos", "top15", "demais"]
+    limite: int
+    fonte_dados: Literal["catalogo_local", "catalogo_nao_baixado"]
+    trimestre_referencia: str | None = None
+    trimestres_historico: list[str] = Field(default_factory=list)
+    total_encontrado: int
+    resultados: list[InstituicaoBcbRdrItem] = Field(default_factory=list)
+    resumo: str
+    orientacao_canais: str
+    aviso_nao_comercial: str
+    citacoes: list[LegalCitation] = Field(default_factory=list)
+    aviso_legal: str
+
+
 __all__ = [
+    "ConsultarInstituicaoBcbRdrInput",
+    "ConsultarInstituicaoBcbRdrResult",
+    "EnquadramentoTema27",
     "FinanceiroStatus",
+    "InstituicaoBcbRdrItem",
     "JecRoutingInfo",
+    "JurosBancariosInput",
+    "JurosBancariosResult",
+    "ModalidadeCreditoPf",
     "NegativacaoInput",
     "NegativacaoResult",
     "PixMedBancoInput",
