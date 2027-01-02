@@ -574,6 +574,8 @@ def test_edge_cases_boundaries_tir_and_gating(tmp_path: Path) -> None:
     assert any("ação revisional" in s.acao for s in pure_sub.passos_acao)
     assert pure_sub.capitalizacao_mensal_sumula_541 is True
     assert "juros abusivos" not in pure_sub.resumo.lower()
+    assert not any("juros abusivos" in d.lower() for d in pure_sub.direitos_aplicaveis)
+    assert not any("juros abusivos" in r.lower() for r in pure_sub.ressalvas)
 
     # M-045: version-selected consignado_inss cap (2026-11-01 vs 2027-01-02)
     inss_2026_11 = run_juros_bancarios(

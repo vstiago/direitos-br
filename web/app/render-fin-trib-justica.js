@@ -13,6 +13,15 @@ import {
   renderErrorBox,
 } from "./state.js";
 
+const ENQUADRAMENTO_TEMA27_LABELS = Object.freeze({
+  teto_regulatorio_excedido: "Acima do teto legal/regulatório",
+  dentro_ou_abaixo_media: "Dentro ou abaixo da média BCB",
+  acima_media_faixa_comum: "Acima da média (faixa usual)",
+  discrepancia_relevante: "Discrepância relevante (1,5x a 2,0x)",
+  discrepancia_substancial: "Discrepância substancial (≥ 2,0x)",
+  indeterminado_sem_referencia: "Sem referência BCB no período",
+});
+
 export function syncFinanceiroGroupVisibility(mode) {
   document.querySelectorAll("[data-fin-group]").forEach((groupEl) => {
     groupEl.hidden = groupEl.dataset.finGroup !== mode;
@@ -155,16 +164,9 @@ export function renderFinanceiroResults() {
         const barHtml = res.razao_sobre_media_bcb
           ? `<div style="margin:8px 0 6px"><div style="height:10px;border-radius:999px;background:var(--line);overflow:hidden"><div style="width:${pctBar}%;height:100%;background:${res.violacao_teto_regulatorio || res.enquadramento_tema_27 === "discrepancia_substancial" ? "var(--danger,#b91c1c)" : res.enquadramento_tema_27 === "discrepancia_relevante" ? "var(--warn,#b45309)" : "var(--blue,#1d4ed8)"}"></div></div><div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--ink-muted)"><span>0×</span><span>1,0× média</span><span>1,5×</span><span>2,0×</span><span>2,5×+</span></div></div>`
           : "";
-        const ENQUADRAMENTO_TEMA27_LABELS = {
-          teto_regulatorio_excedido: "Acima do teto legal/regulatório",
-          dentro_ou_abaixo_media: "Dentro ou abaixo da média BCB",
-          acima_media_faixa_comum: "Acima da média (faixa usual)",
-          discrepancia_relevante: "Discrepância relevante (1,5× a 2,0×)",
-          discrepancia_substancial: "Discrepância substancial (≥ 2,0×)",
-          indeterminado_sem_referencia: "Sem referência BCB no período",
-        };
-        const enqLabel =
-          ENQUADRAMENTO_TEMA27_LABELS[res.enquadramento_tema_27] || res.enquadramento_tema_27;
+        const enqLabel = Object.hasOwn(ENQUADRAMENTO_TEMA27_LABELS, res.enquadramento_tema_27)
+          ? ENQUADRAMENTO_TEMA27_LABELS[res.enquadramento_tema_27]
+          : res.enquadramento_tema_27;
         const extraHtml = `<div class="rule-row"><div class="program-head"><span class="program-name">Comparativo SGS ${esc(res.sgs_codigo_am)} (% a.m.) / ${esc(res.sgs_codigo_aa)} (% a.a.)</span><span class="program-amount">${esc(enqLabel)}</span></div>${barHtml}<div style="font-size:0.86rem;color:var(--ink-secondary)">${extraLines.join("<br/>") || "Informe valor financiado e parcelas para estimar o impacto nominal em reais."}</div></div>`;
         renderFinanceiroResultCard(
           target,
