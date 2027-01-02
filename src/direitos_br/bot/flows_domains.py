@@ -464,8 +464,8 @@ _ENQUADRAMENTO_TEMA27_PT_LABELS: dict[str, str] = {
     "teto_regulatorio_excedido": "Acima do teto legal/regulatório",
     "dentro_ou_abaixo_media": "Dentro ou abaixo da média BCB",
     "acima_media_faixa_comum": "Acima da média (faixa usual)",
-    "discrepancia_relevante": "Discrepância relevante (1,5× a 2,0×)",
-    "discrepancia_substancial": "Discrepância substancial (≥ 2,0×)",
+    "discrepancia_relevante": "Discrepância relevante (1,5x a 2,0x)",
+    "discrepancia_substancial": "Discrepância substancial (≥ 2,0x)",
     "indeterminado_sem_referencia": "Sem referência BCB no período",
 }
 

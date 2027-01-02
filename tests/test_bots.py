@@ -1023,7 +1023,7 @@ def test_juros_and_bancos_bot_edge_cases_and_pii_rejection() -> None:
         engine.handle_event(channel="telegram", raw_user_id=f"u_pii_{secret}", text="/bancos")
         reply = engine.handle_event(channel="telegram", raw_user_id=f"u_pii_{secret}", text=secret)
         assert secret not in reply.text
-        assert "Zero-PII" in reply.text or "pesso" in reply.text.lower()
+        assert "zero-pii" in reply.text.lower()
 
     # M-071: consulta="x" (minLength=2) rejected with text hint (not numeric)
     engine.handle_event(channel="telegram", raw_user_id="u_short", text="/bancos")
