@@ -460,6 +460,15 @@ def _eval_negativacao(answers: dict[str, Any], ref_date: date | None) -> str:
 
 _YM_BOT_RE = re.compile(r"^(199[0-9]|20[0-9]{2}|2100)-(0[1-9]|1[0-2])$")
 
+_ENQUADRAMENTO_TEMA27_PT_LABELS: dict[str, str] = {
+    "teto_regulatorio_excedido": "Acima do teto legal/regulatório",
+    "dentro_ou_abaixo_media": "Dentro ou abaixo da média BCB",
+    "acima_media_faixa_comum": "Acima da média (faixa usual)",
+    "discrepancia_relevante": "Discrepância relevante (1,5x a 2,0x)",
+    "discrepancia_substancial": "Discrepância substancial (≥ 2,0x)",
+    "indeterminado_sem_referencia": "Sem referência BCB no período",
+}
+
 
 def _is_valid_mes_contrato(raw: str) -> bool:
     txt = raw.strip().lower()
@@ -502,12 +511,25 @@ def _eval_juros_bancarios(answers: dict[str, Any], ref_date: date | None) -> str
             ["Execute `direitos-br data sync bcb` ou use a calculadora web offline."],
             web_slug="juros-bancarios",
         )
-    mes_label = f"{res.mes_referencia_bcb} (padrão)" if usou_padrao else f"{res.mes_referencia_bcb}"
+    if res.fonte_dados_bcb == "fora_da_janela_bcb" or res.taxa_media_bcb_am_pct is None:
+        media_line = (
+            f"Contrato: {res.taxa_contrato_am_pct}% a.m. | Média BCB: "
+            "N/D (fora da janela BCB SGS, que inicia em 2011-03)"
+        )
+    else:
+        mes_label = (
+            f"{res.mes_referencia_bcb} (padrão)" if usou_padrao else f"{res.mes_referencia_bcb}"
+        )
+        media_line = (
+            f"Contrato: {res.taxa_contrato_am_pct}% a.m. | Média BCB ({mes_label}): "
+            f"{res.taxa_media_bcb_am_pct}% a.m."
+        )
+    enq_label = _ENQUADRAMENTO_TEMA27_PT_LABELS.get(
+        res.enquadramento_tema_27, res.enquadramento_tema_27
+    )
     lines = [
-        f"Contrato: {res.taxa_contrato_am_pct}% a.m. | Média BCB ({mes_label}): "
-        f"{res.taxa_media_bcb_am_pct}% a.m.",
-        f"Razão: {res.razao_sobre_media_bcb or 'N/D'}x | "
-        f"Faixa Tema 27: {res.enquadramento_tema_27}",
+        media_line,
+        f"Razão: {res.razao_sobre_media_bcb or 'N/D'}x | Faixa Tema 27: {enq_label}",
     ]
     alert = (
         "CET/estimativa inclui IOF, tarifas e seguros — confirme juros puros na CCB "
@@ -515,6 +537,9 @@ def _eval_juros_bancarios(answers: dict[str, Any], ref_date: date | None) -> str
         if tipo_taxa != "juros_remuneratorios"
         else "BCB SGS mede juros remuneratórios puros (sem IOF/tarifas/seguros)."
     )
+    citation = "STJ Tema 27 (REsp 1.061.530/RS)"
+    if str(answers["modalidade"]) == "cheque_especial":
+        citation += "; Res. CMN nº 4.765/2019, art. 3º (vig. 06/01/2020, art. 7º)"
     return format_bot_result(
         "Auditoria de Juros (BCB SGS / Tema 27)",
         res.resumo,
@@ -522,7 +547,7 @@ def _eval_juros_bancarios(answers: dict[str, Any], ref_date: date | None) -> str
         web_slug="juros-bancarios",
         alert=alert,
         step=res.passos_acao[0].acao if res.passos_acao else None,
-        citation="STJ Tema 27 (REsp 1.061.530/RS); Res. CMN nº 4.765/2019, art. 3º",
+        citation=citation,
     )
 
 
@@ -1336,9 +1361,11 @@ DOMAIN_FLOWS: tuple[FlowSpec, ...] = (
         web_slug="juros-bancarios",
         commands=("/juros", "/juros_bancarios", "/juros-bancarios"),
         questions=(
+            # Mantém 9 opções + Cancelar (limite rígido de 10 linhas do WhatsApp em whatsapp.py).
             QuestionSpec(
                 "modalidade",
-                "Qual modalidade de crédito pessoa física?",
+                "Qual modalidade de crédito PF? "
+                "(Composição de dívidas: disponível na Web/CLI/MCP/API)",
                 "choice",
                 options=(
                     ("veiculos_pf", "Veículos PF"),

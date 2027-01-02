@@ -107,6 +107,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert isinstance(first_content, TextResourceContents)
             parsed = json.loads(first_content.text)
             assert parsed["vigente"]["meta"]["version"] == load_params().meta.version
+            assert parsed["vigente"]["meta"]["version"] in {
+                v["version"] for v in parsed["versoes_disponiveis"]
+            }
             assert len(parsed["versoes_disponiveis"]) == 3
 
             cons_res = await client.read_resource("direitos://consumidor/parametros/vigente")
@@ -119,6 +122,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert (
                 cons_parsed["vigente"]["meta"]["version"] == load_consumidor_params().meta.version
             )
+            assert cons_parsed["vigente"]["meta"]["version"] in {
+                v["version"] for v in cons_parsed["versoes_disponiveis"]
+            }
             assert len(cons_parsed["versoes_disponiveis"]) == 3
 
             saude_res = await client.read_resource("direitos://saude/parametros/vigente")
@@ -129,6 +135,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert isinstance(saude_content, TextResourceContents)
             saude_parsed = json.loads(saude_content.text)
             assert saude_parsed["vigente"]["meta"]["version"] == load_saude_params().meta.version
+            assert saude_parsed["vigente"]["meta"]["version"] in {
+                v["version"] for v in saude_parsed["versoes_disponiveis"]
+            }
             assert len(saude_parsed["versoes_disponiveis"]) == 3
 
             fin_res = await client.read_resource("direitos://financeiro/parametros/vigente")
@@ -137,6 +146,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert isinstance(fin_content, TextResourceContents)
             fin_parsed = json.loads(fin_content.text)
             assert fin_parsed["vigente"]["meta"]["version"] == load_financeiro_params().meta.version
+            assert fin_parsed["vigente"]["meta"]["version"] in {
+                v["version"] for v in fin_parsed["versoes_disponiveis"]
+            }
             assert len(fin_parsed["versoes_disponiveis"]) == 3
 
             trib_res = await client.read_resource("direitos://tributario/parametros/vigente")
@@ -149,6 +161,9 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert (
                 trib_parsed["vigente"]["meta"]["version"] == load_tributario_params().meta.version
             )
+            assert trib_parsed["vigente"]["meta"]["version"] in {
+                v["version"] for v in trib_parsed["versoes_disponiveis"]
+            }
             assert len(trib_parsed["versoes_disponiveis"]) == 3
 
             just_res = await client.read_resource("direitos://justica/parametros/vigente")
@@ -159,9 +174,29 @@ def test_mcp_in_memory_tools_annotations_and_resource() -> None:
             assert isinstance(just_content, TextResourceContents)
             just_parsed = json.loads(just_content.text)
             assert just_parsed["vigente"]["meta"]["version"] == load_justica_params().meta.version
+            assert just_parsed["vigente"]["meta"]["version"] in {
+                v["version"] for v in just_parsed["versoes_disponiveis"]
+            }
             assert len(just_parsed["versoes_disponiveis"]) == 3
 
     anyio.run(_run)
+
+
+def test_all_6_domain_loaders_deterministic_rollover() -> None:
+    from datetime import date
+
+    loaders = (
+        load_params,
+        load_consumidor_params,
+        load_saude_params,
+        load_financeiro_params,
+        load_tributario_params,
+        load_justica_params,
+    )
+    for loader in loaders:
+        assert loader(date(2026, 6, 15)).meta.version == "2026-01"
+        assert loader(date(2026, 11, 1)).meta.version == "2026-10"
+        assert loader(date(2027, 1, 15)).meta.version == "2027-01"
 
 
 def test_mcp_real_stdio_subprocess_roundtrip_and_pii_rejection() -> None:

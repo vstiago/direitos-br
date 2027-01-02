@@ -1013,3 +1013,45 @@ def test_juros_bancarios_and_bcb_rdr_bot_flows(monkeypatch: pytest.MonkeyPatch) 
     bm_final = engine.handle_event(channel="telegram", raw_user_id="u_bm", text="itau")
     assert "indisponível" in bm_final.text
     assert "direitos-br data sync bcb" in bm_final.text
+
+
+def test_juros_and_bancos_bot_edge_cases_and_pii_rejection() -> None:
+    engine = ChatEngine()
+
+    # M-066: direct CPF and email in /bancos text step rejected without echoing PII
+    for secret in ("123.456.789-00", "joao.silva@example.com"):
+        engine.handle_event(channel="telegram", raw_user_id=f"u_pii_{secret}", text="/bancos")
+        reply = engine.handle_event(channel="telegram", raw_user_id=f"u_pii_{secret}", text=secret)
+        assert secret not in reply.text
+        assert "zero-pii" in reply.text.lower()
+
+    # M-071: consulta="x" (minLength=2) rejected with text hint (not numeric)
+    engine.handle_event(channel="telegram", raw_user_id="u_short", text="/bancos")
+    short_reply = engine.handle_event(channel="telegram", raw_user_id="u_short", text="x")
+    assert "texto válido" in short_reply.text
+    assert "numérico" not in short_reply.text
+
+    # M-068 + M-071: fora_da_janela_bcb ("2010-06") never prints "None", plus dot decimal "2.5"
+    engine.handle_event(channel="telegram", raw_user_id="u_pre", text="/juros")
+    engine.handle_event(channel="telegram", raw_user_id="u_pre", callback_data="q:0:veiculos_pf")
+    engine.handle_event(channel="telegram", raw_user_id="u_pre", text="2010-06")
+    engine.handle_event(channel="telegram", raw_user_id="u_pre", text="2.5")
+    pre_final = engine.handle_event(
+        channel="telegram", raw_user_id="u_pre", callback_data="q:3:juros_puros"
+    )
+    assert "None" not in pre_final.text
+    assert "2011-03" in pre_final.text
+    # M-069: veiculos_pf must NOT cite Res. CMN 4.765/2019 (cheque especial only)
+    assert "4.765" not in pre_final.text
+
+    # M-069 + M-068: cheque_especial cites CMN 4.765 and renders PT-BR Tema 27 label
+    engine.handle_event(channel="telegram", raw_user_id="u_ce", text="/juros")
+    engine.handle_event(channel="telegram", raw_user_id="u_ce", callback_data="q:0:cheque_especial")
+    engine.handle_event(channel="telegram", raw_user_id="u_ce", text="2026-06")
+    engine.handle_event(channel="telegram", raw_user_id="u_ce", text="9.5")
+    ce_final = engine.handle_event(
+        channel="telegram", raw_user_id="u_ce", callback_data="q:3:juros_puros"
+    )
+    assert "4.765/2019" in ce_final.text
+    assert "Acima do teto legal/regulatório" in ce_final.text
+    assert "teto_regulatorio_excedido" not in ce_final.text
