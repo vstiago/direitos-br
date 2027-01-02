@@ -1150,3 +1150,802 @@ export function evaluateNegativacaoSpcSerasa(
     aviso_legal: AVISO_LEGAL_FINANCEIRO,
   };
 }
+
+export const AVISO_NAO_COMERCIAL_BCB_RDR =
+  "Aviso não comercial e metodológico: este resultado NÃO faz recomendação comercial, " +
+  "análise de crédito nem juízo difamatório sobre instituições financeiras. Exibe " +
+  "exclusivamente indicadores públicos oficiais do Banco Central (BCB RDR — reclamações " +
+  "reguladas procedentes por milhão de clientes CCS/SCR, NÃO sendo taxa de solução ou " +
+  "resolutividade), com suas respectivas competências trimestrais. Instituições de menor " +
+  "porte apresentam maior variância estatística.";
+
+export const ORIENTACAO_CANAIS_BCB_RDR =
+  "Violação de norma do BCB (teto 8% cheque especial, teto 100% rotativo, consignado não " +
+  "autorizado, Pix MED, tarifas indevidas ou transparência de CET) -> Ouvidoria + BCB RDR " +
+  "(prioritário). Divergência de preço/taxa livre (Tema 27 STJ, onde o BCB não arbitra juros) " +
+  "-> Portabilidade de crédito + Ouvidoria + Consumidor.gov.br antes de Procon/JEC.";
+
+const URL_TEMA_27 =
+  "https://processo.stj.jus.br/repetitivos/temas_repetitivos/pesquisa.jsp" +
+  "?novaConsulta=true&tipo_pesquisa=T&cod_tema_inicial=27&cod_tema_final=27";
+const URL_CMN_4765 =
+  "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Resolu%C3%A7%C3%A3o&numero=4765";
+const URL_CMN_4292 =
+  "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Resolu%C3%A7%C3%A3o&numero=4292";
+const URL_CMN_4881 =
+  "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Resolu%C3%A7%C3%A3o%20CMN&numero=4881";
+const URL_BCB_RANKING = "https://www.bcb.gov.br/ranking/index.asp";
+
+export const BCB_SGS_MODALIDADES = {
+  veiculos_pf: {
+    label: "Aquisição de veículos (PF)",
+    sgs_am: 25471,
+    sgs_aa: 20749,
+    tipo_amortizacao: "price_prefixado",
+  },
+  outros_bens_pf: {
+    label: "Aquisição de outros bens / crediário (PF)",
+    sgs_am: 25472,
+    sgs_aa: 20750,
+    tipo_amortizacao: "price_prefixado",
+  },
+  pessoal_nao_consignado: {
+    label: "Crédito pessoal não consignado (PF)",
+    sgs_am: 25464,
+    sgs_aa: 20742,
+    tipo_amortizacao: "price_prefixado",
+  },
+  composicao_dividas: {
+    label: "Crédito pessoal — composição de dívidas (PF)",
+    sgs_am: 25465,
+    sgs_aa: 20743,
+    tipo_amortizacao: "price_prefixado",
+  },
+  consignado_inss: {
+    label: "Crédito consignado — INSS (aposentados e pensionistas)",
+    sgs_am: 25468,
+    sgs_aa: 20746,
+    tipo_amortizacao: "price_prefixado",
+  },
+  consignado_publico: {
+    label: "Crédito consignado — setor público",
+    sgs_am: 25467,
+    sgs_aa: 20745,
+    tipo_amortizacao: "price_prefixado",
+  },
+  consignado_privado: {
+    label: "Crédito consignado — setor privado (CLT)",
+    sgs_am: 25466,
+    sgs_aa: 20744,
+    tipo_amortizacao: "price_prefixado",
+  },
+  cheque_especial: {
+    label: "Cheque especial (PF)",
+    sgs_am: 25463,
+    sgs_aa: 20741,
+    tipo_amortizacao: "rotativo",
+  },
+  cartao_rotativo: {
+    label: "Cartão de crédito rotativo (PF)",
+    sgs_am: 25477,
+    sgs_aa: 22022,
+    tipo_amortizacao: "rotativo",
+  },
+  cartao_parcelado: {
+    label: "Cartão de crédito parcelado (PF)",
+    sgs_am: 25478,
+    sgs_aa: 22023,
+    tipo_amortizacao: "price_prefixado",
+  },
+};
+
+function roundHalfUp2Str(num) {
+  if (num === null || num === undefined || !Number.isFinite(num)) return null;
+  const sign = num < 0 ? -1 : 1;
+  const scaled = Math.floor(Math.abs(num) * 100 + 0.5 + 1e-12);
+  const absStr = (scaled / 100).toFixed(2);
+  return sign < 0 && scaled !== 0 ? `-${absStr}` : absStr;
+}
+
+function roundHalfUpCentsNum(num) {
+  if (!Number.isFinite(num) || num === 0) return 0n;
+  const sign = num < 0 ? -1n : 1n;
+  const cents = BigInt(Math.floor(Math.abs(num) * 100 + 0.5 + 1e-9));
+  return sign * cents;
+}
+
+function parseOptionalNumber(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === "") return null;
+  let s = String(raw).trim();
+  if (s.includes(",") && !s.includes(".")) s = s.replace(",", ".");
+  else if (s.includes(",") && s.includes(".")) s = s.replace(/\./g, "").replace(",", ".");
+  const n = Number(s);
+  if (!Number.isFinite(n)) {
+    throw new Error(`Valor numérico inválido: '${raw}'.`);
+  }
+  return n;
+}
+
+function normalizeSearchText(raw) {
+  return String(raw ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function ymToOffsetJs(ym, startYm) {
+  const [y1, m1] = ym.split("-").map(Number);
+  const [y2, m2] = startYm.split("-").map(Number);
+  return (y1 - y2) * 12 + (m1 - m2);
+}
+
+function lookupSgsRateJs(bcbCatalog, modalidade, anoMes) {
+  if (!bcbCatalog || !bcbCatalog.sgs || !bcbCatalog.sgs.series) {
+    return { status: "missing_catalog" };
+  }
+  const sgs = bcbCatalog.sgs;
+  const rec = sgs.series[modalidade];
+  if (!rec) return { status: "out_of_range" };
+  let offset = ymToOffsetJs(anoMes, sgs.start_ym);
+  if (offset < 0) return { status: "out_of_range" };
+  const maxIdx = sgs.months_count - 1;
+  let fallback = false;
+  let refYm = anoMes;
+  if (offset > maxIdx) {
+    offset = maxIdx;
+    refYm = sgs.end_ym;
+    fallback = true;
+  }
+  let amBps = rec.am_bps[offset];
+  let aaBps = rec.aa_bps[offset];
+  if (amBps === null && aaBps === null) {
+    while (offset > 0 && rec.am_bps[offset] === null && rec.aa_bps[offset] === null) {
+      offset -= 1;
+      fallback = true;
+    }
+    amBps = rec.am_bps[offset];
+    aaBps = rec.aa_bps[offset];
+    const [sy, sm] = sgs.start_ym.split("-").map(Number);
+    const totalM = sy * 12 + (sm - 1) + offset;
+    const ry = Math.floor(totalM / 12);
+    const rm = (totalM % 12) + 1;
+    refYm = `${String(ry).padStart(4, "0")}-${String(rm).padStart(2, "0")}`;
+  }
+  return {
+    status: "ok",
+    mes_referencia_usado: refYm,
+    fallback_ultimo_mes: fallback,
+    taxa_am_pct: amBps !== null ? amBps / 100 : null,
+    taxa_aa_pct: aaBps !== null ? aaBps / 100 : null,
+  };
+}
+
+function amPctToAaPctJs(amPct) {
+  return (Math.pow(1 + amPct / 100, 12) - 1) * 100;
+}
+
+function aaPctToAmPctJs(aaPct) {
+  return (Math.pow(1 + aaPct / 100, 1 / 12) - 1) * 100;
+}
+
+function pricePaymentJs(pv, rateAmPct, n, dias1a = 30) {
+  if (pv <= 0 || n <= 0) return 0;
+  const i = rateAmPct / 100;
+  const pvEff = dias1a !== 30 && i > 0 ? pv * Math.pow(1 + i, (dias1a - 30) / 30) : pv;
+  if (i === 0) return pvEff / n;
+  const factor = Math.pow(1 + i, n);
+  return (pvEff * (i * factor)) / (factor - 1);
+}
+
+function solveImpliedRateAmPctJs(pv, pmt, n, dias1a = 30) {
+  if (pv <= 0 || pmt <= 0 || n <= 0) return null;
+  if (pmt * n < pv) return 0;
+  let lo = 0;
+  let hi = 100;
+  if (pricePaymentJs(pv, hi, n, dias1a) < pmt) return null;
+  for (let iter = 0; iter < 80; iter += 1) {
+    const mid = (lo + hi) / 2;
+    if (pricePaymentJs(pv, mid, n, dias1a) < pmt) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+export function evaluateJurosBancarios(
+  financeiroBundle,
+  socialBundle,
+  bcbCatalog,
+  input,
+  referenceDateIso,
+) {
+  assertZeroPii(input);
+  const { fParams, salarioMinimoRaw } = resolveBundles(
+    financeiroBundle,
+    socialBundle,
+    referenceDateIso,
+  );
+  const jb = fParams.juros_bancarios;
+  const rc = fParams.rotativo_consignado;
+  const modalidade = input.modalidade || "veiculos_pf";
+  const meta = BCB_SGS_MODALIDADES[modalidade];
+  if (!meta) {
+    throw new Error(`Modalidade desconhecida: '${modalidade}'.`);
+  }
+  const dataContratacao = String(input.data_contratacao || "2026-06-15").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataContratacao)) {
+    throw new Error("data_contratacao inválida (esperado YYYY-MM-DD).");
+  }
+  const mesContratacao = dataContratacao.slice(0, 7);
+  const tipoTaxa = input.tipo_taxa_informada || "juros_remuneratorios";
+  const periodicidade = input.periodicidade_taxa || "mensal";
+  const taxaInformadaNum = parseOptionalNumber(input.taxa_informada_pct);
+  const taxaAnualContratoNum = parseOptionalNumber(input.taxa_anual_contrato_pct);
+  const valorFinanciadoNum = parseOptionalNumber(input.valor_financiado) ?? 0;
+  const numeroParcelas = intDefault(input.numero_parcelas, 0);
+  const parcelasPagas = intDefault(input.parcelas_pagas, 0);
+  const parcelaRealNum = parseOptionalNumber(input.parcela_real_contrato);
+  const dias1a =
+    input.dias_ate_primeira_parcela === undefined || input.dias_ate_primeira_parcela === ""
+      ? 30
+      : Math.trunc(Number(input.dias_ate_primeira_parcela));
+  const semTaxaExpressa = boolDefault(input.contrato_sem_taxa_expressa, false);
+  const taxaManualBcb = parseOptionalNumber(input.taxa_media_bcb_manual_am_pct);
+
+  if (parcelasPagas > numeroParcelas) {
+    throw new Error("parcelas_pagas não pode ser maior que numero_parcelas.");
+  }
+  if (tipoTaxa === "estimada_pela_parcela") {
+    if (modalidade === "cheque_especial" || modalidade === "cartao_rotativo") {
+      throw new Error("Não é possível estimar taxa pela parcela em modalidades rotativas.");
+    }
+    if (valorFinanciadoNum <= 0 || numeroParcelas < 1 || !parcelaRealNum || parcelaRealNum <= 0) {
+      throw new Error(
+        "Para estimada_pela_parcela, informe valor_financiado, numero_parcelas >= 1 e parcela_real_contrato > 0.",
+      );
+    }
+  } else if (!semTaxaExpressa && taxaInformadaNum === null) {
+    throw new Error("Informe taxa_informada_pct ou marque contrato_sem_taxa_expressa.");
+  }
+
+  const citacoes = [
+    {
+      norma: "STJ Tema 27 (REsp 1.061.530/RS)",
+      dispositivo: "Tese repetitiva — juros remuneratórios",
+      url_oficial: URL_TEMA_27,
+      resumo:
+        "A revisão de juros remuneratórios exige relação de consumo e comprovação cabal de abusividade frente à média de mercado BCB na época do contrato, avaliada no caso concreto (a mera superação da média não basta).",
+    },
+    {
+      norma: "Resolução CMN nº 3.517/2007 e nº 4.881/2020",
+      dispositivo: "Custo Efetivo Total (CET) e transparência",
+      url_oficial: URL_CMN_4881,
+      resumo:
+        "Diferencia a taxa de juros remuneratórios (benchmark SGS) do CET, que inclui IOF, tarifas e seguros financiados.",
+    },
+    {
+      norma: "Súmulas 382, 530, 539 e 541 do STJ",
+      dispositivo: "Juros acima de 12% a.a., taxa ausente e capitalização",
+      url_oficial: URL_TEMA_27,
+      resumo:
+        "Juros > 12% a.a. não são abusivos por si (Súmula 382); sem taxa expressa vale a média BCB (Súmula 530); capitalização mensal é lícita se pactuada com taxa anual > 12× a mensal (Súmulas 539 e 541).",
+    },
+  ];
+  const prazos = [
+    {
+      descricao: "Prazo prescricional de referência para pretensão revisional/CDC",
+      prazo_quantidade: 5,
+      unidade: "anos",
+      data_limite: null,
+      base_legal: "CDC art. 27 (prazo geral de contratos: até 10 anos, CC art. 205)",
+    },
+  ];
+  const direitos = [];
+  const ressalvas = [];
+
+  let fonteDados = "catalogo_nao_baixado";
+  let mesRefBcb = null;
+  let usouFallback = false;
+  let bcbAmNum = null;
+  let bcbAaNum = null;
+
+  if (taxaManualBcb !== null && taxaManualBcb > 0) {
+    fonteDados = "manual";
+    mesRefBcb = mesContratacao;
+    bcbAmNum = Number(roundHalfUp2Str(taxaManualBcb));
+    bcbAaNum = Number(roundHalfUp2Str(amPctToAaPctJs(taxaManualBcb)));
+  } else {
+    const lk = lookupSgsRateJs(bcbCatalog, modalidade, mesContratacao);
+    if (lk.status === "missing_catalog") {
+      fonteDados = "catalogo_nao_baixado";
+      ressalvas.push(
+        "Catálogo offline BCB não encontrado. Execute `direitos-br data sync bcb` ou informe taxa média BCB manual.",
+      );
+    } else if (lk.status === "out_of_range") {
+      fonteDados = "fora_da_janela_bcb";
+      ressalvas.push(
+        `Data de contratação (${mesContratacao}) anterior à janela histórica padronizada do BCB SGS (2011-03).`,
+      );
+    } else {
+      fonteDados = "catalogo_local";
+      mesRefBcb = lk.mes_referencia_usado;
+      usouFallback = lk.fallback_ultimo_mes;
+      bcbAmNum = lk.taxa_am_pct;
+      bcbAaNum = lk.taxa_aa_pct;
+      if (bcbAaNum === null && bcbAmNum !== null) {
+        bcbAaNum = Number(roundHalfUp2Str(amPctToAaPctJs(bcbAmNum)));
+      }
+      if (bcbAmNum === null && bcbAaNum !== null) {
+        bcbAmNum = Number(roundHalfUp2Str(aaPctToAmPctJs(bcbAaNum)));
+      }
+      if (usouFallback) {
+        ressalvas.push(
+          `A competência ${mesContratacao} ainda não foi publicada pelo BCB; foi usada a última referência disponível (${mesRefBcb}).`,
+        );
+      }
+    }
+  }
+
+  let taxaCAmRaw = null;
+  let taxaCAaRaw = null;
+  if (semTaxaExpressa) {
+    ressalvas.push(
+      "Contrato sem taxa expressa pactuada: conforme a Súmula 530 do STJ, aplica-se a taxa média de mercado divulgada pelo BCB na época (salvo se a cobrada for mais favorável).",
+    );
+  } else if (tipoTaxa === "estimada_pela_parcela") {
+    const solved = solveImpliedRateAmPctJs(
+      valorFinanciadoNum,
+      parcelaRealNum,
+      numeroParcelas,
+      dias1a,
+    );
+    if (solved !== null) {
+      taxaCAmRaw = solved;
+      taxaCAaRaw = amPctToAaPctJs(solved);
+    }
+    ressalvas.push(
+      "Taxa estimada a partir do valor da parcela (TIR): inclui IOF, seguros e tarifas eventualmente financiados. A média do BCB SGS mede apenas juros remuneratórios puros.",
+    );
+  } else if (taxaInformadaNum !== null) {
+    if (periodicidade === "mensal") {
+      taxaCAmRaw = taxaInformadaNum;
+      taxaCAaRaw = amPctToAaPctJs(taxaInformadaNum);
+    } else {
+      taxaCAaRaw = taxaInformadaNum;
+      taxaCAmRaw = aaPctToAmPctJs(taxaInformadaNum);
+    }
+    if (tipoTaxa === "cet") {
+      ressalvas.push(
+        `Atenção CET vs. BCB: você informou o CET (Custo Efetivo Total), que soma IOF (alíquota PF ref.: ${jb.iof_aliquota_fixa_pct}% fixo + ${jb.iof_aliquota_diaria_pct}%/dia até ${jb.iof_max_dias}d), seguros e tarifas. A média do BCB SGS exclui esses encargos — compare sempre com a 'Taxa de Juros Efetiva (% a.m.)' da CCB para evitar falso positivo.`,
+      );
+    }
+  }
+
+  let capMensalS541 = null;
+  if (taxaAnualContratoNum !== null && taxaCAmRaw !== null && !semTaxaExpressa) {
+    capMensalS541 = taxaAnualContratoNum > taxaCAmRaw * 12;
+    if (capMensalS541) {
+      ressalvas.push(
+        "Súmula 541 STJ: a taxa anual contratada supera 12× a taxa mensal, o que basta para comprovar a pactuação expressa da capitalização mensal.",
+      );
+    }
+  }
+
+  let tetoRegAmStr = null;
+  let violacaoTeto = false;
+  if (modalidade === "cheque_especial" && dataContratacao >= jb.cheque_especial_teto_vigencia) {
+    const tetoNum = Number(jb.cheque_especial_teto_am);
+    tetoRegAmStr = roundHalfUp2Str(tetoNum);
+    citacoes.push({
+      norma: "Resolução CMN nº 4.765/2019",
+      dispositivo: "Art. 3º (vigência em 06/01/2020 conforme art. 7º)",
+      url_oficial: URL_CMN_4765,
+      resumo: "Limita os juros remuneratórios do cheque especial PF a 8,00% ao mês.",
+    });
+    if (taxaCAmRaw !== null && tipoTaxa === "juros_remuneratorios") {
+      violacaoTeto = taxaCAmRaw > tetoNum;
+    } else if (taxaCAmRaw !== null && taxaCAmRaw > tetoNum) {
+      ressalvas.push(
+        "O valor informado supera 8,00% a.m., mas como se trata de CET/estimativa confirme a taxa de juros remuneratórios pura (o limite da Res. CMN 4.765 aplica-se aos juros).",
+      );
+    }
+  } else if (modalidade === "consignado_inss") {
+    const tetoNum = Number(rc.inss_teto_juros_emprestimo_am);
+    tetoRegAmStr = roundHalfUp2Str(tetoNum);
+    if (taxaCAmRaw !== null && tipoTaxa === "juros_remuneratorios" && taxaCAmRaw > tetoNum) {
+      violacaoTeto = true;
+      ressalvas.push(
+        `Comparação feita contra o teto CNPS/INSS vigente na tabela (${tetoRegAmStr}% a.m.); confirme o teto exato vigente na data histórica da contratação.`,
+      );
+    } else if (taxaCAmRaw !== null && taxaCAmRaw <= tetoNum && dataContratacao >= "2025-01-01") {
+      ressalvas.push(
+        `No consignado INSS, taxas dentro do teto regulamentar (${tetoRegAmStr}% a.m.) dificilmente são consideradas abusivas pelo Judiciário.`,
+      );
+    }
+  } else if (modalidade === "cartao_rotativo" || modalidade === "cartao_parcelado") {
+    ressalvas.push(
+      "Para faturas de cartão de crédito a partir de 01/2024, verifique também o teto legal acumulado de 100% sobre o principal (Lei nº 14.690/2023) na ferramenta `avaliar_rotativo_consignado`.",
+    );
+  }
+
+  let confianca = "sem_referencia_bcb";
+  if (semTaxaExpressa) confianca = "sem_taxa_expressa_sumula_530";
+  else if (bcbAmNum === null || bcbAmNum <= 0) confianca = "sem_referencia_bcb";
+  else if (tipoTaxa === "juros_remuneratorios") confianca = "alta_juros_remuneratorios";
+  else confianca = "preliminar_cet_ou_estimada";
+
+  let razaoStr = null;
+  let razaoNum = null;
+  let excessoPpStr = null;
+  if (taxaCAmRaw !== null && bcbAmNum !== null && bcbAmNum > 0) {
+    razaoStr = roundHalfUp2Str(taxaCAmRaw / bcbAmNum);
+    razaoNum = Number(razaoStr);
+    excessoPpStr = roundHalfUp2Str(taxaCAmRaw - bcbAmNum);
+  }
+
+  const multRel = Number(jb.faixa_discrepancia_relevante_mult);
+  const multSub = Number(jb.faixa_discrepancia_substancial_mult);
+  let enquadramento = "indeterminado_sem_referencia";
+  if (violacaoTeto) enquadramento = "teto_regulatorio_excedido";
+  else if (razaoNum === null) enquadramento = "indeterminado_sem_referencia";
+  else if (razaoNum <= 1.0) enquadramento = "dentro_ou_abaixo_media";
+  else if (razaoNum < multRel) enquadramento = "acima_media_faixa_comum";
+  else if (razaoNum < multSub) enquadramento = "discrepancia_relevante";
+  else enquadramento = "discrepancia_substancial";
+
+  const isPreliminar = confianca === "preliminar_cet_ou_estimada";
+  let status = "pendente_analise_ou_prazo";
+  if (enquadramento === "teto_regulatorio_excedido") {
+    status = "direito_configurado";
+    direitos.push(
+      `Possível violação objetiva de teto regulatório (${tetoRegAmStr}% a.m.): direito a revisão e estorno do excesso diretamente no banco e via BCB RDR.`,
+    );
+  } else if (semTaxaExpressa && bcbAmNum !== null) {
+    status = "elegivel_com_ressalvas";
+    direitos.push(
+      `Súmula 530 STJ: na ausência de taxa expressa pactuada, aplica-se a média BCB de ${roundHalfUp2Str(bcbAmNum)}% a.m. em ${mesRefBcb}.`,
+    );
+  } else if (enquadramento === "discrepancia_substancial" && !isPreliminar) {
+    status = "elegivel_com_ressalvas";
+    direitos.push(
+      "Forte indício empírico de discrepância substancial frente à média BCB (≥ 2,0×). A abusividade jurídica ainda depende das circunstâncias concretas (Tema 27 STJ).",
+    );
+  } else if (enquadramento === "discrepancia_relevante") {
+    status = "elegivel_com_ressalvas";
+    direitos.push(
+      "Discrepância relevante (entre 1,5× e 2,0× a média BCB). Priorize portabilidade e negociação administrativa; análise jurídica do caso concreto é indispensável.",
+    );
+  } else if (enquadramento === "acima_media_faixa_comum") {
+    status = "elegivel_com_ressalvas";
+    direitos.push(
+      "Taxa acima da média BCB, mas dentro de variação usual de mercado (< 1,5×). Pelo Tema 27 STJ, raramente justifica ação judicial; prefira portabilidade.",
+    );
+  } else if (enquadramento === "dentro_ou_abaixo_media") {
+    status = "fora_do_prazo_ou_limite";
+    direitos.push("Taxa igual ou abaixo da média de mercado do BCB na competência informada.");
+  } else {
+    status = "pendente_analise_ou_prazo";
+    if (isPreliminar) {
+      direitos.push("Auditoria preliminar: obtenha a taxa de juros remuneratórios pura na CCB.");
+    }
+  }
+  if (isPreliminar && enquadramento === "discrepancia_substancial") {
+    status = "pendente_analise_ou_prazo";
+    direitos.push(
+      "Sinal preliminar elevado, mas bloqueado para conclusão forte porque o valor informado é CET ou estimativa pela parcela (inclui IOF/seguros/tarifas).",
+    );
+  }
+
+  let parcelaTeoricaCents = null;
+  let parcelaBcbCents = null;
+  let econMensalCents = 0n;
+  let diffPagasCents = 0n;
+  let econVincendasCents = 0n;
+  let econTotalCents = 0n;
+  let divergenciaParcela = false;
+  let diffRealVsTeoricaCents = null;
+
+  if (meta.tipo_amortizacao === "price_prefixado") {
+    if (valorFinanciadoNum > 0 && numeroParcelas >= 1) {
+      if (taxaCAmRaw !== null) {
+        parcelaTeoricaCents = roundHalfUpCentsNum(
+          pricePaymentJs(valorFinanciadoNum, taxaCAmRaw, numeroParcelas, dias1a),
+        );
+      }
+      if (bcbAmNum !== null) {
+        parcelaBcbCents = roundHalfUpCentsNum(
+          pricePaymentJs(valorFinanciadoNum, bcbAmNum, numeroParcelas, dias1a),
+        );
+      }
+      if (parcelaTeoricaCents !== null && parcelaBcbCents !== null) {
+        econMensalCents =
+          parcelaTeoricaCents > parcelaBcbCents ? parcelaTeoricaCents - parcelaBcbCents : 0n;
+        const restantes = numeroParcelas - parcelasPagas;
+        diffPagasCents = econMensalCents * BigInt(parcelasPagas);
+        econVincendasCents = econMensalCents * BigInt(restantes);
+        econTotalCents = diffPagasCents + econVincendasCents;
+        if (econTotalCents > 0n) {
+          ressalvas.push(
+            "Impacto estimado em valores NOMINAIS pela Tabela Price (mantendo capitalização composta). Não inclui correção monetária nem presume devolução em dobro (exige prova de má-fé — art. 42 par. único CDC).",
+          );
+        }
+      }
+      if (
+        parcelaRealNum !== null &&
+        parcelaTeoricaCents !== null &&
+        parcelaTeoricaCents > 0n &&
+        tipoTaxa !== "estimada_pela_parcela"
+      ) {
+        const realCents = roundHalfUpCentsNum(parcelaRealNum);
+        const diff = realCents - parcelaTeoricaCents;
+        diffRealVsTeoricaCents = diff;
+        const absDiff = diff < 0n ? -diff : diff;
+        const pctDiff = (Number(absDiff) / Number(parcelaTeoricaCents)) * 100;
+        if (pctDiff > Number(jb.tolerancia_parcela_divergencia_pct)) {
+          divergenciaParcela = true;
+          ressalvas.push(
+            `A parcela real (${formatBrlFromCents(realCents)}) diverge em ${formatBrlFromCents(diff)} da teórica (${formatBrlFromCents(parcelaTeoricaCents)}): verifique possível financiamento de IOF, tarifas ou seguro prestamista (venda casada vedada — Tema 972 STJ).`,
+          );
+        }
+      }
+    }
+  } else {
+    if (valorFinanciadoNum > 0 && taxaCAmRaw !== null && bcbAmNum !== null) {
+      const excFrac = Math.max(0, taxaCAmRaw - bcbAmNum) / 100;
+      econMensalCents = roundHalfUpCentsNum(valorFinanciadoNum * excFrac);
+      econTotalCents = econMensalCents;
+    }
+    ressalvas.push(
+      "Modalidade rotativa sem prazo fixo: a Tabela Price não é aplicável. O valor exibido reflete apenas a diferença mensal de carregamento sobre o saldo informado.",
+    );
+  }
+
+  const valorCausaCents = econTotalCents > 0n ? econTotalCents : roundHalfUpCentsNum(valorFinanciadoNum);
+  const jec = evaluateJecRouting(
+    valorCausaCents > 0n ? fromCents(valorCausaCents) : null,
+    salarioMinimoRaw,
+    fParams.jec,
+  );
+
+  const passos = [];
+  let ordem = 1;
+  if (isPreliminar) {
+    passos.push({
+      ordem: ordem++,
+      canal: "App do Banco / Cópia da CCB (CDC art. 52)",
+      acao: "Solicitar a Cédula de Crédito Bancário (CCB) ou demonstrativo completo para obter a 'Taxa de Juros Efetiva (% a.m.)' separada do CET, IOF e seguros.",
+      documentos_sugeridos: ["CCB / Contrato assinado", "Planilha de evolução do saldo"],
+      url_oficial: URL_CMN_4881,
+    });
+  }
+  if (violacaoTeto) {
+    passos.push({
+      ordem: ordem++,
+      canal: "SAC / Ouvidoria do Banco",
+      acao: "Exigir adequação imediata ao teto regulatório legal e restituição/estorno dos encargos cobrados acima do limite.",
+      documentos_sugeridos: ["Extratos ou CCB", "Protocolo de atendimento"],
+      url_oficial: modalidade === "cheque_especial" ? URL_CMN_4765 : URL_BCB_RDR,
+    });
+    passos.push({
+      ordem: ordem++,
+      canal: "Banco Central (RDR) — Prioritário",
+      acao: "Protocolar reclamação regulatória no BCB caso o banco não corrija a cobrança acima do teto legal em prazo razoável.",
+      documentos_sugeridos: ["Contrato/fatura", "Resposta da Ouvidoria"],
+      url_oficial: URL_BCB_RDR,
+    });
+  } else if (enquadramento === "acima_media_faixa_comum" || enquadramento === "discrepancia_relevante") {
+    passos.push({
+      ordem: ordem++,
+      canal: "Portabilidade de Crédito / Ouvidoria",
+      acao: "Comparar propostas de portabilidade de dívida em outras instituições (Res. CMN nº 4.292/2013) e negociar redução da taxa diretamente na Ouvidoria.",
+      documentos_sugeridos: ["Saldo devedor atualizado", "CET de proposta concorrente"],
+      url_oficial: URL_CMN_4292,
+    });
+    passos.push({
+      ordem: ordem++,
+      canal: "Consumidor.gov.br (mediação)",
+      acao: "Em divergências de taxa livre (Tema 27 STJ), o BCB não fixa preços: use o Consumidor.gov.br para tentar acordo ou revisão administrativa.",
+      documentos_sugeridos: ["CCB", "Comparativo da média BCB na data do contrato"],
+      url_oficial: URL_CONSUMIDOR_GOV,
+    });
+  } else if (enquadramento === "discrepancia_substancial") {
+    passos.push({
+      ordem: ordem++,
+      canal: "Ouvidoria + Consumidor.gov.br",
+      acao: "Registrar pedido formal de revisão contratual e cópia integral do contrato apontando a diferença em relação à série oficial BCB SGS na data da assinatura.",
+      documentos_sugeridos: ["CCB completa", "Demonstrativo das parcelas pagas"],
+      url_oficial: URL_CONSUMIDOR_GOV,
+    });
+    passos.push({
+      ordem: ordem++,
+      canal: "Defensoria Pública / Procon / Perícia Contábil",
+      acao: "Avaliar viabilidade de ação revisional com análise do caso concreto (garantias, risco, seguros e tarifas — Tema 27 e Tema 972 STJ).",
+      documentos_sugeridos: ["CCB", "Comprovantes de pagamento", "Parecer técnico"],
+      url_oficial: null,
+    });
+  } else {
+    passos.push({
+      ordem: ordem++,
+      canal: "Conferência de Contrato / Portabilidade",
+      acao: "Manter acompanhamento do contrato e verificar apenas eventual cobrança de seguros ou tarifas não solicitadas.",
+      documentos_sugeridos: ["CCB / demonstrativo de encargos"],
+      url_oficial: URL_CMN_4292,
+    });
+  }
+
+  const taxaCAmOut = roundHalfUp2Str(taxaCAmRaw);
+  const taxaCAaOut = roundHalfUp2Str(taxaCAaRaw);
+  const bcbAmOut = roundHalfUp2Str(bcbAmNum);
+  const bcbAaOut = roundHalfUp2Str(bcbAaNum);
+
+  let resumo = "";
+  if (violacaoTeto) {
+    resumo = `${meta.label}: taxa informada (${taxaCAmOut}% a.m.) excede o teto regulatório legal de ${tetoRegAmStr}% a.m.`;
+  } else if (razaoStr !== null && mesRefBcb !== null) {
+    const pref = isPreliminar ? "[PRELIMINAR — CET/Estimativa] " : "";
+    resumo = `${pref}${meta.label} em ${mesRefBcb}: ${taxaCAmOut}% a.m. vs. média BCB ${bcbAmOut}% a.m. (${razaoStr}× a média) — classificação: ${enquadramento}.`;
+  } else {
+    resumo = `${meta.label} (${mesContratacao}): comparação sem referência completa do BCB SGS.`;
+  }
+
+  return {
+    versao_parametros: fParams.meta.version,
+    status,
+    modalidade,
+    modalidade_label: meta.label,
+    tipo_amortizacao: meta.tipo_amortizacao,
+    data_contratacao: dataContratacao,
+    mes_referencia_bcb: mesRefBcb,
+    usou_fallback_ultimo_mes_bcb: usouFallback,
+    fonte_dados_bcb: fonteDados,
+    sgs_codigo_am: meta.sgs_am,
+    sgs_codigo_aa: meta.sgs_aa,
+    tipo_taxa_informada: tipoTaxa,
+    confianca_comparacao: confianca,
+    taxa_contrato_am_pct: taxaCAmOut,
+    taxa_contrato_aa_pct: taxaCAaOut,
+    taxa_media_bcb_am_pct: bcbAmOut,
+    taxa_media_bcb_aa_pct: bcbAaOut,
+    razao_sobre_media_bcb: razaoStr,
+    excesso_pontos_percentuais_am: excessoPpStr,
+    enquadramento_tema_27: enquadramento,
+    violacao_teto_regulatorio: violacaoTeto,
+    teto_regulatorio_am_pct: tetoRegAmStr,
+    capitalizacao_mensal_sumula_541: capMensalS541,
+    parcela_teorica_contrato: parcelaTeoricaCents !== null ? fromCents(parcelaTeoricaCents) : null,
+    parcela_referencia_bcb: parcelaBcbCents !== null ? fromCents(parcelaBcbCents) : null,
+    economia_mensal_estimada: fromCents(econMensalCents),
+    diferenca_nominal_pagas: fromCents(diffPagasCents),
+    economia_estimada_vincendas: fromCents(econVincendasCents),
+    economia_total_nominal_estimada: fromCents(econTotalCents),
+    divergencia_parcela_detectada: divergenciaParcela,
+    diferenca_parcela_real_vs_teorica:
+      diffRealVsTeoricaCents !== null ? fromCents(diffRealVsTeoricaCents) : null,
+    direitos_aplicaveis: direitos,
+    prazos,
+    citacoes,
+    passos_acao: passos,
+    juizado_especial: jec,
+    ressalvas,
+    resumo,
+    aviso_legal: AVISO_LEGAL_FINANCEIRO,
+  };
+}
+
+function scaledTo2Str(val) {
+  return val !== null && val !== undefined ? roundHalfUp2Str(val / 100) : null;
+}
+
+export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
+  assertZeroPii(input);
+  const consulta = String(input.consulta ?? "").trim();
+  if (/[\x00-\x1f\x7f]/.test(consulta)) {
+    throw new Error("'consulta' não pode conter caracteres de controle ASCII.");
+  }
+  if (consulta.length < 2 || consulta.length > 120) {
+    throw new Error("'consulta' deve ter entre 2 e 120 caracteres.");
+  }
+  const porte = input.porte || "todos";
+  const limite = Math.max(1, Math.min(50, intDefault(input.limite, 10)));
+  const citacoes = [
+    {
+      norma: "Banco Central do Brasil — Ranking de Instituições por Índice de Reclamações",
+      dispositivo: "Base pública trimestral (licença ODbL)",
+      url_oficial: URL_BCB_RANKING,
+      resumo:
+        "Consolida reclamações reguladas procedentes por milhão de clientes ativos (CCS/SCR) encerradas pelo BCB em cada trimestre.",
+    },
+    {
+      norma: "BCB RDR — Registro de Demandas do Cidadão",
+      dispositivo: "Canal regulatório oficial",
+      url_oficial: URL_BCB_RDR,
+      resumo: "Canal para reportar indício de descumprimento de normas supervisionadas pelo BCB.",
+    },
+  ];
+
+  if (!bcbCatalog || !bcbCatalog.rdr || !Array.isArray(bcbCatalog.rdr.instituicoes)) {
+    return {
+      consulta,
+      porte_filtrado: porte,
+      limite,
+      fonte_dados: "catalogo_nao_baixado",
+      trimestre_referencia: null,
+      trimestres_historico: [],
+      total_encontrado: 0,
+      resultados: [],
+      resumo:
+        "Catálogo offline BCB RDR não está disponível localmente. Recarregue ou execute `direitos-br data sync bcb`.",
+      orientacao_canais: ORIENTACAO_CANAIS_BCB_RDR,
+      aviso_nao_comercial: AVISO_NAO_COMERCIAL_BCB_RDR,
+      citacoes,
+      aviso_legal: AVISO_LEGAL_FINANCEIRO,
+    };
+  }
+
+  const trimestres = Array.isArray(bcbCatalog.rdr.trimestres) ? bcbCatalog.rdr.trimestres : [];
+  const trimestreRef = trimestres.length ? trimestres[trimestres.length - 1] : null;
+  const qNorm = normalizeSearchText(consulta);
+  const digits = consulta.replace(/\D+/g, "");
+  const matches = [];
+
+  for (const inst of bcbCatalog.rdr.instituicoes) {
+    if (porte !== "todos" && inst.porte !== porte) continue;
+    const nomeNorm = normalizeSearchText(inst.nome);
+    const aliasNorms = (inst.aliases || []).map(normalizeSearchText);
+    let rank = null;
+    if (digits.length === 8 && inst.cnpj8 === digits) rank = 0;
+    else if (nomeNorm === qNorm || aliasNorms.includes(qNorm)) rank = 1;
+    else if (nomeNorm.startsWith(qNorm) || aliasNorms.some((a) => a.startsWith(qNorm))) rank = 2;
+    else if (nomeNorm.includes(qNorm) || aliasNorms.some((a) => a.includes(qNorm))) rank = 3;
+    if (rank !== null) matches.push({ rank, inst });
+  }
+
+  matches.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    const pa = a.inst.porte === "top15" ? 0 : 1;
+    const pb = b.inst.porte === "top15" ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    if (a.inst.clientes_ccs_scr !== b.inst.clientes_ccs_scr) {
+      return b.inst.clientes_ccs_scr - a.inst.clientes_ccs_scr;
+    }
+    return String(a.inst.nome).localeCompare(String(b.inst.nome));
+  });
+
+  const total = matches.length;
+  const resultados = matches.slice(0, limite).map(({ inst }) => ({
+    cnpj8: inst.cnpj8 ?? null,
+    nome: inst.nome,
+    tipo: inst.tipo,
+    porte: inst.porte,
+    ultimo_trimestre: inst.ultimo_trimestre,
+    clientes_ccs_scr: inst.clientes_ccs_scr,
+    indice_reclamacoes: scaledTo2Str(inst.indice_x100),
+    reg_procedentes: inst.reg_procedentes,
+    reg_outras: inst.reg_outras,
+    nao_reguladas: inst.nao_reguladas,
+    total_reclamacoes: inst.total_reclamacoes,
+    hist_indice_reclamacoes: (inst.hist_indice_x100 || []).map(scaledTo2Str),
+  }));
+
+  const resumo =
+    total === 0
+      ? `Nenhuma instituição encontrada no BCB RDR para '${consulta}' (porte=${porte}, referência=${trimestreRef || "N/D"}).`
+      : `${total} instituição(ões) encontrada(s) no BCB RDR para '${consulta}' (exibindo ${resultados.length}, referência ${trimestreRef || "N/D"}).`;
+
+  return {
+    consulta,
+    porte_filtrado: porte,
+    limite,
+    fonte_dados: "catalogo_local",
+    trimestre_referencia: trimestreRef,
+    trimestres_historico: trimestres,
+    total_encontrado: total,
+    resultados,
+    resumo,
+    orientacao_canais: ORIENTACAO_CANAIS_BCB_RDR,
+    aviso_nao_comercial: AVISO_NAO_COMERCIAL_BCB_RDR,
+    citacoes,
+    aviso_legal: AVISO_LEGAL_FINANCEIRO,
+  };
+}
