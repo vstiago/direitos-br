@@ -90,7 +90,7 @@ Exposed tools (`read_only_hint=True`, `open_world_hint=False`):
 56. `consultar_genericos_anvisa` *(conditional — active when `saude-dados` local SQLite is synced via `direitos-br data sync saude`)* — Offline lookup in `DADOS_ABERTOS_MEDICAMENTOS` (ANVISA) by brand name or active ingredient (`rapidfuzz`/`difflib`) returning generic and similar equivalents (Lei nº 9.787/1999).
 57. `buscar_unidades_sus_cnes` *(conditional — active when `saude-dados` local SQLite is synced)* — Offline lookup in CNES/SUS facilities (UBS, UPA, CAPS, Policlínica, Farmácia) filtered by UF + municipality/IBGE or coarse `0.01°` (~1.1 km) Zero-PII grid.
 58. `avaliar_juros_bancarios` — Audits PF loan/credit interest rates across 10 official BCB SGS series (`2011-03+`, ODbL) under STJ Tema 27 (`REsp 1.061.530/RS`), separating pure interest from CET/IOF, handling compound monthly/annual math, Price/TIR, grace period, STJ Súmulas 382/530/539/541, Tema 972 divergence (> 3%), and the 8%/mo overdraft cap (Res. CMN 4.765/2019).
-59. `consultar_instituicao_bcb_rdr` — Offline lookup in BCB RDR quarterly Complaints Ranking (ODbL) by name, curated alias, or CNPJ8, with non-commercial methodology disclaimers (complaints/million clients CCS/SCR, NOT resolution rate) and channel guidance.
+59. `consultar_instituicao_bcb_rdr` — Offline lookup in BCB RDR quarterly Complaints Ranking (ODbL) plus optional Consumidor.gov.br (Senacon/MJSP, 365-day voluntary mediation) indicators by name, curated alias, or CNPJ8, with non-commercial methodology disclaimers and BCB RDR vs. Consumidor.gov.br channel guidance.
 
 Resources:
 

@@ -1508,9 +1508,9 @@ export const WEBMCP_SLUG_TOOLS = {
   "ranking-bancos-bcb": [
     {
       name: "consultar_instituicao_bcb_rdr",
-      title: "Ranking de Bancos — BCB RDR",
+      title: "Ranking de Bancos — BCB RDR & Consumidor.gov.br",
       categoria: "Bancos, Crédito & Dívidas",
-      description: "Consulta indicadores públicos trimestrais do BCB RDR (reclamações procedentes por milhão de clientes CCS/SCR) com aviso metodológico não comercial.",
+      description: "Consulta indicadores públicos trimestrais do BCB RDR e dados opcionais do Consumidor.gov.br (365 dias, adesão voluntária) com avisos metodológicos não comerciais.",
       inputSchema: {
         type: "object",
         required: ["consulta"],

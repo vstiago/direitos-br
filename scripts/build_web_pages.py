@@ -1423,12 +1423,13 @@ def _reference_entries_for_slug(
             [
                 "BCB RDR (licença ODbL): mede reclamações reguladas procedentes por milhão de "
                 "clientes (CCS/SCR) por trimestre - não representa taxa de solução.",
-                "Aviso não comercial: dados públicos oficiais sem recomendação comercial, "
-                "análise de crédito ou juízo difamatório sobre instituições.",
+                "Consumidor.gov.br (Senacon/MJSP, 365 dias): solução, satisfação (1-5), prazo "
+                "e resposta; adesão voluntária e sem ponderação por número de clientes.",
                 "Canal prioritário: descumprimento de norma BCB -> Ouvidoria + BCB RDR; "
-                "taxa livre (Tema 27 STJ) -> Portabilidade + Ouvidoria / mediação.",
+                "taxa livre (Tema 27 STJ) -> Portabilidade + Consumidor.gov.br.",
             ],
-            "Banco Central do Brasil (RDR, licença ODbL); Res. CMN nº 4.292/2013; CDC art. 52",
+            "Banco Central do Brasil (RDR, licença ODbL); "
+            "Senacon/MJSP (Consumidor.gov.br); Res. CMN nº 4.292/2013; CDC art. 52",
         )
 
     if slug == "ir-doenca-grave":

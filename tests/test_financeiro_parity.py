@@ -474,6 +474,10 @@ def test_juros_bancarios_and_bcb_rdr_parity() -> None:
             "trimestre_referencia",
             "trimestres_historico",
             "total_encontrado",
+            "consumidor_gov_disponivel",
+            "consumidor_gov_periodo_dias",
+            "consumidor_gov_coleta_em",
+            "total_consumidor_gov_encontrado",
         ):
             assert js_res[key] == py_res[key], (
                 f"Divergência RDR {rdr_case.consulta}/{key}: {js_res[key]} != {py_res[key]}"
@@ -484,4 +488,9 @@ def test_juros_bancarios_and_bcb_rdr_parity() -> None:
         assert [i["indice_reclamacoes"] for i in js_res["resultados"]] == [
             i["indice_reclamacoes"] for i in py_res["resultados"]
         ]
+        assert js_res["resultados_consumidor_gov"] == py_res["resultados_consumidor_gov"]
         assert js_res["aviso_nao_comercial"] == py_res["aviso_nao_comercial"]
+        assert (
+            js_res["aviso_metodologico_consumidor_gov"]
+            == py_res["aviso_metodologico_consumidor_gov"]
+        )
