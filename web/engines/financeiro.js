@@ -1973,19 +1973,24 @@ export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
   const trimestres = Array.isArray(bcbCatalog.rdr.trimestres) ? bcbCatalog.rdr.trimestres : [];
   const trimestreRef = trimestres.length ? trimestres[trimestres.length - 1] : null;
   const qNorm = normalizeSearchText(consulta);
+  const hasAlpha = /[A-Za-z]/.test(consulta);
   const digits = consulta.replace(/\D+/g, "");
+  const cnpjPrefix =
+    !hasAlpha && (digits.length === 8 || digits.length === 14) ? digits.slice(0, 8) : null;
   const matches = [];
 
-  for (const inst of bcbCatalog.rdr.instituicoes) {
-    if (porte !== "todos" && inst.porte !== porte) continue;
-    const nomeNorm = normalizeSearchText(inst.nome);
-    const aliasNorms = (inst.aliases || []).map(normalizeSearchText);
-    let rank = null;
-    if (digits.length === 8 && inst.cnpj8 === digits) rank = 0;
-    else if (nomeNorm === qNorm || aliasNorms.includes(qNorm)) rank = 1;
-    else if (nomeNorm.startsWith(qNorm) || aliasNorms.some((a) => a.startsWith(qNorm))) rank = 2;
-    else if (nomeNorm.includes(qNorm) || aliasNorms.some((a) => a.includes(qNorm))) rank = 3;
-    if (rank !== null) matches.push({ rank, inst });
+  if (qNorm) {
+    for (const inst of bcbCatalog.rdr.instituicoes) {
+      if (porte !== "todos" && inst.porte !== porte) continue;
+      const nomeNorm = normalizeSearchText(inst.nome);
+      const aliasNorms = (inst.aliases || []).map(normalizeSearchText);
+      let rank = null;
+      if (cnpjPrefix !== null && inst.cnpj8 === cnpjPrefix) rank = 0;
+      else if (nomeNorm === qNorm || aliasNorms.includes(qNorm)) rank = 1;
+      else if (nomeNorm.startsWith(qNorm) || aliasNorms.some((a) => a.startsWith(qNorm))) rank = 2;
+      else if (nomeNorm.includes(qNorm) || aliasNorms.some((a) => a.includes(qNorm))) rank = 3;
+      if (rank !== null) matches.push({ rank, inst });
+    }
   }
 
   matches.sort((a, b) => {
@@ -2000,7 +2005,9 @@ export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
   });
 
   const total = matches.length;
-  const resultados = matches.slice(0, limite).map(({ inst }) => ({
+  const rawLimite = input.limite !== undefined && input.limite !== null ? Number(input.limite) : limite;
+  const effectiveSlice = Number.isFinite(rawLimite) && rawLimite <= 0 ? 0 : limite;
+  const resultados = matches.slice(0, effectiveSlice).map(({ inst }) => ({
     cnpj8: inst.cnpj8 ?? null,
     nome: inst.nome,
     tipo: inst.tipo,
@@ -2018,15 +2025,15 @@ export function consultarInstituicaoBcbRdr(bcbCatalog, input) {
   const cgBlock = bcbCatalog.consumidor_gov_opcional;
   const cgDisp = Boolean(cgBlock && Array.isArray(cgBlock.empresas));
   let cgMatches = [];
-  if (cgDisp) {
+  if (cgDisp && qNorm) {
     cgMatches = matchConsumidorGovQuery(cgBlock.empresas, qNorm);
-    if (!cgMatches.length && digits.length === 8 && resultados.length > 0) {
+    if (!cgMatches.length && cnpjPrefix !== null && resultados.length > 0) {
       const fallbackNorm = normalizeInstitutionKey(resultados[0].nome);
       cgMatches = matchConsumidorGovQuery(cgBlock.empresas, fallbackNorm);
     }
   }
   const cgTotal = cgMatches.length;
-  const resultadosCg = cgMatches.slice(0, limite).map(({ emp }) => ({
+  const resultadosCg = cgMatches.slice(0, effectiveSlice).map(({ emp }) => ({
     id_consumidor_gov: emp.id,
     nome_fantasia: emp.nome_fantasia,
     razao_social: emp.razao_social,

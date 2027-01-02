@@ -190,6 +190,10 @@ def data_sync_bcb_cmd(
     as_json: bool,
 ) -> None:
     """Baixa ou instala o snapshot offline BCB Crédito PF (SGS + RDR) verificado por SHA-256."""
+    if from_dir is not None and (tag or manifest_url or archive_url):
+        raise click.ClickException(
+            "`--from-dir` não pode ser combinado com `--tag`, `--manifest-url` ou `--archive-url`."
+        )
     try:
         res = sync_bcb_catalog(
             repo=repo,

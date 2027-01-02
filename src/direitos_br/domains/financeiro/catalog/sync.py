@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -181,11 +182,15 @@ def _install_verified_pair(
             raise ValueError("SHA-256 do JSON descomprimido diverge do manifest BCB.")
         BcbCreditoPayload.from_compact_payload(json.loads(tmp_json.read_text(encoding="utf-8")))
 
+        expected_manifest_sha = hashlib.sha256(manifest_bytes).hexdigest().lower()
         already_synced = (
             not force
+            and not final_archive.is_symlink()
+            and not final_manifest.is_symlink()
             and final_archive.is_file()
             and final_manifest.is_file()
             and compute_file_sha256(final_archive).lower() == manifest.archive_sha256
+            and compute_file_sha256(final_manifest).lower() == expected_manifest_sha
         )
         if not already_synced:
             tmp_manifest.write_bytes(manifest_bytes)
@@ -226,10 +231,21 @@ def sync_bcb_catalog(
     if local_dir is not None:
         m_path = local_dir / "manifest.json"
         a_path = local_dir / ALLOWED_ARCHIVE_FILENAME
+        if m_path.is_symlink() or a_path.is_symlink():
+            raise ValueError(f"Symlink rejeitado por segurança em '{local_dir}'.")
         if not m_path.is_file() or not a_path.is_file():
             raise FileNotFoundError(
                 f"Diretório local '{local_dir}' deve conter `manifest.json` e "
                 f"`{ALLOWED_ARCHIVE_FILENAME}`."
+            )
+        if m_path.stat().st_size > _MAX_MANIFEST_BYTES:
+            raise ValueError(
+                f"manifest.json em '{local_dir}' excede limite seguro ({_MAX_MANIFEST_BYTES} B)."
+            )
+        if a_path.stat().st_size > MAX_BCB_ARCHIVE_BYTES:
+            raise ValueError(
+                f"{ALLOWED_ARCHIVE_FILENAME} em '{local_dir}' excede limite seguro "
+                f"({MAX_BCB_ARCHIVE_BYTES} B)."
             )
         return _install_verified_pair(
             m_path.read_bytes(),

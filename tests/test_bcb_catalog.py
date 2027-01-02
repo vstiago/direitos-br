@@ -304,3 +304,153 @@ def test_consumidor_gov_catalog_search_and_phase1_compat(tmp_path: Path) -> None
     assert nu_total == 1
     assert nu_items[0].nome_fantasia == "Nubank"
     assert nu_items[0].satisfacao_decimal == Decimal("3.60")
+
+
+def test_remote_sync_hardening_and_edge_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    clear_bcb_catalog_cache()
+    src_dir = tmp_path / "src"
+    dst_dir = tmp_path / "dst"
+    _write_test_snapshot(src_dir)
+    manifest_bytes = (src_dir / "manifest.json").read_bytes()
+    archive_bytes = (src_dir / "bcb-credito.v1.json.gz").read_bytes()
+
+    # M-026: symlink and oversized file rejected in local_dir before read_bytes
+    sym_local = tmp_path / "sym_local"
+    sym_local.mkdir()
+    os.symlink(src_dir / "manifest.json", sym_local / "manifest.json")
+    os.symlink(src_dir / "bcb-credito.v1.json.gz", sym_local / "bcb-credito.v1.json.gz")
+    with pytest.raises(ValueError, match="Symlink"):
+        sync_bcb_catalog(local_dir=sym_local, target_dir=dst_dir)
+
+    big_local = tmp_path / "big_local"
+    big_local.mkdir()
+    (big_local / "manifest.json").write_bytes(b"{" + b" " * (2 * 1024 * 1024 + 5) + b"}")
+    (big_local / "bcb-credito.v1.json.gz").write_bytes(archive_bytes)
+    with pytest.raises(ValueError, match="excede limite seguro"):
+        sync_bcb_catalog(local_dir=big_local, target_dir=dst_dir)
+
+    # M-027: stale manifest triggers re-sync even when archive SHA-256 matches
+    res1 = sync_bcb_catalog(local_dir=src_dir, target_dir=dst_dir)
+    assert res1.atualizado is True
+    manifest_alt = json.loads(manifest_bytes.decode("utf-8"))
+    manifest_alt["extra_note"] = "updated-metadata"
+    src_alt = tmp_path / "src_alt"
+    src_alt.mkdir()
+    (src_alt / "manifest.json").write_text(json.dumps(manifest_alt), encoding="utf-8")
+    (src_alt / "bcb-credito.v1.json.gz").write_bytes(archive_bytes)
+    res_stale = sync_bcb_catalog(local_dir=src_alt, target_dir=dst_dir)
+    assert res_stale.atualizado is True
+
+    # M-028 & M-033: manifest summary count and semantic_sha256 drift rejected on load
+    for bad_key, bad_val, err_match in (
+        ("semantic_sha256", "0" * 64, "semantic_sha256 divergente"),
+        ("sgs_months_count", 184, "sgs_months_count"),
+        ("total_modalidades", 9, "total_modalidades"),
+        ("total_instituicoes_rdr", 2, "total_instituicoes_rdr"),
+    ):
+        drift_dir = tmp_path / f"drift_{bad_key}"
+        drift_dir.mkdir()
+        bad_m = json.loads(manifest_bytes.decode("utf-8"))
+        bad_m[bad_key] = bad_val
+        (drift_dir / "manifest.json").write_text(json.dumps(bad_m), encoding="utf-8")
+        (drift_dir / "bcb-credito.v1.json.gz").write_bytes(archive_bytes)
+        clear_bcb_catalog_cache()
+        st = get_bcb_catalog_status(drift_dir)
+        assert st.disponivel is False
+        assert st.erro_integridade is not None
+        assert err_match in st.erro_integridade
+
+    # M-031: symlink ONLY on .gz archive is rejected
+    gz_sym_dir = tmp_path / "gz_sym"
+    gz_sym_dir.mkdir()
+    (gz_sym_dir / "manifest.json").write_bytes(manifest_bytes)
+    os.symlink(src_dir / "bcb-credito.v1.json.gz", gz_sym_dir / "bcb-credito.v1.json.gz")
+    clear_bcb_catalog_cache()
+    gz_st = get_bcb_catalog_status(gz_sym_dir)
+    assert gz_st.disponivel is False
+    assert gz_st.erro_integridade is not None and "Symlink" in gz_st.erro_integridade
+
+    # M-031: unknown modality -> None, blank-cnpj8 conglomerate lookup, 14-digit CNPJ,
+    # empty query & limite <= 0 (M-030, M-032)
+    clear_bcb_catalog_cache()
+    assert lookup_sgs_rate("modalidade_inexistente", "2026-06", data_dir=dst_dir) is None
+    _, itau_items, itau_total = search_rdr_instituicoes("itau", data_dir=dst_dir)
+    assert itau_total == 1 and itau_items[0].cnpj8 is None
+
+    _, cnpj14_items, cnpj14_total = search_rdr_instituicoes("18.236.120/0001-00", data_dir=dst_dir)
+    assert cnpj14_total == 1 and cnpj14_items[0].cnpj8 == "18236120"
+
+    _, empty_items, empty_total = search_rdr_instituicoes("   ", data_dir=dst_dir)
+    assert empty_items == [] and empty_total == 0
+    _, zero_lim_items, zero_lim_total = search_rdr_instituicoes("itau", limite=0, data_dir=dst_dir)
+    assert zero_lim_items == [] and zero_lim_total == 1
+
+    # M-034: CLI mutual exclusion and --db rejection on bcb
+    runner = CliRunner()
+    cli_conflict = runner.invoke(
+        main, ["data", "sync", "bcb", "--from-dir", str(src_dir), "--tag", "data-bcb-2026-08"]
+    )
+    assert cli_conflict.exit_code != 0
+    assert "--from-dir" in cli_conflict.output
+
+    cli_db = runner.invoke(main, ["data", "status", "bcb", "--db", "foo.sqlite"])
+    assert cli_db.exit_code != 0
+    assert "--db" in cli_db.output
+
+    # M-035: mocked remote sync — HTTPS allowlist, redirect-host rejection, non-data-bcb tag,
+    # response size cap
+    real_client_cls = httpx.Client
+
+    def _patch_client(handler: object) -> None:
+        monkeypatch.setattr(
+            httpx,
+            "Client",
+            lambda **kwargs: real_client_cls(transport=httpx.MockTransport(handler), **kwargs),  # type: ignore[arg-type]
+        )
+
+    # Disallowed host
+    with pytest.raises(ValueError, match=r"Host não permitido|HTTPS"):
+        sync_bcb_catalog(
+            manifest_url="https://evil.example.com/manifest.json",
+            archive_url="https://evil.example.com/bcb-credito.v1.json.gz",
+            target_dir=tmp_path / "remote_bad_host",
+        )
+
+    # Redirect to disallowed host
+    def redirect_evil(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "https://evil.example.com/payload"})
+
+    _patch_client(redirect_evil)
+    with pytest.raises(ValueError, match=r"allowlist HTTPS permitida|não permitido"):
+        sync_bcb_catalog(
+            manifest_url="https://github.com/vstiago/direitos-br/releases/download/data-bcb-2026-08/manifest.json",
+            archive_url="https://github.com/vstiago/direitos-br/releases/download/data-bcb-2026-08/bcb-credito.v1.json.gz",
+            target_dir=tmp_path / "remote_bad_redir",
+        )
+
+    # Non-data-bcb-* release ignored
+    def non_bcb_release(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=[{"tag_name": "v0.25.0", "assets": []}],
+        )
+
+    _patch_client(non_bcb_release)
+    with pytest.raises(ValueError, match="Nenhuma Release 'data-bcb-\\*'"):
+        sync_bcb_catalog(target_dir=tmp_path / "remote_no_bcb")
+
+    # Oversized manifest response rejected
+    def oversized_manifest(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"x" * (2 * 1024 * 1024 + 16))
+
+    _patch_client(oversized_manifest)
+    with pytest.raises(ValueError, match="excedeu limite seguro"):
+        sync_bcb_catalog(
+            manifest_url="https://github.com/vstiago/direitos-br/releases/download/data-bcb-2026-08/manifest.json",
+            archive_url="https://github.com/vstiago/direitos-br/releases/download/data-bcb-2026-08/bcb-credito.v1.json.gz",
+            target_dir=tmp_path / "remote_big",
+        )
