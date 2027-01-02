@@ -58,6 +58,9 @@ etl-aneel = [
   "pyarrow>=19.0",
   "httpx>=0.27",
 ]
+etl-bcb = [
+  "httpx>=0.27",
+]
 pages = [
   "pillow>=11.0",
   "ecobr-kit[graphics] @ git+https://github.com/vstiago/ecobr-kit.git@v0.3.1",

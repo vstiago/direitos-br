@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "dataset": "bcb-credito",
+  "snapshot_tag": "data-bcb-2027-01",
+  "as_of": "2027-01-02",
+  "generated_at": "2027-01-02T07:09:36Z",
+  "built_at_utc": "2027-01-02T07:09:36Z",
+  "json_filename": "bcb-credito.v1.json",
+  "archive_filename": "bcb-credito.v1.json.gz",
+  "json_bytes": 86269,
+  "archive_bytes": 15677,
+  "json_sha256": "c5ad7518c15b90c6bd326226c015a5a984f4701628765254ec3d118a5218ebe8",
+  "archive_sha256": "be3eebaad6637b4baa5bb541c44d2af9ec64d07cb2656aacccc953b480f0a853",
+  "semantic_sha256": "828da16cf1402ac7ff67703a06934443755a114c3d2fe595e76d82609d5b240b",
+  "scale_rate_bps": 100,
+  "scale_index_x100": 100,
+  "license": "ODbL",
+  "sgs_start_ym": "2011-03",
+  "sgs_end_ym": "2026-11",
+  "sgs_months_count": 189,
+  "total_modalidades": 10,
+  "rdr_trimestres": [
+    "2025-T4",
+    "2026-T1",
+    "2026-T2",
+    "2026-T3"
+  ],
+  "rdr_ultimo_trimestre": "2026-T3",
+  "total_instituicoes_rdr": 221,
+  "total_empresas_consumidor_gov": 0,
+  "sources": {
+    "license": "ODbL",
+    "sgs_endpoint": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{cod}/dados",
+    "sgs_series": {
+      "veiculos_pf": {
+        "am": 25471,
+        "aa": 20749
+      },
+      "outros_bens_pf": {
+        "am": 25472,
+        "aa": 20750
+      },
+      "pessoal_nao_consignado": {
+        "am": 25464,
+        "aa": 20742
+      },
+      "composicao_dividas": {
+        "am": 25465,
+        "aa": 20743
+      },
+      "consignado_inss": {
+        "am": 25468,
+        "aa": 20746
+      },
+      "consignado_publico": {
+        "am": 25467,
+        "aa": 20745
+      },
+      "consignado_privado": {
+        "am": 25466,
+        "aa": 20744
+      },
+      "cheque_especial": {
+        "am": 25463,
+        "aa": 20741
+      },
+      "cartao_rotativo": {
+        "am": 25477,
+        "aa": 22022
+      },
+      "cartao_parcelado": {
+        "am": 25478,
+        "aa": 22023
+      }
+    },
+    "rdr_list_endpoint": "https://www3.bcb.gov.br/rdrweb/rest/ext/ranking",
+    "rdr_file_endpoint": "https://www3.bcb.gov.br/rdrweb/rest/ext/ranking/arquivo",
+    "consumidor_gov_incluido": false
+  }
+}

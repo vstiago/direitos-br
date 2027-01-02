@@ -327,6 +327,9 @@ etl-aneel = [
     { name = "httpx" },
     { name = "pyarrow" },
 ]
+etl-bcb = [
+    { name = "httpx" },
+]
 pages = [
     { name = "ecobr-kit", extra = ["graphics"] },
     { name = "pillow" },
@@ -364,6 +367,7 @@ etl-aneel = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "pyarrow", specifier = ">=19.0" },
 ]
+etl-bcb = [{ name = "httpx", specifier = ">=0.27" }]
 pages = [
     { name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.3.1" },
     { name = "pillow", specifier = ">=11.0" },
