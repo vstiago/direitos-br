@@ -809,3 +809,53 @@ def test_builder_hardening_invariants_and_cgov_limits() -> None:
             min_empresas=1,
             check_required_banks=False,
         )
+
+
+def test_non_ascii_itotalrecords_and_canonical_cnpj_carry() -> None:
+    # M-076: superscript digit "²" must not crash or parse as int
+    _, total_sup = parse_consumidor_gov_page(
+        {"dados": {"iTotalRecords": "²", "aaData": []}},
+        segmento="bancos_financeiras_cartoes",
+        metrica="solucao",
+    )
+    assert total_sup == 0
+
+    # M-078: cnpj8 populated in 2026-T2 then blank in 2026-T3 carries canonical_cnpj forward
+    periods = [
+        RdrPeriodRef(ano=2026, periodicidade="Trimestral", periodo=2, tipo="Bancos e financeiras"),
+        RdrPeriodRef(ano=2026, periodicidade="Trimestral", periodo=3, tipo="Bancos e financeiras"),
+    ]
+    rows = [
+        RdrRawRow(
+            "2026-T2",
+            "18236120",
+            "NU (conglomerado)",
+            "NU",
+            "conglomerado",
+            "top15",
+            750,
+            12,
+            5,
+            0,
+            17,
+            65_000_000,
+        ),
+        RdrRawRow(
+            "2026-T3",
+            None,
+            "NU (conglomerado)",
+            "NU",
+            "conglomerado",
+            "top15",
+            800,
+            20,
+            10,
+            0,
+            30,
+            70_000_000,
+        ),
+    ]
+    block = assemble_rdr_block(periods, rows, min_instituicoes=1, check_required_banks=False)
+    assert len(block["instituicoes"]) == 1
+    assert block["instituicoes"][0]["cnpj8"] == "18236120"
+    assert block["instituicoes"][0]["hist_indice_x100"] == [750, 800]

@@ -454,3 +454,38 @@ def test_remote_sync_hardening_and_edge_cases(
             archive_url="https://github.com/vstiago/direitos-br/releases/download/data-bcb-2026-08/bcb-credito.v1.json.gz",
             target_dir=tmp_path / "remote_big",
         )
+
+
+def test_manifest_consumidor_gov_count_drift_rejected(tmp_path: Path) -> None:
+    # Phase 1 snapshot (consumidor_gov_opcional is None -> expected 0, drift 1)
+    p1_src = tmp_path / "p1_src"
+    p1_bad = tmp_path / "p1_bad"
+    p1_bad.mkdir()
+    _write_test_snapshot(p1_src)
+    m1 = json.loads((p1_src / "manifest.json").read_text(encoding="utf-8"))
+    m1["total_empresas_consumidor_gov"] = 1
+    (p1_bad / "manifest.json").write_text(json.dumps(m1), encoding="utf-8")
+    (p1_bad / "bcb-credito.v1.json.gz").write_bytes(
+        (p1_src / "bcb-credito.v1.json.gz").read_bytes()
+    )
+    clear_bcb_catalog_cache()
+    st1 = get_bcb_catalog_status(p1_bad)
+    assert st1.disponivel is False
+    assert st1.erro_integridade is not None
+    assert "total_empresas_consumidor_gov" in st1.erro_integridade
+
+    # Phase 2 committed snapshot (397 empresas -> drift 396)
+    repo_snap = Path("web/data/bcb")
+    p2_bad = tmp_path / "p2_bad"
+    p2_bad.mkdir()
+    m2 = json.loads((repo_snap / "manifest.json").read_text(encoding="utf-8"))
+    m2["total_empresas_consumidor_gov"] = int(m2["total_empresas_consumidor_gov"]) - 1
+    (p2_bad / "manifest.json").write_text(json.dumps(m2), encoding="utf-8")
+    (p2_bad / "bcb-credito.v1.json.gz").write_bytes(
+        (repo_snap / "bcb-credito.v1.json.gz").read_bytes()
+    )
+    clear_bcb_catalog_cache()
+    st2 = get_bcb_catalog_status(p2_bad)
+    assert st2.disponivel is False
+    assert st2.erro_integridade is not None
+    assert "total_empresas_consumidor_gov" in st2.erro_integridade
