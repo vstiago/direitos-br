@@ -9,7 +9,6 @@ import time
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
-from urllib.parse import quote
 
 import httpx
 from ecobr_core.snapshots import assert_safe_https_url
@@ -42,6 +41,7 @@ _DEFAULT_TIMEOUT = 30.0
 _MAX_RETRIES = 3
 _SGS_BLOCK_YEARS = 8
 _CONSUMIDOR_GOV_PAGE_SIZE = 500
+_MAX_CG_PAGES = 20
 
 
 @dataclass(frozen=True)
@@ -228,7 +228,7 @@ def select_latest_rdr_quarters(
                     if not isinstance(tipo_item, dict):
                         continue
                     tipo_str = str(tipo_item.get("tipo", "")).strip()
-                    if "banco" in tipo_str.lower():
+                    if normalize_text(tipo_str) == "BANCOS E FINANCEIRAS":
                         found.append(
                             RdrPeriodRef(
                                 ano=ano,
@@ -392,13 +392,16 @@ def fetch_rdr_recent_quarters(
     periods = select_latest_rdr_quarters(listing, keep=keep)
     all_rows: list[RdrRawRow] = []
     for ref in periods:
-        query_url = (
-            f"{RDR_FILE_URL}?ano={ref.ano}"
-            f"&periodicidade={quote(ref.periodicidade)}"
-            f"&periodo={ref.periodo}"
-            f"&tipo={quote(ref.tipo)}"
+        csv_bytes = _http_get_bytes(
+            client,
+            RDR_FILE_URL,
+            params={
+                "ano": ref.ano,
+                "periodicidade": ref.periodicidade,
+                "periodo": ref.periodo,
+                "tipo": ref.tipo,
+            },
         )
-        csv_bytes = _http_get_bytes(client, query_url)
         all_rows.extend(parse_rdr_csv(csv_bytes, ref.label))
     return periods, all_rows
 
@@ -416,7 +419,12 @@ def parse_consumidor_gov_page(
         )
     dados = payload["dados"]
     total_raw = dados.get("iTotalRecords", 0)
-    total = int(total_raw) if isinstance(total_raw, int) and total_raw >= 0 else 0
+    if isinstance(total_raw, int) and not isinstance(total_raw, bool) and total_raw >= 0:
+        total = total_raw
+    elif isinstance(total_raw, str) and total_raw.strip().isdigit():
+        total = int(total_raw.strip())
+    else:
+        total = 0
     rows_raw = dados.get("aaData")
     if not isinstance(rows_raw, list):
         raise ValueError(
@@ -462,6 +470,11 @@ def fetch_consumidor_gov_banking(
             offset = 0
             echo = 1
             while True:
+                if echo > _MAX_CG_PAGES:
+                    raise ValueError(
+                        f"Paginação Consumidor.gov.br ({seg_slug}/{metrica}) excedeu "
+                        f"limite seguro de {_MAX_CG_PAGES} páginas."
+                    )
                 raw_bytes = _http_get_bytes(
                     client,
                     CONSUMIDOR_GOV_RANKING_URL,
