@@ -273,6 +273,16 @@ def _load_verified_entry(data_dir: Path | None = None) -> _CacheEntry:
                 f"Contagem total_instituicoes_rdr diverge do manifesto: "
                 f"{len(payload.rdr.instituicoes)} != {manifest.total_instituicoes_rdr}."
             )
+        actual_cg_count = (
+            len(payload.consumidor_gov_opcional.empresas)
+            if payload.consumidor_gov_opcional is not None
+            else 0
+        )
+        if actual_cg_count != manifest.total_empresas_consumidor_gov:
+            raise BcbCatalogUnavailableError(
+                f"Contagem total_empresas_consumidor_gov diverge do manifesto: "
+                f"{actual_cg_count} != {manifest.total_empresas_consumidor_gov}."
+            )
 
     indexed = tuple(
         (
